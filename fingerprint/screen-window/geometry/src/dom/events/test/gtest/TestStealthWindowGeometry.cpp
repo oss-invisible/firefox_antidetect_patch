@@ -4,7 +4,7 @@
 
 // The declared window: its outer rect, client offset and chrome offset, and the
 // request that a declared-space moveTo/resizeTo stands for. Pure functions of
-// the gate (gfx/thebes/StealthDeclarationGate), fed the DECLARED values of the
+// the window arithmetic (gfx/thebes/StealthWindowArithmetic), fed the DECLARED values of the
 // window frame as inputs, with the retail measurements of Firefox 159.0 on
 // Windows 11 build 26100 as expected values (RetailCaptures,
 // WINDOW_GEOMETRY_POPUP_FRAME.csv and WINDOW_GEOMETRY_FRAME_EARLY.csv, run
@@ -12,21 +12,17 @@
 
 #include <cmath>
 #include <iterator>
-#include <string>
 
 #include "StealthDeclarationGate.h"
+#include "StealthTestWholeDeclaration.h"
 #include "Units.h"
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/widget/InitData.h"
 #include "nsCOMPtr.h"
-#include "nsDirectoryServiceDefs.h"
-#include "nsDirectoryServiceUtils.h"
-#include "nsIFile.h"
+#include "nsTArray.h"
 #include "nsIWidget.h"
-#include "nsNetUtil.h"
-#include "prio.h"
 
 using namespace mozilla;
 
@@ -35,7 +31,9 @@ namespace {
 const char* const kPrefs[] = {
     "zoom.stealth.fpp.hw_seed",           "zoom.stealth.screen.frame_border",
     "zoom.stealth.screen.maximized_ui",   "zoom.stealth.screen.popup_ui",
-    "zoom.stealth.screen.popup_client_top",
+    "zoom.stealth.screen.normal_ui",      "zoom.stealth.screen.compact_ui",
+    "zoom.stealth.screen.popup_client_top", "zoom.stealth.screen.min_track_width",
+    "zoom.stealth.screen.min_track_height",
 };
 
 }  // namespace
@@ -111,6 +109,38 @@ gfx::StealthWindowFrame FrameOf(const RetailFrame& aRetail) {
 }
 
 }  // namespace
+
+// A GTK window under the declared frame has no non-client border: the real
+// window goes to the declared client origin (StealthRealWindowOrigin), which
+// is the declared outer top-left plus the declared margin, (0, 0) for the
+// maximized window. At the 4 retail scales.
+TEST(StealthWindowGeometry, TheFramelessRealWindowGoesToTheDeclaredInnerOrigin)
+{
+  for (const RetailFrame& retail : kRetailFrames) {
+    SCOPED_TRACE(retail.mScale);
+    const gfx::StealthWindowFrame frame = FrameOf(retail);
+    const auto inner = [](const LayoutDeviceIntPoint& aOuter,
+                          const LayoutDeviceIntMargin& aMargin) {
+      return aOuter + LayoutDeviceIntPoint(aMargin.left, aMargin.top);
+    };
+    const LayoutDeviceIntPoint maximized =
+        gfx::StealthMaximizedWindowTopLeft(frame);
+    EXPECT_EQ(inner(maximized,
+                    gfx::StealthDeclaredMaximizedClientToWindowMargin(frame,
+                                                                      true)),
+              gfx::StealthDeclaredClientOrigin(frame, Nothing(), false));
+    EXPECT_EQ(gfx::StealthDeclaredClientOrigin(frame, Nothing(), false),
+              LayoutDeviceIntPoint(0, 0));
+    const LayoutDeviceIntPoint popup(100, 80);
+    EXPECT_EQ(
+        inner(popup, gfx::StealthDeclaredClientToWindowMargin(frame, false)),
+        gfx::StealthDeclaredClientOrigin(frame, Some(popup), false));
+    EXPECT_EQ(inner(maximized,
+                    gfx::StealthDeclaredMaximizedClientToWindowMargin(frame,
+                                                                      false)),
+              gfx::StealthDeclaredClientOrigin(frame, Some(maximized), false));
+  }
+}
 
 // The declared client origin of the top-level window, at the 4 scales: (0, 0)
 // for the maximized window, the popup's position plus (border, client top) for
@@ -213,7 +243,7 @@ struct RetailScale {
 
 const RetailScale kRetail[] = {
     {1.0f,
-     {8, 85, 72, 31},
+     {8, 85, 72, 31, 0, 0, 85, 73},
      LayoutDeviceIntRect(-8, -8, 1936, 1048),
      LayoutDeviceIntSize(500, 400),
      LayoutDeviceIntRect(4, 4, 516, 480),
@@ -221,7 +251,7 @@ const RetailScale kRetail[] = {
      LayoutDeviceIntRect(100, 80, 516, 480),
      LayoutDeviceIntPoint(108, 111)},
     {1.25f,
-     {9, 106, 89, 38},
+     {9, 106, 89, 38, 0, 0, 106, 91},
      LayoutDeviceIntRect(-9, -9, 1938, 1038),
      LayoutDeviceIntSize(625, 500),
      LayoutDeviceIntRect(4, 4, 643, 598),
@@ -229,7 +259,7 @@ const RetailScale kRetail[] = {
      LayoutDeviceIntRect(125, 100, 643, 598),
      LayoutDeviceIntPoint(134, 138)},
     {1.5f,
-     {11, 109, 106, 45},
+     {11, 109, 106, 45, 0, 0, 127, 109},
      LayoutDeviceIntRect(-11, -11, 1942, 1030),
      LayoutDeviceIntSize(750, 600),
      LayoutDeviceIntRect(4, 4, 772, 717),
@@ -237,7 +267,7 @@ const RetailScale kRetail[] = {
      LayoutDeviceIntRect(150, 120, 772, 717),
      LayoutDeviceIntPoint(161, 165)},
     {2.0f,
-     {13, 146, 140, 58},
+     {13, 146, 140, 58, 0, 0, 170, 146},
      LayoutDeviceIntRect(-13, -13, 1626, 1130),
      LayoutDeviceIntSize(1000, 799),
      LayoutDeviceIntRect(4, 4, 1026, 952),
@@ -436,7 +466,7 @@ TEST(StealthWindowGeometry, FullscreenIsTheDeclaredScreen)
 // screen, 1600x1200 (RetailCaptures r14 dpr1.75/1600x1200/a, fullscreen_max_in:
 // window_rect [0, 0, 1600, 1200]; the page reads 907x680). This is the function
 // StealthDeclaredWindowDimensionsNow hands the declared screen to
-// (StealthDeclarationGate.cpp, StealthDeclaredScreenDeviceRect()->Size()).
+// (StealthDeclaredScreenValues.cpp, StealthDeclaredScreenDeviceRect()->Size()).
 // The old Now passed it the CSS screen times the nominal scale, 907 x 1.75 =
 // 1587 and 680 x 1.75 = 1190, so a window declared 1587x1190. This function
 // itself was not wrong and its signature is the same on the old code, so this
@@ -688,7 +718,11 @@ TEST(StealthWindowGeometry, TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales
       "zoom.stealth.screen.frame_border",
       "zoom.stealth.screen.maximized_ui",
       "zoom.stealth.screen.popup_ui",
+      "zoom.stealth.screen.normal_ui",
+      "zoom.stealth.screen.compact_ui",
       "zoom.stealth.screen.popup_client_top",
+      "zoom.stealth.screen.min_track_width",
+      "zoom.stealth.screen.min_track_height",
       "zoom.stealth.screen.avail_device_width",
       "zoom.stealth.screen.avail_device_height",
       "layout.css.devPixelsPerPx",
@@ -715,8 +749,12 @@ TEST(StealthWindowGeometry, TheStoredMainWindowIsTheMeasuredStoreAtTheFourScales
     Preferences::SetInt("zoom.stealth.screen.frame_border", f.mBorder);
     Preferences::SetInt("zoom.stealth.screen.maximized_ui", f.mMaximizedUi);
     Preferences::SetInt("zoom.stealth.screen.popup_ui", f.mPopupUi);
+    Preferences::SetInt("zoom.stealth.screen.normal_ui", f.mNormalUi);
+    Preferences::SetInt("zoom.stealth.screen.compact_ui", f.mCompactUi);
     Preferences::SetInt("zoom.stealth.screen.popup_client_top",
                         f.mPopupClientTop);
+    Preferences::SetInt("zoom.stealth.screen.min_track_width", 136);
+    Preferences::SetInt("zoom.stealth.screen.min_track_height", 39);
     Preferences::SetInt("zoom.stealth.screen.avail_device_width",
                         availDevice[i].width);
     Preferences::SetInt("zoom.stealth.screen.avail_device_height",
@@ -745,7 +783,11 @@ TEST(StealthWindowGeometry, TheStoredMainWindowAtScale175IsThePopupsBornWindow)
       "zoom.stealth.screen.frame_border",
       "zoom.stealth.screen.maximized_ui",
       "zoom.stealth.screen.popup_ui",
+      "zoom.stealth.screen.normal_ui",
+      "zoom.stealth.screen.compact_ui",
       "zoom.stealth.screen.popup_client_top",
+      "zoom.stealth.screen.min_track_width",
+      "zoom.stealth.screen.min_track_height",
       "zoom.stealth.screen.avail_device_width",
       "zoom.stealth.screen.avail_device_height",
       "layout.css.devPixelsPerPx",
@@ -759,7 +801,11 @@ TEST(StealthWindowGeometry, TheStoredMainWindowAtScale175IsThePopupsBornWindow)
   Preferences::SetInt("zoom.stealth.screen.frame_border", 12);
   Preferences::SetInt("zoom.stealth.screen.maximized_ui", 128);
   Preferences::SetInt("zoom.stealth.screen.popup_ui", 124);
+  Preferences::SetInt("zoom.stealth.screen.normal_ui", 149);
+  Preferences::SetInt("zoom.stealth.screen.compact_ui", 128);
   Preferences::SetInt("zoom.stealth.screen.popup_client_top", 52);
+  Preferences::SetInt("zoom.stealth.screen.min_track_width", 232);
+  Preferences::SetInt("zoom.stealth.screen.min_track_height", 64);
   Preferences::SetInt("zoom.stealth.screen.avail_device_width", 1600);
   Preferences::SetInt("zoom.stealth.screen.avail_device_height", 1116);
   Preferences::SetFloat("layout.css.devPixelsPerPx", 1.75f);
@@ -1285,6 +1331,37 @@ TEST(StealthWindowGeometry, TheSecondPopupStaggersByTheScreensScale)
   }
 }
 
+// Six popups kept open, one after the other: each staggers past the ones before
+// it, and the position is constrained with the size the popup's XUL window has
+// then, the stored main window (AppWindow::SizeShell), so the sixth wraps to
+// the top of the work area. Retail Firefox 159 on Windows 1920x1080 at scale 1
+// (test_popups_opened_together_sit_where_retail_puts_them_e2e, run
+// 51460697411): (4,4) (26,26) (48,48) (70,70) (92,92) (114,0).
+TEST(StealthWindowGeometry, SixPopupsKeptOpenSitWhereRetailPutsThem)
+{
+  const gfx::StealthWindowFrame frame{8, 1, 72, 31};
+  const LayoutDeviceIntRect avail(0, 0, 1920, 1032);
+  const LayoutDeviceIntPoint retail[] = {
+      LayoutDeviceIntPoint(4, 4),   LayoutDeviceIntPoint(26, 26),
+      LayoutDeviceIntPoint(48, 48), LayoutDeviceIntPoint(70, 70),
+      LayoutDeviceIntPoint(92, 92), LayoutDeviceIntPoint(114, 0)};
+  gfx::StealthPopupRequest request;
+  request.mWidth = Some(500);
+  request.mHeight = Some(400);
+  request.mWidthIsInner = true;
+  request.mHeightIsInner = true;
+  nsTArray<LayoutDeviceIntPoint> others;
+  others.AppendElement(LayoutDeviceIntPoint(-8, -8));
+  for (size_t i = 0; i < std::size(retail); i++) {
+    SCOPED_TRACE(i + 1);
+    const LayoutDeviceIntPoint position = gfx::StealthDeclaredPopupPosition(
+        request, frame, avail, 1.0f,
+        Span<const LayoutDeviceIntPoint>(others.Elements(), others.Length()));
+    EXPECT_EQ(position, retail[i]);
+    others.AppendElement(position);
+  }
+}
+
 // With no size and no position the popup is the maximized window (the work
 // area and a border on each side: 1626x1130 at 2x). A height alone sizes that
 // axis only and the width stays the stored window's (R(733 * 2) = 1466 at 2x);
@@ -1341,7 +1418,9 @@ TEST(StealthWindowGeometry, PopupOuterSizeIsAtLeast100AndAtMostTheWorkArea)
 TEST(StealthWindowGeometry, ADeclaredPopupOuterSizeIsWhatTheWindowAnswers)
 {
   const RetailScale& r = kRetail[3];  // scale 2
-  gfx::StealthDeclaredWindowState state = Sized(LayoutDeviceIntSize(1000, 800));
+  // The client area retail has in this outer size, 1000x799: a window is never
+  // smaller than its client area plus its frame.
+  gfx::StealthDeclaredWindowState state = Sized(r.mInner);
   state.mPopup = true;
   state.mPopupPosition = Some(LayoutDeviceIntPoint(4, 4));
   state.mPopupOuter = Some(LayoutDeviceIntSize(1026, 952));
@@ -1432,175 +1511,6 @@ auto StealthTestDeclaredNowOf(float aNominalScale, const State& aState, long)
       CSSToLayoutDeviceScale(aNominalScale), aState);
 }
 
-// A zip with one empty file at its root: what the gate's branding declaration
-// asks of the archive (StealthBrandingDeclaredArchive): a regular file, a zip,
-// and only names without a slash.
-nsCString StealthTestWriteBrandingZip(nsCOMPtr<nsIFile>& aFile) {
-  std::string zip;
-  const auto u16 = [&zip](uint16_t aValue) {
-    zip += char(aValue & 0xFF);
-    zip += char(aValue >> 8);
-  };
-  const auto u32 = [&u16](uint32_t aValue) {
-    u16(uint16_t(aValue & 0xFFFF));
-    u16(uint16_t(aValue >> 16));
-  };
-  // The local header of "a": version 10, no flags, stored, no time, no date,
-  // no crc, empty (31 bytes with the name).
-  u32(0x04034B50);
-  u16(10), u16(0), u16(0), u16(0), u16(0);
-  u32(0), u32(0), u32(0);
-  u16(1), u16(0);
-  zip += 'a';
-  const uint32_t centralOffset = uint32_t(zip.size());
-  // The central directory entry of "a" (47 bytes with the name).
-  u32(0x02014B50);
-  u16(10), u16(10), u16(0), u16(0), u16(0), u16(0);
-  u32(0), u32(0), u32(0);
-  u16(1), u16(0), u16(0), u16(0), u16(0);
-  u32(0), u32(0);
-  zip += 'a';
-  const uint32_t centralSize = uint32_t(zip.size()) - centralOffset;
-  // The end of the central directory: one entry.
-  u32(0x06054B50);
-  u16(0), u16(0), u16(1), u16(1);
-  u32(centralSize), u32(centralOffset);
-  u16(0);
-  nsresult rv = NS_GetSpecialDirectory(NS_OS_TEMP_DIR, getter_AddRefs(aFile));
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
-  rv = aFile->AppendNative("stealth-gtest-window-geometry-brand.zip"_ns);
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
-  PRFileDesc* fd = nullptr;
-  rv = aFile->OpenNSPRFileDesc(PR_WRONLY | PR_CREATE_FILE | PR_TRUNCATE, 0600,
-                               &fd);
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv) && fd);
-  const int32_t written = PR_Write(fd, zip.data(), int32_t(zip.size()));
-  PR_Close(fd);
-  MOZ_RELEASE_ASSERT(written == int32_t(zip.size()));
-  nsAutoCString spec;
-  rv = NS_GetURLSpecFromFile(aFile, spec);
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
-  return nsCString(spec);
-}
-
-// The engine on with every declaration the gate reads, for the life of the
-// object; nothing declared after it, whatever the test did.
-class StealthTestWholeDeclaration {
- public:
-  // The screen in CSS pixels and in device pixels, the work area in device
-  // pixels, the scale the declaration was made at, and the frame of the cell
-  // of capture r14 (12, 128, 124, 52).
-  StealthTestWholeDeclaration(float aScale, int32_t aCssWidth,
-                              int32_t aCssHeight, int32_t aDeviceWidth,
-                              int32_t aDeviceHeight, int32_t aAvailWidth,
-                              int32_t aAvailHeight) {
-    const nsCString archive = StealthTestWriteBrandingZip(mArchive);
-    for (const char* name : kStrings) {
-      Preferences::SetCString(name, "x"_ns);
-    }
-    Preferences::SetCString("zoom.stealth.webgl.persona",
-                            "renderer=ANGLE (Intel, Intel(R) UHD Graphics "
-                            "Direct3D11 vs_5_0 ps_5_0, D3D11-27.20.100.9168)\n"
-                            "vendor=Google Inc. (Intel)\n"
-                            "int_params=3379|16384"_ns);
-    Preferences::SetCString("zoom.stealth.branding.archive", archive);
-    for (const char* name : kRaster) {
-      Preferences::SetInt(name, 1);
-    }
-    for (const char* name : kZeros) {
-      Preferences::SetInt(name, 0);
-    }
-    const struct {
-      const char* mName;
-      int32_t mValue;
-    } ints[] = {
-        {"zoom.stealth.fpp.hw_seed", 7},
-        {"zoom.stealth.screen.taskbar_px", 40},
-        {"zoom.stealth.screen.color_depth", 24},
-        {"zoom.stealth.screen.frame_border", 12},
-        {"zoom.stealth.screen.maximized_ui", 128},
-        {"zoom.stealth.screen.popup_ui", 124},
-        {"zoom.stealth.screen.popup_client_top", 52},
-        {"zoom.stealth.screen.avail_device_width", aAvailWidth},
-        {"zoom.stealth.screen.avail_device_height", aAvailHeight},
-        {"zoom.stealth.screen.device_width", aDeviceWidth},
-        {"zoom.stealth.screen.device_height", aDeviceHeight},
-        {"zoom.stealth.screen.width", aCssWidth},
-        {"zoom.stealth.screen.height", aCssHeight},
-        {"zoom.stealth.pointer.primary", 1},
-        {"zoom.stealth.pointer.all", 1},
-        {"zoom.stealth.hw_concurrency", 8},
-        {"zoom.stealth.audio.sample_rate", 48000},
-        {"zoom.stealth.audio.max_channel_count", 2},
-        {"zoom.stealth.audio.output_latency_ms", 10},
-    };
-    for (const auto& i : ints) {
-      Preferences::SetInt(i.mName, i.mValue);
-    }
-    Preferences::SetFloat("layout.css.devPixelsPerPx", aScale);
-  }
-
-  ~StealthTestWholeDeclaration() {
-    for (const char* name : kStrings) {
-      Preferences::ClearUser(name);
-    }
-    for (const char* name : kRaster) {
-      Preferences::ClearUser(name);
-    }
-    for (const char* name : kZeros) {
-      Preferences::ClearUser(name);
-    }
-    for (const char* name :
-         {"zoom.stealth.webgl.persona", "zoom.stealth.branding.archive",
-          "zoom.stealth.fpp.hw_seed", "zoom.stealth.screen.taskbar_px",
-          "zoom.stealth.screen.color_depth", "zoom.stealth.screen.frame_border",
-          "zoom.stealth.screen.maximized_ui", "zoom.stealth.screen.popup_ui",
-          "zoom.stealth.screen.popup_client_top",
-          "zoom.stealth.screen.avail_device_width",
-          "zoom.stealth.screen.avail_device_height",
-          "zoom.stealth.screen.device_width", "zoom.stealth.screen.device_height",
-          "zoom.stealth.screen.width", "zoom.stealth.screen.height",
-          "zoom.stealth.pointer.primary", "zoom.stealth.pointer.all",
-          "zoom.stealth.hw_concurrency", "zoom.stealth.audio.sample_rate",
-          "zoom.stealth.audio.max_channel_count",
-          "zoom.stealth.audio.output_latency_ms", "layout.css.devPixelsPerPx"}) {
-      Preferences::ClearUser(name);
-    }
-    if (mArchive) {
-      mArchive->Remove(false);
-    }
-  }
-
- private:
-  static constexpr const char* kStrings[] = {
-      "zoom.stealth.fonts.manifest",
-      "zoom.stealth.fonts.generics",
-      "zoom.stealth.media.decode_support",
-      "zoom.stealth.media.decoding_info",
-      "zoom.stealth.media.encode_support",
-      "zoom.stealth.webgpu.adapter",
-      "zoom.stealth.gfx.feature_status",
-      "zoom.stealth.webgpu.features",
-      "zoom.stealth.webgpu.limits",
-      "zoom.stealth.text.coverage_ladder",
-      "zoom.stealth.voices.list"};
-  static constexpr const char* kRaster[] = {
-      "gfx.font_rendering.cleartype_params.gamma",
-      "gfx.font_rendering.cleartype_params.enhanced_contrast",
-      "gfx.font_rendering.cleartype_params.cleartype_level",
-      "gfx.font_rendering.cleartype_params.pixel_structure",
-      "gfx.font_rendering.cleartype_params.rendering_mode",
-      "gfx.font_rendering.freetype.gamma",
-      "gfx.font_rendering.freetype.enhanced_contrast"};
-  // Declared with a value of 0: legal, and not the undeclared -1.
-  static constexpr const char* kZeros[] = {
-      "zoom.stealth.max_touch_points", "zoom.stealth.canvas.edge_tolerance",
-      "zoom.stealth.text.system_quality", "zoom.stealth.text.freetype_hintstyle",
-      "zoom.stealth.text.freetype_antialias"};
-
-  nsCOMPtr<nsIFile> mArchive;
-};
-
 }  // namespace
 
 // Fullscreen at 175% on a 1600x1200 screen (capture r14 dpr1.75/1600x1200/a,
@@ -1614,7 +1524,8 @@ class StealthTestWholeDeclaration {
 // test stops at the gate and the red of the value is the one at 150%.
 TEST(StealthWindowGeometry, TheFullscreenWindowAt175IsTheDeclaredDeviceScreenNowHandsOver)
 {
-  StealthTestWholeDeclaration declared(1.75f, 907, 680, 1600, 1200, 1600, 1116);
+  gfx::StealthTestWholeDeclaration declared(1.75f, 907, 680, 1600,
+                                           1200, 1600, 1116);
   gfx::StealthDeclaredWindowState state;
   state.mFullscreen = true;
   state.mTopInner = LayoutDeviceIntSize(1600, 1200);
@@ -1631,7 +1542,8 @@ TEST(StealthWindowGeometry, TheFullscreenWindowAt175IsTheDeclaredDeviceScreenNow
 // RoundedToInt makes 2561: a window one pixel wider than the screen.
 TEST(StealthWindowGeometry, TheFullscreenWindowAt150IsTheDeclaredDeviceScreenNowHandsOver)
 {
-  StealthTestWholeDeclaration declared(1.5f, 1707, 960, 2560, 1440, 2560, 1368);
+  gfx::StealthTestWholeDeclaration declared(1.5f, 1707, 960, 2560,
+                                           1440, 2560, 1368);
   gfx::StealthDeclaredWindowState state;
   state.mFullscreen = true;
   state.mTopInner = LayoutDeviceIntSize(2560, 1440);
@@ -1641,3 +1553,180 @@ TEST(StealthWindowGeometry, TheFullscreenWindowAt150IsTheDeclaredDeviceScreenNow
   ASSERT_TRUE(d.isSome());
   EXPECT_EQ(d->mRect, LayoutDeviceIntRect(0, 0, 2560, 1440));  // before: 2561x1440
 }
+
+// No popup is smaller than the smallest window Windows lets a caption window
+// be, nor than the client area it shows plus its frame, whatever the page asked
+// for. The minimum is SM_CXMINTRACK x SM_CYMINTRACK at the five scales
+// (win32kfull 10.0.26100.9974); at scale 1 retail Firefox 159 on Windows reads
+// 136x180 after window.open(1x1) and 136x134 after resizeTo(1, 1).
+TEST(StealthWindowGeometry, APopupIsNeverSmallerThanWindowsAllows)
+{
+  const struct {
+    int32_t mBorder;
+    int32_t mPopupUi;
+    int32_t mClientTop;
+    int32_t mMinTrackWidth;
+    int32_t mMinTrackHeight;
+  } cases[] = {{8, 72, 31, 136, 39},
+               {9, 89, 38, 166, 47},
+               {11, 106, 45, 198, 56},
+               {12, 124, 52, 232, 64},
+               {13, 140, 58, 258, 71}};
+  const LayoutDeviceIntRect maximized(-8, -8, 1936, 1048);
+  const LayoutDeviceIntSize screen(1920, 1080);
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.mMinTrackWidth);
+    const gfx::StealthWindowFrame frame{
+        c.mBorder,    1, c.mPopupUi, c.mClientTop, c.mMinTrackWidth,
+        c.mMinTrackHeight};
+    gfx::StealthDeclaredWindowState state = Sized(LayoutDeviceIntSize(0, 0));
+    state.mPopup = true;
+    state.mPopupPosition = Some(LayoutDeviceIntPoint(4, 4));
+    state.mPopupOuter = Some(LayoutDeviceIntSize(1, 1));
+    const LayoutDeviceIntSize chrome(2 * c.mBorder, c.mPopupUi + c.mBorder);
+    // No client area yet: the track size, and the frame where it is taller.
+    EXPECT_EQ(
+        gfx::StealthDeclaredWindowDimensions(frame, maximized, screen, state)
+            .mRect.Size(),
+        LayoutDeviceIntSize(c.mMinTrackWidth,
+                            std::max(c.mMinTrackHeight, chrome.height)));
+  }
+  // Scale 1, the client area the XUL minimum of browser.xhtml leaves.
+  const gfx::StealthWindowFrame frame{8, 1, 72, 31, 136, 39};
+  gfx::StealthDeclaredWindowState state = Sized(LayoutDeviceIntSize(120, 100));
+  state.mPopup = true;
+  state.mPopupOuter = Some(LayoutDeviceIntSize(116, 180));
+  EXPECT_EQ(
+      gfx::StealthDeclaredWindowDimensions(frame, maximized, screen, state)
+          .mRect.Size(),
+      LayoutDeviceIntSize(136, 180));
+  state.mTopInner = LayoutDeviceIntSize(120, 54);
+  state.mPopupOuter = Some(LayoutDeviceIntSize(100, 100));
+  EXPECT_EQ(
+      gfx::StealthDeclaredWindowDimensions(frame, maximized, screen, state)
+          .mRect.Size(),
+      LayoutDeviceIntSize(136, 134));
+}
+
+// The main window restored from the maximized state (the client chose a
+// viewport), around that content. Retail Firefox 159 on Windows, a new profile
+// (RetailCaptures run 51382518687, restored-window): outer 1296x936 around
+// 1280x843 at scale 1, 1294x741 around 1280x649 at 1.25, 1167x611 around
+// 1153x531 at 1.5, 993x514 around 979x435 at 1.75, in CSS px. The bar above
+// the content is the normal one in the first two and the compact one, which
+// Firefox picks for a short window, in the last two.
+namespace {
+
+struct RestoredReading {
+  float mScale;
+  int32_t mBorder;
+  int32_t mNormalUi;
+  int32_t mCompactUi;
+  LayoutDeviceIntSize mInner;  // the content, device px
+  int32_t mUi;                 // the bar retail shows
+  int32_t mOuterCssWidth;
+  int32_t mOuterCssHeight;
+};
+
+const RestoredReading kRestored[] = {
+    {1.0f, 8, 85, 73, LayoutDeviceIntSize(1280, 843), 85, 1296, 936},
+    {1.25f, 9, 106, 91, LayoutDeviceIntSize(1600, 811), 106, 1294, 741},
+    {1.5f, 11, 127, 109, LayoutDeviceIntSize(1729, 797), 109, 1167, 611},
+    {1.75f, 12, 149, 128, LayoutDeviceIntSize(1728, 767), 128, 993, 514},
+};
+
+gfx::StealthWindowFrame RestoredFrameOf(const RestoredReading& aReading) {
+  // maximized_ui and the popup values are not read by the restored rule.
+  return gfx::StealthWindowFrame{aReading.mBorder,    1,
+                                 1,                   1,
+                                 1,                   1,
+                                 aReading.mNormalUi,  aReading.mCompactUi,
+                                 aReading.mScale};
+}
+
+gfx::StealthDeclaredDimensions RestoredDimensions(
+    const gfx::StealthWindowFrame& aFrame,
+    const gfx::StealthDeclaredWindowState& aState) {
+  return gfx::StealthDeclaredWindowDimensions(
+      aFrame, LayoutDeviceIntRect(-8, -8, 1936, 1048),
+      LayoutDeviceIntSize(1920, 1080), aState);
+}
+
+}  // namespace
+
+TEST(StealthWindowGeometry, TheRestoredWindowIsRetailsAtTheFourScales)
+{
+  for (const RestoredReading& r : kRestored) {
+    SCOPED_TRACE(r.mScale);
+    gfx::StealthDeclaredWindowState state = Sized(r.mInner);
+    state.mRestored = true;
+    const gfx::StealthDeclaredDimensions d =
+        RestoredDimensions(RestoredFrameOf(r), state);
+    EXPECT_EQ(d.mRect.TopLeft(), LayoutDeviceIntPoint(4, 4));
+    EXPECT_EQ(d.mRect.Size(),
+              r.mInner + LayoutDeviceIntSize(2 * r.mBorder, r.mUi + r.mBorder));
+    EXPECT_EQ(gfx::StealthCssOfDevice(d.mRect.Width(), r.mScale),
+              r.mOuterCssWidth);
+    EXPECT_EQ(gfx::StealthCssOfDevice(d.mRect.Height(), r.mScale),
+              r.mOuterCssHeight);
+    EXPECT_EQ(d.mClientOffset, LayoutDeviceIntPoint(r.mBorder, 0));
+    EXPECT_EQ(d.mChromeOffset, LayoutDeviceIntPoint(0, r.mUi));
+  }
+}
+
+// gUIDensity compacts a window when 36 / innerHeight > 0.05: 720 CSS px of
+// content plus normal bar is normal, one less is compact.
+TEST(StealthWindowGeometry, TheRestoredDensityTurnsAt720CssPx)
+{
+  const gfx::StealthWindowFrame frame = RestoredFrameOf(kRestored[0]);
+  gfx::StealthDeclaredWindowState state =
+      Sized(LayoutDeviceIntSize(1280, 720 - 85));
+  state.mRestored = true;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 85);
+  state.mTopInner.height -= 1;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 73);
+}
+
+// 640 CSS px of content fits both densities: 725 with the normal bar, 713 with
+// the compact one. The window keeps the bar it had, as Firefox does from the
+// inner height it reads, and leaves it only when the content no longer fits.
+TEST(StealthWindowGeometry, TheRestoredDensityInTheBandIsTheOneTheWindowHad)
+{
+  const gfx::StealthWindowFrame frame = RestoredFrameOf(kRestored[0]);
+  gfx::StealthDeclaredWindowState state =
+      Sized(LayoutDeviceIntSize(1280, 640));
+  state.mRestored = true;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 85);
+  state.mWasCompact = true;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 73);
+  state.mTopInner.height = 720 - 73;
+  EXPECT_EQ(RestoredDimensions(frame, state).mChromeOffset.y.value, 85);
+}
+
+// The restored state is the browser window's: a popup keeps its own declared
+// rect, fullscreen is the screen, and an out-of-process frame has no chrome
+// offset.
+TEST(StealthWindowGeometry, TheRestoredStateLeavesPopupsFullscreenAndFrames)
+{
+  const gfx::StealthWindowFrame frame = RestoredFrameOf(kRestored[0]);
+  gfx::StealthDeclaredWindowState state = Sized(kRestored[0].mInner);
+  state.mRestored = true;
+
+  gfx::StealthDeclaredWindowState bridged = state;
+  bridged.mBridged = true;
+  EXPECT_EQ(RestoredDimensions(frame, bridged).mChromeOffset,
+            LayoutDeviceIntPoint(0, 0));
+
+  gfx::StealthDeclaredWindowState fullscreen = state;
+  fullscreen.mFullscreen = true;
+  EXPECT_EQ(RestoredDimensions(frame, fullscreen).mRect,
+            LayoutDeviceIntRect(0, 0, 1920, 1080));
+
+  gfx::StealthDeclaredWindowState popup = state;
+  popup.mPopup = true;
+  gfx::StealthDeclaredWindowState notRestored = popup;
+  notRestored.mRestored = false;
+  EXPECT_EQ(RestoredDimensions(frame, popup).mRect,
+            RestoredDimensions(frame, notRestored).mRect);
+}
+

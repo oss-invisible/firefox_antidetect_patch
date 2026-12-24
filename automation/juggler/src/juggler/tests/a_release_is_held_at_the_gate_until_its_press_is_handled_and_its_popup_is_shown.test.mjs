@@ -70,13 +70,13 @@ function handler(code) {
     '_holdReleaseForItsPress', '_awaitBounded'];
   const methods = names.map(name => methodText(code, name)).join(',\n');
   const make = new Function('EventWatcher', '_stealthfoxHumanize', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler',
-    'POPUP_SHOWN_WAIT_MS', 'helper', 'PageTarget', 'return {\n' + methods + '\n};');
+    'POPUP_SHOWN_WAIT_MS', 'helper', 'PageTarget', 'ChromeUtils', 'return {\n' + methods + '\n};');
   class EventWatcher { dispose() {} }
   const fakeSetTimeout = (fn, ms) => { const t = {fn, ms}; timers.add(t); return t; };
   const fakeClearTimeout = t => { timers.delete(t); };
   const object = make(EventWatcher, {enabled: () => false}, fakeSetTimeout, fakeClearTimeout,
-    text => { log.push(text); }, () => {}, 1000,
-    {on: () => ({}), removeListeners() {}}, {Events: {DialogOpened: 'DialogOpened'}});
+    text => { log.push(text); }, () => {}, 1234,
+    {on: () => ({}), removeListeners() {}}, {Events: {DialogOpened: 'DialogOpened'}}, {now: () => 0});
   const door = {
     DEFAULT_MOUSE_POINTER_ID: 1,
     jugglerSendMouseEvent: (...args) => { sent.push(args[0]); return ids.shift(); },
@@ -85,6 +85,7 @@ function handler(code) {
   // The activation of the page: one chain, in the order of the calls.
   let chain = Promise.resolve();
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _ownEventIds: new Set(),
     _chromeHandledEvents: new Set(),
     _dragGestureWatcher: null,
@@ -204,9 +205,14 @@ test('the wait for the press is bounded at 5 s: the WARNING is printed, the rele
   const release = command('mouseup', 0);
   await settle();
   assert.deepEqual(sent, ['mousedown']);
-  const bound = [...timers].filter(t => t.ms === 5000);
-  assert.equal(bound.length, 1, 'the bound of 5 s is armed');
-  bound[0].fn();
+  for (let turn = 1; turn <= 5; turn++) {
+    const bound = [...timers].filter(t => t.ms === 1000);
+    assert.equal(bound.length, 1, 'turn ' + turn + ' of the bound of 5 s is armed');
+    assert.deepEqual(sent, ['mousedown'], 'the release is still held');
+    timers.delete(bound[0]);
+    bound[0].fn();
+    await settle();
+  }
   await Promise.all([press, release]);
   assert.deepEqual(sent, ['mousedown', 'mouseup'], 'the release goes on');
   assert.deepEqual(log, ['WARNING: the press of this release was not handled by the page within 5 s, the release goes on\n']);

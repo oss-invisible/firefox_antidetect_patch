@@ -31,7 +31,7 @@ of the source tree, never shipped. This script is the part of Mozilla's runner (
   prefs-summary  the verdicts and every difference of a prefs-out folder, as Markdown for the job's summary
   verify-asset  the published engine (`gh release download <tag>`, seal.json and the leg's archive) is the one the seal says: sha256 of the archive
   lock   (a person, on a machine that has the Mozilla tag in git) rewrite the lock: the files every test needs, and for each declared test the manifest of
-         Mozilla's folder and its head files, or, when a manifest of OURS lists the test (xpcshell-stealth.toml beside it in the series), the head files and the
+         Mozilla's folder and its head files, or, when a manifest of OURS lists the test (xpcshell-stealth.toml in its folder of the tree, in any feature), the head files and the
          support-files (`do_get_file` reads them beside the test) that manifest names and that are not ours; each with its sha256, computed from the blobs of the tag
 
 The files of OURS (the tests) come from the series checkout: `<series>/<group>/<folder>/src/<path of the test in the tree>`. Mozilla's come from the
@@ -155,6 +155,20 @@ def locate_test(series: Path, rel: str) -> Path:
     return found[0]
 
 
+def ours_folders(series: Path, folder: str) -> list:
+    """The folders of ours that are `folder` (a path in the tree): `<src>/<folder>` of every feature. One folder of the tree is spread over the series
+    (a test in one feature, the manifest that lists it in another), and the export puts them back together."""
+    return [src / folder for src in series_srcs(series)]
+
+
+def ours_file(series: Path, rel: str):
+    """The file of ours at `rel` (a path in the tree) in whichever feature has it, or None when none does; two features with it is an error."""
+    found = [p for p in (src / rel for src in series_srcs(series)) if p.is_file()]
+    if len(found) > 1:
+        raise ValueError("%s: %d files in the series (%s), at most one is needed" % (rel, len(found), ", ".join(str(p) for p in found)))
+    return found[0] if found else None
+
+
 XPCSHELL_DIRS = ("unit", "xpcshell")
 
 
@@ -166,7 +180,7 @@ def is_xpcshell_dir(parts) -> bool:
 
 def discover(series: Path) -> list:
     """The xpcshell tests of OURS in the series, computed from the checkout: every `test_*.js` / `test_*.mjs` of `<group>/<folder>/src/` that is in an
-    xpcshell folder (see is_xpcshell_dir), or whose folder holds an `xpcshell*.toml` of ours. The series' src holds only the files a feature ADDS (what
+    xpcshell folder (see is_xpcshell_dir), or whose folder holds an `xpcshell*.toml` of ours (in any feature). The series' src holds only the files a feature ADDS (what
     it modifies is in hooks.patch), so each one is ours. Paths in the tree, sorted."""
     found = set()
     for src in series_srcs(series):
@@ -176,7 +190,7 @@ def discover(series: Path) -> list:
             if path.suffix not in (".js", ".mjs") or path.name.endswith(".sys.mjs") or not path.is_file():
                 continue
             rel = path.relative_to(src)
-            if is_xpcshell_dir(rel.parts[:-1]) or any(path.parent.glob("xpcshell*.toml")):
+            if is_xpcshell_dir(rel.parts[:-1]) or any(any(f.glob("xpcshell*.toml")) for f in ours_folders(series, rel.parent.as_posix())):
                 found.add(rel.as_posix())
     return sorted(found)
 
@@ -678,16 +692,22 @@ def manifest_entry(manifest_text: str, name: str) -> dict:
     return entry
 
 
-def our_manifest_entry(source: Path, name: str):
-    """The entry of `name` in an `xpcshell*.toml` of OURS beside the test in the series (xpcshell-stealth.toml: a feature's own manifest, registered by its
-    moz.build), as manifest_entry reads it; None when none of ours lists the test (then the folder's manifest is Mozilla's, from the lock)."""
-    for manifest in sorted(Path(source).parent.glob("xpcshell*.toml")):
-        data = tomllib.loads(manifest.read_text(encoding="utf-8"))
-        if name in data:
-            entry = dict(data.get("DEFAULT", {}))
-            entry.update(data[name])
-            return entry
-    return None
+def our_manifest_entry(series: Path, rel: str):
+    """The entry of the test `rel` (a path in the tree) in an `xpcshell*.toml` of OURS in its folder of the tree, whichever feature of the series has the
+    manifest (xpcshell-stealth.toml: a manifest of ours, registered by its moz.build), as manifest_entry reads it; None when none of ours lists the test
+    (then the folder's manifest is Mozilla's, from the lock). Two manifests of ours that list it is an error."""
+    folder, name = Path(rel).parent.as_posix(), Path(rel).name
+    listing = []
+    for ours in ours_folders(series, folder):
+        for manifest in sorted(ours.glob("xpcshell*.toml")):
+            data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+            if name in data:
+                entry = dict(data.get("DEFAULT", {}))
+                entry.update(data[name])
+                listing.append((manifest, entry))
+    if len(listing) > 1:
+        raise ValueError("%s is listed by %d manifests of ours (%s), one is needed" % (rel, len(listing), ", ".join(str(m) for m, _ in listing)))
+    return listing[0][1] if listing else None
 
 
 def head_files(entry: dict) -> list:
@@ -1036,8 +1056,8 @@ def run_file(binary, series: Path, support: Path, work: Path, modules: Path, rel
         source = locate_test(series, rel)
         folder = Path(rel).parent.as_posix()
         name = Path(rel).name
-        # The manifest that lists the test: one of ours beside it in the series (xpcshell-stealth.toml), else Mozilla's xpcshell.toml of the folder (the lock).
-        entry = our_manifest_entry(source, name)
+        # The manifest that lists the test: one of ours in its folder of the tree, in any feature (xpcshell-stealth.toml), else Mozilla's xpcshell.toml of the folder (the lock).
+        entry = our_manifest_entry(series, rel)
         ours = entry is not None
         if entry is None:
             manifest = support / folder / "xpcshell.toml"
@@ -1049,9 +1069,9 @@ def run_file(binary, series: Path, support: Path, work: Path, modules: Path, rel
         stage.mkdir(parents=True, exist_ok=True)
         heads = []
         for head in head_files(entry):
-            # a head file of ours is beside the test in the series; Mozilla's is in the support folder
-            origin = source.parent / head
-            if not origin.is_file():
+            # a head file of ours is in the test's folder of the tree, in any feature of the series; Mozilla's is in the support folder
+            origin = ours_file(series, folder + "/" + head)
+            if origin is None:
                 origin = support / folder / head
             if not origin.is_file():
                 raise FileNotFoundError("head file %s/%s of the manifest is in neither the series nor the support folder: the lock lacks it (run `lock`)" % (folder, head))
@@ -1061,8 +1081,8 @@ def run_file(binary, series: Path, support: Path, work: Path, modules: Path, rel
             # the support files of a manifest of ours sit beside the test as in the objdir's _tests/xpcshell/<folder> (do_get_file reads them there): ours from the
             # series, Mozilla's (locked, sha256 from the tag) from the support folder
             for support_name in support_files(entry):
-                origin = source.parent / support_name
-                if not origin.is_file():
+                origin = ours_file(series, folder + "/" + support_name)
+                if origin is None:
                     origin = support / folder / support_name
                 if not origin.is_file():
                     raise FileNotFoundError("support file %s/%s of the manifest is in neither the series nor the support folder: the lock lacks it (run `lock`)" % (folder, support_name))
@@ -1270,15 +1290,15 @@ def lock_files(repo: str, tag: str, items: list) -> dict:
     wanted += [MODULES_DIR + "/" + n for n in listing if n not in MODULES_SKIP and _git(repo, "cat-file", "-t", "%s:%s/%s" % (tag, MODULES_DIR, n)).strip() == b"blob"]
     for name in json.loads(blob(PROFILES_DIR + "/profiles.json"))[PROFILE_NAME]:
         wanted.append("%s/%s/user.js" % (PROFILES_DIR, name))
-    for folder, name, ours, our_dir in items:
+    for folder, name, ours, our_dirs in items:
         if ours is None:
             manifest = folder + "/xpcshell.toml"
             wanted.append(manifest)
             entry = manifest_entry(blob(manifest).decode("utf-8"), name)
             wanted += ["%s/%s" % (folder, h) for h in head_files(entry)]
         else:
-            # the heads and the support files of a manifest of ours: the ones that sit beside the test in the series are ours and are not locked
-            wanted += ["%s/%s" % (folder, h) for h in head_files(ours) + support_files(ours) if not (our_dir and (Path(our_dir) / h).is_file())]
+            # the heads and the support files of a manifest of ours: the ones the series has in the test's folder are ours and are not locked
+            wanted += ["%s/%s" % (folder, h) for h in head_files(ours) + support_files(ours) if not any((Path(d) / h).is_file() for d in our_dirs or ())]
     return {path: hashlib.sha256(blob(path)).hexdigest() for path in sorted(set(wanted))}
 
 
@@ -1287,8 +1307,9 @@ def lock_cmd(repo: str, series: Path, list_path: Path, out: Path) -> int:
     tag = upstream(series)["mozilla_tag"]
     items = []
     for rel in declared["files"]:
-        source = locate_test(series, rel)
-        items.append((Path(rel).parent.as_posix(), Path(rel).name, our_manifest_entry(source, Path(rel).name), source.parent))
+        locate_test(series, rel)
+        folder = Path(rel).parent.as_posix()
+        items.append((folder, Path(rel).name, our_manifest_entry(series, rel), ours_folders(series, folder)))
     files = lock_files(repo, tag, items)
     write_lf(Path(out), json.dumps({"mozilla_tag": tag, "files": files}, indent=1) + "\n")
     print("lock: %d files at %s -> %s" % (len(files), tag, out))

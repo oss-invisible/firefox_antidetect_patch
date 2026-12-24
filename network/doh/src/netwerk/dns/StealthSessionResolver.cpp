@@ -19,7 +19,6 @@
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Services.h"
 #include "mozilla/StaticMutex.h"
-#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/net/DNS.h"
@@ -30,11 +29,8 @@
 #include "nsIObserverService.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
-#include "nsIStandardURL.h"
-#include "nsIURIMutator.h"
 #include "nsIURI.h"
 #include "nsIXPConnect.h"
-#include "nsNetCID.h"
 #include "nsNetUtil.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -72,8 +68,7 @@ nsIDNSService::DNSFlags StealthResolverFlags(nsIDNSService::DNSFlags aFlags,
       (aFlags & ~nsIDNSService::RESOLVE_TRR_MODE_MASK) | mode);
 }
 
-// The host name of the DoH server, as TRRService::MaybeBootstrap reads it from
-// the service's URI.
+// The host name of the DoH server, read from the service's URI.
 static bool HostIsTRRServer(TRRService* aService, const nsACString& aHost) {
   nsAutoCString uri;
   aService->GetURI(uri);
@@ -81,11 +76,7 @@ static bool HostIsTRRServer(TRRService* aService, const nsACString& aHost) {
     return false;
   }
   nsCOMPtr<nsIURI> url;
-  nsresult rv =
-      NS_MutateURI(NS_STANDARDURLMUTATOR_CONTRACTID)
-          .Apply(&nsIStandardURLMutator::Init, nsIStandardURL::URLTYPE_STANDARD,
-                 443, uri, nullptr, nullptr, nullptr)
-          .Finalize(url);
+  nsresult rv = NS_NewURI(getter_AddRefs(url), uri);
   if (NS_FAILED(rv) || !url) {
     return false;
   }
@@ -116,11 +107,6 @@ static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
   if (!service) {
     return StealthLookupRoute::kNotOurs;
   }
-  nsAutoCString roads;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_roads();
-    roads = *declared;
-  }
   // Only the DoH request itself asks for "TRR disabled" for the name of its
   // server, so any other request is not worth reading the server's URI for.
   if ((aFlags & nsIDNSService::RESOLVE_TRR_MODE_MASK) ==
@@ -128,7 +114,8 @@ static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
       HostIsTRRServer(service, aHost)) {
     return StealthLookupRoute::kTheDoHServer;
   }
-  return StealthContextHasProxy(aAttrs.mUserContextId, roads)
+  return StealthContextHasProxy(aAttrs.mUserContextId,
+                                StealthDeclaredRoads())
              ? StealthLookupRoute::kSessionDoH
              : StealthLookupRoute::kNativeResolver;
 }
@@ -150,17 +137,6 @@ bool StealthLookupGoesToSessionDoH(const nsACString& aHost,
                                    nsIDNSService::DNSFlags aFlags) {
   return RouteOfLookup(aHost, aAttrs, aFlags) ==
          StealthLookupRoute::kSessionDoH;
-}
-
-// The session never restricts the family of a lookup: aType and aAf are the
-// contract of the two lines of hook and are neither read nor written here. Only
-// the request mode is the session's. The gtest
-// TestStealthSessionResolver.AStandardLookupOfAContextWithoutIPv6KeepsItsFamily
-// protects this contract: it fails if the hook ever writes the family.
-void StealthApplySessionFlags(const nsACString& aHost,
-                              const OriginAttributes& aAttrs, uint16_t aType,
-                              nsIDNSService::DNSFlags* aFlags, uint16_t* aAf) {
-  *aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags);
 }
 
 // The reason is a connection failure that the server did not answer and the
@@ -189,7 +165,7 @@ bool StealthSessionShouldRetryTRR(nsIRequest::TRRMode aMode,
       aFirstAttemptStatus == NS_ERROR_DEFINITIVE_UNKNOWN_HOST) {
     return false;
   }
-  // Authentication of the proxy is Mozilla's own retry, right after the hook.
+  // The proxy authentication errors are StealthSessionRetriesAfterProxyAuth's, which the hook asks first.
   if (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
       aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) {
     return false;
@@ -226,15 +202,10 @@ Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,
   if (aMode != nsIRequest::TRR_ONLY_MODE || !aTrrServer.IsEmpty()) {
     return Nothing();
   }
-  nsAutoCString roads;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_roads();
-    roads = *declared;
-  }
   const Maybe<OriginAttributes> context =
       StealthTRRContextOfSuffix(aOriginSuffix);
   const uint32_t contextId = context ? context->mUserContextId : 0;
-  if (!StealthContextHasProxy(contextId, roads)) {
+  if (!StealthContextHasProxy(contextId, StealthDeclaredRoads())) {
     return Nothing();
   }
   return Some(contextId);
@@ -266,6 +237,22 @@ already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
   return builder.Finish();
 }
 
+// The DoH of the road of a context did not answer a lookup that is not tried again: Juggler is told, and confirms the road again
+// (TargetRegistry.js, confirmTheDoHOfARoadThatFailed), as Mozilla confirms its DoH again after a failure (RetryTRRConfirm). The
+// lookup is completed on the resolver's thread, the observers are of the main one.
+void TellTheDoHFailed(uint32_t aContextId) {
+  NS_DispatchToMainThread(NS_NewRunnableFunction(
+      "mozilla::net::TellTheDoHFailed", [aContextId]() {
+        if (nsCOMPtr<nsIObserverService> observers =
+                mozilla::services::GetObserverService()) {
+          nsAutoString data;
+          data.AppendInt(aContextId);
+          observers->NotifyObservers(nullptr, "stealth-doh-lookup-failed",
+                                     data.get());
+        }
+      }));
+}
+
 bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             const nsACString& aTrrServer,
                             const nsACString& aOriginSuffix,
@@ -283,10 +270,32 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
   TRRSkippedReason reasonA;
   TRRSkippedReason reasonAAAA;
   StealthTRRQueryReasons(aQuery, &reasonA, &reasonAAAA);
-  return StealthSessionShouldRetryTRR(aMode, aTrrServer.IsEmpty(),
-                                      context.isSome(), aTrrAttempts,
-                                      aFirstAttemptStatus, aChannelStatus, aAf,
-                                      reasonA, reasonAAAA);
+  const bool again = StealthSessionShouldRetryTRR(
+      aMode, aTrrServer.IsEmpty(), context.isSome(), aTrrAttempts,
+      aFirstAttemptStatus, aChannelStatus, aAf, reasonA, reasonAAAA);
+  // Not for a name the server answered for. A reason of the family the lookup did not ask for is unset.
+  if (!again && context && NS_FAILED(aFirstAttemptStatus) &&
+      aFirstAttemptStatus != NS_ERROR_DEFINITIVE_UNKNOWN_HOST &&
+      (IsConnectionFailedTRRSkipReason(reasonA) ||
+       IsConnectionFailedTRRSkipReason(reasonAAAA))) {
+    TellTheDoHFailed(*context);
+  }
+  return again;
+}
+
+Maybe<bool> StealthSessionRetriesAfterProxyAuth(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, int32_t aTrrAttempts,
+    nsresult aFirstAttemptStatus, nsresult aChannelStatus) {
+  if ((aChannelStatus != NS_ERROR_PROXY_UNAUTHORIZED &&
+       aChannelStatus != NS_ERROR_PROXY_AUTHENTICATION_FAILED) ||
+      StealthSessionContextOfLookup(aMode, aTrrServer, aOriginSuffix)
+          .isNothing()) {
+    return Nothing();
+  }
+  const Maybe<OriginAttributes> owner = StealthTRRContextOfSuffix(aOriginSuffix);
+  return Some(aTrrAttempts <= 1 && NS_FAILED(aFirstAttemptStatus) &&
+              !(owner && StealthContextIsClosed(owner->mUserContextId)));
 }
 
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,
@@ -299,16 +308,11 @@ bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, nsILoadInfo* aLoadInfo) 
   if (aIsTRRServiceChannel) {
     return true;
   }
-  nsAutoCString roads;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_roads();
-    roads = *declared;
-  }
   // A load info is always there for a channel; a missing one is the default
   // context, which the registry answers for (the entry "*" or "0").
   return StealthProxyIsMandatory(
       false, aLoadInfo ? aLoadInfo->GetOriginAttributes().mUserContextId : 0,
-      roads);
+      StealthDeclaredRoads());
 }
 
 bool StealthTRRProxyAnswerRefused(nsIProxyInfo* aProxyInfo) {

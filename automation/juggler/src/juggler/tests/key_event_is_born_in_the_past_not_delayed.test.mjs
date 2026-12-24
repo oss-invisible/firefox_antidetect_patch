@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
+import { Services, TASK_HELPER, manualTasks } from './_task.mjs';
 
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TREE = path.join(JUGGLER, '..');
@@ -49,7 +50,7 @@ const methodSource = bodyOf(agentSource, 'async _dispatchKeyEvent(');
 const methodCode = strip(methodSource);
 
 // the real method, with the timers it could reach replaced by ones that record
-function agent() {
+function agent(services = Services) {
   const timers = [];
   const calls = [];
   const tip = {
@@ -60,8 +61,8 @@ function agent() {
   };
   class KeyboardEvent { constructor(type, init) { this.type = type; this.init = init; } }
   const frame = {textInputProcessor: () => tip, domWindow: () => ({KeyboardEvent, browsingContext: {top: {id: PAGE}}})};
-  const make = new Function('setTimeout', 'return {\n' + methodSource + '\n};');
-  const object = make((...args) => { timers.push(args); });
+  const make = new Function('setTimeout', 'Services', 'return {\n' + TASK_HELPER + ',\n' + methodSource + '\n};');
+  const object = make((...args) => { timers.push(args); }, services);
   object._frameTree = {mainFrame: () => frame};
   const gate = new gateScope.__StrokeBirth({now: () => 0, sleep: () => new Promise(() => {})});
   object._inputGate = () => gate;
@@ -72,46 +73,60 @@ function agent() {
 const PAGE = 7;
 const base = {keyCode: 65, code: 'KeyA', key: 'a', repeat: false, location: 0};
 
-test('no timer on the key path of _dispatchKeyEvent; the one await is the wait of an event of a stroke that is early', () => {
+test('no timer on the key path of _dispatchKeyEvent; it awaits an event of a stroke that is early, and the task it sends in', () => {
   assert.doesNotMatch(methodCode, /setTimeout|setInterval|requestAnimationFrame|new Promise/);
   const awaits = methodCode.match(/\bawait\b/g) || [];
-  assert.equal(awaits.length, 1, 'one await, in the branch of a command that must wait');
+  assert.equal(awaits.length, 2, 'the wait of a command that must wait, and the task of the key');
   assert.match(methodCode, /if \(ticket\.mustWait\(\)\)\s*await ticket\.due\(\);/);
+  assert.match(methodCode, /await this\._inATaskOfItsOwn\(\(\) => \{/);
+  assert.doesNotMatch(strip(TASK_HELPER), /setTimeout|setInterval|requestAnimationFrame|await/);
 });
 
-test('a keydown with a latency: declared, then delivered, in the same turn', () => {
-  const {object, timers, calls} = agent();
-  const promise = object._dispatchKeyEvent({...base, type: 'keydown', latency: 40});
-  // not awaited: the processor was already called, no timer was asked for
+test('a keydown with a latency: declared, then delivered, in the same task', async () => {
+  const q = manualTasks();
+  const {object, timers, calls} = agent(q.Services);
+  const sent = object._dispatchKeyEvent({...base, type: 'keydown', latency: 40});
+  assert.deepEqual(calls, [], 'nothing before the task');
+  q.runOne();   // one task only: the three calls below are made in it
+  // declared, delivered and taken back, and no timer was asked for
   assert.deepEqual(calls.map(c => c[0]), ['setNextKeyLatency', 'keydown', 'setNextKeyLatency']);
   assert.deepEqual(calls[2].slice(1), [0], 'taken back after the key');
   assert.deepEqual(calls[0].slice(1), [40, PAGE], 'the latency the key is born with');
   assert.equal(calls[1].length, 3, 'keydown(event, flags): its own signature is untouched');
   assert.equal(timers.length, 0);
-  return promise;
+  assert.equal(q.tasks.length, 0, 'and no second task');
+  await sent;
 });
 
-test('a keyup with a latency: declared, then delivered, in the same turn', () => {
-  const {object, timers, calls} = agent();
-  const promise = object._dispatchKeyEvent({...base, type: 'keyup', latency: 12.5});
+test('a keyup with a latency: declared, then delivered, in the same task', async () => {
+  const q = manualTasks();
+  const {object, timers, calls} = agent(q.Services);
+  const sent = object._dispatchKeyEvent({...base, type: 'keyup', latency: 12.5});
+  assert.deepEqual(calls, [], 'nothing before the task');
+  q.runOne();   // one task only: the three calls below are made in it
   assert.deepEqual(calls.map(c => c[0]), ['setNextKeyLatency', 'keyup', 'setNextKeyLatency']);
   assert.deepEqual(calls[2].slice(1), [0]);
   assert.deepEqual(calls[0].slice(1), [12.5, PAGE]);
   assert.equal(calls[1].length, 3, 'keyup(event, flags)');
   assert.equal(timers.length, 0);
-  return promise;
+  assert.equal(q.tasks.length, 0, 'and no second task');
+  await sent;
 });
 
-test('a keydown with text goes through commitCompositionWith, born in the past too', () => {
-  const {object, timers, calls} = agent();
-  const promise = object._dispatchKeyEvent({...base, type: 'keydown', text: 'é', latency: 25});
+test('a keydown with text goes through commitCompositionWith, born in the past too', async () => {
+  const q = manualTasks();
+  const {object, timers, calls} = agent(q.Services);
+  const sent = object._dispatchKeyEvent({...base, type: 'keydown', text: 'é', latency: 25});
+  assert.deepEqual(calls, [], 'nothing before the task');
+  q.runOne();   // one task only: the three calls below are made in it
   assert.deepEqual(calls.map(c => c[0]), ['setNextKeyLatency', 'commitCompositionWith', 'setNextKeyLatency']);
   assert.deepEqual(calls[2].slice(1), [0]);
   assert.deepEqual(calls[0].slice(1), [25, PAGE]);
   assert.equal(calls[1][1], 'é');
   assert.equal(calls[1].length, 3, 'commitCompositionWith(text, event)');
   assert.equal(timers.length, 0);
-  return promise;
+  assert.equal(q.tasks.length, 0, 'and no second task');
+  await sent;
 });
 
 test('no latency (absent, 0, negative): 0 is declared, the key keeps its construction stamp', async () => {
@@ -236,4 +251,47 @@ test('the latency is declared for the page: the id of the top-level browsing con
     await object._dispatchKeyEvent({...base, type: 'keydown', latency: 30});
     assert.deepEqual(calls, [[30, id], [0]]);
   }
+});
+
+// insertText is a text the keys do not carry: its composition events are born as a key is.
+function inserter(services = Services) {
+  const {object, timers, calls} = agent(services);
+  const insert = new Function('Services', 'return {\n' + bodyOf(agentSource, 'async _insertText(') + '\n};')(services);
+  object._insertText = insert._insertText;
+  return {object, timers, calls};
+}
+
+test('a text inserted with a latency: declared for the page, committed, taken back, in the same task', async () => {
+  const q = manualTasks();
+  const {object, timers, calls} = inserter(q.Services);
+  const sent = object._insertText({text: 'жё', latency: 25});
+  assert.deepEqual(calls, [], 'nothing before the task');
+  q.runOne();   // one task only
+  assert.deepEqual(calls, [['setNextKeyLatency', 25, PAGE], ['commitCompositionWith', 'жё'], ['setNextKeyLatency', 0]]);
+  assert.equal(timers.length, 0);
+  assert.equal(q.tasks.length, 0, 'and no second task');
+  await sent;
+});
+
+test('a text inserted with no latency declares 0', async () => {
+  for (const latency of [undefined, 0, -3]) {
+    const {object, calls} = inserter();
+    await object._insertText({text: 'x', latency});
+    assert.deepEqual(calls[0], ['setNextKeyLatency', 0, PAGE]);
+  }
+});
+
+test('the composition the processor commits for a text is born at the time of the scope', () => {
+  const code = strip(readTree('dom/base/TextInputProcessor.cpp'));
+  const body = bodyOf(code, 'nsresult TextInputProcessor::CommitCompositionInternal(');
+  assert.match(body, /CommitComposition\(status, aCommitString, StealthKeyBirthScope::StealthEventTime\(\)\)/);
+  assert.match(strip(readTree('dom/base/StealthInputEventBirth.h')), /static const WidgetEventTime\* StealthEventTime\(\)/);
+});
+
+test('insertText takes the latency and the stroke of a key command', () => {
+  const protocol = read('protocol/Protocol.js');
+  const at = protocol.indexOf("'insertText': {");
+  const params = protocol.slice(at, protocol.indexOf('},', at));
+  for (const field of ['latency', 'stroke', 'at'])
+    assert.match(params, new RegExp(field + ': t\\.Optional\\('), field);
 });

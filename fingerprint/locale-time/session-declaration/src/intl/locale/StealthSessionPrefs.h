@@ -96,26 +96,9 @@ void OrContainerLanguage(uint32_t aUserContextId, nsACString& aLanguage);
 // The session's language as one tag, or empty.
 void SessionLanguageTag(nsACString& aTag);
 
-// STEALTHFOX (firefox-50): the language the session declares is the language
-// of text that declares none, which picks the fonts of its language group
-// (nsFontCache, EncodingToLang, a canvas with no `lang`). It was the host's
-// regional settings, which nsLanguageAtomService::GetLocaleLanguage still
-// asks right after this when nothing is declared. Per process, not per
-// context: a second context with a language of its own keeps the session's
-// here, in its layout and its canvas alike.
-//
-// The session's language as a lowercase atom, or null when nothing is
-// declared. The caller holds nsLanguageAtomService::mLock for writing.
-already_AddRefed<nsAtom> SessionLocaleLanguage();
-
-// The regional-settings locales of the machine the session declares, in
-// LocaleService::GetRegionalPrefsLocales, before upstream asks the operating
-// system (OSPreferences::GetRegionalPrefsLocales): when a language is declared,
-// aRetVal is that language as the only entry and the answer is true, and the
-// operating system is not asked; when nothing is declared the answer is false,
-// aRetVal is left as it was and upstream's call, which stays as upstream wrote
-// it, runs. Same contract as that method on the declared path: success, with
-// the entry.
+// The head of OSPreferences::GetRegionalPrefsLocales: when a language is
+// declared, aRetVal is that language as the only entry and the answer is true,
+// so the operating system is not asked; else false with aRetVal as it was.
 bool StealthDeclaredRegionalPrefsLocales(nsTArray<nsCString>& aRetVal);
 
 // STEALTHFOX: whether a change from one Accept-Language list to another is a

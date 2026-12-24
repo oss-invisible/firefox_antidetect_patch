@@ -345,6 +345,16 @@ def _lists_dir(lines: list, n: int) -> bool:
     return False
 
 
+def _listed_by_toolkit(lines: list, name: str):
+    """widget/moz.build lists the directory of each toolkit as `DIRS += [toolkit]`: the platforms whose toolkit is `name` when such a statement
+    lists it, None when `name` is no toolkit or the file has no such statement."""
+    built = {p for p, toolkit in CONFIG_VALUES["MOZ_WIDGET_TOOLKIT"].items() if toolkit == name}
+    if not built or 'toolkit = CONFIG["MOZ_WIDGET_TOOLKIT"]' not in "\n".join(lines):
+        return None
+    places = [n for n, line in enumerate(lines) if re.search(r"\[\s*toolkit\s*\]", line) and _lists_dir(lines, n)]
+    return built & set().union(*[_moz_platforms(lines, n) for n in places]) if places else None
+
+
 def git_tree(source, tree: str):
     """A reader over `tree` (a tree id) of the Firefox repository at `source`: read(path) is the text of the file, None when the tree has none.
     None when `source` does not hold the tree. Read only: `git show`."""
@@ -391,6 +401,10 @@ def directory_platforms(read, directory: str) -> set:
                       if re.search(r"""["']/?(?:%s)["']""" % re.escape(name if above else here), line) and _lists_dir(lines, n)]
             if places:
                 hit = (above, set().union(*[_moz_platforms(lines, n) for n in places]))
+                break
+            built = _listed_by_toolkit(lines, name)
+            if built is not None:
+                hit = (above, built)
                 break
         if hit is None:
             here = posixpath.dirname(here)       # not listed from above: the directory may be listed one level up

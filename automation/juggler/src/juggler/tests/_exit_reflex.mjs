@@ -10,11 +10,10 @@
 // road of the entry, read as StealthRoadFrom reads `0=<entry>` (StealthRoute.cpp:20-135, 178-240):
 //   - a malformed entry throws (NS_ERROR_INVALID_ARG in the XPCOM method): an entry with ';' or '=', an unknown, empty or repeated
 //     token, more than one kind of proxy, or no family (v4 / v6:<address>), a bare `v6` and a `v6:` whose address is not an IPv6 address
-//     of an exit (isAnExitAddress) included; `doh-none` (the outcome of the confirmation of the DoH of the road) is a word like the others
-//     and changes no answer here: the engine takes the road of a DoH that does not answer in StealthRouteFor, not in this question;
+//     of an exit (isAnExitAddress) included; `doh-none` (the outcome of the confirmation of the DoH of the road) is a word like the others;
 //   - the direct line (no kind of proxy) answers false;
-//   - a name (aTheDoHServer false): true when the road accepts no address, for http and socks5; SOCKS4 never (StealthRoute.cpp:245,
-//     `address = socks4 || aRoad.mAddress`);
+//   - a name (aTheDoHServer false): true when the road accepts no address, or accepts both forms and its DoH did not answer, for http and
+//     socks5; SOCKS4 never (`address = socks4 || (aRoad.mAddress && !(aRoad.mDoHNone && aRoad.mName))`);
 //   - the DoH server (aTheDoHServer true): true unless SOCKS4 or the road has `address` and `v4` (StealthRoute.cpp:260);
 // and the sources of those values are the retail's: network.proxy.socks5_remote_dns true (StaticPrefList.yaml:16020), network.proxy.
 // socks_remote_dns false (StaticPrefList.yaml:16027-16030), the CONNECT that names the origin (nsHttpConnection.cpp:2055-2067).
@@ -29,7 +28,7 @@ const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const CONTRACT = '@mozilla.org/juggler/exit-reflex;1';
 
 const KINDS = ['http', 'socks4', 'socks5'];
-const WORDS = ['name', 'address', 'port80', 'v4', 'udp', 'doh-none'];
+const WORDS = ['name', 'address', 'v4', 'udp', 'doh-none'];
 
 // The address of `v6:<address>`: the rule of StealthRoadParseV6Address (netwerk/base/StealthRoute.cpp) on the addresses the tables of
 // the tests use: an IPv6 address in text, which is not the unspecified address, the loopback nor an IPv4-mapped one. The whole rule
@@ -71,7 +70,7 @@ export function nameGoesToTheProxy(entry, theDoHServer) {
   const socks4 = road.kind === 'socks4';
   if (theDoHServer)
     return !socks4 && !(road.address && road.v4);
-  return !(socks4 || road.address);
+  return !(socks4 || (road.address && !(road['doh-none'] && road.name)));
 }
 
 // The service of a test: `asked` is every question as [entry, theDoHServer]; `answer(entry, theDoHServer)` replaces the table when a test

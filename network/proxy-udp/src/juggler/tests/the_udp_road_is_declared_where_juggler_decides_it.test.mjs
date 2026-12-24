@@ -84,12 +84,9 @@ const http = (host, extra = {}) => {
 };
 
 // The service of the engine: records what it is asked to declare, and delivers what `delivery()` gives (a promise a test settles).
-// The observation of the exit is not what is asked about here: it is delivered at once.
 function fakeService(delivery = () => Promise.resolve(true)) {
   const declared = [];
   const service = {
-    observeLaunchExit() { return Promise.resolve(false); },
-    observeContextExit() { return Promise.resolve(false); },
     declareLaunchUdpRoad(info) { declared.push(['launch', info]); return delivery(); },
     declareContextUdpRoad(userContextId, hasOwn, info) { declared.push(['context', userContextId, hasOwn, info]); return delivery(); },
     // The connection to the DoH server of a context (nsIJugglerExitReflex.warmTheDoHOfAContext): not what this file is about, nothing to do.
@@ -190,7 +187,7 @@ test('a bypass list that covers the lookup\'s name declares no proxy: it is judg
 
 test('a road that no record applies to is declared with no proxy info, and what that means is the engine\'s to say', async () => {
   // The proxy type of the session is read where the kind is made (netwerk/socket/StealthPcUdpRoad.cpp, StealthPcUdpRoadDeclare), not here:
-  // no source of Juggler names it (system_proxy_is_off_by_default.test.mjs).
+  // no source of Juggler names it. The default of the type is held by netwerk/test/unit/test_stealth_system_proxy_is_off.js.
   const { declared, Cc } = fakeService();
   const { registry, newContext } = session(Cc);
   await registry.setNoBrowserProxy(roadOf());
@@ -255,17 +252,30 @@ test('the commands answer only after the service delivered the declaration, for 
   }
 });
 
-test('the command waits for both the observation of the exit and the declaration, whichever comes last', async () => {
-  const observation = deferred();
+test('the command waits for both the declaration and the confirmation of the DoH, whichever comes last', async () => {
+  const confirmation = deferred();
   const delivery = deferred();
   const { Cc } = fakeService(() => delivery.promise);
   const service = Cc[CONTRACT].getService(Ci.nsIJugglerExitReflex);
-  service.observeContextExit = () => observation.promise;
+  service.confirmTheDoHOfAContext = () => confirmation.promise;
   const answer = session(Cc).newContext('context-1').setProxy(socks('ctx.example', { v6: '2001:db8::1' }));
   delivery.resolve(true);
-  assert.equal(await settled(answer), false, 'the declaration is delivered, the observation is not');
-  observation.resolve(false);
+  assert.equal(await settled(answer), false, 'the declaration is delivered, the confirmation is not');
+  confirmation.resolve(true);
   assert.equal(await settled(answer), true);
+});
+
+test('the three handlers return the promise of the registry, with no await of their own', () => {
+  const handler = read('protocol/BrowserHandler.js');
+  const body = name => {
+    const start = handler.indexOf(`['Browser.${name}']`);
+    return handler.slice(start, handler.indexOf('\n  }\n', start));
+  };
+  assert.match(body('setBrowserProxy'), /return this\._targetRegistry\.setBrowserProxy\(\{/);
+  assert.match(body('setNoBrowserProxy'), /return this\._targetRegistry\.setNoBrowserProxy\(road\);/);
+  assert.match(body('setContextProxy'), /return browserContext\.setProxy\(\{/);
+  for (const name of ['setBrowserProxy', 'setNoBrowserProxy', 'setContextProxy'])
+    assert.doesNotMatch(body(name), /\bawait\b/, name);
 });
 
 test('a declaration that fails or is refused is no failure of the command: it is reported and the command answers', async () => {

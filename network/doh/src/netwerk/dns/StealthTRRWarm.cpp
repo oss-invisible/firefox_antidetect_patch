@@ -46,6 +46,7 @@ namespace mozilla::net {
 already_AddRefed<nsIEventTarget> StealthTRRWarmAccess::LookupTarget(TRRService* aService) { return aService->MainThreadOrTRRTarget(); }
 
 nsresult StealthTRRWarmAccess::CreateDoHChannel(nsIURI* aUri, nsIChannel** aResult) { return DNSUtils::CreateChannelHelper(aUri, aResult); }
+void StealthTRRWarmAccess::AddHostsName(TRRService* aService, const nsACString& aName) { aService->AddEtcHosts({nsCString(aName)}); }
 
 namespace {
 
@@ -260,8 +261,8 @@ class StealthDoHConfirmation final : public AHostResolver {
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(StealthDoHConfirmation, override)
 
  public:
-  StealthDoHConfirmation(uint32_t aUserContextId, const nsACString& aOriginSuffix, const nsACString& aConfirmationNS, uint32_t aTimeoutMs,
-                         nsIEventTarget* aTarget, std::function<void(bool)>&& aDone)
+  StealthDoHConfirmation(uint32_t aUserContextId, const nsACString& aOriginSuffix, const nsACString& aConfirmationNS,
+                         uint32_t aTimeoutMs, nsIEventTarget* aTarget, std::function<void(bool)>&& aDone)
       : mUserContextId(aUserContextId),
         mOriginSuffix(aOriginSuffix),
         mConfirmationNS(aConfirmationNS),
@@ -341,8 +342,8 @@ class StealthDoHConfirmation final : public AHostResolver {
 
 }  // namespace
 
-void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aTimeoutMs, const nsACString& aConfirmationNS,
-                                  std::function<void(bool)>&& aDone) {
+void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aTimeoutMs,
+                                  const nsACString& aConfirmationNS, std::function<void(bool)>&& aDone) {
   MOZ_ASSERT(NS_IsMainThread());
   TRRService* service = TRRService::Get();
   if (!service || aConfirmationNS.IsEmpty()) {
@@ -401,7 +402,8 @@ void StealthConfirmTheDoHOfAContext(uint32_t aUserContextId, std::function<void(
   // The TLS of the connection needs the security service, as for the warm: the connection manager initialises it for a speculative connection
   // asked on the main thread, and the request goes to the thread of the lookups.
   net_EnsurePSMInit();
-  StealthRunTheDoHConfirmation(aUserContextId, target, StaticPrefs::network_trr_request_timeout_ms(), confirmationNS, std::move(aDone));
+  StealthRunTheDoHConfirmation(aUserContextId, target, StaticPrefs::network_trr_confirmation_timeout_ms(), confirmationNS,
+                               std::move(aDone));
 }
 
 bool StealthTRRWarmConnect(nsIChannel* aChannel, nsHttpConnectionInfo* aConnInfo, uint32_t aCaps) {

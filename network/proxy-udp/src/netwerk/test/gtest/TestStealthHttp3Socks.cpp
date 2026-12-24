@@ -25,6 +25,7 @@
 #include "nsSOCKSUDPIOLayer.h"
 #include "nsTArray.h"
 #include "prio.h"
+#include "StealthPcUdpProxy.h"
 
 namespace mozilla::net {
 namespace {
@@ -61,15 +62,15 @@ struct Kit {
 TEST(StealthNsProxyInfoKinds, IsSOCKS5IsTrueForSocksAndSocks5Only)
 {
   Kit k;
-  EXPECT_TRUE(k.Proxy("socks")->IsSOCKS5());
+  EXPECT_TRUE(StealthIsSocks5(k.Proxy("socks")));
   nsProxyInfo* socks5 = k.Proxy("socks5");  // the same proxy said out loud; the service may not know the word
   if (socks5) {
-    EXPECT_TRUE(socks5->IsSOCKS5());
+    EXPECT_TRUE(StealthIsSocks5(socks5));
   }
   // The controls: the other kinds of proxy.
-  EXPECT_FALSE(k.Proxy("socks4")->IsSOCKS5());
-  EXPECT_FALSE(k.Proxy("http")->IsSOCKS5());
-  EXPECT_FALSE(k.Proxy("https")->IsSOCKS5());
+  EXPECT_FALSE(StealthIsSocks5(k.Proxy("socks4")));
+  EXPECT_FALSE(StealthIsSocks5(k.Proxy("http")));
+  EXPECT_FALSE(StealthIsSocks5(k.Proxy("https")));
 }
 
 TEST(StealthHttp3Socks, RoadCarriesHttp3OnlyWhenTheSocks5ProxyCarriesCoherentUdp)

@@ -4,9 +4,10 @@
 
 "use strict";
 
-const {AddonManager} = ChromeUtils.importESModule("resource://gre/modules/AddonManager.sys.mjs");
 const {XPIProvider} = ChromeUtils.importESModule("resource://gre/modules/addons/XPIProvider.sys.mjs");
 const {TargetRegistry, ianaZone} = ChromeUtils.importESModule("resource://gre/modules/juggler/TargetRegistry.js");
+const {readLocalStorage} = ChromeUtils.importESModule("resource://gre/modules/juggler/LocalStorageReader.js");
+const {writeLocalStorage, closeLocalStorageWriter} = ChromeUtils.importESModule("resource://gre/modules/juggler/LocalStorageWriter.js");
 const {applyPersonaLive} = ChromeUtils.importESModule("resource://gre/modules/juggler/PersonaLive.js");
 const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
 const {PageHandler} = ChromeUtils.importESModule("resource://gre/modules/juggler/protocol/PageHandler.js");
@@ -87,6 +88,7 @@ export class BrowserHandler {
   }
 
   dispose() {
+    closeLocalStorageWriter();
     helper.removeListeners(this._eventListeners);
     for (const [target, session] of this._attachedSessions)
       this._dispatcher.destroySession(session);
@@ -196,8 +198,8 @@ export class BrowserHandler {
     this._targetRegistry.browserContextForId(browserContextId).httpCredentials = nullToUndefined(credentials);
   }
 
-  // The three commands that decide an exit answer when the first observation of that exit is over (TargetRegistry.observeExit): they
-  // return its promise, which settles with no value, so that no page starts before.
+  // The three commands that decide an exit return the registry's promise, which settles with no value when the road is declared
+  // to the engine and its DoH is confirmed, so that no page starts before.
   async ['Browser.setBrowserProxy']({type, host, port, bypass, username, password, road}) {
     return this._targetRegistry.setBrowserProxy({ type, host, port, bypass, username, password, road });
   }
@@ -224,7 +226,8 @@ export class BrowserHandler {
   }
 
   ['Browser.setIgnoreHTTPSErrors']({browserContextId, ignoreHTTPSErrors}) {
-    this._targetRegistry.browserContextForId(browserContextId).setIgnoreHTTPSErrors(nullToUndefined(ignoreHTTPSErrors));
+    // The answer may be a promise: the confirmation of a DoH asked again (TargetRegistry.confirmTheDoHOfTheLaunchAgain).
+    return this._targetRegistry.browserContextForId(browserContextId).setIgnoreHTTPSErrors(nullToUndefined(ignoreHTTPSErrors));
   }
 
   ['Browser.setDownloadOptions']({browserContextId, downloadOptions}) {
@@ -283,10 +286,6 @@ export class BrowserHandler {
   async ['Browser.setUserAgentOverride']({browserContextId, userAgent}) {
     await this._targetRegistry.browserContextForId(browserContextId).setDefaultUserAgent(userAgent);
   }
-  async ['Browser.setBypassCSP']({browserContextId, bypassCSP}) {
-    await this._targetRegistry.browserContextForId(browserContextId).applySetting('bypassCSP', nullToUndefined(bypassCSP));
-  }
-
   async ['Browser.setJavaScriptDisabled']({browserContextId, javaScriptDisabled}) {
     await this._targetRegistry.browserContextForId(browserContextId).applySetting('javaScriptDisabled', nullToUndefined(javaScriptDisabled));
   }
@@ -304,8 +303,10 @@ export class BrowserHandler {
     this._targetRegistry.browserContextForId(browserContextId).setTimezoneOverride(nullToUndefined(timezoneId));
   }
 
-  async ['Browser.setTouchOverride']({browserContextId, hasTouch}) {
-    await this._targetRegistry.browserContextForId(browserContextId).setTouchOverride(nullToUndefined(hasTouch));
+  async ['Browser.setTouchOverride']({hasTouch}) {
+    // Nothing to override: the machine has its touch screen or has not.
+    if (hasTouch)
+      helper.requireTouchScreen();
   }
 
   async ['Browser.setDefaultViewport']({browserContextId, viewport}) {
@@ -331,6 +332,16 @@ export class BrowserHandler {
   ['Browser.getCookies']({browserContextId}) {
     const cookies = this._targetRegistry.browserContextForId(browserContextId).getCookies();
     return {cookies};
+  }
+
+  async ['Browser.getLocalStorage']({browserContextId, origins}) {
+    const {userContextId} = this._targetRegistry.browserContextForId(browserContextId);
+    return {origins: await readLocalStorage(userContextId, origins)};
+  }
+
+  async ['Browser.setLocalStorage']({browserContextId, origins}) {
+    const {userContextId} = this._targetRegistry.browserContextForId(browserContextId);
+    await writeLocalStorage(userContextId, origins);
   }
 
   async ['Browser.getInfo']() {

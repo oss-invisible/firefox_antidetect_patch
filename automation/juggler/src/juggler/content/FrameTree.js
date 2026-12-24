@@ -48,10 +48,6 @@ export class FrameTree {
 
     this._rootBrowsingContext = rootBrowsingContext;
 
-    this._browsingContextGroup = rootBrowsingContext.group;
-    if (!this._browsingContextGroup.__jugglerFrameTrees)
-      this._browsingContextGroup.__jugglerFrameTrees = new Set();
-    this._browsingContextGroup.__jugglerFrameTrees.add(this);
     this._isolatedWorlds = new Map();
     // The settings the client gave the docShells of this part of the page (Helper.applyDocShellSettings):
     // kept to be written to every docShell that comes after.
@@ -134,11 +130,15 @@ export class FrameTree {
         this.frameForBrowsingContext(browsingContext)?.setDeclaredLocale(tag);
       }, 'stealth-declared-language'),
       helper.addObserver((subject, topic, eventInfo) => {
-        const [type, jugglerEventId] = eventInfo.split(' ');
+        // A wheel notch says two words more: the CSS pixels it is worth and the browser it went to
+        // (StealthJugglerAck.h). The observer is the process's: another page's notch is not this page's.
+        const [type, jugglerEventId, pixels, browserId] = eventInfo.split(' ');
+        if (type === 'wheel' && +browserId !== this._rootBrowsingContext.browserId)
+          return;
         const id = +(jugglerEventId ?? '0');
         // The renderer's ack, restored with [B217]. The parent reads it, from every root of the page
         // (PageHandler._onPageInputEvent), and waits on the largest id acked.
-        this.emit(FrameTree.Events.InputEvent, { type, jugglerEventId: id });
+        this.emit(FrameTree.Events.InputEvent, type === 'wheel' ? { type, jugglerEventId: id, pixels: +pixels } : { type, jugglerEventId: id });
       }, 'juggler-mouse-event-hit-renderer'),
       helper.addProgressListener(webProgress, this, flags),
     ];
@@ -275,7 +275,7 @@ export class FrameTree {
     frame._onGlobalCreated();
   }
 
-  // The docShell settings (bypassCSP, interceptFileChooser) of every docShell of this tree that is here
+  // The docShell settings (interceptFileChooser) of every docShell of this tree that is here
   // now, and of every one that comes after.
   setDocShellSettings(settings) {
     Object.assign(this._docShellSettings, settings);
@@ -319,24 +319,6 @@ export class FrameTree {
 
   leaveCache() {
     this._cached = false;
-  }
-
-  allFramesInBrowsingContextGroup(group) {
-    const frames = [];
-    for (const frameTree of (group.__jugglerFrameTrees || [])) {
-      for (const frame of frameTree.frames()) {
-        try {
-          // Try accessing docShell and domWindow to filter out dead frames.
-          // This might happen for print-preview frames, but maybe for something else as well.
-          frame.docShell();
-          frame.domWindow();
-          frames.push(frame);
-        } catch (e) {
-          dump(`WARNING: unable to access docShell and domWindow of the frame[id=${frame.id()}]\n`);
-        }
-      }
-    }
-    return frames;
   }
 
   isPageReady() {
@@ -463,7 +445,6 @@ export class FrameTree {
     };
     const steps = [
       () => this._parkedWorkerIds.clear(),
-      () => this._browsingContextGroup.__jugglerFrameTrees.delete(this),
       () => this._wdm.removeListener(this._wdmListener),
       () => each(this._frameIdToFrame.values(), frame => frame.dispose()),
       () => each(this._workers.values(), worker => worker.dispose()),
@@ -1078,6 +1059,17 @@ class Frame {
     // la sandbox di serializzazione appartiene al documento, come i contesti
     this._serializationSandbox = null;
 
+    // The root of a frame that lives in another process than its parent starts on an initial about:blank that is
+    // still uncommitted: no script of the page sees it, and its global goes as soon as the document of the frame
+    // commits. Contexts made for it were told to the client, which could take one and lose it under its evaluate.
+    // The document that commits gets its own (_onGlobalCreated finds none here).
+    if (this._browsingContext === this._frameTree._rootBrowsingContext && this._browsingContext.parent &&
+        dw.document.isUncommittedInitialDocument) {
+      this._contextsOfGlobal = null;
+      this._commitInitialBlank();
+      return;
+    }
+
     // ⛔ THE "main" WORLD IS THE PAGE'S OWN GLOBAL, and stays so: the clients'
     // init scripts and bindings run here because the page must see them. The
     // caller's code does not: it runs in a 'caller' world the client declares
@@ -1094,12 +1086,8 @@ class Frame {
         this._createIsolatedContext(name);
       const executionContext = this._worldNameToContext.get(name);
       // Add bindings before evaluating scripts.
-      for (const [name, script] of world._bindings)
-        executionContext.addBinding(name, script);
-      for (const script of world._scriptsToEvaluateOnNewDocument) {
-        made.scriptsRun++;
-        executionContext.evaluateScriptSafely(script);
-      }
+      this._addBindings(executionContext, world);
+      this._runInitScripts(executionContext, world, made);
     }
 
     this._commitInitialBlank();
@@ -1132,15 +1120,23 @@ class Frame {
       if (!executionContext) {
         // A world declared that has no context here: it gets its bindings with it. The contexts that exist have theirs.
         executionContext = this._createIsolatedContext(name);
-        for (const [bindingName, script] of world._bindings)
-          executionContext.addBinding(bindingName, script);
+        this._addBindings(executionContext, world);
       }
-      for (const script of world._scriptsToEvaluateOnNewDocument) {
-        made.scriptsRun++;
-        executionContext.evaluateScriptSafely(script);
-      }
+      this._runInitScripts(executionContext, world, made);
     }
     this._commitInitialBlank();
+  }
+
+  _addBindings(executionContext, world) {
+    for (const [name, script] of world._bindings)
+      executionContext.addBinding(name, script);
+  }
+
+  _runInitScripts(executionContext, world, made) {
+    for (const script of world._scriptsToEvaluateOnNewDocument) {
+      made.scriptsRun++;
+      executionContext.evaluateScriptSafely(script);
+    }
   }
 
   _commitInitialBlank() {

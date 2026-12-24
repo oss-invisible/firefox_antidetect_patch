@@ -77,11 +77,11 @@ function fakePrefs() {
 const URI = 'https://mozilla.cloudflare-dns.com/dns-query';
 const BOOTSTRAP = '162.159.61.4';
 
-// The provider is the core's; the other three prefs are the engine's.
+// The provider is the core's; the other two prefs are the engine's.
 const DECLARED = ['network.trr.uri', 'network.trr.bootstrapAddr'];
 
 const ROADS = 'network.trr.stealth.roads';
-const FORMS = 'name,address,port80';
+const FORMS = 'name,address';
 
 // The entry of a road in the roads pref: the type of the proxy, the forms (all accepted here), `v4` unless the exit has none, `v6` only
 // when the exit has IPv6.
@@ -89,7 +89,7 @@ const V6 = '2001:db8::1';
 const entry = (key, { type = 'socks5', v4 = true, v6 = false } = {}) =>
   `${key}=${[type, FORMS, v4 ? 'v4' : null, v6 ? `v6:${V6}` : null].filter(Boolean).join(',')}`;
 // The entry of the direct line (Browser.setNoBrowserProxy with the road of the home line of these tests): no type.
-const DIRECT = '*=name,address,port80,v4';
+const DIRECT = '*=name,address,v4';
 
 // What the roads pref says, read back as the three lists the engine used to publish: the keys that have a proxy (`*` first, then the
 // ids ascending), and the ids of the contexts of their own whose entry lacks `v6`, or `v4`. The entries without a type are the direct line.
@@ -192,12 +192,11 @@ function session({ declared = true } = {}) {
   return { registry, prefs, newContext };
 }
 
-test('launch proxy only: the three prefs are user values and the proxy name is excluded', () => {
+test('launch proxy only: the two prefs are user values and the proxy name is excluded', () => {
   const { registry, prefs } = session();
   registry.setBrowserProxy(launch('gw.example'));
   assert.deepEqual(trr(prefs), {
     'network.trr.stealth.roads': entry('*', { v6: true }),
-    'network.trr.exclude-etc-hosts': false,
     'network.trr.excluded-domains': 'gw.example',
   });
   assert.equal(prefs.user.has('network.trr.mode'), false, 'no global mode');
@@ -212,7 +211,7 @@ test('context proxy only (launch without proxy): the session resolves by DoH too
   assert.equal(prefs.user.get(ROADS), `${DIRECT};${entry(context.userContextId)}`);
   assert.equal(proxiedOf(prefs), String(context.userContextId), 'only the context is proxied');
   assert.equal(lackingOf(prefs, 'v6'), String(context.userContextId), 'a proxy that does not say v6 has no IPv6 exit');
-  assert.equal(prefs.user.get('network.trr.exclude-etc-hosts'), false);
+  assert.equal(prefs.user.has('network.trr.exclude-etc-hosts'), false, 'the hosts file stays Mozilla\'s default');
   assert.equal(prefs.user.get('network.trr.excluded-domains'), 'ctx.example');
   assert.equal(prefs.user.has('network.trr.mode'), false, 'no global mode');
 });
@@ -298,7 +297,6 @@ test('a name the URL parser refuses keeps its lowercased form', () => {
 // A profile restarted with the previous session's engine-owned prefs.
 const STALE = () => ({
   'network.trr.stealth.roads': entry('*', { v6: true }),
-  'network.trr.exclude-etc-hosts': false,
   'network.trr.excluded-domains': 'old.example',
 });
 
@@ -309,7 +307,7 @@ test("a profile that still has the previous session's TRR prefs and a launch tha
   prefs.log.length = 0;
   registry.setNoBrowserProxy(roadOf());
   assert.deepEqual(trr(prefs), { [ROADS]: DIRECT });
-  assert.deepEqual(prefs.log.map(e => e[0]), ['set', 'clear', 'clear']);
+  assert.deepEqual(prefs.log.map(e => e[0]), ['set', 'clear']);
   assert.deepEqual(prefs.log.filter(([, name]) => DECLARED.includes(name)), []);
   assert.equal(prefs.user.get('network.trr.uri'), URI);
   assert.equal(prefs.user.get('network.trr.bootstrapAddr'), BOOTSTRAP);
@@ -323,7 +321,6 @@ test("a profile with the previous session's TRR prefs and a first setBrowserProx
   registry.setBrowserProxy(launch('new.example'));
   assert.deepEqual(trr(prefs), {
     'network.trr.stealth.roads': entry('*', { v6: true }),
-    'network.trr.exclude-etc-hosts': false,
     'network.trr.excluded-domains': 'new.example',
   });
   assert.deepEqual(prefs.log, [['set', 'network.trr.excluded-domains', 'new.example']],
@@ -414,12 +411,14 @@ test('a proxy the engine refuses touches no pref and does not lift the hold', ()
 test('a pref that cannot be written refuses the command and leaves the proxy unset', () => {
   const { registry, prefs, newContext } = session();
   registry.setNoBrowserProxy(roadOf());
-  prefs.setBoolPref = () => { throw new Error('NS_ERROR_FAILURE'); };
+  let thrown = 0;
+  prefs.setStringPref = () => { thrown++; throw new Error('NS_ERROR_FAILURE'); };
   const context = newContext('ctx-1');
   assert.throws(() => context.setProxy(proxy('c.example')), /NS_ERROR_FAILURE/);
   assert.equal(context._proxy, null, 'a proxy with no DoH behind it would leak the names');
   assert.throws(() => registry.setBrowserProxy(launch('gw.example')), /NS_ERROR_FAILURE/);
   assert.equal(registry._browserProxy, null);
+  assert.ok(thrown >= 1, 'the injected fault was reached: the sync still writes a string pref');
 });
 
 test('the sync is idempotent: it writes only the prefs whose value changes', () => {
@@ -449,14 +448,12 @@ test('the roads are the last pref written when DoH turns on and the first writte
   registry.setBrowserProxy(launch('gw.example'));
   assert.equal(prefs.log.at(-1)[1], ROADS);
   assert.equal(prefs.log.at(-2)[1], 'network.trr.excluded-domains', 'the names just before the roads');
-  assert.equal(prefs.log.at(-3)[1], 'network.trr.exclude-etc-hosts', 'the hosts file before that');
-  assert.equal(prefs.log.length, 3);
+  assert.equal(prefs.log.length, 2);
   prefs.log.length = 0;
   registry.setNoBrowserProxy(roadOf());
   assert.equal(prefs.log[0][1], ROADS);
-  assert.equal(prefs.log[1][1], 'network.trr.exclude-etc-hosts', 'the hosts file right after the roads');
-  assert.equal(prefs.log[2][1], 'network.trr.excluded-domains', 'the names after that');
-  assert.deepEqual(prefs.log.map(e => e[0]), ['set', 'clear', 'clear']);
+  assert.equal(prefs.log[1][1], 'network.trr.excluded-domains', 'the names right after the roads');
+  assert.deepEqual(prefs.log.map(e => e[0]), ['set', 'clear']);
 });
 
 // network.trr.mode is nobody's but the user's: the DoH service stays in mode 0
@@ -514,6 +511,17 @@ test('the engine never writes or clears the provider the core declared', () => {
   assert.match(proxiedOf(prefs), /^\d+$/, 'a context proxy is still present');
   assert.equal(prefs.user.get('network.trr.uri'), URI);
   assert.equal(prefs.user.get('network.trr.bootstrapAddr'), BOOTSTRAP);
+});
+
+// The hosts file of the machine is read as retail Firefox reads it: the pref that says so keeps Mozilla's default.
+test('the engine never writes or clears network.trr.exclude-etc-hosts', () => {
+  const { registry, prefs, newContext } = session();
+  registry.setBrowserProxy(launch('gw.example'));
+  newContext('ctx-1').setProxy(proxy('ctx.example'));
+  registry.setNoBrowserProxy(roadOf());
+  registry.setNoBrowserProxy(roadOf());
+  assert.ok(prefs.log.length > 0, 'the engine wrote nothing: the log does not see its writes');
+  assert.deepEqual(prefs.log.filter(([, name]) => name === 'network.trr.exclude-etc-hosts'), []);
 });
 
 test('with every proxy gone the names are cleared, the roads say the direct line and the provider stays', () => {
@@ -679,7 +687,7 @@ test('the family of the exit is in the roads when they say a context is proxied,
   other.setBrowserProxy(launch('gw.example'));
   otherPrefs.log.length = 0;
   other.setNoBrowserProxy(roadOf());
-  assert.deepEqual(otherPrefs.log.map(e => e[1]), [ROADS, 'network.trr.exclude-etc-hosts', 'network.trr.excluded-domains']);
+  assert.deepEqual(otherPrefs.log.map(e => e[1]), [ROADS, 'network.trr.excluded-domains']);
 });
 
 test('a write that throws puts the roads back, the families of the exits with them', () => {
@@ -745,12 +753,14 @@ test('the registry calls the one function at each event, before the hold lifts',
   const text = read('TargetRegistry.js');
   assert.match(text, /importESModule\('resource:\/\/gre\/modules\/juggler\/SessionRoute\.js'\)/);
   const between = (from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
-  const browserProxy = between('  setBrowserProxy(proxy) {', '  get browserProxyDecided()');
-  assert.ok(browserProxy.indexOf('this._deriveRoad()') > 0);
-  assert.ok(browserProxy.indexOf('this._deriveRoad()') < browserProxy.indexOf('this._decideBrowserProxy()'));
-  const noProxy = between('  setNoBrowserProxy(road) {', '  get browserProxyDecided()');
-  assert.ok(noProxy.indexOf('this._deriveRoad()') > 0);
-  assert.ok(noProxy.indexOf('this._deriveRoad()') < noProxy.indexOf('this._decideBrowserProxy()'));
+  for (const [from, to] of [
+    ['  setBrowserProxy(proxy) {', '  setNoBrowserProxy(road) {'],
+    ['  setNoBrowserProxy(road) {', '  _decideRoad(proxy, road, doh) {'],
+  ])
+    assert.ok(between(from, to).indexOf('this._decideRoad(') > 0, from);
+  const decideRoad = between('  _decideRoad(proxy, road, doh) {', '  // Whether the proxy of the default context');
+  assert.ok(decideRoad.indexOf('this._deriveRoad()') > 0);
+  assert.ok(decideRoad.indexOf('this._deriveRoad()') < decideRoad.indexOf('this._decideBrowserProxy()'));
   const contextProxy = between('  setProxy(proxy) {', '  setIgnoreHTTPSErrors(');
   assert.match(contextProxy, /this\._registry\._deriveRoad\(\)/);
   const destroy = between('  async destroy() {', '  async setServiceWorkersBlocked(');

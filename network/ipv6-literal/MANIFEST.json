@@ -3,8 +3,7 @@
   "netwerk/base/moz.build",
   "netwerk/base/nsSocketTransport2.cpp",
   "netwerk/base/nsSocketTransport2.h",
-  "netwerk/protocol/http/HttpConnectionUDP.cpp",
-  "netwerk/socket/nsSOCKSIOLayer.cpp"
+  "netwerk/protocol/http/HttpConnectionUDP.cpp"
  ],
  "added": {
   "juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs": "100644",
@@ -18,15 +17,15 @@
   "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "100644"
  },
  "sha256": {
-  "juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs": "87b74e2f4bd5cb0290fb20023caaf9750e1fa879060c470f23ab00ee471d4d57",
-  "juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs": "93281923cd468d2e71bf8c2e78229f3af7bbe9be453d0427d49d0745dea4de3d",
-  "netwerk/base/StealthExitFamily.cpp": "f23e2fbf4bda56c971476c07e45cb9fb53b9378b533ba8c88f74aed47182e759",
-  "netwerk/base/StealthExitFamily.h": "7eb87477f1c235e3dd79ac3465046c6fcb0f9b76d92d124d9d9618d9bbf4c3c9",
-  "netwerk/base/StealthIPv6Literal.cpp": "9e9e7fe57287d0622f92c68fbb7e684bfe8d349ffe12c2e720c0ffb3418d5e77",
-  "netwerk/base/StealthIPv6Literal.h": "9690e00a6819b3e5fd85f98ad470509f7540fb2fd293406c42a4464a721e8e5c",
-  "netwerk/test/gtest/TestStealthExitFamily.cpp": "0124b87a64d632b86332cf07b28267c9f6acbf56863807bc1844ea5e17c9c1c0",
-  "netwerk/test/gtest/TestStealthExitOfAContext.cpp": "70206678100cd25e976ba12869ed190e1f1d20ba80acf084cf53f0dade2a9853",
-  "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "59503fb016bc0eabae71569b7311fce51fd99f20f71e2d6631f057f2977c4b5e"
+  "juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs": "a9ef402deabc73c58b443f283ccbd45dc36fa156f511437d56e12d99ef9cc92e",
+  "juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs": "7ce478fe040006395d9dae40c61e65bc65c6a14968a423760de74ca84d70fcde",
+  "netwerk/base/StealthExitFamily.cpp": "d332ec2bb050c3e64b9bd1f0f3e6e580963de98023f66adbf9ea6ddbba261f6d",
+  "netwerk/base/StealthExitFamily.h": "de1fa53e16cad8b70f3855d24ea0f0544617d470518394b2dc6af026b7a6e709",
+  "netwerk/base/StealthIPv6Literal.cpp": "3032592c53b00881fa35eb0c8fb8ec07b51b605d3d3bb1d02812ead061e44a28",
+  "netwerk/base/StealthIPv6Literal.h": "72487afa82bd9095faf6e65bd6bc0bcf3549b596d8c4421ce64b2e6f33d03d29",
+  "netwerk/test/gtest/TestStealthExitFamily.cpp": "c7283c33f2afc8bb12921a6efefbec71d3e4c375644713f81615362c7b3e2cb0",
+  "netwerk/test/gtest/TestStealthExitOfAContext.cpp": "cbe822fbb988979d984af54cae4517fd621efdf028168459330e032295411172",
+  "netwerk/test/gtest/TestStealthIPv6Literal.cpp": "3f836a12d70f0262b391c23d181010c4c02ddf8b87d0b0db124b515953992e44"
  },
  "inventory": [
   {
@@ -83,24 +82,11 @@
    "prefs": [],
    "added": 3,
    "removed": 0,
-   "hunks": 2,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "the include block (after the include of StealthHttp3Socks.h); HttpConnectionUDP::InitCommon (the first statement, before mSocket is kept and before every bind)",
    "notes": "When the exit of the connection's user context has no IPv6, the UDP socket of an HTTP/3 connection that goes out of this machine directly (no proxy, not inside a tunnel) to a routable IPv6 peer is refused before it is bound: StealthUdpPeerRefused answers true and InitCommon returns NS_ERROR_CONNECTION_REFUSED, the answer of ErrorAccordingToNSPR for the OS's WSAENETUNREACH, so Happy Eyeballs takes the IPv4 address. Loopback, link-local, IPv4-mapped, multicast and the unspecified address are not refused, nor is any peer when the exit has IPv6."
-  },
-  {
-   "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
-   "category": "other",
-   "feature": "ipv6-literal-connect",
-   "prefs": [],
-   "added": 2,
-   "removed": 1,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "include of StealthIPv6Literal.h; nsSOCKSSocketInfo::ConnectToProxy (the connect to the proxy)",
-   "notes": "The layer's connect to its proxy goes through StealthHopConnect, which sends nothing and fails as a failed connect when the route rule refuses the hop, and otherwise is the layer's own connect. Mozilla's sub-expression and arguments stay inside our call."
   }
  ]
 }

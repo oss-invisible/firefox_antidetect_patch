@@ -23,10 +23,9 @@
  *     entry = key "=" token *("," token)
  *     key   = "*" | the userContextId, decimal
  *     token = http | socks4 | socks5      the TYPE of the proxy, at most one per entry
- *           | name | address | port80     the forms the proxy accepts
+ *           | name | address              the forms the proxy accepts
  *           | v4                         the exit has IPv4
  *           | v6:<address>               the exit has IPv6, and this is its address
- *           | udp                         the UDP of the exit is the one of its TCP
  *           | doh-none                    the DoH of the road did not answer its confirmation
  *
  * `*` is the road of the browser (the launch), every context without a proxy of
@@ -36,12 +35,12 @@
  * from the proxy (http and https: http; socks: socks5; socks4: socks4); the forms
  * come from `road.forms` (a token for `accepted`, none for `refused` and
  * `unmeasured`); `v4` and `v6:<address>` from `road.exit` (`v6` is the address
- * the core measured, or null for an exit with no IPv6: no token), `udp` when
- * `road.exit.udp` is `whole`. A typed entry with no form token (every form `refused` or
+ * the core measured, or null for an exit with no IPv6: no token). The UDP of the
+ * exit is no token: the datagrams follow the flag of the proxy info. A typed entry with no form token (every form `refused` or
  * `unmeasured`) is valid: it is the road nothing was measured on, and the
  * engine sends the NAME to the proxy, as the retail Firefox does. Only an entry
  * with no family is refused. The order is fixed (`*` first, then the ids
- * ascending; in an entry: type, name, address, port80, v4, v6, udp, doh-none), so equal
+ * ascending; in an entry: type, name, address, v4, v6, doh-none), so equal
  * states give equal strings.
  * `doh-none` is the one token that is not a fact of the road the client measured: it is the outcome of the confirmation of the
  * DoH of THAT road (nsIJugglerExitReflex.confirmTheDoHOfAContext, as Mozilla confirms its DoH in mode 2), written when the DoH
@@ -59,15 +58,15 @@
  * (the road of the browser and the proxy of every context, live or ended, with its
  * userContextId) and SessionRoute.deriveRoad calls it, as TargetRegistry asks
  * it at each event that changes the registry. At least one proxy: user values
- * for the three prefs below (exclude-etc-hosts, excluded-domains, roads). No
- * proxy: exclude-etc-hosts and excluded-domains are cleared and the browser
+ * for the two prefs below (excluded-domains, roads). No
+ * proxy: excluded-domains is cleared and the browser
  * is retail without proxy; roads still carries the direct entry of the browser
  * once its road is decided.
  *
  * Turning DoH on while network.trr.uri is empty (a build run by hand, no
  * declaration from the core) throws before any write, and the command that
  * changed the set is refused. A write that fails half way is rolled back to the
- * values the three prefs had, then the error is rethrown: the caller restores
+ * values the two prefs had, then the error is rethrown: the caller restores
  * the previous state, and the pref still says what the registry says.
  *
  * Order of the writes: turning on or changing (at least one proxy), roads goes
@@ -158,14 +157,10 @@ export function roadEntry(proxy, road, doh) {
     tokens.push('name');
   if (road.forms.address === 'accepted')
     tokens.push('address');
-  if (road.forms.port_80 === 'accepted')
-    tokens.push('port80');
   if (road.exit.v4)
     tokens.push('v4');
   if (typeof road.exit.v6 === 'string')
     tokens.push(`v6:${road.exit.v6}`);
-  if (road.exit.udp === 'whole')
-    tokens.push('udp');
   if (proxy && doh === 'none')
     tokens.push('doh-none');
   return tokens.join(',');
@@ -196,7 +191,7 @@ export function roadsFor(browserProxy, browserRoad, contexts, browserDoH) {
  * true when at least one proxy is present (the browser's or a context's); `roads`
  * is the value of the roads pref, empty when no road is known; `writes` is
  * [name, value] of the prefs to hold while a proxy is present, in the order they
- * are written (exclude-etc-hosts, excluded-domains, roads last), and empty with
+ * are written (excluded-domains, roads last), and empty with
  * no proxy.
  */
 export function trrStateFor(browserProxy, browserRoad, contexts, browserDoH) {
@@ -209,17 +204,15 @@ export function trrStateFor(browserProxy, browserRoad, contexts, browserDoH) {
     proxied: true,
     roads,
     writes: [
-      ['network.trr.exclude-etc-hosts', false],
       ['network.trr.excluded-domains', names.join(',')],
       [ROADS_PREF, roads],
     ],
   };
 }
 
-// The three prefs of the engine, roads first (the order a turn-off clears them in), each with a value of the kind it holds.
+// The two prefs of the engine, roads first (the order a turn-off clears them in), each with a value of the kind it holds.
 const ALL_PREFS = [
   [ROADS_PREF, ''],
-  ['network.trr.exclude-etc-hosts', false],
   ['network.trr.excluded-domains', ''],
 ];
 
@@ -247,7 +240,7 @@ function writeIfChanged(prefs, name, value) {
     writeUserValue(prefs, name, value);
 }
 
-// Back to the values the three prefs had (undefined = no user value), roads
+// Back to the values the two prefs had (undefined = no user value), roads
 // first. Best effort: the error that matters is the one that started the roll
 // back.
 function rollBack(prefs, before) {
@@ -274,7 +267,7 @@ function providerDeclared(prefs) {
  * command) and `contexts` (iterable of {userContextId, proxy}, one per context
  * with a proxy, live or ended), each with its `doh`; `browserDoH` is the one of
  * the browser (see the grammar on top: both are the token `doh-none` of an entry).
- * Idempotent. Throws when a pref cannot be written; the three prefs are then back
+ * Idempotent. Throws when a pref cannot be written; the two prefs are then back
  * at their values before the call, and the caller refuses the command that changed
  * the set.
  */
@@ -299,7 +292,6 @@ export function syncTrrPrefs(browserProxy, browserRoad, contexts, prefs = Servic
         writeIfChanged(prefs, ROADS_PREF, roads);
       else
         clear(ROADS_PREF);
-      clear('network.trr.exclude-etc-hosts');
       clear('network.trr.excluded-domains');
       return;
     }

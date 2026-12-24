@@ -1,19 +1,12 @@
 [
  {
-  "file": "dom/media/webrtc/jsapi/moz.build",
-  "function": "UNIFIED_SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "SOURCES += [\"StealthExitStunIceGlobals.cpp\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthDeclaredNetwork.AnAnswerToTheFirstRequestIsInTimeAndTheCommandAnswersTrue"
- },
- {
   "file": "dom/media/webrtc/transport/build/moz.build",
   "function": "EXPORTS.transport += [",
   "kind": "add",
   "form": "registration",
-  "line": "EXPORTS.transport += [\"../nr_stealth_network.h\", \"../StealthExitStun.h\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthDeclaredNetwork.OnlyAnExitWithIPv6AndAWayForUDPIsObserved"
+  "line": "EXPORTS.transport += [\"../nr_stealth_network.h\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "test": "gtest:StealthDeclaredNetwork.TheInterfaceListIsTheDeclarationOfTheEnvironment",
+  "why": "the header of the exit STUN left the EXPORTS line: the line changed, so its hand fields are asked again"
  },
  {
   "file": "dom/media/webrtc/transport/common.build",
@@ -80,19 +73,21 @@
   "function": "impl MDNSService {",
   "kind": "rewrite",
   "form": "wrap-expression",
-  "line": "        for addr in stealth_interface::stealth_note_first(addrs) {  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "line": "        for addr in stealth_interface::stealth_speak_through_first(&socket, addrs) {  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
   "removed": "        for addr in addrs {",
-  "test": "cargo:mdns_service::stealth_tests::stealth_the_first_interface_of_the_list_is_the_one_set_after_the_loop"
+  "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_hears_its_own_query",
+  "why": "one wrap of the loop's expression sets the multicast interface as the list goes into Mozilla's join loop (kind rewrite, form wrap-expression); the second hook after the loop is gone",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51523222451"
  },
  {
   "file": "dom/media/webrtc/transport/mdns_service/src/lib.rs",
   "function": "impl MDNSService {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "        stealth_interface::set_multicast_if(&socket);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_hears_its_own_query",
-  "anchor": "Mozilla's join loop `for addr in addrs { if let Err(err) = socket.join_multicast_v4(...) { warn!(...) } }`",
-  "why": "the call needs `socket`, a local of the constructor (the socket Mozilla has just configured); it follows the join loop so that the order of the two socket options is Mozilla's, and it takes the first interface that the loop line noted; a guard at the head of the function has no socket"
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "            let mdns_addr = stealth_interface::stealth_group_of(&socket, std::net::SocketAddr::from(([224, 0, 0, 251], port)));  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "removed": "            let mdns_addr = std::net::SocketAddr::from(([224, 0, 0, 251], port));",
+  "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51527850266"
  },
  {
   "file": "dom/media/webrtc/transport/moz.build",
@@ -107,92 +102,7 @@
   "function": "nrappkit copyright:",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"nr_stealth_network.h\"    // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthBindAddress(addr, &naddr)) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "if ((r = nr_transport_addr_to_praddr(addr, &naddr))) ABORT(r);",
-  "why": "naddr is the intermediate value that the family, the bind and the later GetSockName of Mozilla use"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "    if (StealthBindPortNotAvailable()) ABORT(R_ALREADY);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "the `if (status != PR_SUCCESS) {` of the bind in NrSocket::create",
-  "why": "the condition is the NSPR error that Mozilla bind left, read before Mozilla logs and aborts"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    if ((r = StealthDeclaredAddressKept(&my_addr_, addr, nr_praddr_to_transport_addr(&naddr, &my_addr_, addr->protocol, 1))))  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "removed": "    if ((r = nr_praddr_to_transport_addr(&naddr, &my_addr_, addr->protocol, 1)))",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthSocketAttachRefusedForTests(addr)) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "// Finally, register with the STS",
-  "why": "the position, right before the attach, is the point of the test"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthSocketAttached(&my_addr_, &stealth_own_port_, addr, rv);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "the `if (!NS_SUCCEEDED(rv)) {...}` block after stservice->AttachSocket in NrSocket::create",
-  "why": "a declared UDP host socket is registered as the last step, only after the attach worked"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::sendto(const void* msg, size_t len, int flags,",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  to = StealthOwnPeerToKernel(&my_addr_, to);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "int32_t status; (the locals of NrSocket::sendto)",
-  "why": "the destination is the value Mozilla nr_transport_addr_to_praddr converts next"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthOwnPeerFromKernel(&my_addr_, from);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "if ((r = nr_praddr_to_transport_addr(&nfrom, from, my_addr_.protocol, 0))) ABORT(r); in NrSocket::recvfrom",
-  "why": "the source address is the value Mozilla returns to the caller, rewritten once it is converted"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "void NrSocket::close() {",
-  "kind": "add",
-  "form": "notice",
-  "line": "  StealthOwnPortReleased(&my_addr_, &stealth_own_port_);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.h",
-  "function": "class NrSocket : public NrSocketBase, public nsASocketHandler {",
-  "kind": "add",
-  "form": "member",
-  "line": "  uint16_t stealth_own_port_ = 0;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "line": "#include \"nr_stealth_socket.h\"     // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
   "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind"
  },
  {
@@ -247,23 +157,6 @@
   "why": "the declared test network is set after the registry is initialised and before the environment of the test is read; nothing before it reads STEALTHFOX_WEBRTC_NETWORK, which is read only at gather"
  },
  {
-  "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp",
-  "function": "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"nr_stealth_addrs.h\"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthDeclaredNetwork.TheIPv6AddressTheBindingOfARealGatheringAnsweredIsKeptForTheExitAndTheHostAddressStaysTheRoads"
- },
- {
-  "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp",
-  "function": "static void nr_ice_srvrflx_stun_finished_cb(NR_SOCKET sock, int how, void *cb_ar",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "        nr_transport_addr_copy(&cand->addr, nr_stealth_exit_reflex_observed(cb_arg, &cand->u.srvrflx.stun->results.stun_binding_response.mapped_addr));  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "removed": "        nr_transport_addr_copy(&cand->addr, &cand->u.srvrflx.stun->results.stun_binding_response.mapped_addr);",
-  "test": "gtest:StealthDeclaredNetwork.TheIPv6AddressTheBindingOfARealGatheringAnsweredIsKeptForTheExitAndTheHostAddressStaysTheRoads"
- },
- {
   "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp",
   "function": "OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.",
   "kind": "add",
@@ -307,21 +200,5 @@
   "line": "    _status = nr_stealth_declared_addrs(addrs, maxaddrs, count);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
   "removed": "    _status = stun_getaddrs_filtered(addrs, maxaddrs, count);",
   "test": "gtest:StealthDeclaredNetwork.TheInterfaceListIsTheDeclarationOfTheEnvironment"
- },
- {
-  "file": "netwerk/ipc/PSocketProcess.ipdl",
-  "function": "child:",
-  "kind": "add",
-  "form": "registration",
-  "line": "  async StealthObserveExit(nsCString aServers, bool aRelay, nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass) returns (bool aObserved);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
- },
- {
-  "file": "netwerk/ipc/SocketProcessChild.h",
-  "function": "class SocketProcessChild final : public PSocketProcessChild {",
-  "kind": "add",
-  "form": "member",
-  "line": "  mozilla::ipc::IPCResult RecvStealthObserveExit(const nsACString& aServers, const bool& aRelay, const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass, StealthObserveExitResolver&& aResolve);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  }
 ]

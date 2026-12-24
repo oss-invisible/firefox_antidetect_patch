@@ -54,7 +54,7 @@ const { Helper } = load('Helper.js', {
 }, ['Helper']);
 
 const ROADS = 'network.trr.stealth.roads';
-const FORMS = 'name,address,port80';
+const FORMS = 'name,address';
 
 // The entry of a road in the roads pref: the type of the proxy, the forms (all accepted here), `v4` unless the exit has none, `v6` only
 // when the exit has IPv6.
@@ -62,7 +62,7 @@ const V6 = '2001:db8::1';
 const entry = (key, { type = 'socks5', v4 = true, v6 = false } = {}) =>
   `${key}=${[type, FORMS, v4 ? 'v4' : null, v6 ? `v6:${V6}` : null].filter(Boolean).join(',')}`;
 // The entry of the direct line (Browser.setNoBrowserProxy with the road of the home line of these tests): no type.
-const DIRECT = '*=name,address,port80,v4';
+const DIRECT = '*=name,address,v4';
 
 // What the roads pref says, read back as the lists the engine used to publish: the keys that have a proxy (`*` first, then the ids
 // ascending), and the ids of the contexts of their own whose entry lacks `v6`, or `v4`. The entries without a type are the direct line.
@@ -77,7 +77,6 @@ const lacking = (roads, token) => parsed(roads)
 const proxiedOf = prefs => proxied(prefs.user.get(ROADS));
 const lackingOf = (prefs, token) => lacking(prefs.user.get(ROADS), token);
 const NAMES = 'network.trr.excluded-domains';
-const ETC_HOSTS = 'network.trr.exclude-etc-hosts';
 
 // `fail.on(kind, name)` makes a write ('set') or a clear ('clear') throw.
 function fakePrefs() {
@@ -450,13 +449,12 @@ test('the list is written in the turn that stores the proxy: no lookup can fall 
   assertMatches(registry, prefs, 'after');
   // The names that a proxied context must not send over DoH are written before the roads.
   // The family of its exit is in the same entry, so the engine knows it when the roads say the context is proxied.
-  assert.deepEqual(prefs.log.map(e => e[1]), [ETC_HOSTS, NAMES, ROADS]);
+  assert.deepEqual(prefs.log.map(e => e[1]), [NAMES, ROADS]);
 });
 
-// A write that throws refuses the command and the registry goes back; the three
+// A write that throws refuses the command and the registry goes back; the two
 // prefs go back with it, whichever one failed.
 test('a pref write that throws: the proxy is refused and the list is what the restored registry says', async () => {
-  // exclude-etc-hosts is already false by then, so only the two prefs that change are written.
   for (const target of [NAMES, ROADS]) {
     const { registry, prefs, newContext } = session();
     registry.setNoBrowserProxy(roadOf());
@@ -487,7 +485,7 @@ test('a pref write that throws: the proxy is refused and the list is what the re
 });
 
 test('a pref write that throws on the first proxy leaves no entry of a proxy behind', () => {
-  for (const target of [ETC_HOSTS, NAMES, ROADS]) {
+  for (const target of [NAMES, ROADS]) {
     const { registry, prefs, newContext } = session();
     registry.setNoBrowserProxy(roadOf());
     const context = newContext('a');
@@ -502,7 +500,7 @@ test('a pref write that throws on the first proxy leaves no entry of a proxy beh
 
 test('a clear that throws while the last proxy leaves: the proxy stays and so do the roads', () => {
   // The roads are not cleared but written (the direct entry), and first: it is the write that fails for them.
-  for (const target of [ETC_HOSTS, NAMES, ROADS]) {
+  for (const target of [NAMES, ROADS]) {
     const { registry, prefs } = session();
     registry.setBrowserProxy(launch('gw.example'));
     const before = new Map(prefs.user);
@@ -541,12 +539,14 @@ test('every event that changes a proxy is wired to the one sync, and nothing els
   const text = read('TargetRegistry.js');
   const between = (from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
   for (const [from, to] of [
-    ['  setBrowserProxy(proxy) {', '  setNoBrowserProxy(road) {'],
-    ['  setNoBrowserProxy(road) {', '  // The proxy records present'],
+    ['  _decideRoad(proxy, road, doh) {', '  // Whether the proxy of the default context'],
     ['  setProxy(proxy) {', '  setIgnoreHTTPSErrors('],
     ['  async destroy() {', '  async setServiceWorkersBlocked('],
   ])
     assert.match(between(from, to), /_deriveRoad\(\)/, from);
+  // The two commands of the browser's road go through the one that derives it.
+  assert.match(between('  setBrowserProxy(proxy) {', '  setNoBrowserProxy(road) {'), /this\._decideRoad\(proxy, proxy\.road, /);
+  assert.match(between('  setNoBrowserProxy(road) {', '  _decideRoad(proxy, road, doh) {'), /this\._decideRoad\(null, road, undefined\)/);
   // _proxy is assigned in the constructor (null), in setProxy and in its roll back: nowhere else.
   const assigns = text.match(/\._proxy\s*=[^=]/g) || [];
   assert.equal(assigns.length, 3, `${assigns.length} assignments of ._proxy`);

@@ -584,11 +584,12 @@ def cases() -> list:
     declared = x.load_list(x.LIST)
     lock = x.load_lock(x.LOCK)
     folders = {Path(f).parent.as_posix() for f in declared["files"]}
-    add("the declared list has our nine xpcshell tests of the line and the minimum is their eighteen tasks (the launch counter's four, the branding chrome registry's three, the api keys' two and its observer's one, the hash completer's one, the hybrid xrays option's run_test, the generate mode's one, the speculative connection's one, and the timings behind a tunnel of the session's four)",
-        len(declared["files"]) == 9 and declared["min_tests"] == 18 and all(Path(f).name.startswith("test_stealth_") for f in declared["files"]))
+    add("the declared list has our ten xpcshell tests of the line and the minimum is their nineteen tasks (the launch counter's four, the branding chrome registry's three, the api keys' two and its observer's one, the hash completer's one, the hybrid xrays option's run_test, the generate mode's one, the speculative connection's one, and the timings behind a tunnel of the session's four, and the system proxy's one)",
+        len(declared["files"]) == 10 and declared["min_tests"] == 19 and all(Path(f).name.startswith("test_stealth_") for f in declared["files"]))
     # every xpcshell test that a HOOKS.json names (`"test": "xpcshell:<path>#<test>"`, read by tools/hook_tests_judge.py of main) has its file in the list
     hook_tests = ["chrome/test/unit/test_stealth_branding_chrome_registry.js#test_chrome_registry_serves_the_declared_branding_jar",
                   "js/xpconnect/tests/unit/test_stealth_hybrid_xrays_options.js#run_test",
+                  "netwerk/test/unit/test_stealth_system_proxy_is_off.js#test_the_default_reads_no_system_proxy_settings",
                   "netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin_and_one_outside_it_does_not",
                   "toolkit/components/urlformatter/tests/unit/test_stealth_apikeys.js#test_declared_keys",
                   "toolkit/components/urlformatter/tests/unit/test_stealth_apikeys_observer.js#test_declaration_after_init_enables_the_provider"]
@@ -788,7 +789,7 @@ def cases() -> list:
         seen = json.loads(cap.read_text(encoding="utf-8"))
         add("layout Mozilla: the test is listed by the folder's xpcshell.toml of the tag; its head file comes from the support folder, its prefs and environment from that manifest",
             code == 0 and [Path(h).name for h in seen["evals"]["_HEAD_FILES"]] == ["head_x.js"] and 'user_pref("demo.number", 3);' in seen["prefs"]
-            and seen["env"]["EXTRA_FROM_MANIFEST"] == "yes" and x.our_manifest_entry(t.series / "grp/fold/src/dir/unit/test_declared.js", "test_declared.js") is None)
+            and seen["env"]["EXTRA_FROM_MANIFEST"] == "yes" and x.our_manifest_entry(t.series, "dir/unit/test_declared.js") is None)
 
     tmp, t = tree({"test_declared.js": PASSING}, minimum=2)
     with tmp:
@@ -806,7 +807,7 @@ def cases() -> list:
             [Path(h).name for h in seen["evals"]["_HEAD_FILES"]] == ["head_ours.js", "head_x.js"] and seen["problems"] == [])
         add("layout ours: discovery finds the test (it is in a unit folder and beside a manifest of ours), and the list that has it is the set",
             x.discover(t.series) == ["dir/unit/test_declared.js"] and x.check_list(t.series, ["dir/unit/test_declared.js"]) == []
-            and x.our_manifest_entry(unit / "test_declared.js", "test_declared.js")["prefs"] == ["ours.number=7"])
+            and x.our_manifest_entry(t.series, "dir/unit/test_declared.js")["prefs"] == ["ours.number=7"])
 
     # a test in a folder that is not named unit/xpcshell is found by the manifest of ours beside it, in both layouts it must be in the list
     tmp, base = series_with([S + "w/tests/test_odd_name.js", S + "w/tests/xpcshell-stealth.toml", S + "x/tests/test_odd_name2.js"])
@@ -856,6 +857,26 @@ def cases() -> list:
             code == 1 and any("data/*.bin" in e and "plain file name" in e for e in result["files"][0]["errors"])
             and all(refused(n) for n in ("../x.p12", "!/x.p12", "/x.p12", "a\\\\b")) and x.support_files({"support-files": ["a.p12", "b.txt"]}) == ["a.p12", "b.txt"])
 
+    # one folder of the tree spread over two features: the test in one, the manifest of ours that lists it (with its head and support files) in another
+    tmp, t = tree({"test_declared.js": PASSING}, minimum=2)
+    with tmp:
+        other = t.series / "grp" / "other" / "src" / "dir" / "unit"
+        other.mkdir(parents=True)
+        (other / "xpcshell-stealth.toml").write_text(OURS_TOML + 'support-files = ["ours.dat"]\n', encoding="utf-8")
+        (other / "head_ours.js").write_text("// a head file of ours, in another feature\n", encoding="utf-8")
+        (other / "ours.dat").write_bytes(b"ours")
+        cap = Path(tmp.name) / "capture-split.json"
+        code, result, _, _ = t.run(capture=cap)
+        seen = json.loads(cap.read_text(encoding="utf-8"))
+        add("layout ours, two features: the manifest of ours and its head and support files are read from another feature",
+            code == 0 and 'user_pref("ours.number", 7);' in seen["prefs"] and 'user_pref("demo.number", 3);' not in seen["prefs"]
+            and [Path(h).name for h in seen["evals"]["_HEAD_FILES"]] == ["head_ours.js", "head_x.js"] and "ours.dat" in seen["cwd_files"])
+        unit = t.series / "grp" / "fold" / "src" / "dir" / "unit"
+        (unit / "xpcshell-stealth.toml").write_text(OURS_TOML, encoding="utf-8")
+        code, result, _, _ = t.run()
+        add("layout ours, two features: two manifests of ours that list one test are red",
+            code == 1 and any("listed by 2 manifests of ours" in e for e in result["files"][0]["errors"]))
+
     # the lock, from a real git repository with a tag, for both layouts
     def git_repo(files):
         tmp_ = tempfile.TemporaryDirectory()
@@ -884,11 +905,11 @@ def cases() -> list:
         with tempfile.TemporaryDirectory() as ours_dir:
             (Path(ours_dir) / "head_ours.js").write_text("// ours\n", encoding="utf-8")
             entry = {"head": "head_ours.js head_x.js"}
-            mine = x.lock_files(repo, "T1", [("dir/unit", "test_declared.js", entry, ours_dir)])
+            mine = x.lock_files(repo, "T1", [("dir/unit", "test_declared.js", entry, [ours_dir])])
             add("lock, layout ours: the head file of Mozilla's that the manifest of ours names is locked, the head file of ours (beside the test in the series) is not, and the folder's xpcshell.toml is not needed",
                 "dir/unit/head_x.js" in mine and "dir/unit/head_ours.js" not in mine and "dir/unit/xpcshell.toml" not in mine and x.HARNESS in mine)
             (Path(ours_dir) / "ours.dat").write_text("ours\n", encoding="utf-8")
-            with_support = x.lock_files(repo, "T1", [("dir/unit", "test_declared.js", {"head": "head_x.js", "support-files": ["data.bin", "ours.dat"]}, ours_dir)])
+            with_support = x.lock_files(repo, "T1", [("dir/unit", "test_declared.js", {"head": "head_x.js", "support-files": ["data.bin", "ours.dat"]}, [ours_dir])])
             add("lock, layout ours: the support-file of Mozilla's that the manifest of ours names is locked, the one of ours (beside the test in the series) is not",
                 "dir/unit/data.bin" in with_support and "dir/unit/ours.dat" not in with_support and "dir/unit/head_x.js" in with_support)
             add("lock, layout Mozilla: the support-files of Mozilla's own manifest are not locked (its tests run as they do today)", "dir/unit/data.bin" not in moz)

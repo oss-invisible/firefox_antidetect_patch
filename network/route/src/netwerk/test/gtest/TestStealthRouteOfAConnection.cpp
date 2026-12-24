@@ -26,14 +26,13 @@ using namespace stealth_connect_test;
 TEST(StealthConnectTarget, TheRouteOfAConnectionIsTheRoadOfItsContextForItsDestination)
 {
   PrefGuard roads("network.trr.stealth.roads",
-                  nsDependentCString("1=http,name,port80,v4;"
-                                     "2=socks5,name,address,port80,v4,v6:2001:db8::1;"
+                  nsDependentCString("1=http,name,v4;"
+                                     "2=socks5,name,address,v4,v6:2001:db8::1;"
                                      "3=socks4,v4;"
                                      "4=v4"));
   Kit k;
-  // A name through an HTTP proxy on a names-only road: held, and told the name; the session resolves.
+  // A name through an HTTP proxy on a names-only road: held, and told the name.
   StealthRoute name = StealthRouteOfConnection(k.ConnInContext(k.Proxy("http"), "origin.test", 1));
-  EXPECT_EQ(name.mResolver, StealthRouteResolver::kSessionDoH);
   EXPECT_TRUE(name.mHoldForLookup);
   EXPECT_TRUE(name.mNameToProxy);
   EXPECT_FALSE(name.mAddressV4);
@@ -60,16 +59,12 @@ TEST(StealthConnectTarget, TheRouteOfAConnectionIsTheRoadOfItsContextForItsDesti
   // An entry with no kind: the direct line, with the families the entry says. No entry and no "*": the direct line too, with the families of
   // the context (the launch's). The system resolves and nothing waits.
   StealthRoute entryWithNoKind = StealthRouteOfConnection(k.ConnInContext(k.Proxy("http"), "origin.test", 4));
-  EXPECT_EQ(entryWithNoKind.mResolver, StealthRouteResolver::kSystem);
   EXPECT_FALSE(entryWithNoKind.mHoldForLookup);
   EXPECT_FALSE(entryWithNoKind.mNameToProxy);
-  EXPECT_TRUE(entryWithNoKind.mFamilyV4);
   EXPECT_FALSE(entryWithNoKind.mFamilyV6);
   StealthRoute noRoad = StealthRouteOfConnection(k.ConnInContext(k.Proxy("http"), "origin.test", 9));
-  EXPECT_EQ(noRoad.mResolver, StealthRouteResolver::kSystem);
   EXPECT_FALSE(noRoad.mHoldForLookup);
   EXPECT_FALSE(noRoad.mNameToProxy);
-  EXPECT_EQ(noRoad.mFamilyV4, StealthContextHasIPv4(9));
   EXPECT_EQ(noRoad.mFamilyV6, StealthContextHasIPv6(9));
   // A malformed registry is the unmeasured road of the kind of the proxy of the connection info, with the families of the launch.
   PrefGuard malformed("network.trr.stealth.roads", "0=garbage"_ns);
@@ -80,10 +75,8 @@ TEST(StealthConnectTarget, TheRouteOfAConnectionIsTheRoadOfItsContextForItsDesti
   };
   for (const Row& row : {Row{"http", true, true}, Row{"https", true, true}, Row{"socks", true, true}, Row{"socks4", false, false}}) {
     StealthRoute route = StealthRouteOfConnection(k.Conn(k.Proxy(row.mType), "origin.test"));
-    EXPECT_EQ(route.mResolver, StealthRouteResolver::kSessionDoH) << row.mType;
     EXPECT_EQ(route.mHoldForLookup, row.mHold) << row.mType;
     EXPECT_EQ(route.mNameToProxy, row.mNameToProxy) << row.mType;
-    EXPECT_EQ(route.mFamilyV4, StealthContextHasIPv4(0)) << row.mType;
     EXPECT_EQ(route.mFamilyV6, StealthContextHasIPv6(0)) << row.mType;
   }
 }

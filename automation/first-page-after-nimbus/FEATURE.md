@@ -37,6 +37,12 @@ and in xpcshell, where there is no window.
   - Juggler's own command-line handler: its category name is shared with the remote agent, so a handler of ours would be one more entry in a category the remote agent owns, and it would not tell the end of onStartup.
   - A promise on every command: it is wider than needed; only the command that creates a window has an order to keep.
 
+## Shape
+
+chosen: hooks=2 files=2 removed=0 conflicts=0; a wrap of the `await` of `onStartup` in `ExperimentAPI.sys.mjs`: hooks=2 files=2 removed=1 conflicts=0; why the wrap rewrites a line of Mozilla, which conflicts when that line changes, while the line added after the `try` block also runs when `onStartup` fails.
+
+The numbers of the other shape are an estimate: the same two files, with one line of Mozilla rewritten. At a port each line goes back after the end of the wait it reports. It falls if `FirstStartup.init` or `ExperimentAPI` no longer end at those two places.
+
 ## Our own files
 
 - `juggler/StealthFirstPage.sys.mjs`: `stealthFirstStartupEnded(state)` and `stealthExperimentManagerStarted()` (the anchors), `stealthBeforeFirstWindow()` and `stealthAfterWindow()` (the waits).

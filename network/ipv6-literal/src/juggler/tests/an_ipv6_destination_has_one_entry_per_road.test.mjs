@@ -2,7 +2,7 @@
 // StealthExitFamily.cpp), each at ONE entry, as the retail Firefox receives the answer from the OS. Behind a SOCKS
 // proxy the destination fails locally, as on a host with no IPv6 route, the same as a direct one:
 //
-//   TCP  every PR_Connect of a transport is StealthConnect (nsSocketTransport2.cpp, the hop of the SOCKS layer);
+//   TCP  every PR_Connect of a transport is StealthConnect (nsSocketTransport2.cpp); the address of a proxy is not a destination and is not judged;
 //   UDP  the one UDP socket a page's HTTP/3 opens is HttpConnectionUDP's, and its guard is the first statement
 //        of InitCommon (before any bind);
 //
@@ -76,7 +76,7 @@ const OPEN_SITES = {
   'netwerk/protocol/http/HttpConnectionUDP.cpp': [1, 'udp', 'the UDP socket of a page\'s HTTP/3 connection: the guard is the first statement of InitCommon'],
   'netwerk/base/nsUDPSocket.cpp': [1, 'udp', 'the implementation of nsIUDPSocket; it is reached by the creators below only (HttpConnectionUDP: guarded; the chrome UDPSocket; the proxied UDP layers)'],
   'netwerk/socket/nsUDPSocketProvider.cpp': [1, 'none', 'the plain UDP socket provider of a socket transport with the "udp" type; a page cannot ask for one (no transport type reaches it from a page)'],
-  'netwerk/socket/nsSOCKSIOLayer.cpp': [2, 'none', 'a probe socket (the family of the proxy, the system\'s IPv6 support) that is closed at once; the hop to the proxy is StealthHopConnect'],
+  'netwerk/socket/nsSOCKSIOLayer.cpp': [2, 'none', 'a probe socket (the family of the proxy, the system\'s IPv6 support) that is closed at once; the hop to the proxy is the layer\'s own connect, the road to the user\'s proxy, not judged'],
   'netwerk/socket/nsSOCKSSocketProvider.cpp': [3, 'tcp', 'the socket of a SOCKS transport: the socket the transport connects with StealthConnect (the destination behind the proxy is judged by the route rule, and fails locally when the exit has no IPv6)'],
   'netwerk/socket/nsSOCKSUDPIOLayer.cpp': [1, 'none', 'the TCP control connection of a SOCKS5 UDP association to the proxy the context is given, never a destination a page chooses'],
   'security/manager/ssl/nsNSSIOLayer.cpp': [1, 'tcp', 'the TLS socket of a transport (type "ssl"): the transport connects it with StealthConnect'],
@@ -89,7 +89,6 @@ const OPEN_SITES = {
   'dom/network/UDPSocket.cpp': [1, 'none', 'the UDPSocket interface is [ChromeOnly] (UDPSocket.webidl), with a pref that is off'],
   'dom/network/UDPSocketParent.cpp': [1, 'none', 'the parent of the chrome UDPSocket'],
   'dom/network/TCPSocket.cpp': [1, 'none', 'TCPSocket exists for the system principal only (ShouldTCPSocketExist); a transport all the same'],
-  'dom/media/webrtc/transport/StealthExitStun.cpp': [1, 'none', 'the UDP socket of the observation of the exit (StealthExitStunSocket::create): it is what finds out whether the exit has an IPv6 address, toward the STUN servers of the registry and never a destination a page chooses; through the proxy of the context when there is one'],
   'dom/media/webrtc/transport/nr_socket_prsock.cpp': [2, 'declared', 'WebRTC candidates: the interfaces and their family are the declared network\'s (nr_stealth_network), never the host\'s'],
 };
 
@@ -106,7 +105,7 @@ test('every site that opens a socket or creates a transport is judged: a new one
 // A connect starts here.
 const CONNECTS = /\bPR_Connect\(/g;
 const CONNECT_SITES = {
-  'netwerk/base/StealthIPv6Literal.cpp': [1, 'the wrapper itself: the one PR_Connect of a transport'],
+  'netwerk/base/StealthIPv6Literal.cpp': [2, 'the wrapper itself: the one PR_Connect of a transport, judged for a destination and plain for the road to an HTTP or HTTPS proxy'],
   'netwerk/base/nsUDPSocket.cpp': [1, 'nsUDPSocket::Connect of a UDP socket: only the creators of nsUDPSocket reach it (the chrome UDPSocket, the proxied UDP layers); a connected UDP socket of HTTP/3 is never given a peer by it'],
   'netwerk/socket/nsSOCKSUDPIOLayer.cpp': [1, 'the connection of a SOCKS5 UDP association to its proxy'],
   'netwerk/base/PollableEvent.cpp': [1, 'the wake-up pipe, the loopback of this machine'],
@@ -117,9 +116,10 @@ const CONNECT_SITES = {
 test('every PR_Connect is judged: the one of a transport is the wrapper, the others are not a page\'s destination', () => {
   const found = sitesOf(CONNECTS);
   assert.deepEqual(found, Object.fromEntries(Object.entries(CONNECT_SITES).map(([file, [n]]) => [file, n])));
-  // The other roads of a connect, which go through a layer's method, are the SOCKS hop (the wrapper) and the TLS layer's
-  // pass-through to the layer below, which the transport's own connect started.
-  assert.match(read('netwerk/socket/nsSOCKSIOLayer.cpp'), /status = StealthHopConnect\(this, fd->lower->methods->connect\)\(fd->lower, &prProxy, mTimeout\);  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)/);
+  // The other roads of a connect, which go through a layer's method, are the SOCKS layer's connect to its proxy (the
+  // road to the user's proxy, as Mozilla wrote it) and the TLS layer's pass-through to the layer below, which the
+  // transport's own connect started.
+  assert.match(read('netwerk/socket/nsSOCKSIOLayer.cpp'), /status = fd->lower->methods->connect\(fd->lower, &prProxy, mTimeout\);\n/);
 });
 
 test('TCP: every connect of nsSocketTransport2.cpp is StealthConnect, and ConnectContinue only continues it', () => {
@@ -154,7 +154,7 @@ test('UDP: the only nsIUDPSocket created under netwerk/protocol is HttpConnectio
   const lines = init.split('\n');
   const statements = lines.slice(lines.findIndex(l => l.endsWith('bool isInTunnel) {')) + 1);
   assert.ok(statements[0].includes(HOOK), 'the guard is the first statement');
-  assert.equal(statements[0], `  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED;  // ${HOOK}`);
+  assert.equal(statements[0], `  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_CONNECTION_REFUSED, mErrorBeforeConnect, mSocket);  // ${HOOK}`);
   // Before any use of the socket: the bind is InitWithAddress.
   assert.ok(init.indexOf('StealthUdpPeerRefused(') < init.indexOf('mSocket = aSocket;'));
   assert.ok(init.indexOf('StealthUdpPeerRefused(') < init.indexOf('InitWithAddress('));
@@ -162,19 +162,19 @@ test('UDP: the only nsIUDPSocket created under netwerk/protocol is HttpConnectio
   assert.match(read('netwerk/base/nsSocketTransport2.cpp'), /case PR_NETWORK_UNREACHABLE_ERROR:[\s\S]*?rv = NS_ERROR_CONNECTION_REFUSED;/);
 });
 
-test('DNS: the two lines of the hook give the family along with the flags', () => {
+test('DNS: the two lines of the hook change the flags only, before the key takes the family', () => {
   const text = read('netwerk/dns/nsHostResolver.cpp');
   const resolve = between(text, 'nsresult nsHostResolver::ResolveHost(', 'nsAutoCString host(aHost);');
-  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  StealthApplySessionFlags\(aHost, aOriginAttributes, type, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  flags = StealthFlagsFollowSession\(aHost, aOriginAttributes, flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   const detach = between(text, 'void nsHostResolver::DetachCallback(', 'RefPtr<nsHostRecord> rec;');
-  assert.match(detach, /nsresult status\) \{\n  StealthApplySessionFlags\(host, aOriginAttributes, aType, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(detach, /nsresult status\) \{\n  flags = StealthFlagsFollowSession\(host, aOriginAttributes, flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   // `af` is the parameter of both functions, and the record key is built from it after the hook.
   assert.match(resolve, /uint16_t af,\s+nsResolveHostCallback\* aCallback\)/);
   assert.match(detach, /uint16_t af, nsResolveHostCallback\* aCallback, nsresult status\)/);
-  assert.equal((text.match(/StealthApplySessionFlags\(/g) || []).length, 2);
+  assert.equal((text.match(/= StealthFlagsFollowSession\(/g) || []).length, 2);
   // The key: a lookup and its cancellation build it from the family the hook left, inside the same function.
-  for (const [hook, key] of [['StealthApplySessionFlags(aHost', 'nsHostKey key(host, aTrrServer, type, flags, af,'],
-    ['StealthApplySessionFlags(host', 'nsHostKey key(host, aTrrServer, aType, flags, af,']]) {
+  for (const [hook, key] of [['StealthFlagsFollowSession(aHost', 'nsHostKey key(host, aTrrServer, type, flags, af,'],
+    ['StealthFlagsFollowSession(host', 'nsHostKey key(host, aTrrServer, aType, flags, af,']]) {
     const at = text.indexOf(hook);
     const end = text.indexOf('\n}\n', at);
     const k = text.indexOf(key, at);
@@ -193,9 +193,8 @@ test('the two sockets ask the one fact; the order of the record of a lookup of t
   assert.deepEqual(readers, [2, 1]);
   const order = body(dns, 'already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(');
   assert.equal((codeLines(order).join('\n').match(/StealthContextHasIPv6\(/g) || []).length, 1);
-  for (const lookup of ['void StealthApplySessionFlags(', 'nsIDNSService::DNSFlags StealthFlagsFollowSession(', 'bool StealthLookupGoesToSessionDoH('])
+  for (const lookup of ['nsIDNSService::DNSFlags StealthFlagsFollowSession(', 'bool StealthLookupGoesToSessionDoH('])
     assert.doesNotMatch(body(dns, lookup), /StealthContextHasIPv6\(/, lookup);
-  // The fact is defined once; the SOCKS hop has no context and takes the launch's.
+  // The fact is defined once.
   assert.equal((fact.match(/\bbool StealthContextHasIPv6\(/g) || []).length, 1);
-  assert.match(impl, /StealthConnectTarget::kSocksProxyHop,\s+StealthLaunchExitHasIPv6\(\), aPrAddr, aTimeout\)/);
 });

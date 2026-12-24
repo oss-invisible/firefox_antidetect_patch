@@ -357,6 +357,7 @@ function fakeContextualIdentityService(Services) {
       identities.splice(index, 1);
       return true;
     },
+    getPublicIdentityFromId: userContextId => identities.find(i => i.userContextId === userContextId && i.public),
     getPublicIdentities: () => identities.filter(i => i.public),
     closeContainerTabs() {},
   };
@@ -500,6 +501,8 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     prefs, obs, perms,
     clearData: fakeClearData(perms),
     ppmm: { sharedData },
+    // no window of the double has the front
+    focus: { activeWindow: null },
     scriptSecurityManager: {
       createContentPrincipal: (uri, attrs) => ({
         spec: uri.spec,
@@ -574,8 +577,9 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     '@mozilla.org/uuid-generator;1': { getService: () => ({ generateUUID: () => ({ toString: () => '{' + crypto.randomUUID() + '}' }) }) },
     '@mozilla.org/security/certoverride;1': { getService: () => certOverride },
     '@mozilla.org/juggler/body-tee;1': { getService: () => bodyTee },
-    '@mozilla.org/network/protocol-proxy-service;1': { getService: () => proxyService },
+    // Read by the TargetRegistry of a base older than this file, when a test is run against it: with it the base reaches the assertion.
     '@mozilla.org/uriloader/external-helper-app-service;1': { getService: () => ({ setDownloadInterceptor() {} }) },
+    '@mozilla.org/network/protocol-proxy-service;1': { getService: () => proxyService },
     // convertString (NetworkObserver.js): a string input stream, a stream loader and the stream converter service. The converter
     // is the decoder of node for the encodings a response says (gzip, deflate, br); it hands the bytes to the loader at the stop.
     '@mozilla.org/io/string-input-stream;1': { createInstance: () => ({ setByteStringData(data) { this.data = data; } }) },
@@ -602,8 +606,15 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     // (a build with no screencast service); no page here starts a screencast.
   };
 
+  // nsIComponentRegistrar, as far as Juggler uses it: what it registered, by contract id.
+  const componentRegistrar = {
+    factories: new Map(),
+    QueryInterface() { return this; },
+    registerFactory(cid, name, contractID, factory) { this.factories.set(contractID, factory); },
+  };
+
   const Components = {
-    classes: Cc, interfaces: Ci, results: Cr, utils: { reportError() {}, printStderr() {} }, manager: {},
+    classes: Cc, interfaces: Ci, results: Cr, utils: { reportError() {}, printStderr() {} }, manager: componentRegistrar,
   };
 
   // ---- the modules, in dependency order ----
@@ -623,7 +634,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   const dump = () => {};
 
   modules['EventEmitter.sys.mjs'] = { EventEmitter };
-  modules['Timer.sys.mjs'] = { setTimeout };
+  modules['Timer.sys.mjs'] = { setTimeout, clearTimeout };
   modules['Preferences.sys.mjs'] = { Preferences: { get: (name, fallback) => fallback } };
   modules['ContextualIdentityService.sys.mjs'] = { ContextualIdentityService };
   modules['NetUtil.sys.mjs'] = { NetUtil };
@@ -733,6 +744,10 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
         channelId: nextChannelId++,
         isMainDocumentChannel: false,
         URI: { spec: url, host: new URL(url).hostname },
+        // nsIPropertyBag2 of an http channel: a test sets the properties the engine sets on the channel.
+        properties: new Map(),
+        hasKey(key) { return this.properties.has(key); },
+        getPropertyAsACString(key) { return this.properties.get(key); },
         requestMethod: 'GET',
         loadInfo: {
           frameBrowsingContext: browsingContext,
@@ -790,5 +805,5 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     exit: { v4: true, v6: '2001:db8::1', udp: 'whole' },
   });
 
-  return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee };
+  return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee, componentRegistrar };
 }

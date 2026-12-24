@@ -6,10 +6,13 @@
 
 #include "HttpConnectionBase.h"
 #include "StealthExitFamily.h"
+#include "nsAHttpTransaction.h"
 #include "mozilla/OriginAttributes.h"
 #include "nsHttpConnectionInfo.h"
+#include "nsIUDPSocket.h"
 #include "nsSocketTransport2.h"
 #include "nsString.h"
+#include "nsThreadUtils.h"
 #include "prerr.h"
 
 namespace mozilla::net {
@@ -76,10 +79,14 @@ PRStatus StealthConnect(const NetAddr& aAddr, bool aProxyTransparent,
                         const nsACString& aProxyHost, bool aExitHasIPv6,
                         PRFileDesc* aFd, const PRNetAddr* aPrAddr,
                         PRIntervalTime aTimeout) {
+  // An HTTP or HTTPS proxy: mNetAddr is the proxy's address, the road to it.
+  if (!aProxyTransparent && !aProxyHost.IsEmpty()) {
+    return PR_Connect(aFd, aPrAddr, aTimeout);
+  }
   // Behind a SOCKS proxy mNetAddr is the destination, which the proxy reaches.
-  StealthConnectTarget target = aProxyTransparent && !aProxyHost.IsEmpty()
-                                    ? StealthConnectTarget::kBehindSocksProxy
-                                    : StealthConnectTarget::kDirect;
+  StealthConnectTarget target = aProxyHost.IsEmpty()
+                                    ? StealthConnectTarget::kDirect
+                                    : StealthConnectTarget::kBehindSocksProxy;
   return StealthConnect(aFd, aAddr, target, aExitHasIPv6, aPrAddr, aTimeout);
 }
 
@@ -99,18 +106,6 @@ PRStatus StealthConnect(nsSocketTransport* aTransport, PRFileDesc* aFd,
                         const PRNetAddr* aPrAddr, PRIntervalTime aTimeout) {
   return StealthSocketTransportAccess::Connect(aTransport, aFd, aPrAddr,
                                                aTimeout);
-}
-
-static PRStatus StealthHopConnectCall(PRFileDesc* aFd, const PRNetAddr* aPrAddr,
-                                      PRIntervalTime aTimeout) {
-  // The hop has no context: the exit is the launch's.
-  return StealthConnect(aFd, NetAddr(aPrAddr),
-                        StealthConnectTarget::kSocksProxyHop,
-                        StealthLaunchExitHasIPv6(), aPrAddr, aTimeout);
-}
-
-PRConnectFN StealthHopConnect(nsSOCKSSocketInfo*, PRConnectFN) {
-  return StealthHopConnectCall;
 }
 
 bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aExitHasIPv6) {
@@ -138,6 +133,32 @@ bool StealthUdpPeerRefused(HttpConnectionBase* aConn, const NetAddr& aPeer,
   return StealthUdpPeerIsUnreachable(
       aPeer,
       StealthContextHasIPv6(info->GetOriginAttributes().mUserContextId));
+}
+
+nsresult StealthUdpRefusal(const nsHttpConnectionInfo* aInfo, nsresult aReason,
+                           nsresult& aErrorBeforeConnect,
+                           nsCOMPtr<nsIUDPSocket>& aSocket) {
+  if (!aInfo->GetHappyEyeballsEnabled()) {
+    return aReason;
+  }
+  aErrorBeforeConnect = aReason;
+  aSocket = nullptr;
+  return NS_OK;
+}
+
+bool StealthUdpRefusedActivate(const nsHttpConnectionInfo* aInfo,
+                               bool aHasSession, nsresult aErrorBeforeConnect,
+                               nsAHttpTransaction* aTrans) {
+  if (!aInfo->GetHappyEyeballsEnabled() || aHasSession ||
+      NS_SUCCEEDED(aErrorBeforeConnect)) {
+    return false;
+  }
+  NS_DispatchToCurrentThread(NS_NewRunnableFunction(
+      "StealthUdpRefusedActivate",
+      [trans = RefPtr{aTrans}, aErrorBeforeConnect] {
+        trans->Close(aErrorBeforeConnect);
+      }));
+  return true;
 }
 
 }  // namespace mozilla::net

@@ -131,7 +131,7 @@ function world({ env, service, missing = false }) {
     // What a ping to `endpoint` would carry from here: the callbacks of the road, if the task took one.
     callbacksFor: endpoint => {
       const request = { channel: {} };
-      modules.pingsender.attachRoute(request, endpoint);
+      modules.pingsender.stealthAttachRoute(request, endpoint);
       return request.channel.notificationCallbacks;
     },
   };
@@ -184,8 +184,8 @@ for (const answer of [true, false]) {
     assert.equal(w.filters[0][1], 0, 'at priority 0');
     assert.equal(w.built.length, 2, 'two proxy infos built: the one of a page and the one of the DoH service channel');
     assert.equal(service.asked.length, 2, 'the engine asked once for each');
-    assert.deepEqual(service.asked[0], ['socks5,name,address,port80,v4', false], 'for the entry of the record, as a page');
-    assert.deepEqual(service.asked[1], ['socks5,name,address,port80,v4', true], 'for the entry of the record, as the DoH server');
+    assert.deepEqual(service.asked[0], ['socks5,name,address,v4', false], 'for the entry of the record, as a page');
+    assert.deepEqual(service.asked[1], ['socks5,name,address,v4', true], 'for the entry of the record, as the DoH server');
     assert.equal(w.built[0].args[FLAGS] & TRANSPARENT_PROXY_RESOLVES_HOST, answer ? TRANSPARENT_PROXY_RESOLVES_HOST : 0,
         'the name flag is the answer of the engine');
     assert.ok(w.callbacksFor(ENDPOINT), 'the callbacks of the road are taken');

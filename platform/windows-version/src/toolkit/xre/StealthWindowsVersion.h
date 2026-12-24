@@ -114,17 +114,12 @@ inline void StealthDeclareWindowsVersion() {
   StealthDeclareWindowsVersionFrom(value);
 }
 
-// The lowest build of Windows a host can have for the browser to run with a
-// declared version. It is the lowest build in the data the core draws the
-// declaration from (invisible_core/_fpforge/data/windows_version.json: rows of
-// builds 26100, 26200 and 26300, the Windows 11 builds that share one set of
-// system files). Firefox chooses what it calls in Windows from the version it
-// reads (for example, when MicaAvailable() reads build 22621 or later, the
-// first top-level window loads the Windows App SDK), and on a host below this
-// build those calls reach code that is not there: on Windows Server 2022,
-// build 20348, the process ends with 0xE0464645. So a host below it is
-// refused. It is used only to refuse, never to declare.
-constexpr uint32_t kStealthLowestHostBuild = 26100;
+// The lowest build of Windows a host can have: 10240, Windows 10 1507, the
+// oldest Windows this Firefox runs on. A host from there on runs a declared
+// version because every choice of a call into Windows asks the host's kernel
+// (StealthHostBuildAtLeast), while what a page reads stays the declaration
+// (mfbt/WindowsVersion.h). Below it the launch is refused.
+constexpr uint32_t kStealthLowestHostBuild = 10240;
 
 // The build of the kernel of this host, from KUSER_SHARED_DATA: the page the
 // kernel owns and maps read-only in every process, at 0x7FFE0000 (NtBuildNumber
@@ -137,6 +132,50 @@ inline uint32_t StealthHostKernelBuild() {
   const volatile unsigned char* page =
       reinterpret_cast<const volatile unsigned char*>(0x7FFE0000);
   return *reinterpret_cast<const volatile uint32_t*>(page + 0x260) & 0xFFFF;
+}
+
+// Whether the kernel of this host is at least aBuild: the one question of code
+// that picks a call into Windows. On a host older than the declaration, a
+// choice made from the declared version reaches code that is not there (on
+// build 20348, MicaAvailable() loading the Windows App SDK ends the process
+// with 0xE0464645).
+inline bool StealthHostBuildAtLeast(uint32_t aBuild) {
+  return StealthHostKernelBuild() >= aBuild;
+}
+
+// The build a library that keeps its own copy of the version has to hold
+// (Chromium's OSInfo in the sandbox, and libwebrtc's own copy, which picks its
+// capture and audio interfaces): the host's, whatever it read.
+inline uint32_t StealthHostKernelBuildFor(uint32_t /* aReadBuild */) {
+  return StealthHostKernelBuild();
+}
+
+// The questions of mfbt/WindowsVersion.h under the same names, about what this
+// host can do: every caller leaves the argument out. The gtests pass a build of
+// their own.
+inline bool StealthIsWin10AnniversaryUpdateOrLater(
+    uint32_t aHostBuild = StealthHostKernelBuild()) {
+  return aHostBuild >= 14393;
+}
+inline bool StealthIsWin10CreatorsUpdateOrLater(
+    uint32_t aHostBuild = StealthHostKernelBuild()) {
+  return aHostBuild >= 15063;
+}
+inline bool StealthIsWin10FallCreatorsUpdateOrLater(
+    uint32_t aHostBuild = StealthHostKernelBuild()) {
+  return aHostBuild >= 16299;
+}
+inline bool StealthIsWin10Sep2018UpdateOrLater(
+    uint32_t aHostBuild = StealthHostKernelBuild()) {
+  return aHostBuild >= 17763;
+}
+inline bool StealthIsWin11OrLater(
+    uint32_t aHostBuild = StealthHostKernelBuild()) {
+  return aHostBuild >= 22000;
+}
+inline bool StealthIsWin1122H2OrLater(
+    uint32_t aHostBuild = StealthHostKernelBuild()) {
+  return aHostBuild >= 22621;
 }
 
 // What the declaration of the version of Windows is, seen by the gate that

@@ -8,12 +8,16 @@
 
 #include "StealthDeclarationGate.h"
 #include "WinUtils.h"
+#include "mozilla/Logging.h"
 #include "mozilla/widget/StealthDeclaredFrame.h"
 #include "nsIWidget.h"
+#include "nsThreadUtils.h"
 
 namespace mozilla::widget {
 
 namespace {
+
+LazyLogModule sStealthFrameLog("StealthFrame");
 
 // A window has a frame to declare when its style gives it a caption or a
 // sizing border. A window created without (BorderStyle::None, a WS_POPUP) is
@@ -25,6 +29,48 @@ bool StyleHasFrame(nsIWidget& aWidget) {
   }
   const LONG_PTR style = ::GetWindowLongPtr(wnd, GWL_STYLE);
   return !!(style & (WS_CAPTION | WS_THICKFRAME));
+}
+
+// The window property that holds the extended style bits HoldToolWindowStyle
+// added, so that ReleaseToolWindowStyle takes off those and no other.
+constexpr wchar_t kAddedExStyle[] = L"StealthMaximizedExStyle";
+
+void ReleaseToolWindowStyle(HWND aWnd) {
+  // Null for a window with nothing added and for one already destroyed.
+  const LONG_PTR added =
+      reinterpret_cast<LONG_PTR>(::RemovePropW(aWnd, kAddedExStyle));
+  if (!added) {
+    return;
+  }
+  ::SetWindowLongPtrW(aWnd, GWL_EXSTYLE,
+                      ::GetWindowLongPtrW(aWnd, GWL_EXSTYLE) & ~added);
+  MOZ_LOG(sStealthFrameLog, LogLevel::Debug,
+          ("maximized %p: tool window style released", aWnd));
+}
+
+// Makes aWnd a tool window that keeps its taskbar button (WS_EX_APPWINDOW:
+// IsTrayWindow, win32kfull 0x1400688e8, stays true, so no shell message is
+// posted). Not for longer than the change of position: a tool window is not in
+// the ALT+TAB dialog (Microsoft Learn, "Extended Window Styles"). The bits come
+// off in the next turn of the event loop, after the call that changes the
+// position has returned: the window manager still takes the rectangle after it
+// has sent WM_WINDOWPOSCHANGED. Seen on the windows-latest runner (run
+// 51537114003 of this series' probe): leaving fullscreen, the bits taken off at
+// that message left the window at the host's rectangle, (-8,-8) 1040x736, and
+// taken off after SetWindowPos returned left it at the declared one.
+void HoldToolWindowStyle(HWND aWnd) {
+  const LONG_PTR style = ::GetWindowLongPtrW(aWnd, GWL_EXSTYLE);
+  const LONG_PTR added = (WS_EX_TOOLWINDOW | WS_EX_APPWINDOW) & ~style;
+  if (!added || ::GetPropW(aWnd, kAddedExStyle) ||
+      !::SetPropW(aWnd, kAddedExStyle, reinterpret_cast<HANDLE>(added))) {
+    return;
+  }
+  ::SetWindowLongPtrW(aWnd, GWL_EXSTYLE, style | added);
+  MOZ_LOG(sStealthFrameLog, LogLevel::Debug,
+          ("maximized %p: tool window for this change of position", aWnd));
+  NS_DispatchToMainThread(NS_NewRunnableFunction(
+      "StealthReleaseToolWindowStyle",
+      [aWnd] { ReleaseToolWindowStyle(aWnd); }));
 }
 
 }  // namespace
@@ -45,6 +91,28 @@ int StealthGetSystemMetricsForDpi(int aIndex, UINT aDpi) {
     }
   }
   return WinUtils::GetSystemMetricsForDpi(aIndex, aDpi);
+}
+
+void StealthDeclaredMinimumConstraint(const DesktopIntSize& aAsked,
+                                      double aScale, DesktopIntSize& aMin) {
+  const Maybe<gfx::StealthWindowFrame> frame = gfx::StealthDeclaredWindowFrame();
+  if (!frame) {
+    return;
+  }
+  aMin.width = std::max(NSToIntRound(frame->mMinTrackWidth / aScale),
+                        aAsked.width);
+  aMin.height = std::max(NSToIntRound(frame->mMinTrackHeight / aScale),
+                         aAsked.height);
+}
+
+void StealthDeclaredMinimumTrackSize(nsIWidget& aWidget, LPARAM aLParam) {
+  const Maybe<gfx::StealthWindowFrame> frame = gfx::StealthDeclaredWindowFrame();
+  if (!frame || !StealthHasDeclaredFrame(&aWidget)) {
+    return;
+  }
+  MINMAXINFO* mmi = reinterpret_cast<MINMAXINFO*>(aLParam);
+  mmi->ptMinTrackSize.x = frame->mMinTrackWidth;
+  mmi->ptMinTrackSize.y = frame->mMinTrackHeight;
 }
 
 bool StealthHasDeclaredResizeBorder() {
@@ -147,8 +215,7 @@ bool StealthWindowManagerTakesMaximizedRect(const WINDOWPOS& aPos,
 }
 
 void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos) {
-  if ((aPos->flags & SWP_NOMOVE) || (aPos->flags & SWP_NOSIZE) ||
-      aWidget.SizeMode() == nsSizeMode_Fullscreen ||
+  if (aWidget.SizeMode() == nsSizeMode_Fullscreen ||
       !StealthHasDeclaredFrame(&aWidget)) {
     return;
   }
@@ -161,26 +228,35 @@ void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos) {
   if (!maximized) {
     return;
   }
-  aPos->x = maximized->X();
-  aPos->y = maximized->Y();
-  aPos->cx = maximized->Width();
-  aPos->cy = maximized->Height();
+  if (!(aPos->flags & (SWP_NOMOVE | SWP_NOSIZE))) {
+    aPos->x = maximized->X();
+    aPos->y = maximized->Y();
+    aPos->cx = maximized->Width();
+    aPos->cy = maximized->Height();
+  }
   // After this message Windows replaces the rectangle of a maximized window
   // with a caption by the work area of its monitor inflated by the frame, the
   // host's, whenever the rectangle reaches that work area by the rule of
-  // win32kfull CheckFullScreen, which compares the position and the size and
-  // not the edges (StealthWindowManagerTakesMaximizedRect). A rectangle that
-  // does not reach it is kept. So the real window starts one pixel below the
-  // top of the host's work area, with the declared size. Its position is not
-  // what a page reads: the window origin a content process gets is the
-  // declared one, and the parent maps every screen point by the
-  // difference (dom/ipc/StealthWindowOrigin.h, StealthScreenToReal.h).
-  RECT rect = {aPos->x, aPos->y, aPos->x + aPos->cx, aPos->y + aPos->cy};
+  // win32kfull CheckFullScreen (StealthWindowManagerTakesMaximizedRect). It
+  // does so at every change of the window position, one that neither moves nor
+  // sizes included, and never for a tool window (xxxCalcValidRects,
+  // 0x1400f7be0, same binary). So a window whose declared rectangle reaches the
+  // work area is a tool window from here until the change is done, and the real
+  // window is the declared one.
+  RECT rect = {maximized->X(), maximized->Y(), maximized->XMost(),
+               maximized->YMost()};
+  const WINDOWPOS declared = {nullptr,
+                              nullptr,
+                              maximized->X(),
+                              maximized->Y(),
+                              maximized->Width(),
+                              maximized->Height(),
+                              0};
   MONITORINFO monitor = {sizeof(monitor)};
   if (::GetMonitorInfoW(::MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST),
                         &monitor) &&
-      StealthWindowManagerTakesMaximizedRect(*aPos, monitor.rcWork)) {
-    aPos->y = monitor.rcWork.top + 1;
+      StealthWindowManagerTakesMaximizedRect(declared, monitor.rcWork)) {
+    HoldToolWindowStyle(wnd);
   }
 }
 

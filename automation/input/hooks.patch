@@ -1,5 +1,5 @@
 diff --git a/dom/base/nsContentUtils.cpp b/dom/base/nsContentUtils.cpp
-index 7929fcdeb59c47dbd2bee9e8d8bfd7ef2e8db87b..fca6a70aa2d18b644ca4c2c11154d7b2c95bfec7 100644
+index 7929fcdeb59c47dbd2bee9e8d8bfd7ef2e8db87b..76da0a77241f8e1257b6d6d8dabaf0caf55a548f 100644
 --- a/dom/base/nsContentUtils.cpp
 +++ b/dom/base/nsContentUtils.cpp
 @@ -425,6 +425,8 @@
@@ -15,7 +15,7 @@ index 7929fcdeb59c47dbd2bee9e8d8bfd7ef2e8db87b..fca6a70aa2d18b644ca4c2c11154d7b2
    mouseOrPointerEvent.mModifiers =
        GetWidgetModifiers(aMouseEventData.mModifiers);
    mouseOrPointerEvent.mButton = aMouseEventData.mButton;
-+  StealthSetJugglerId(mouseOrPointerEvent, aMouseEventData.mJugglerEventId);  // STEALTH-HOOK(automation/input)
++  StealthSetJugglerId(mouseOrPointerEvent);  // STEALTH-HOOK(automation/input)
    mouseOrPointerEvent.mButtons =
        aMouseEventData.mButtons.WasPassed()
            ? aMouseEventData.mButtons.Value()
@@ -82,7 +82,7 @@ index 24bd0f5c5a37d74c6199fea58c0d6f537813d90e..e25176704061718872a14a4ddc7f7097
    LastMouseButtonPressInfo mLastPrimaryButtonPressInfo;
    LastMouseButtonPressInfo mLastMiddleButtonPressInfo;
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..8a6c207aff0feaafacd1c187f2f16277345ec60b 100644
+index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..dbd419824fff11ab6e9925b16e9315bd220e8e72 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
 @@ -119,6 +119,8 @@ interface nsIDOMWindowUtils : nsISupports {
@@ -98,7 +98,7 @@ index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..8a6c207aff0feaafacd1c187f2f16277
                              in Element aElementOnWidget,
                              [optional] in nsISynthesizedEventCallback aCallback);
  
-+  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in float aPressure, in unsigned short aInputSourceArg, in boolean aIsDOMEventSynthesized, in boolean aIsWidgetEventSynthesized, in long aButtons, in unsigned long aIdentifier, in double aLatency);  // STEALTH-HOOK(automation/input)
++  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aLatency, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)
 +
    /**
     * Suppress animations that are applied to a window by OS when
@@ -131,15 +131,15 @@ index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..f884d73917e038cfb86123f1c2e1907a
      // Accumulate motion across coalesced events. Without this,
      // the dispatched event would report only the first motion,
 diff --git a/dom/ipc/gtest/moz.build b/dom/ipc/gtest/moz.build
-index da147bc747b8672d8af11e8b5881f24e798eb819..ee009617bbeb47e4196c41b3cb753f1a168ed260 100644
+index da147bc747b8672d8af11e8b5881f24e798eb819..b84b8964afcb4dc7e228f5cc462b2f791db57ce5 100644
 --- a/dom/ipc/gtest/moz.build
 +++ b/dom/ipc/gtest/moz.build
 @@ -7,6 +7,8 @@ UNIFIED_SOURCES += [
      "ProcessIsolationTest.cpp",
      "RemoteTypeTest.cpp",
  ]
-+UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
-+UNIFIED_SOURCES += ["TestStealthJugglerPoint.cpp", "TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
++UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthLastMouseMove.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
++UNIFIED_SOURCES += ["TestStealthClickCount.cpp", "TestStealthJugglerPoint.cpp", "TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
  
  include("/ipc/chromium/chromium-config.mozbuild")
  
@@ -307,16 +307,3 @@ index 2ecd78035575b074f6b2ac798162188c4d02e0d5..dd60a2df7dd06c984301b139101c8a83
    }
  };
  
-diff --git a/xpcom/reflect/xptinfo/xptinfo.h b/xpcom/reflect/xptinfo/xptinfo.h
-index 7b1d918e86af55b5f961d839ca5009335b56d88b..8f342175a4f139db38799d7cf1ce21146ef074c3 100644
---- a/xpcom/reflect/xptinfo/xptinfo.h
-+++ b/xpcom/reflect/xptinfo/xptinfo.h
-@@ -504,7 +504,7 @@ static_assert(sizeof(nsXPTMethodInfo) == 8, "wrong size");
- #if defined(MOZ_THUNDERBIRD) || defined(MOZ_SUITE)
- #  define PARAM_BUFFER_COUNT 18
- #else
--#  define PARAM_BUFFER_COUNT 14
-+#  define PARAM_BUFFER_COUNT 15  // STEALTH-HOOK(automation/input)
- #endif
- 
- /**

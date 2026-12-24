@@ -7,11 +7,14 @@
 #define mozilla_StealthInputEventBirth_h
 
 #include <cmath>
+#include <utility>
 
 #include "mozilla/Assertions.h"
 #include "mozilla/BasicEvents.h"  // WidgetEventTime
+#include "mozilla/MouseEvents.h"  // WidgetWheelEvent
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/BrowsingContext.h"
+#include "mozilla/dom/WheelEventBinding.h"
 #include "nsError.h"
 
 namespace mozilla {
@@ -161,17 +164,71 @@ inline auto StealthSetInputEventBirth(WidgetEventTime& aEvent,
 }
 
 /**
- * Stealthfox [B299] [B301]: the hook of nsContentUtils::SynthesizeMouseEvent.
- * Reads the latency the caller declared (aData.mLatency, a member of the
- * dictionary of the call) and stamps the mouse or pointer event that is about
- * to be dispatched, for the page of aSource (the PresShell at hand). A
- * template on both, so the hook in Mozilla's file stays one line and passes the
- * parameters it has; the field is read here.
+ * Stealthfox [B299] [B301]: the latency the caller of a Juggler door declared
+ * for the one event the door is about to hand to Mozilla's synthesizer. The
+ * door opens the scope around that call; the hook in the synthesizer takes the
+ * value (once: an event synthesized from inside the dispatch gets none). With
+ * no scope open there is no latency. The main thread only.
  */
-template <class Data, class Source>
+class StealthDeclaredLatencyScope {
+ public:
+  explicit StealthDeclaredLatencyScope(double aLatencyMs)
+      : mPrevious(Current()) {
+    Current() = aLatencyMs;
+  }
+  ~StealthDeclaredLatencyScope() { Current() = mPrevious; }
+  StealthDeclaredLatencyScope(const StealthDeclaredLatencyScope&) = delete;
+  StealthDeclaredLatencyScope& operator=(const StealthDeclaredLatencyScope&) =
+      delete;
+
+  static double Take() { return std::exchange(Current(), 0.0); }
+
+ private:
+  static double& Current() {
+    static double sLatencyMs = 0;
+    return sLatencyMs;
+  }
+  const double mPrevious;
+};
+
+/**
+ * The wheel of SendWheelEvent: its birth, as above, and, when it is in lines, the ticks of a mouse wheel: one tick for
+ * each 3 lines, the notch of Windows (WinMouseScrollHandler builds the same event), so that a page reads wheelDelta
+ * -120 a notch. A wheel in pixels keeps no ticks. The hook in nsDOMWindowUtils.cpp stays one line: this overload is
+ * the one a WidgetWheelEvent takes.
+ */
+template <class Source>
+inline auto StealthSetInputEventBirth(WidgetWheelEvent& aEvent,
+                                      double aLatencyMs, Source* aSource)
+    -> decltype(StealthPageOfSource(aSource, 0), void()) {
+  StealthSetInputEventBirth(static_cast<WidgetEventTime&>(aEvent), aLatencyMs,
+                            StealthPageOfSource(aSource, 0));
+  if (aEvent.mDeltaMode == dom::WheelEvent_Binding::DOM_DELTA_LINE) {
+    aEvent.mWheelTicksX = aEvent.mDeltaX / 3;
+    aEvent.mWheelTicksY = aEvent.mDeltaY / 3;
+  }
+}
+
+/**
+ * Stealthfox [B299] [B301]: the hooks of the two synthesizers of Mozilla,
+ * nsContentUtils::SynthesizeMouseEvent and nsDOMWindowUtils::SendWheelEvent:
+ * stamp the event that is about to be dispatched with the birth for the latency
+ * the door declared (StealthDeclaredLatencyScope), for the page of aSource (the
+ * PresShell or the Document at hand). The wheel one also gives a wheel in lines
+ * its ticks, with or without a latency.
+ */
+template <class Source>
 inline void StealthSetMouseEventBirth(WidgetEventTime& aEvent,
-                                      const Data& aData, Source* aSource) {
-  StealthSetInputEventBirth(aEvent, aData.mLatency, aSource);
+                                      Source* aSource) {
+  StealthSetInputEventBirth(aEvent, StealthDeclaredLatencyScope::Take(),
+                            aSource);
+}
+
+template <class Source>
+inline void StealthSetWheelEventBirth(WidgetWheelEvent& aEvent,
+                                      Source* aSource) {
+  StealthSetInputEventBirth(aEvent, StealthDeclaredLatencyScope::Take(),
+                            aSource);
 }
 
 /**
@@ -205,11 +262,11 @@ inline TimeStamp StealthInputEventBirthOrNull(double aLatencyMs,
  * its construction. The scopes nest (a restore on exit); the processor lives
  * on the main thread only, as the births of the mouse and the wheel do.
  *
- * Known limit: on commitCompositionWith() the keydown and keyup carry the
- * birth, but the composition events and the input event that follow keep the
- * time of the delivery, as they did with the old timer. They are created by
- * TextEventDispatcher::CommitComposition(), whose call in
- * TextInputProcessor.cpp is a line of Mozilla's and takes no stamp from here.
+ * The composition of commitCompositionWith() is born with its key: the call of
+ * TextEventDispatcher::CommitComposition() in TextInputProcessor.cpp is given
+ * StealthEventTime(), which Firefox copies to compositionstart, compositionupdate and
+ * compositionend. beforeinput and input keep the time of their delivery, as an
+ * editor's input event does for a key.
  */
 class StealthKeyBirthScope {
  public:
@@ -217,8 +274,10 @@ class StealthKeyBirthScope {
   // with mLatencyMs and mPageId (the page the key is for, whose order of
   // births the key joins; Juggler gives it). It is taken once: cleared here.
   template <class Birth>
-  explicit StealthKeyBirthScope(Birth& aBirth) : mPrevious(Current()) {
-    Current() = StealthInputEventBirthOrNull(aBirth.mLatencyMs, aBirth.mPageId);
+  explicit StealthKeyBirthScope(Birth& aBirth)
+      : mBorn(StealthInputEventBirthOrNull(aBirth.mLatencyMs, aBirth.mPageId)),
+        mPrevious(Current()) {
+    Current() = mBorn.mTimeStamp.IsNull() ? nullptr : &mBorn;
     aBirth.mLatencyMs = 0;
     aBirth.mPageId = 0;
   }
@@ -227,17 +286,21 @@ class StealthKeyBirthScope {
   StealthKeyBirthScope& operator=(const StealthKeyBirthScope&) = delete;
 
   static void Stamp(WidgetEventTime& aEvent) {
-    if (!Current().IsNull()) {
-      aEvent.mTimeStamp = Current();
+    if (Current()) {
+      aEvent.mTimeStamp = Current()->mTimeStamp;
     }
   }
 
+  // The birth of the call in progress, or null when it has none.
+  static const WidgetEventTime* StealthEventTime() { return Current(); }
+
  private:
-  static TimeStamp& Current() {
-    static TimeStamp sBorn;
+  static const WidgetEventTime*& Current() {
+    static const WidgetEventTime* sBorn = nullptr;
     return sBorn;
   }
-  TimeStamp mPrevious;
+  WidgetEventTime mBorn;
+  const WidgetEventTime* mPrevious;
 };
 
 /**

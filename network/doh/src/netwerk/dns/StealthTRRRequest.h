@@ -27,7 +27,8 @@ namespace mozilla::net {
  * wrong proxy, so the caller returns *aRv at once. *aRv is set in every case.
  */
 bool StealthTRRApplyContext(const nsACString& aOriginSuffix,
-                            nsIChannel* aChannel, nsresult* aRv);
+                            nsIChannel* aChannel, nsresult* aRv,
+                            uint32_t* aTimeoutMs = nullptr);
 
 /**
  * The connection info the TRR service caches belongs to the default context

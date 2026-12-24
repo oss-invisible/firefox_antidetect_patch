@@ -44,13 +44,13 @@ const withoutComments = text => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\
 test('both call sites pass the attributes of the lookup', () => {
   const text = read('netwerk/dns/nsHostResolver.cpp');
   const resolve = body(text, 'nsresult nsHostResolver::ResolveHost(', 'nsAutoCString host(aHost);');
-  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  StealthApplySessionFlags\(aHost, aOriginAttributes, type, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  flags = StealthFlagsFollowSession\(aHost, aOriginAttributes, flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   const detach = body(text, 'void nsHostResolver::DetachCallback(', 'RefPtr<nsHostRecord> rec;');
-  assert.match(detach, /nsresult status\) \{\n  StealthApplySessionFlags\(host, aOriginAttributes, aType, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(detach, /nsresult status\) \{\n  flags = StealthFlagsFollowSession\(host, aOriginAttributes, flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   // The parameters those names refer to are the attributes of the lookup.
   assert.match(resolve, /const OriginAttributes& aOriginAttributes,/);
   assert.match(detach, /const OriginAttributes& aOriginAttributes,/);
-  assert.equal((text.match(/StealthApplySessionFlags\(/g) || []).length, 2);
+  assert.equal((text.match(/= StealthFlagsFollowSession\(/g) || []).length, 2);
 });
 
 test('a lookup and its cancellation resolve with the same flags', () => {
@@ -64,7 +64,7 @@ test('a lookup and its cancellation resolve with the same flags', () => {
 
 test(`${PREF} is declared once, as a thread-safe static string`, () => {
   const yaml = read('modules/libpref/init/StealthPrefList.yaml');
-  assert.match(yaml, new RegExp(`- name: ${PREF.replace(/\./g, '\\.')}\\n  type: DataMutexString\\n  value: ""\\n  mirror: always\\n`));
+  assert.match(yaml, new RegExp(`- name: ${PREF.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n  type: DataMutexString\\n  value: ""\\n  mirror: always\\n`));
   for (const file of [
     'modules/libpref/init/StealthPrefs.js',
     'modules/libpref/init/StaticPrefList.yaml',
@@ -82,8 +82,10 @@ test(`${PREF} is declared once, as a thread-safe static string`, () => {
 
 test('the pref is read through the static pref API, on any thread', () => {
   const cpp = read('netwerk/dns/StealthSessionResolver.cpp');
-  assert.match(cpp, /#include "mozilla\/StaticPrefs_network\.h"/);
-  assert.match(cpp, /StaticPrefs::network_trr_stealth_roads\(\)/);
+  assert.match(cpp, /StealthDeclaredRoads\(\)/);
+  const route = read('netwerk/base/StealthRoute.cpp');
+  assert.match(route, /#include "mozilla\/StaticPrefs_network\.h"/);
+  assert.match(route, /StaticPrefs::network_trr_stealth_roads\(\)/);
   // Not through the Preferences service, which is main-thread only.
   assert.doesNotMatch(cpp, /Preferences::Get|nsIPrefBranch|Services\.prefs/);
 });

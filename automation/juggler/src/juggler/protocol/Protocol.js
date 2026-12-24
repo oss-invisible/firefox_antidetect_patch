@@ -369,12 +369,6 @@ const Browser = {
         userAgent: t.Nullable(t.String),
       }
     },
-    'setBypassCSP': {
-      params: {
-        browserContextId: t.Optional(t.String),
-        bypassCSP: t.Nullable(t.Boolean),
-      }
-    },
     'setIgnoreHTTPSErrors': {
       params: {
         browserContextId: t.Optional(t.String),
@@ -473,6 +467,27 @@ const Browser = {
       },
       returns: {
         cookies: t.Array(browserTypes.Cookie),
+      },
+    },
+    'getLocalStorage': {
+      params: {
+        browserContextId: t.Optional(t.String),
+        origins: t.Array(t.String),
+      },
+      returns: {
+        origins: t.Array({
+          origin: t.String,
+          localStorage: t.Array({name: t.String, value: t.String}),
+        }),
+      },
+    },
+    'setLocalStorage': {
+      params: {
+        browserContextId: t.Optional(t.String),
+        origins: t.Array({
+          origin: t.String,
+          localStorage: t.Array({name: t.String, value: t.String}),
+        }),
       },
     },
     'setOnlineOverride': {
@@ -735,6 +750,9 @@ const Page = {
       frameId: t.String,
       navigationId: t.String,
       errorText: t.String,
+      // Only when HTTPS-First ended this navigation to load the same address in http: the id of that navigation. Its
+      // navigationStarted may come before or after this event.
+      httpsFirstFallbackNavigationId: t.Optional(t.String),
     },
     'sameDocumentNavigation': {
       frameId: t.String,
@@ -957,6 +975,15 @@ const Page = {
     'reload': {
       params: { },
     },
+    'getContentSecurityPolicy': {
+      params: {
+        frameId: t.String,
+      },
+      returns: {
+        // The document's policies, as `document.cspJSON` writes them.
+        policy: t.String,
+      },
+    },
     'adoptNode': {
       params: {
         frameId: t.String,
@@ -1080,15 +1107,23 @@ const Page = {
         // however late it is delivered. Offsets only: there is no clock shared with the client.
         stroke: t.Optional(t.String),
         at: t.Optional(t.Number),
-        deltaX: t.Number,
-        deltaY: t.Number,
-        deltaZ: t.Number,
+        // One notch of one axis: -1 or 1 on one, 0 on the other.
+        notchX: t.Number,
+        notchY: t.Number,
         modifiers: t.Number,
+      },
+      returns: {
+        // The CSS pixels the notch is worth in the box under the point; 0 when the page got no wheel.
+        pixels: t.Number,
       }
     },
     'insertText': {
       params: {
         text: t.String,
+        // As dispatchKeyEvent's: the text is born among the keys of its stroke, `latency` ms before its delivery.
+        latency: t.Optional(t.Number),
+        stroke: t.Optional(t.String),
+        at: t.Optional(t.Number),
       }
     },
     'handleDialog': {

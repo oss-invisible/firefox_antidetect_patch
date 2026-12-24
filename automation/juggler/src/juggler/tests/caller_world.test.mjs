@@ -63,6 +63,8 @@ test('the caller\'s world is a sandbox with the page\'s principal and hybrid Xra
   assert.equal(global.options.wantXrays, false);
   assert.equal(global.options.wantComponents, false);
   assert.equal(global.options.wantExportHelpers, false);
+  // born in the system zone: CanShareCompartmentWith only looks in the page's zone, so it needs no guard of ours
+  assert.equal(global.options.sameZoneAs, undefined);
 });
 
 test('the isolated world keeps the extended principal and plain Xrays', () => {
@@ -151,4 +153,41 @@ test('the content process starts its frame tree through that order', () => {
   const start = main.slice(main.indexOf('data.frameTree = new FrameTree('), main.indexOf('data.channel = new SimpleChannel('));
   assert.match(start, /applyCrossProcessState\(/);
   assert.doesNotMatch(start, /\.addBinding\(/);
+});
+
+// Every `Cu.Sandbox(...)` call of Juggler, as its source text.
+function sandboxCalls(dir) {
+  const calls = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const file = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name !== 'tests')
+        calls.push(...sandboxCalls(file));
+    } else if (/\.m?js$/.test(entry.name)) {
+      const source = fs.readFileSync(file, 'utf8');
+      for (let at = source.indexOf('Cu.Sandbox('); at !== -1; at = source.indexOf('Cu.Sandbox(', at + 1)) {
+        let end = at + 'Cu.Sandbox'.length;
+        let depth = 0;
+        do {
+          depth += { '(': 1, ')': -1 }[source[end]] ?? 0;
+          end++;
+        } while (depth && end < source.length);
+        calls.push({ file: entry.name, text: source.slice(at, end) });
+      }
+    }
+  }
+  return calls;
+}
+
+// A hybrid sandbox in the page's zone could be offered to CanShareCompartmentWith as a compartment to share, and
+// Mozilla's check refuses only wantXrays: with sameZoneAs added to one, the guard we removed would be needed again.
+test('no hybrid sandbox takes the page\'s zone, and a sandbox that does has plain Xrays', () => {
+  const calls = sandboxCalls(ROOT);
+  assert.ok(calls.length >= 3, 'the scan found Juggler\'s sandboxes');
+  for (const { file, text } of calls) {
+    if (text.includes('hybridXrays'))
+      assert.ok(!text.includes('sameZoneAs'), `${file}: ${text}`);
+    if (text.includes('sameZoneAs'))
+      assert.match(text, /wantXrays: true/, `${file}: ${text}`);
+  }
 });

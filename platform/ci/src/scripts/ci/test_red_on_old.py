@@ -42,7 +42,7 @@ BUILD_IF = ("!cancelled() && needs.plan.result == 'success' && needs.py-deps-bui
             "&& needs.py-deps-build-mach.result == 'success' && needs.py-deps-build-lavapipe.result == 'success'")
 GTEST_CROSS_IF = "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success'"
 GTEST_LINUX_IF = "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.linux-deps-gtest.result == 'success'"
-GATE_IF = "needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old'"
+GATE_IF = "needs.plan.outputs.stop_after == '' && needs.plan.outputs.kind != 'red-on-old'"
 
 #: What runs for red-on-old, and what never does.
 RUNS = ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "linux-deps-gtest", "gtest-cross", "gtest-linux",
@@ -353,7 +353,7 @@ class FakeChild:
     def __init__(self, args, cwd=None, env=None, preexec_fn=None):
         self.env, self.pid = env, 4242
 
-    def wait(self):
+    def wait(self, timeout=None):
         status, failures, writes = self.plan["status"], self.plan.get("failures", 0), self.plan.get("report", True)
         if writes:
             Path(self.env["GTEST_OUTPUT"][5:]).write_text(json.dumps({"tests": 2, "failures": failures, "disabled": 0, "errors": 0, "testsuites": []}), encoding="utf-8")

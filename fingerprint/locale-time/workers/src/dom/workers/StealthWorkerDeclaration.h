@@ -11,7 +11,6 @@
 #include "js/TypeDecls.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/Attributes.h"
-#include "mozilla/dom/Event.h"
 #include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/WorkerLoadInfo.h"
 #include "mozilla/dom/WorkerPrivate.h"
@@ -83,29 +82,6 @@ inline void StealthDeclareWorkerLanguageAndZone(WorkerLoadInfo& aLoadInfo) {
   }
 }
 
-// Worker thread. The realm's Intl default locale for aLanguageOverride (an
-// Accept-Language list or a single tag), as its primary tag.
-//
-// The override may be an Accept-Language list ("fr-FR, fr"); the realm's Intl
-// default locale is a single BCP-47 tag, as at birth (SetDeclaredRealmTimeAndLanguage)
-// and in the window (BrowsingContext::DidSet). Touches only its argument.
-// UpdateLanguageOverrideInternal calls JS::SetRealmLocaleOverride with it: the
-// tag lives until the end of that statement, as long as the call needs it.
-class MOZ_TEMPORARY_CLASS StealthLocaleTag {
- public:
-  explicit StealthLocaleTag(const char* aLanguageOverride) {
-    intl::PrimaryLanguageTag(nsDependentCString(aLanguageOverride), mTag);
-  }
-  operator const char*() const { return mTag.get(); }
-
- private:
-  nsAutoCString mTag;
-};
-
-inline StealthLocaleTag StealthWorkerRealmLocale(const char* aLanguageOverride) {
-  return StealthLocaleTag(aLanguageOverride);
-}
-
 // Worker thread. True when the worker follows its owner's LanguageOverride,
 // i.e. it ignores the process-wide intl.accept_languages broadcast.
 //
@@ -141,10 +117,7 @@ class MOZ_RAII StealthWorkerLanguageEventScope {
     if (!globalScope) {
       return;
     }
-    RefPtr<Event> event = NS_NewDOMEvent(globalScope, nullptr, nullptr);
-    event->InitEvent(u"languagechange"_ns, false, false);
-    event->SetTrusted(true);
-    globalScope->DispatchEvent(*event);
+    globalScope->DispatchTrustedEvent(u"languagechange"_ns);
   }
 
  private:

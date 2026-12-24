@@ -68,9 +68,10 @@ function handler(code, {zoom = 1, dpr = 1, humanize = null} = {}) {
     WHEEL_EVENT_ASYNC_ENABLED: 8,
     jugglerSendMouseEvent: (...args) => { calls.push({door: 'mouse', args}); return calls.length; },
     jugglerSendDragEvent: (...args) => { calls.push({door: 'drag', args}); return calls.length; },
-    jugglerSendWheelEvent: (...args) => { calls.push({door: 'wheel', args}); args[11](); return false; },
+    jugglerSendWheelEvent: (...args) => { calls.push({door: 'wheel', args}); object._wheelNotchWaiters.shift()(102); args[11](); return false; },
   };
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,
     _isDragging: false,
@@ -155,7 +156,7 @@ test('a wheel is given the page\'s point times the zoom and the browser element,
     const {h, placed, calls, browser} = handler(source, {zoom, dpr});
     for (const top of STEPS) {
       placed.top = top;
-      await h._dispatchWheelEvent({x: 50, y: 40, deltaX: 0, deltaY: 120, deltaZ: 0, modifiers: 0, latency: 0}, ticket);
+      await h._dispatchWheelEvent({x: 50, y: 40, notchX: 0, notchY: 1, modifiers: 0, latency: 0}, ticket);
     }
     assert.equal(calls.length, STEPS.length);
     for (const call of calls) {
@@ -322,12 +323,15 @@ test('the idl of the doors: the <browser> is an argument, and no door has more t
     assert.match(line, /in Element aBrowser/, name);
     assert.ok(argumentsOf(line) <= 15, name + ' has ' + argumentsOf(line) + ' arguments');
   }
-  // The mouse door gave up the one argument that every caller passed as the same constant, to make room.
+  // The mouse door takes no argument that every caller would pass as the same constant.
   assert.doesNotMatch(idlLine('jugglerSendMouseEvent'), /aIgnoreRootScrollFrame/);
-  assert.equal(argumentsOf(idlLine('jugglerSendMouseEvent')), 15);
+  // The event's own ten, and aBeginsDrag.
+  assert.equal(argumentsOf(idlLine('jugglerSendMouseEvent')), 11);
   assert.ok(!/jugglerRollupForWheel/.test(idl), 'the apart rollup door is gone');
 });
 
 test('negative control: a door with one argument more than XPConnect takes is found', () => {
-  assert.equal(argumentsOf(idlLine('jugglerSendMouseEvent').replace('in float aX,', 'in float aX, in boolean aIgnoreRootScrollFrame,')), 16);
+  const line = idlLine('jugglerSendMouseEvent');
+  const extra = ' in boolean aExtra,'.repeat(16 - argumentsOf(line));
+  assert.equal(argumentsOf(line.replace('in float aX,', 'in float aX,' + extra)), 16);
 });

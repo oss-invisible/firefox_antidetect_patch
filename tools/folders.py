@@ -4,10 +4,13 @@
 
 Every SERIES folder without a BACKPORT.json has exactly one FOLDER.json, written by hand, in one of these shapes:
 
-    {"relation": "product"}                                   ours for good: Mozilla would not make the change
+    {"relation": "product", "on": "always"}                   ours for good: Mozilla would not make the change
+                                                              ("on": what switches it on, tools/switched_on.py)
     {"relation": "defect", "upstream": "not-filed"}           a defect of Mozilla's that nobody has reported
     {"relation": "defect", "upstream": "https://bugzilla.mozilla.org/show_bug.cgi?id=<N>"}
     ... and, for a defect only, "fixed_in": "FIREFOX_<N>_<M>[_<P>]_RELEASE", the release that ships Mozilla's fix.
+
+"closed_callers" (tools/closed.py): in the folder that holds a CLOSED.json, the symbols of ours that only the closed files call.
 
 No other key and no other value: the file never points outside the repository (no local path, no other URL). "backport" is not
 a value: it is derived from BACKPORT.json, and a backport folder has no FOLDER.json. A `fixed_in` at or before UPSTREAM.json's
@@ -47,7 +50,8 @@ RULE_ID = "series-02-every-folder-states-its-relation-to-mozilla"
 PORT08_ID = "port-08-a-mozilla-defect-waits-for-the-port"
 RULE = "docs/decisions/%s.md" % RULE_ID      # the path, for the callers that print it themselves (engine.py port)
 RELATIONS = ("product", "defect")
-KEYS = {"relation", "upstream", "fixed_in", "cost"}
+KEYS = {"relation", "upstream", "fixed_in", "cost", "on", "closed_callers"}      # "on": tools/switched_on.py
+SYMBOL = re.compile(r"\w*Stealth\w*")
 COSTS = ("memory", "cpu", "broken")      # port-08: the real cost of a defect that Mozilla has not fixed yet
 PURPOSE = "feature"                       # port-08: what a new backport is for
 LEGACY = "legacy-defect"                  # port-08: a backport of a Mozilla defect that main already carried; never a new one
@@ -110,14 +114,24 @@ def load(root, folder: str):
     return data, None
 
 
+def caller_shape_problems(where: str, names) -> list:
+    """closed_callers (tools/closed.py): the symbols of ours that only the closed files call."""
+    if isinstance(names, list) and names and all(isinstance(n, str) and SYMBOL.fullmatch(n) for n in names) and len(set(names)) == len(names):
+        return []
+    return [failed(where, "closed_callers is not a list of different names of symbols of ours",
+                   "write the *Stealth* names the closed files call, each once, or delete the key")]
+
+
 def shape_problems(folder: str, data: dict, tag: str | None) -> list:
     """What is wrong with the content of one FOLDER.json (a dict); `tag` is UPSTREAM.json's mozilla_tag."""
     where = "%s/%s" % (folder, FILE)
     found = []
     extra = sorted(set(data) - KEYS)
     if extra:
-        found.append(failed(where, "the key(s) %s are not allowed (only relation, upstream, fixed_in, cost)" % ", ".join(map(repr, extra)),
+        found.append(failed(where, "the key(s) %s are not allowed (only relation, on, upstream, fixed_in, cost, closed_callers)" % ", ".join(map(repr, extra)),
                          "delete them: " + SHAPES))
+    if "closed_callers" in data:
+        found += caller_shape_problems(where, data["closed_callers"])
     relation = data.get("relation")
     if relation == "backport":
         found.append(failed(where, 'relation "backport" is written by hand',

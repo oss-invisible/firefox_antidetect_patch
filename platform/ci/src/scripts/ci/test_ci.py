@@ -53,6 +53,7 @@ import phase  # noqa: E402
 import py_junit  # noqa: E402
 import report  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
+import zip_fixture  # noqa: E402
 
 BASE = """# the development machines' file
 ac_add_options --enable-release
@@ -85,7 +86,8 @@ def expected(leg, cache):
     lines += fake_pgo(leg, "pgo")
     lines += ['export CFLAGS="${CFLAGS:+$CFLAGS }-Wno-backend-plugin"',
               'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Wno-backend-plugin"']
-    lines += {"linux-x86_64": ["ac_add_options --host=x86_64-unknown-linux-gnu"],
+    lines += {"linux-x86_64": ["ac_add_options --host=x86_64-unknown-linux-gnu",
+                               "export MOZ_STDCXX_COMPAT=1"],
               "win-x86_64": ["ac_add_options --target=x86_64-pc-windows-msvc",
                              "ac_add_options --host=x86_64-unknown-linux-gnu",
                              "ac_add_options --with-redist"]}[leg]
@@ -247,8 +249,7 @@ def main() -> int:
                      for i, l in enumerate(p.read_text(encoding="utf-8").splitlines()) if literal.search(l))
     cases.append(("no workflow writes a versioned asset name (%s)" % (", ".join(written) or "none"), not written))
 
-    # verify-hidden-desktop.yml was a copy of the gate's guards with another
-    # setup (the published core, no seal) and said it was the same command.
+    # A workflow that copied the gate's guards with another setup (the published core, no seal) said it was the same command.
     copies = sorted(p.name for p in wf.glob("*.yml")
                     if "tests/test_hidden_desktop.py" in p.read_text(encoding="utf-8") and p.name != "gate.yml")
     cases.append(("the gate's guards run in gate.yml only (copies: %s)" % (", ".join(copies) or "none"), not copies))
@@ -268,15 +269,11 @@ def main() -> int:
     cases.append(("the font gate is gone, the host gate covers it (still in: %s)" % (", ".join(font_gate) or "none"),
                   not font_gate and "ci_host_gate.py dump" in (wf / "gate.yml").read_text(encoding="utf-8")))
 
-    # verify-hidden-desktop.yml defaulted core_ref to engine/firefox-157 two engines
-    # after it: a re-gate by hand installed a core that refuses firefox-55.
-    import yaml
-    vhd_text = (wf / "verify-hidden-desktop.yml").read_text(encoding="utf-8")
-    vhd_core = yaml.safe_load(vhd_text)[True]["workflow_dispatch"]["inputs"]["core_ref"]
-    cases.append(("verify-hidden-desktop: core_ref has no branch by default, empty is main where it is read",
-                  vhd_core["default"] == "" and "inputs.core_ref" in vhd_text
-                  and vhd_text.count("inputs.core_ref") == vhd_text.count("inputs.core_ref || needs.mains.outputs.core_main")
-                  and "inputs.core_ref ||" in vhd_text and "'main'" not in vhd_text.replace("== 'main'", "").replace("default: 'main'", "")))
+    # A re-gate by hand once installed a core two engines old: core_ref, empty or `main`, is the main the run pinned.
+    regate = (wf / "gate-only.yml").read_text(encoding="utf-8")
+    cases.append(("gate-only: core_ref empty or main is the main the run pinned, and no other way of reading it is left",
+                  "(inputs.core_ref == 'main' || inputs.core_ref == '') && needs.mains.outputs.core_main || inputs.core_ref" in regate
+                  and regate.count("inputs.core_ref") == 3))
 
     # An edit made on Windows wrote CRLF into 13 files at once, package_linux.sh and
     # node_deps_build.sh among them (2026-11-04): bash stops at the first line, "set:
@@ -372,6 +369,27 @@ def main() -> int:
     cases.append(("symbols: an ELF xul is checked by its own name",
                   symbols({"libxul.so": elf(bytes(range(1, 21)))},
                           {"libxul.so": {"0403020106050807090A0B0C0D0E0F100"}})[0].startswith("libxul.so")))
+
+    def closed(*records):
+        with tempfile.TemporaryDirectory() as t:
+            zipped = Path(t) / "symbols.zip"
+            zipped.write_bytes(zip_fixture.zipped({
+                "xul.pdb/%s1/xul.sym" % shipped: ("MODULE windows x86_64 %s1 xul.pdb\n" % shipped
+                                                  + "".join(r + "\n" for r in records) + "FUNC 1000 10 0 gfx/idwr is not a FILE record\n").encode(),
+                "xul.pdb/%s1/xul.pdb" % shipped: b"FILE 0 gfx/idwr/not-a-sym"}))
+            package = Path(t) / "out.zip"
+            package.write_bytes(zip_fixture.zipped({"firefox/xul.dll": pe(shipped, 1)}))
+            try:
+                return sm.run(package, zipped)
+            except sm.MismatchError as exc:
+                return "REFUSED " + str(exc)
+    cases.append(("symbols: an archive whose FILE records are of the open tree passes",
+                  closed("FILE 0 hg:hg.mozilla.org/x:gfx/thebes/gfxFont.cpp:abc") == ["xul.dll %s1" % shipped]))
+    for separator, record in (("a slash", "FILE 1 /builds/src/%s/secret.cpp" % "gfx/idwr"),
+                              ("a backslash", "FILE 1 z:\\task\\src\\gfx\\IDWR\\secret.cpp")):
+        got = closed("FILE 0 gfx/thebes/gfxFont.cpp", record)
+        cases.append(("symbols: a FILE record of the closed library written with %s is refused, counted and not named" % separator,
+                      str(got).startswith("REFUSED") and "1 FILE record(s)" in got and "secret" not in got))
 
     import threading
     import input_watch as iw
@@ -784,6 +802,9 @@ def main() -> int:
     import test_workflow_steps_bind
     import test_gate_windows_temp
     import test_gate_legs
+    import test_git_network
+    import test_suite_parts
+    import test_every_download_of_the_gate_has_a_limit_and_a_second_try
     import test_every_upload_is_tried_a_second_time
     import test_fetch_closed
     import test_xpcshell_run
@@ -812,6 +833,7 @@ def main() -> int:
     import test_published_gate_workflow
     import test_main_pins
     import test_round_set
+    import test_linux_stdcxx
     def safe(module, brings):
         """A module whose cases() raises does not take this file down with a traceback and no junit: it brings one errored case, red, and the others run."""
         try:
@@ -826,7 +848,8 @@ def main() -> int:
              "test_release_checks": safe("test_release_checks", test_release_checks.cases), "test_gate_geoip": safe("test_gate_geoip", test_gate_geoip.cases),
              "test_gate_security_state": safe("test_gate_security_state", test_gate_security_state.cases),
              "test_gate_protocol_mirror": safe("test_gate_protocol_mirror", test_gate_protocol_mirror.cases), "test_workflow_steps_bind": safe("test_workflow_steps_bind", test_workflow_steps_bind.cases),
-             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases),
+             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases), "test_suite_parts": safe("test_suite_parts", test_suite_parts.cases),
+             "test_every_download_of_the_gate_has_a_limit_and_a_second_try": safe("test_every_download_of_the_gate_has_a_limit_and_a_second_try", test_every_download_of_the_gate_has_a_limit_and_a_second_try.cases),
              "test_every_upload_is_tried_a_second_time": safe("test_every_upload_is_tried_a_second_time", test_every_upload_is_tried_a_second_time.cases),
              "test_fetch_closed": safe("test_fetch_closed", test_fetch_closed.cases),
              "test_xpcshell_run": safe("test_xpcshell_run", test_xpcshell_run.cases),
@@ -834,7 +857,7 @@ def main() -> int:
              "test_ab_package": safe("test_ab_package", test_ab_package.cases),
              "test_xpcshell_run": safe("test_xpcshell_run", test_xpcshell_run.cases),
              "test_cargo_junit": safe("test_cargo_junit", test_cargo_junit.cases), "test_junit_legs": safe("test_junit_legs", test_junit_legs.cases), "test_py_junit": safe("test_py_junit", test_py_junit.cases), "test_py_deps": safe("test_py_deps", test_py_deps.cases),
-             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases), "test_hook_tests_judge_job": safe("test_hook_tests_judge_job", test_hook_tests_judge_job.cases),
+             "test_gate_windows_temp": safe("test_gate_windows_temp", test_gate_windows_temp.cases), "test_gate_legs": safe("test_gate_legs", test_gate_legs.cases), "test_suite_parts": safe("test_suite_parts", test_suite_parts.cases), "test_every_download_of_the_gate_has_a_limit_and_a_second_try": safe("test_every_download_of_the_gate_has_a_limit_and_a_second_try", test_every_download_of_the_gate_has_a_limit_and_a_second_try.cases), "test_hook_tests_judge_job": safe("test_hook_tests_judge_job", test_hook_tests_judge_job.cases),
              "test_judges_read_from_main": safe("test_judges_read_from_main", test_judges_read_from_main.cases),
              "test_release_symbols": safe("test_release_symbols", test_release_symbols.cases), "test_prebuild_judge": safe("test_prebuild_judge", test_prebuild_judge.cases),
              "test_red_on_old": safe("test_red_on_old", test_red_on_old.cases), "test_release_graph_unchanged": safe("test_release_graph_unchanged", test_release_graph_unchanged.cases),
@@ -849,7 +872,9 @@ def main() -> int:
              "test_published_mode_is_apart": safe("test_published_mode_is_apart", test_published_mode_is_apart.cases),
              "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases),
              "test_main_pins": safe("test_main_pins", test_main_pins.cases),
-             "test_round_set": safe("test_round_set", test_round_set.cases)}
+             "test_round_set": safe("test_round_set", test_round_set.cases),
+             "test_git_network": safe("test_git_network", test_git_network.cases),
+             "test_linux_stdcxx": safe("test_linux_stdcxx", test_linux_stdcxx.cases)}
     for module, found in parts.items():
         cases += found
         entries += [(module, case) for case in found]

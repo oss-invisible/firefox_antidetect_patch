@@ -6,15 +6,18 @@
 #define mozilla_net_StealthIPv6Literal_h
 
 #include "mozilla/net/DNS.h"
+#include "nsCOMPtr.h"
 #include "prerror.h"
 #include "nsStringFwd.h"
 #include "prio.h"
 
-class nsSOCKSSocketInfo;
+class nsIUDPSocket;
 
 namespace mozilla::net {
 
 class HttpConnectionBase;
+class nsAHttpTransaction;
+class nsHttpConnectionInfo;
 class nsSocketTransport;
 
 /**
@@ -36,27 +39,26 @@ class nsSocketTransport;
  *    needs an interface, and what comes back is the OS's own. An IPv4-mapped
  *    address is not a route question: StealthConnectError judges it.
  * Both codes become NS_ERROR_CONNECTION_REFUSED in ErrorAccordingToNSPR
- * (NS_ERROR_PROXY_CONNECTION_REFUSED when the socket goes to an HTTP proxy;
- * StealthConnect sets the error of a destination behind a SOCKS proxy so that
+ * (StealthConnect sets the error of a destination behind a SOCKS proxy so that
  * it stays NS_ERROR_CONNECTION_REFUSED).
  */
 PRErrorCode StealthIPv6ConnectError(const NetAddr& aAddr, bool aIPv6Disabled);
 
 /**
+ * The exit's families are a fact about destinations, never about the road to
+ * the user's own proxy: a proxy reached over IPv6 is a proxy the host reaches,
+ * whatever the exit has, and it is not judged.
+ *
  * What the address in front of a connect is.
  *  - kDirect: an address this host connects to, chosen by a page or by DNS.
  *  - kBehindSocksProxy: the destination of a connection a SOCKS proxy makes.
  *    The exit of the context is the proxy's, and it has no IPv6 when the
  *    context says so: the destination is judged by the route rule like a
  *    direct one.
- *  - kSocksProxyHop: the SOCKS layer's own connection to its proxy. The
- *    address may be an IPv4-mapped one that the layer built itself (the NSPR
- *    IPv6-to-IPv4 emulation layer needs it), which is not a page's literal.
  */
 enum class StealthConnectTarget {
   kDirect,
   kBehindSocksProxy,
-  kSocksProxyHop,
 };
 
 /**
@@ -69,7 +71,7 @@ enum class StealthConnectTarget {
  *    PR_ADDRESS_NOT_AVAILABLE_ERROR, on every OS and whatever the exit
  *    has. A Firefox-style socket has IPV6_V6ONLY on, and a Windows connect()
  *    to a mapped address fails; a dual-stack Linux socket would connect over
- *    IPv4. The SOCKS hop is exempt (see kSocksProxyHop).
+ *    IPv4.
  *  - Otherwise StealthIPv6ConnectError.
  */
 PRErrorCode StealthConnectError(const NetAddr& aAddr,
@@ -85,20 +87,20 @@ PRErrorCode StealthConnectError(const NetAddr& aAddr,
  * error), the real error in the OS error. nsSocketTransport::InitiateSocket
  * reads it from there and gives NS_ERROR_CONNECTION_REFUSED, as it does for a
  * connection with no proxy, so no proxy failover starts. aExitHasIPv6 is the fact of the
- * exit this connection goes out by (StealthContextHasIPv6 of its context;
- * StealthLaunchExitHasIPv6 where there is no context).
+ * exit this connection goes out by (StealthContextHasIPv6 of its context).
  */
 PRStatus StealthConnect(PRFileDesc* aFd, const NetAddr& aAddr,
                         StealthConnectTarget aTarget, bool aExitHasIPv6,
                         const PRNetAddr* aPrAddr, PRIntervalTime aTimeout);
 
 /**
- * The connect of nsSocketTransport::InitiateSocket (every direct TCP connection: pages, fetch, XHR, WebSocket,
+ * The connect of nsSocketTransport::InitiateSocket (every TCP connection: pages, fetch, XHR, WebSocket,
  * Happy Eyeballs, DoH, a connection to an HTTP proxy), in place of PR_Connect(aFd, aPrAddr, aTimeout). It takes the
- * transport's own fields and decides the target as the transport knows it: when the transport is transparent
- * (aProxyTransparent) and has a proxy host (aProxyHost not empty), aAddr is the destination of a connection a SOCKS
- * proxy makes (kBehindSocksProxy); otherwise it is a direct connection
- * (kDirect). Then it is the connect above with that target.
+ * transport's own fields and decides what aAddr is as the transport knows it. With no proxy host (aProxyHost empty)
+ * it is a destination this host connects to (kDirect). With a proxy host and a transparent transport
+ * (aProxyTransparent) it is the destination a SOCKS proxy reaches (kBehindSocksProxy). Both are judged by the connect
+ * above. With a proxy host and a transport that is not transparent it is the address of an HTTP or HTTPS proxy, the
+ * road to the user's proxy: it is not judged, PR_Connect takes it as it is.
  */
 PRStatus StealthConnect(const NetAddr& aAddr, bool aProxyTransparent,
                         const nsACString& aProxyHost, bool aExitHasIPv6,
@@ -113,18 +115,6 @@ PRStatus StealthConnect(const NetAddr& aAddr, bool aProxyTransparent,
  */
 PRStatus StealthConnect(nsSocketTransport* aTransport, PRFileDesc* aFd,
                         const PRNetAddr* aPrAddr, PRIntervalTime aTimeout);
-
-/**
- * The connect of nsSOCKSSocketInfo::ConnectToProxy to its proxy: the function that is called in the place of
- * fd->lower->methods->connect, which is aConnect, the layer's own. The target is the SOCKS hop, which is what aSocksSocketInfo
- * being the layer's own socket info says. The function returned is the connect above with that target: it takes the address
- * of the proxy from the call's own argument, as the layer built it (an IPv4-mapped one when the layer needs it, which is not a
- * page's literal; it has no context, so the fact of the exit is the launch's), and sends nothing when the hop is refused (the route rule): PR_FAILURE and the error, as a failed connect()
- * leaves it; the caller reads PR_GetError() right after. When it is not refused it is PR_Connect(aFd, ...), which is
- * aFd->methods->connect(aFd, ...), aConnect itself (aFd is the layer below, fd->lower).
- */
-PRConnectFN StealthHopConnect(nsSOCKSSocketInfo* aSocksSocketInfo,
-                              PRConnectFN aConnect);
 
 /**
  * The UDP socket of an HTTP/3 connection, as it is bound: a peer that is a
@@ -149,10 +139,38 @@ bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aExitHasIPv6);
  * of its user context; the connection to an HTTP/3 proxy (MASQUE) is exempt,
  * its peer is the proxy and not the destination). The caller fails the
  * connection with NS_ERROR_CONNECTION_REFUSED, the answer of
- * ErrorAccordingToNSPR for the OS's refusal.
+ * ErrorAccordingToNSPR for the OS's refusal, through StealthUdpRefusal.
  */
 bool StealthUdpPeerRefused(HttpConnectionBase* aConn, const NetAddr& aPeer,
                            bool aIsInTunnel);
+
+/**
+ * What HttpConnectionUDP::InitCommon returns when it refuses its UDP peer
+ * (StealthUdpPeerRefused, or a SOCKS5 road with no HTTP/3).
+ *
+ * A connection of a Happy Eyeballs attempt must not fail inside Init(): the
+ * establisher that made it would keep its completion callback, which holds the
+ * establisher itself, the attempt, the request and the window for ever
+ * (ConnectionEstablisher::Start returns false and nothing runs the callback).
+ * So for such a connection the result is NS_OK, aReason is kept in
+ * aErrorBeforeConnect and the socket, never bound, is dropped;
+ * StealthUdpRefusedActivate then fails it after it is created. With Happy
+ * Eyeballs off nothing holds a callback, and the result is aReason.
+ */
+nsresult StealthUdpRefusal(const nsHttpConnectionInfo* aInfo, nsresult aReason,
+                           nsresult& aErrorBeforeConnect,
+                           nsCOMPtr<nsIUDPSocket>& aSocket);
+
+/**
+ * The guard of HttpConnectionUDP::Activate: true for a connection that
+ * StealthUdpRefusal let be created. Its transaction is closed with the reason
+ * in the next turn of the socket thread, so the failure reaches the attempt the
+ * way any other does, and the next address starts at once. Nothing is bound,
+ * nothing is sent, and HTTP/3 is not excluded for the origin.
+ */
+bool StealthUdpRefusedActivate(const nsHttpConnectionInfo* aInfo,
+                               bool aHasSession, nsresult aErrorBeforeConnect,
+                               nsAHttpTransaction* aTrans);
 
 }  // namespace mozilla::net
 

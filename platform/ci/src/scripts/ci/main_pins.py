@@ -29,6 +29,8 @@ import subprocess
 import sys
 from typing import Callable
 
+import git_network
+
 CORE_REPOSITORY = "oss-invisible/core"
 WRAPPER_REPOSITORY = "oss-invisible/playwright"
 BRANCH = "refs/heads/main"
@@ -53,9 +55,12 @@ class LookupFailed(Exception):
 
 def git_ls_remote(repository: str, *refs: str) -> str:
     """`git ls-remote https://github.com/<repository> <refs>`: the stdout; a git that fails is a LookupFailed."""
-    done = subprocess.run(["git", "ls-remote", "https://github.com/%s" % repository, *refs], capture_output=True, text=True, timeout=120)
-    if done.returncode != 0:
-        raise LookupFailed("git ls-remote of %s failed: %s" % (repository, done.stderr.strip() or done.returncode))
+    try:
+        done = git_network.run(["git", "ls-remote", "https://github.com/%s" % repository, *refs], capture_output=True, text=True)
+    except subprocess.CalledProcessError as exc:
+        raise LookupFailed("git ls-remote of %s failed: %s" % (repository, (exc.stderr or "").strip() or exc.returncode)) from None
+    except subprocess.TimeoutExpired as exc:
+        raise LookupFailed("git ls-remote of %s failed: %s" % (repository, exc)) from None
     return done.stdout
 
 

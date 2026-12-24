@@ -85,7 +85,7 @@
  },
  {
   "file": "js/xpconnect/loader/moz.build",
-  "function": "LOCAL_INCLUDES += [",
+  "function": "EXPORTS.mozilla.dom += [",
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthScriptCacheTests.mozbuild\")  # STEALTH-HOOK(platform/script-cache)",

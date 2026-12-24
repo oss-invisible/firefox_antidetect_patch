@@ -79,7 +79,7 @@ nsresult StealthTunnelHeadReader::Feed(const char* aData, uint32_t aCount, uint3
         return NS_ERROR_PARSING_HTTP_STATUS_LINE;
       }
       uint16_t status = mHead->Status();
-      // STEALTH-MIRROR(interim-1xx-dropped) nsHttpTransaction::ParseLineSegment, nsHttpTransaction.cpp:2406-2413 at FIREFOX_159_0_RELEASE
+      // STEALTH-MIRROR(interim-1xx-dropped) nsHttpTransaction::ParseLineSegment, nsHttpTransaction.cpp at FIREFOX_159_0_RELEASE
       if (status / 100 == 1 && status != 101) {
         // An interim answer (nsHttpTransaction::ParseLineSegment): dropped, the final one follows.
         mHaveStatusLine = false;

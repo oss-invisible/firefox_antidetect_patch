@@ -1,1 +1,1360 @@
-[]
+[
+ {
+  "name": "media.cubeb.force_sample_rate",
+  "branch": "default",
+  "type": "int",
+  "value": 0,
+  "reason": "New default in the 78: the AudioContext sample rate is declared by the core with Firefox's own preference (CubebUtils.cpp reads it); 0 forces no rate. It replaces zoom.stealth.audio.sample_rate. No page reads a preference.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "zoom.stealth.screen.normal_ui",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the height from the top of a restored main window to its content, normal density, in device pixels, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "zoom.stealth.screen.compact_ui",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the same height at the compact density, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "zoom.stealth.webgl.interpolator_noise",
+  "branch": "default",
+  "type": "bool",
+  "value": true,
+  "reason": "New in the 78: switches the noise of the WebGL interpolators (fingerprint/webgl/interpolator-noise), which replaces the noise projected on the canvas readbacks. No page reads a preference.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.proxy.socks_username",
+  "reason": "The 78 removes it (network/socks): nothing set it, the SOCKS credentials reach the engine through Juggler.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.proxy.socks_password",
+  "reason": "The 78 removes it (network/socks): nothing set it, the SOCKS credentials reach the engine through Juggler.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "stealthfox.network.exit_stun_servers",
+  "reason": "The 78 removes the STUN request for the IPv6 address of an exit (fingerprint/webrtc/declared-network): no code of the product read the answer.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.audio.fp_noise",
+  "reason": "The 78 removes the audio noise, off in every session: the four audio readings are Mozilla's code again.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.audio.sample_rate",
+  "reason": "Replaced in the 78 by Firefox's own media.cubeb.force_sample_rate.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.canvas.edge_tolerance",
+  "reason": "The 78 removes the noise projected on the canvas readbacks (noise-projection): every readback is Mozilla's code.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.canvas.substitute_pixels",
+  "reason": "The 78 removes the noise projected on the canvas readbacks (noise-projection): every readback is Mozilla's code.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.pointer.primary",
+  "reason": "Replaced in the 78 by Mozilla's ui.primaryPointerCapabilities, which carries the declared value.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.pointer.all",
+  "reason": "Replaced in the 78 by Mozilla's ui.allPointerCapabilities, which carries the declared value.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "network.trr.exclude-etc-hosts",
+  "branch": "default",
+  "type": "bool",
+  "value": true,
+  "reason": "New value in the 78: the names of the hosts file are resolved without the DoH server, as the retail Firefox does on Windows (the 77 line turned the exclusion off).",
+  "decided_by": "pm 23/12"
+ },
+ {
+  "name": "zoom.stealth.audio.start_delay_min_ms",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the lower bound of the time the first stream of the silent audio output takes to start, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 23/12"
+ },
+ {
+  "name": "zoom.stealth.audio.start_delay_max_ms",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the upper bound of the time the first stream of the silent audio output takes to start, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 23/12"
+ },
+ {
+  "name": "zoom.stealth.screen.min_track_width",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the minimum window width of Windows at the declared scale, in device pixels, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 23/12"
+ },
+ {
+  "name": "zoom.stealth.screen.min_track_height",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the minimum window height of Windows at the declared scale, in device pixels, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 23/12"
+ },
+ {
+  "name": "javascript.options.use_fdlibm_for_sin_cos_tan",
+  "branch": "default",
+  "type": "bool",
+  "value": false,
+  "os": "linux",
+  "why_os": "only the Linux build held true: Windows does not change",
+  "reason": "sin, cos and tan of JavaScript come from the same code on Linux and Windows",
+  "decided_by": "pm"
+ },
+ {
+  "name": "font.default.x-devanagari",
+  "branch": "default",
+  "type": "string",
+  "value": "sans-serif",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.minimum-size.th",
+  "branch": "default",
+  "type": "int",
+  "value": 10,
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.ar",
+  "branch": "default",
+  "type": "string",
+  "value": "Comic Sans MS",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.el",
+  "branch": "default",
+  "type": "string",
+  "value": "Comic Sans MS",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.he",
+  "branch": "default",
+  "type": "string",
+  "value": "Guttman Yad, Ktav, Arial",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.ja",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.ko",
+  "branch": "default",
+  "type": "string",
+  "value": "Gungsuh",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.th",
+  "branch": "default",
+  "type": "string",
+  "value": "Tahoma",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-armn",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-beng",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-cans",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-cyrillic",
+  "branch": "default",
+  "type": "string",
+  "value": "Comic Sans MS",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-devanagari",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-ethi",
+  "branch": "default",
+  "type": "string",
+  "value": "Visual Geez Unicode Title",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-geor",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-gujr",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-guru",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-khmr",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-knda",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-math",
+  "branch": "default",
+  "type": "string",
+  "value": "Comic Sans MS",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-mlym",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-orya",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-sinh",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-tamil",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-telu",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-tibt",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-unicode",
+  "branch": "default",
+  "type": "string",
+  "value": "Comic Sans MS",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.x-western",
+  "branch": "default",
+  "type": "string",
+  "value": "Comic Sans MS",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.zh-CN",
+  "branch": "default",
+  "type": "string",
+  "value": "KaiTi, KaiTi_GB2312",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.zh-HK",
+  "branch": "default",
+  "type": "string",
+  "value": "DFKai-SB",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.cursive.zh-TW",
+  "branch": "default",
+  "type": "string",
+  "value": "DFKai-SB",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.emoji",
+  "branch": "default",
+  "type": "string",
+  "value": "Segoe UI Emoji, Twemoji Mozilla",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.ar",
+  "branch": "default",
+  "type": "string",
+  "value": "Consolas",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.el",
+  "branch": "default",
+  "type": "string",
+  "value": "Consolas",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.he",
+  "branch": "default",
+  "type": "string",
+  "value": "Fixed Miriam Transparent, Miriam Fixed, Rod, Consolas, Courier New",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.ja",
+  "branch": "default",
+  "type": "string",
+  "value": "BIZ UDGothic, MS Gothic, MS Mincho, Meiryo, Yu Gothic, Yu Mincho",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.ko",
+  "branch": "default",
+  "type": "string",
+  "value": "GulimChe",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.th",
+  "branch": "default",
+  "type": "string",
+  "value": "Tahoma",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-armn",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial AMU",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-beng",
+  "branch": "default",
+  "type": "string",
+  "value": "Mitra Mono, Likhan, Mukti Narrow",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-cans",
+  "branch": "default",
+  "type": "string",
+  "value": "Aboriginal Sans, OskiDakelh, Pigiarniq, Uqammaq",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-cyrillic",
+  "branch": "default",
+  "type": "string",
+  "value": "Consolas",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-devanagari",
+  "branch": "default",
+  "type": "string",
+  "value": "Mangal, Nirmala UI",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-ethi",
+  "branch": "default",
+  "type": "string",
+  "value": "Ethiopia Jiret",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-geor",
+  "branch": "default",
+  "type": "string",
+  "value": "BPG Classic 99U",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-gujr",
+  "branch": "default",
+  "type": "string",
+  "value": "Shruti",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-guru",
+  "branch": "default",
+  "type": "string",
+  "value": "Raavi, Saab",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-khmr",
+  "branch": "default",
+  "type": "string",
+  "value": "Khmer OS, Khmer OS System",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-knda",
+  "branch": "default",
+  "type": "string",
+  "value": "Tunga, AksharUnicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-math",
+  "branch": "default",
+  "type": "string",
+  "value": "Consolas",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-mlym",
+  "branch": "default",
+  "type": "string",
+  "value": "Rachana_w01, AnjaliOldLipi, Kartika, ThoolikaUnicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-orya",
+  "branch": "default",
+  "type": "string",
+  "value": "ori1Uni, Kalinga",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-sinh",
+  "branch": "default",
+  "type": "string",
+  "value": "Iskoola Pota, AksharUnicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-tamil",
+  "branch": "default",
+  "type": "string",
+  "value": "Latha",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-telu",
+  "branch": "default",
+  "type": "string",
+  "value": "Gautami, Akshar Unicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-tibt",
+  "branch": "default",
+  "type": "string",
+  "value": "Tibetan Machine Uni, Jomolhari, Microsoft Himalaya",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-unicode",
+  "branch": "default",
+  "type": "string",
+  "value": "Consolas",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.x-western",
+  "branch": "default",
+  "type": "string",
+  "value": "Consolas",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.zh-CN",
+  "branch": "default",
+  "type": "string",
+  "value": "NSimSun, SimSun, MS Song, SimSun-ExtB",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.zh-HK",
+  "branch": "default",
+  "type": "string",
+  "value": "MingLiU_HKSCS, Ming(for ISO10646), MingLiU, MingLiU_HKSCS-ExtB, Microsoft JhengHei",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.monospace.zh-TW",
+  "branch": "default",
+  "type": "string",
+  "value": "MingLiU, MingLiU-ExtB",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.ar",
+  "branch": "default",
+  "type": "string",
+  "value": "Segoe UI, Tahoma, Arial",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.el",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.he",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.ja",
+  "branch": "default",
+  "type": "string",
+  "value": "Meiryo, Yu Gothic, MS PGothic, MS Gothic, Noto Sans CJK JP, Noto Sans JP",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.ko",
+  "branch": "default",
+  "type": "string",
+  "value": "Malgun Gothic, Gulim, Noto Sans CJK KR, Noto Sans KR",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.th",
+  "branch": "default",
+  "type": "string",
+  "value": "Tahoma",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-armn",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial AMU",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-beng",
+  "branch": "default",
+  "type": "string",
+  "value": "Nirmala Text, Vrinda, Akaash, Likhan, Ekushey Punarbhaba",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-cans",
+  "branch": "default",
+  "type": "string",
+  "value": "Aboriginal Sans",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-cyrillic",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-devanagari",
+  "branch": "default",
+  "type": "string",
+  "value": "Nirmala UI, Mangal",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-ethi",
+  "branch": "default",
+  "type": "string",
+  "value": "GF Zemen Unicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-geor",
+  "branch": "default",
+  "type": "string",
+  "value": "BPG Classic 99U",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-gujr",
+  "branch": "default",
+  "type": "string",
+  "value": "Shruti",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-guru",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-khmr",
+  "branch": "default",
+  "type": "string",
+  "value": "Khmer OS",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-knda",
+  "branch": "default",
+  "type": "string",
+  "value": "Tunga, AksharUnicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-math",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-mlym",
+  "branch": "default",
+  "type": "string",
+  "value": "Rachana_w01, AnjaliOldLipi, Kartika, ThoolikaUnicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-orya",
+  "branch": "default",
+  "type": "string",
+  "value": "ori1Uni, Kalinga",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-sinh",
+  "branch": "default",
+  "type": "string",
+  "value": "Iskoola Pota, AksharUnicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-tamil",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-telu",
+  "branch": "default",
+  "type": "string",
+  "value": "Gautami, Akshar Unicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-tibt",
+  "branch": "default",
+  "type": "string",
+  "value": "Tibetan Machine Uni, Jomolhari, Microsoft Himalaya",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-unicode",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.x-western",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.zh-CN",
+  "branch": "default",
+  "type": "string",
+  "value": "Microsoft YaHei, SimHei, Noto Sans CJK SC, Noto Sans SC",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.zh-HK",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial, MingLiU_HKSCS, Ming(for ISO10646), MingLiU, MingLiU_HKSCS-ExtB, Microsoft JhengHei, Noto Sans CJK HK, Noto Sans HK",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.sans-serif.zh-TW",
+  "branch": "default",
+  "type": "string",
+  "value": "Arial, Microsoft JhengHei, PMingLiU, MingLiU, MingLiU-ExtB, Noto Sans CJK TC, Noto Sans TC",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.ar",
+  "branch": "default",
+  "type": "string",
+  "value": "Times New Roman",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.el",
+  "branch": "default",
+  "type": "string",
+  "value": "Times New Roman",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.he",
+  "branch": "default",
+  "type": "string",
+  "value": "Narkisim, David",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.ja",
+  "branch": "default",
+  "type": "string",
+  "value": "Yu Mincho, MS PMincho, MS Mincho, Noto Serif CJK JP, Noto Serif JP, Meiryo, Yu Gothic, MS PGothic, MS Gothic",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.ko",
+  "branch": "default",
+  "type": "string",
+  "value": "Batang, Noto Serif CJK KR, Noto Serif KR, Gulim",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.th",
+  "branch": "default",
+  "type": "string",
+  "value": "Tahoma",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-armn",
+  "branch": "default",
+  "type": "string",
+  "value": "Sylfaen",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-beng",
+  "branch": "default",
+  "type": "string",
+  "value": "Vrinda, Akaash, Likhan, Ekushey Punarbhaba",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-cans",
+  "branch": "default",
+  "type": "string",
+  "value": "Aboriginal Serif, BJCree Uni",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-cyrillic",
+  "branch": "default",
+  "type": "string",
+  "value": "Times New Roman",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-devanagari",
+  "branch": "default",
+  "type": "string",
+  "value": "Kokila, Raghindi",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-ethi",
+  "branch": "default",
+  "type": "string",
+  "value": "Visual Geez Unicode, Visual Geez Unicode Agazian",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-geor",
+  "branch": "default",
+  "type": "string",
+  "value": "Sylfaen, BPG Paata Khutsuri U, TITUS Cyberbit Basic",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-gujr",
+  "branch": "default",
+  "type": "string",
+  "value": "Shruti",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-guru",
+  "branch": "default",
+  "type": "string",
+  "value": "Raavi, Saab",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-khmr",
+  "branch": "default",
+  "type": "string",
+  "value": "PhnomPenh OT,.Mondulkiri U GR 1.5, Khmer OS",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-knda",
+  "branch": "default",
+  "type": "string",
+  "value": "Tunga, AksharUnicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-math",
+  "branch": "default",
+  "type": "string",
+  "value": "Latin Modern Math, STIX Two Math, XITS Math, Cambria Math, Libertinus Math, DejaVu Math TeX Gyre, TeX Gyre Bonum Math, TeX Gyre Pagella Math, TeX Gyre Schola, TeX Gyre Termes Math, STIX Math, Asana Math, STIXGeneral, DejaVu Serif, DejaVu Sans, Times New Roman",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-mlym",
+  "branch": "default",
+  "type": "string",
+  "value": "Rachana_w01, AnjaliOldLipi, Kartika, ThoolikaUnicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-orya",
+  "branch": "default",
+  "type": "string",
+  "value": "ori1Uni, Kalinga",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-sinh",
+  "branch": "default",
+  "type": "string",
+  "value": "Iskoola Pota, AksharUnicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-tamil",
+  "branch": "default",
+  "type": "string",
+  "value": "Latha",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-telu",
+  "branch": "default",
+  "type": "string",
+  "value": "Gautami, Akshar Unicode",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-tibt",
+  "branch": "default",
+  "type": "string",
+  "value": "Tibetan Machine Uni, Jomolhari, Microsoft Himalaya",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-unicode",
+  "branch": "default",
+  "type": "string",
+  "value": "Times New Roman",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.x-western",
+  "branch": "default",
+  "type": "string",
+  "value": "Times New Roman",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.zh-CN",
+  "branch": "default",
+  "type": "string",
+  "value": "SimSun, MS Song, SimSun-ExtB, Noto Serif CJK SC, Noto Serif SC",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.zh-HK",
+  "branch": "default",
+  "type": "string",
+  "value": "Times New Roman, MingLiu_HKSCS, Ming(for ISO10646), MingLiU, MingLiU_HKSCS-ExtB, Noto Serif CJK HK, Noto Serif HK, Microsoft JhengHei",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "font.name-list.serif.zh-TW",
+  "branch": "default",
+  "type": "string",
+  "value": "Times New Roman, PMingLiu, MingLiU, MingLiU-ExtB, Noto Serif CJK TC, Noto Serif TC",
+  "os": "linux",
+  "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: same value as greprefs.js of retail Firefox 159.0.1.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.font.system_ui",
+  "reason": "The 78 removes the declared system-ui family: Firefox's own code picks it, as on retail.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.fonts.generics",
+  "reason": "The 78 removes the declared generic families: Firefox's own Windows font preferences decide them, as on retail.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "zoom.stealth.storage.disk_capacity_kib",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the disk capacity the core declares, from which Firefox's code derives the storage quota (-1 is none). No page reads a preference.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.storage.quota_mb",
+  "reason": "Replaced in the 78 by zoom.stealth.storage.disk_capacity_kib: the engine takes the declared disk capacity and Firefox's code derives the quota.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.max_touch_points",
+  "reason": "fingerprint/hardware/profile: the 78 declares the touch point count with Firefox's own pref dom.maxtouchpoints.testing.value, set by the core at launch.",
+  "decided_by": "pm 24/12"
+ }
+]

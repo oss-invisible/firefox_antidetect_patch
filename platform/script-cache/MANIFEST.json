@@ -11,7 +11,7 @@
   "js/xpconnect/loader/stealth-gtest/moz.build": "100644"
  },
  "sha256": {
-  "js/xpconnect/loader/StealthScriptCache-inl.h": "479e847c695c3f894106943989c14d2e08f3061caede1f64ac111b7ad6554ab2",
+  "js/xpconnect/loader/StealthScriptCache-inl.h": "0b852911299c420ce5dc8d9e761fec9d5205b3b814f1dda11b8487fd6a4279f4",
   "js/xpconnect/loader/StealthScriptCacheTests.mozbuild": "e1b4298cab03afc7f05739d31c09ec72544365fe560a6adfb76221d7ccb6d533",
   "js/xpconnect/loader/stealth-gtest/TestStealthScriptCache.cpp": "4669226410d0b6dcd01f8575815d4f2a9f608b270b97f399dc96de68a9f16850",
   "js/xpconnect/loader/stealth-gtest/moz.build": "ab466d1141b2dfc3307886d81de910b0384272d145b91e9f085d8d718af999e0"

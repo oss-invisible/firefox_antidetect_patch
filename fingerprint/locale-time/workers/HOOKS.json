@@ -1,11 +1,11 @@
 [
  {
-  "file": "dom/base/test/browser.toml",
-  "function": "skip-if = [",
+  "file": "dom/base/test/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "[\"browser_stealth_language_workers.js\"]  # STEALTH-HOOK(fingerprint/locale-time/workers)",
-  "test": "wrapper:tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header"
+  "line": "UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/workers)",
+  "test": "gtest:StealthContainerTimezone.AWorkerWithNoOwnerZoneTakesItsContainersZone"
  },
  {
   "file": "dom/serviceworkers/ServiceWorkerPrivate.cpp",
@@ -96,9 +96,10 @@
   "function": "void WorkerPrivate::UpdateLanguageOverrideInternal(",
   "kind": "rewrite",
   "form": "wrap-expression",
-  "line": "          JS::SetRealmLocaleOverride(realm, StealthWorkerRealmLocale(aLanguageOverride.get()));  // STEALTH-HOOK(fingerprint/locale-time/workers)",
+  "line": "          JS::SetRealmLocaleOverride(realm, intl::StealthPrimaryLanguageTag(aLanguageOverride).get());  // STEALTH-HOOK(fingerprint/locale-time/workers)",
   "removed": "          JS::SetRealmLocaleOverride(realm, aLanguageOverride.get());",
-  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_dedicated_worker_hears_one_languagechange_and_reads_the_new_list"
+  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_dedicated_worker_hears_one_languagechange_and_reads_the_new_list",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51557135973"
  },
  {
   "file": "dom/workers/WorkerPrivate.cpp",

@@ -1,6 +1,6 @@
 {
  "modified": [
-  "dom/base/test/browser.toml",
+  "dom/base/test/gtest/moz.build",
   "dom/serviceworkers/ServiceWorkerPrivate.cpp",
   "dom/serviceworkers/moz.build",
   "dom/workers/RuntimeService.cpp",
@@ -12,7 +12,6 @@
   "dom/worklet/WorkletImpl.h"
  ],
  "added": {
-  "dom/base/test/browser_stealth_language_workers.js": "100644",
   "dom/serviceworkers/StealthServiceWorkerDeclaration.cpp": "100644",
   "dom/serviceworkers/StealthServiceWorkerDeclaration.h": "100644",
   "dom/workers/StealthContainerTimezone.cpp": "100644",
@@ -21,31 +20,26 @@
   "dom/worklet/StealthWorkletDeclaration.h": "100644"
  },
  "sha256": {
-  "dom/base/test/browser_stealth_language_workers.js": "6c8d43b1f4e9125fd670430282ce78ab9cba3c6df29865f592c3ba6e6e40b5bb",
   "dom/serviceworkers/StealthServiceWorkerDeclaration.cpp": "eba4826132d444132d11b20dfd8bac630d5dbe285a967e6888104d5cf035afe9",
   "dom/serviceworkers/StealthServiceWorkerDeclaration.h": "669f02f298720dc9ca8f0425d9728c2bd317411c9aa6d5e3649d67100e646787",
-  "dom/workers/StealthContainerTimezone.cpp": "34b347cbe4fb63462dd4f614db54c2d9bc85c34266d8ce6e7735b41788f69322",
+  "dom/workers/StealthContainerTimezone.cpp": "64b2ea6fc844d971fcd2d68778236d58f0c93f08e84d0b525155acf8481564a4",
   "dom/workers/StealthContainerTimezone.h": "9317a92d88a2a0a234e126c1a41235c040d4751d55b83f2455356767c166eb6f",
-  "dom/workers/StealthWorkerDeclaration.h": "cf041fadbba526687ba29f89477e7bbddbc25b7c0fca3220541c6533e09001c3",
+  "dom/workers/StealthWorkerDeclaration.h": "efa9126b91211fa8542a3fc237c492fd7814d7410d6509e6d24bbba12b2ec677",
   "dom/worklet/StealthWorkletDeclaration.h": "a1f209d915ea1e6b2cebd8c4f334e34fb69ea479acdf4b18abf6ee1edb856aa1"
  },
  "inventory": [
   {
-   "file": "dom/base/test/browser.toml",
+   "file": "dom/base/test/gtest/moz.build",
    "category": "build",
    "feature": "worker-locale-timezone",
    "prefs": [],
-   "added": 2,
+   "added": 1,
    "removed": 0,
    "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "hook added by the 2026-10-29 move to our files",
-   "notes": "Hook registering or calling our own code.",
-   "verifier": {
-    "changed": [],
-    "why": "Added with the 2026-10-29 hook move."
-   }
+   "anchor": "UNIFIED_SOURCES list of the dom/base gtests.",
+   "notes": "Registers TestStealthContainerTimezone.cpp, the gtest of the zone a worker with no owner takes from its container."
   },
   {
    "file": "dom/serviceworkers/ServiceWorkerPrivate.cpp",

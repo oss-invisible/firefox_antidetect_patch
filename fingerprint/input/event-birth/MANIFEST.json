@@ -6,7 +6,6 @@
   "dom/base/nsContentUtils.cpp",
   "dom/base/nsDOMWindowUtils.cpp",
   "dom/base/test/gtest/moz.build",
-  "dom/interfaces/base/nsIDOMWindowUtils.idl",
   "dom/interfaces/base/nsITextInputProcessor.idl"
  ],
  "added": {
@@ -16,8 +15,8 @@
  },
  "sha256": {
   "dom/base/StealthInputEventBirth.cpp": "6141b2695eec76a7df1fd1ed7f3d51dfe3027533035b42c92b563e494040e016",
-  "dom/base/StealthInputEventBirth.h": "3295f1a373d6b1fed42d0933ad7af9058c3324724880fe245efdd74848833b2e",
-  "dom/base/test/gtest/TestStealthInputEventBirth.cpp": "5549ddc1dd4c228b38e395bda5be3a4049f1032503f36147c2f16f56559a07c0"
+  "dom/base/StealthInputEventBirth.h": "5cde877921e293faa118bdf694936e8d935feb3d7c9dc1a51589e88b7c530449",
+  "dom/base/test/gtest/TestStealthInputEventBirth.cpp": "4fc3d171a4337b2428fd58e642bcf66d4dc74ca74b9705add9d14306dc64bdb9"
  },
  "inventory": [
   {
@@ -25,9 +24,9 @@
    "category": "other",
    "feature": "input-event-birth",
    "prefs": [],
-   "added": 7,
-   "removed": 0,
-   "hunks": 6,
+   "added": 8,
+   "removed": 1,
+   "hunks": 7,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "TextInputProcessor::Keydown/Keyup/CommitCompositionWith and KeydownInternal/KeyupInternal",
@@ -89,9 +88,9 @@
    "category": "juggler",
    "feature": "input-event-birth",
    "prefs": [],
-   "added": 4,
-   "removed": 1,
-   "hunks": 3,
+   "added": 2,
+   "removed": 0,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "include of StealthInputEventBirth.h; nsDOMWindowUtils::SendWheelEvent (signature; before the GetPresContext call)",
@@ -113,19 +112,6 @@
     "changed": [],
     "why": "Added with the 2026-10-29 hook move."
    }
-  },
-  {
-   "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
-   "category": "juggler",
-   "feature": "input-event-birth",
-   "prefs": [],
-   "added": 2,
-   "removed": 1,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "nsIDOMWindowUtils: sendWheelEvent (last parameter)",
-   "notes": "sendWheelEvent takes a new optional last parameter, in double aLatency, the value the C++ SendWheelEvent passes to StealthSetInputEventBirth. Declaration only: the callback parameter line gets a comma and the new line follows."
   },
   {
    "file": "dom/interfaces/base/nsITextInputProcessor.idl",

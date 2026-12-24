@@ -27,6 +27,7 @@
 #include "HttpConnectionBase.h"
 #include "HttpTrafficAnalyzer.h"
 #include "NullHttpTransaction.h"
+#include "ScopedNSSTypes.h"
 #include "SpeculativeTransaction.h"
 #include "StealthConnectTarget.h"
 #include "StealthConnectTestKit.h"
@@ -83,6 +84,10 @@ void InitHttp() {
   nsresult rv;
   nsCOMPtr<nsIProtocolHandler> http = do_GetService(NS_NETWORK_PROTOCOL_CONTRACTID_PREFIX "http", &rv);
   EXPECT_TRUE(NS_SUCCEEDED(rv) && http);
+  // NSS is brought up here, on the main thread. The connection to an https origin asks for the "ssl" socket provider on the socket thread,
+  // which brings NSS up by waiting for the main thread when nothing did it before, and the main thread of these tests waits in PR_Accept
+  // for that very connection.
+  EXPECT_TRUE(EnsureNSSInitializedChromeOrContent());
 }
 
 // Holds what a test makes for as long as the test runs, so that the functions are given plain pointers.
@@ -326,7 +331,7 @@ Exchange SpeculateThroughALoopbackProxy(const nsACString& aAuthorization, const 
   Exchange out;
   InitHttp();
   PrefGuard force("network.dns.forceResolve", "203.0.113.7"_ns);
-  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,v4"_ns);
   // The browser has the DNS service, created on the main thread before any speculative connection. Off the main thread
   // nsDNSService::GetSingleton does not create it and gives null (nsDNSService2.cpp:823-825), and the lookup of the origin
   // (StealthConnectLookup::Start, StealthConnectTarget.cpp) asks for it on the socket thread, as Mozilla does in
@@ -545,7 +550,7 @@ class RequestThroughALoopbackProxy {
   }
 
   PrefGuard mForce{"network.dns.forceResolve", "203.0.113.7"_ns};
-  PrefGuard mRoads{"network.trr.stealth.roads", "0=http,name,address,port80,v4"_ns};
+  PrefGuard mRoads{"network.trr.stealth.roads", "0=http,name,address,v4"_ns};
   nsCOMPtr<nsIDNSService> mDns;
   Kit mKit;
   nsHttpRequestHead mHead;

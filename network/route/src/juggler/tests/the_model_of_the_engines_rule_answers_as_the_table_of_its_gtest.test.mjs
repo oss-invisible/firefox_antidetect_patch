@@ -8,7 +8,7 @@
 //   - every line between the markers is a row, a comment, a blank line, or the opening / closing line of the array: any other line
 //     fails the test (a row written in another form is never skipped in silence);
 //   - the rows are exactly kRowsOfTheTable;
-//   - every canonical entry (4 kinds of proxy x 8 subsets of the forms x 3 sets of families x udp or not, in the order roadEntry writes
+//   - every canonical entry (4 kinds of proxy x 4 subsets of the forms x 3 sets of families, in the order roadEntry writes
 //     the tokens) is in the table, for a name and for the DoH server, once each;
 //   - for every row the model answers as the table says, and throws for a row that is malformed.
 // Red on: a rule of the C++ changed in the table and not in the model (or the reverse), a row cut from the table, a row in a form this
@@ -66,17 +66,15 @@ function differences(model, rows) {
   return rows.filter(row => answerOf(model, row) !== row.answer);
 }
 
-// Every canonical entry, tokens in the order of roadEntry (TrrPrefs.js): kind, name, address, port80, v4, v6:<address>, udp. The address
+// Every canonical entry, tokens in the order of roadEntry (TrrPrefs.js): kind, name, address,  v4, v6:<address>. The address
 // is the one the table of the gtest uses.
 const V6 = 'v6:2001:db8::1';
 function canonicalEntries() {
   const entries = [];
   for (const kind of ['', 'http', 'socks4', 'socks5'])
-    for (const forms of [[], ['name'], ['address'], ['name', 'address'], ['port80'], ['name', 'port80'], ['address', 'port80'],
-                         ['name', 'address', 'port80']])
+    for (const forms of [[], ['name'], ['address'], ['name', 'address']])
       for (const families of [['v4'], [V6], ['v4', V6]])
-        for (const udp of [[], ['udp']])
-          entries.push([...(kind ? [kind] : []), ...forms, ...families, ...udp].join(','));
+          entries.push([...(kind ? [kind] : []), ...forms, ...families].join(','));
   return entries;
 }
 
@@ -93,7 +91,7 @@ test('the model of the engine rule answers as the table of its gtest', () => {
     count.set(key, (count.get(key) ?? 0) + 1);
   }
   const canonical = canonicalEntries();
-  assert.equal(canonical.length, 192);
+  assert.equal(canonical.length, 48);
   for (const entry of canonical)
     for (const theDoHServer of [false, true])
       assert.equal(count.get(`${entry}|${theDoHServer}`), 1, `[${entry}] ${theDoHServer ? 'the DoH server' : 'a name'} is in the table once`);

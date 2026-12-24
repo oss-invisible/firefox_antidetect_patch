@@ -27,6 +27,7 @@
 // only turn a connection that never comes into a failure; a green run never waits for them.
 
 #include <cstring>
+#include <memory>
 
 #include "StealthTRRWarm.h"
 #include "StealthTRRRequest.h"
@@ -63,6 +64,7 @@
 #include "nsISocketTransportService.h"
 #include "nsIStreamListener.h"
 #include "nsIThread.h"
+#include "nsITimer.h"
 #include "nsIURI.h"
 #include "nsIWritablePropertyBag2.h"
 #include "nsNetCID.h"
@@ -283,7 +285,7 @@ struct Outcome {
 Outcome RunTheChannel(bool aMarked) {
   Outcome out;
   InitHttp();
-  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,v4"_ns);
   RefPtr<ProxyThread> proxyThread = new ProxyThread(&out.mSeen);
   if (!proxyThread->Listen()) {
     ADD_FAILURE() << "no socket to listen on";
@@ -588,7 +590,7 @@ TEST(StealthTRRWarm, TheConnectToTheDoHServerCarriesTheProxyAuthorizationOfItsPr
 TEST(StealthTRRWarm, TwoWarmsOfTheSameContextOpenOneConnectionToTheProxy)
 {
   InitHttp();
-  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,v4"_ns);
   const char* server = "doh.warm-twice";
   HeldProxy proxy;
   ASSERT_TRUE(proxy.Start());
@@ -615,7 +617,7 @@ TEST(StealthTRRWarm, TwoWarmsOfTheSameContextOpenOneConnectionToTheProxy)
 TEST(StealthTRRWarm, AWarmWhileALookupOfTheSameContextOpensItsConnectionAddsNoAttempt)
 {
   InitHttp();
-  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,v4"_ns);
   const char* server = "doh.warm-lookup";
   HeldProxy proxy;
   ASSERT_TRUE(proxy.Start());
@@ -653,7 +655,7 @@ TEST(StealthTRRWarm, AWarmWhileALookupOfTheSameContextOpensItsConnectionAddsNoAt
 TEST(StealthTRRWarm, TheGuardNeverAsksTheCallbacksOfASpeculativeConnectionOnTheSocketThread)
 {
   InitHttp();
-  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "7=http,name,address,v4"_ns);
   const char* server = "doh.warm-callbacks";
   HeldProxy proxy;
   ASSERT_TRUE(proxy.Start());
@@ -693,7 +695,7 @@ TEST(StealthTRRWarm, TheGuardNeverAsksTheCallbacksOfASpeculativeConnectionOnTheS
 // against the engine as it was too and fail there with the message of the first line of each.
 //
 // Every wait is an event: the answer the confirmation gives on the main thread. The timeout of the request is an input of the confirmation
-// (the test gives a short one, as the pref would), and the bound the test reads is derived from a pref of the browser, never a time of its own.
+// (the test gives a short one, or lowers the pref), and the bound the test reads is derived from a pref of the browser, never a time of its own.
 
 #ifdef STEALTH_DOH_CONFIRMATION
 
@@ -912,20 +914,41 @@ class ConfirmationLab {
 struct Answer {
   bool mGiven = false;
   bool mConfirmed = false;
-  TimeDuration mTook;
+  // True when the answer came before the time of a request of the TRR-only mode had passed.
+  bool mBeforeTrrOnly = false;
 };
 
-// Runs the confirmation of the default context against the lab with the timeout aTimeoutMs, and waits for its answer.
+// Runs the confirmation of the default context against the lab with the timeout aTimeoutMs, and waits for its answer. No clock is read: a timer
+// of the main thread with the time of the TRR-only mode, armed before the confirmation, fires before anything that waits that long or longer.
 Answer ConfirmAndWait(uint32_t aTimeoutMs) {
-  Answer answer;
-  const TimeStamp start = TimeStamp::Now();
-  StealthRunTheDoHConfirmation(0, nullptr, aTimeoutMs, "example.com"_ns, [&answer, start](bool aConfirmed) {
-    answer.mConfirmed = aConfirmed;
-    answer.mTook = TimeStamp::Now() - start;
-    answer.mGiven = true;
+  struct State {
+    Answer mAnswer;
+    bool mTrrOnlyPassed = false;
+    bool mStuck = false;
+  };
+  auto state = std::make_shared<State>();
+  const uint32_t trrOnly = StaticPrefs::network_trr_request_timeout_mode_trronly_ms();
+  auto bound = NS_NewTimerWithCallback([state](nsITimer*) { state->mTrrOnlyPassed = true; }, trrOnly, nsITimer::TYPE_ONE_SHOT,
+                                       "TestStealthTRRWarm trronly"_ns);
+  auto net = NS_NewTimerWithCallback([state](nsITimer*) { state->mStuck = true; }, 2 * trrOnly, nsITimer::TYPE_ONE_SHOT,
+                                     "TestStealthTRRWarm answer net"_ns);
+  if (bound.isErr() || net.isErr()) {
+    ADD_FAILURE() << "the timers of the test could not be armed";
+    return state->mAnswer;
+  }
+  nsCOMPtr<nsITimer> boundTimer = bound.unwrap();
+  nsCOMPtr<nsITimer> netTimer = net.unwrap();
+  StealthRunTheDoHConfirmation(0, nullptr, aTimeoutMs, "example.com"_ns, [state](bool aConfirmed) {
+    state->mAnswer.mConfirmed = aConfirmed;
+    state->mAnswer.mBeforeTrrOnly = !state->mTrrOnlyPassed;
+    state->mAnswer.mGiven = true;
   });
-  SpinEventLoopUntil("TestStealthTRRWarm: the confirmation of the DoH answers"_ns, [&]() { return answer.mGiven; });
-  return answer;
+  SpinEventLoopUntil("TestStealthTRRWarm: the confirmation of the DoH answers"_ns,
+                     [&]() { return state->mAnswer.mGiven || state->mStuck; });
+  boundTimer->Cancel();
+  netTimer->Cancel();
+  EXPECT_TRUE(state->mAnswer.mGiven) << "stuck: waiting for the confirmation of the DoH to answer";
+  return state->mAnswer;
 }
 
 }  // namespace
@@ -1030,7 +1053,7 @@ TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseDoHIsMuteEndsAtTheConfirmatio
   ASSERT_LT(timeout, trrOnly) << "the premise: the timeout of a request is shorter than the one of the TRR-only mode";
   const Answer answer = ConfirmAndWait(timeout);
   EXPECT_FALSE(answer.mConfirmed) << "a DoH that never answers is not confirmed";
-  EXPECT_LT(answer.mTook, TimeDuration::FromMilliseconds(trrOnly)) << "the confirmation waited for the timeout of the TRR-only mode";
+  EXPECT_TRUE(answer.mBeforeTrrOnly) << "the confirmation waited for the timeout of the TRR-only mode";
   EXPECT_GE(lab.Server()->Accepted(), 1u) << "the premise: the request reached the server";
   // The control, with a server that closes, is the test below: the same lab, and the answer comes with the handshake, not with the timeout.
 }
@@ -1045,8 +1068,55 @@ TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
   const uint32_t trrOnly = StaticPrefs::network_trr_request_timeout_mode_trronly_ms();
   const Answer answer = ConfirmAndWait(trrOnly);
   EXPECT_FALSE(answer.mConfirmed) << "a handshake that breaks is not a DoH that answers";
-  EXPECT_LT(answer.mTook, TimeDuration::FromMilliseconds(trrOnly)) << "the confirmation ended at its timeout and not at the handshake";
+  EXPECT_TRUE(answer.mBeforeTrrOnly) << "the confirmation ended at its timeout and not at the handshake";
   EXPECT_GE(lab.Server()->Accepted(), 2u) << "the first attempt and the new one reached the server";
+}
+
+// The confirmation of a context has one time, network.trr.confirmation_timeout_ms (lowered here, from the 6000 of Mozilla to 3000): the time
+// of a lookup (network.trr.request_timeout_ms, lowered to 100) ends nothing, so an answer that takes longer than a lookup is still waited
+// for, and no answer in the confirmation's time does not confirm. A gtest has no TLS server, so the answer that comes late and confirms is
+// the browser's own e2e (a DoH that answers in three seconds); here the server is mute. The lookup's time taken for the confirmation, the
+// engine as it was, ends it in a fraction of the bound.
+TEST(StealthTRRWarm, TheConfirmationOfAContextWaitsItsOwnTimeAndNoAnswerInItDoesNotConfirm)
+{
+  ConfirmationLab lab(FakeDoHServer::Mode::kHold);
+  ASSERT_TRUE(lab.Ready());
+  const uint32_t lookup = 100;
+  const uint32_t confirmation = 3000;
+  UintPrefGuard lookupTime("network.trr.request_timeout_ms", lookup);
+  UintPrefGuard confirmationTime("network.trr.confirmation_timeout_ms", confirmation);
+  PrefGuard name("network.trr.confirmationNS", "example.com"_ns);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", nsPrintfCString("%u=http,name,address,v4", kContext)), NS_OK);
+  // No clock is read: two timers of the main thread, armed before the confirmation, fire in the order of their times. The answer must come
+  // after the one of half the confirmation's time (a lookup's time ends long before it) and before the one of the TRR-only mode.
+  struct Order {
+    Answer mAnswer;
+    bool mOwnTimeHalfPassed = false;
+    bool mAfterHalf = false;
+    bool mStuck = false;
+  };
+  auto order = std::make_shared<Order>();
+  auto half = NS_NewTimerWithCallback([order](nsITimer*) { order->mOwnTimeHalfPassed = true; }, confirmation / 2, nsITimer::TYPE_ONE_SHOT,
+                                      "TestStealthTRRWarm half"_ns);
+  auto net = NS_NewTimerWithCallback([order](nsITimer*) { order->mStuck = true; },
+                                     StaticPrefs::network_trr_request_timeout_mode_trronly_ms(), nsITimer::TYPE_ONE_SHOT,
+                                     "TestStealthTRRWarm net"_ns);
+  ASSERT_TRUE(half.isOk() && net.isOk());
+  nsCOMPtr<nsITimer> halfTimer = half.unwrap();
+  nsCOMPtr<nsITimer> netTimer = net.unwrap();
+  StealthConfirmTheDoHOfAContext(kContext, [order](bool aConfirmed) {
+    order->mAnswer.mConfirmed = aConfirmed;
+    order->mAfterHalf = order->mOwnTimeHalfPassed;
+    order->mAnswer.mGiven = true;
+  });
+  SpinEventLoopUntil("TestStealthTRRWarm: the confirmation of the context answers"_ns,
+                     [&]() { return order->mAnswer.mGiven || order->mStuck; });
+  halfTimer->Cancel();
+  netTimer->Cancel();
+  ASSERT_TRUE(order->mAnswer.mGiven) << "stuck: waiting for the confirmation of the context to answer";
+  EXPECT_FALSE(order->mAnswer.mConfirmed) << "a DoH that never answers is not confirmed";
+  EXPECT_GE(lab.Server()->Accepted(), 1u) << "the premise: the request reached the server";
+  EXPECT_TRUE(order->mAfterHalf) << "the confirmation was not given its own time";
 }
 
 // Nothing to confirm is confirmed with no request: a context whose road has no proxy (the lookups of the context do not go to the DoH of the
@@ -1080,5 +1150,6 @@ STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHAnswersWithAnyRcod
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHIsMuteEndsAtTheConfirmationTimeout)
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
 STEALTH_NO_CONFIRMATION_TEST(AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequestIsMade)
+STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWaitsItsOwnTimeAndNoAnswerInItDoesNotConfirm)
 
 #endif  // STEALTH_DOH_CONFIRMATION

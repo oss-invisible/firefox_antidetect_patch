@@ -257,24 +257,57 @@ TEST(StealthWindowsVersionGrammar, AVersionTheProcessRunsIsDeclared) {
   EXPECT_EQ(declared, 65535u);
 }
 
-TEST(StealthWindowsVersionGrammar, AHostBelowTheLowestDeclaredBuildIsRefused) {
+TEST(StealthWindowsVersionGrammar, AHostBelowWindows10IsRefused) {
   using State = StealthWindowsVersionState;
-  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared, 20348),
-            State::HostTooOld);
-  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared, 22631),
-            State::HostTooOld);
-  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared,
-                                             kStealthLowestHostBuild - 1),
-            State::HostTooOld);
-  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared,
-                                             kStealthLowestHostBuild),
-            State::Declared);
-  EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared, 26300),
-            State::Declared);
-  // The source of the floor is the data the core draws the declaration from
-  // (invisible_core/_fpforge/data/windows_version.json): its lowest build is
-  // 26100.
-  EXPECT_EQ(kStealthLowestHostBuild, 26100u);
+  for (uint32_t host : {9600u, kStealthLowestHostBuild - 1}) {
+    EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared, host),
+              State::HostTooOld)
+        << host;
+  }
+  // Windows 10 1507, Server 2016, Server 2019, Server 2022, Windows 10 22H2
+  // and the Windows 11 builds all run the browser.
+  for (uint32_t host :
+       {10240u, 14393u, 17763u, 20348u, 19045u, 22631u, 26300u}) {
+    EXPECT_EQ(StealthWindowsVersionStateOnHost(State::Declared, host),
+              State::Declared)
+        << host;
+  }
+  // The source of the floor is the oldest Windows this Firefox runs on:
+  // Windows 10 1507, build 10240.
+  EXPECT_EQ(kStealthLowestHostBuild, 10240u);
+}
+
+TEST(StealthWindowsVersionGrammar, AChoiceOfACallAsksTheHostNotTheDeclaration) {
+  StealthWinGramRestore restore;
+  const uint32_t host = StealthHostKernelBuild();
+  ASSERT_TRUE(StealthDeclareWindowsVersionFrom(L"10.0.65535.1"));
+  EXPECT_TRUE(StealthHostBuildAtLeast(host));
+  EXPECT_FALSE(StealthHostBuildAtLeast(host + 1));
+  EXPECT_EQ(StealthHostKernelBuildFor(65535), host);
+  // What a page reads stays the declaration.
+  EXPECT_EQ(StealthWinGramRtl().mBuild, 65535u);
+}
+
+// One row for each question a caller in Gecko or the sandbox asks: the host
+// one build below answers no, the host at the build answers yes, whatever the
+// process declares.
+TEST(StealthWindowsVersionGrammar, EachQuestionAboutTheHostHasItsOwnBuild) {
+  struct Question {
+    bool (*mAsk)(uint32_t);
+    uint32_t mBuild;
+  };
+  const Question questions[] = {
+      {StealthIsWin10AnniversaryUpdateOrLater, 14393},
+      {StealthIsWin10CreatorsUpdateOrLater, 15063},
+      {StealthIsWin10FallCreatorsUpdateOrLater, 16299},
+      {StealthIsWin10Sep2018UpdateOrLater, 17763},
+      {StealthIsWin11OrLater, 22000},
+      {StealthIsWin1122H2OrLater, 22621},
+  };
+  for (const Question& question : questions) {
+    EXPECT_FALSE(question.mAsk(question.mBuild - 1)) << question.mBuild;
+    EXPECT_TRUE(question.mAsk(question.mBuild)) << question.mBuild;
+  }
 }
 
 TEST(StealthWindowsVersionGrammar, TheOtherStatesKeepTheirRefusalOnAnyHost) {

@@ -14,9 +14,8 @@ namespace mozilla::net {
 
 /**
  * How a destination is reached through a road. This file is the one place that
- * says it; the code that connects, that resolves and that sends a request asks
- * StealthRouteFor and does what it answers, and no other place re-derives a
- * part of it from a pref, a proxy type or a family.
+ * says it; the code that connects and the code that holds a connection for a
+ * lookup ask StealthRouteFor and do what it answers.
  *
  * A ROAD is the record the core measures for one proxy, or for the direct line
  * of the machine: the kind of the proxy (HTTP, SOCKS4, SOCKS5, or none), which
@@ -29,8 +28,8 @@ namespace mozilla::net {
  *
  * THE RULE. With no proxy (the direct line, as the retail Firefox) the system
  * resolves, nothing waits for a lookup of ours, the proxy receives nothing,
- * the families are those of the line, and datagrams go. With a proxy (the kind
- * the road carries):
+ * and the families are those of the line. With a proxy (the kind the road
+ * carries):
  *  - The names are resolved by the session's own resolver (DNS over HTTPS), so
  *    the lookup is the one the declared line makes and not one of the host.
  *  - The proxy may receive an address of a family only when the road accepts
@@ -49,14 +48,14 @@ namespace mozilla::net {
  *    the exit has IPv4, and no form of ours otherwise; nothing waits, the
  *    transport resolves, as on any SOCKS road that receives addresses.
  *  - The families are those of the exit.
- *  - Datagrams go only through a SOCKS5 relay and only when the line has UDP
- *    whole; any other proxy, or a line with none, carries none, and nothing
- *    ever goes outside the proxy.
+ *  - The route does not say where datagrams go: the proxy info of the session
+ *    does (udpFlagFor, juggler/SessionRoute.js), from the same fact of the
+ *    core: through a SOCKS5 relay only, and only when the line has UDP whole.
  *  - A request to an http:// URL goes to an HTTP proxy in a tunnel to port 80
- *    only where the road accepts it (`port80`), and in Mozilla's absolute form
+ *    only where the proxy accepts that tunnel, and in Mozilla's absolute form
  *    (the request line carries the whole URL) otherwise. The route does not
  *    carry it: the proxy info of the session does (tunnelFlagFor,
- *    juggler/SessionRoute.js), from the same `port80` of the road. SOCKS has no
+ *    juggler/SessionRoute.js), from the road's forms. SOCKS has no
  *    such form: it always tunnels.
  *  - By what is asked for:
  *      A name: through an HTTP proxy the connection waits for our own lookup of
@@ -70,17 +69,22 @@ namespace mozilla::net {
  *        gave.
  *        The one exception is a road whose DoH did not answer when the road was
  *        born (the token doh-none, StealthRoad::mDoHNone) and that sends the
- *        name: the retail browser behind that proxy sends the name and waits
+ *        name, or accepts it beside the address: the retail browser behind that proxy sends the name and waits
  *        for no lookup of its own, so there nothing waits and the browser does
  *        not resolve the origin at all (mHoldForLookup and
  *        mBrowserResolvesTheOrigin are false): Mozilla's strategy of the proxy
  *        stands, with no lookup of the origin, no HTTPS record and no check of
  *        the CNAME. The proxy is told the name as before and the resolver stays
- *        the session's. The fact is the road's, never the destination's: a
- *        road that sends an address does not change (its lookup is the
- *        transport's, and a mute DoH there is an open defect).
+ *        the session's. For a name, a road that accepts both forms has the
+ *        name alone from then on (an address would come from a lookup that
+ *        never answers), and a road with no name form does not change (it
+ *        sends an address, and its lookup is the transport's).
  *      A literal address written in the URL: nothing is looked up and nothing
- *        waits. The literal goes as it is written. On a road that accepts only
+ *        waits. The literal goes as it is written, and the token doh-none
+ *        changes nothing: a literal needs no lookup, so it keeps the address
+ *        form and the local refusal of a family the exit lacks. Juggler gives
+ *        a literal of a SOCKS road the flag of a road whose DoH answered
+ *        (SessionRoute.proxyInfoForChannel). On a road that accepts only
  *        names the proxy refuses it, and Mozilla's own error stays, as it does
  *        for any user of such a proxy.
  *      The DoH server itself: nothing waits, because the channel that carries
@@ -120,8 +124,6 @@ struct StealthRoad {
   // The proxy accepts a tunnel to an ADDRESS (SOCKS ATYP 1/4; CONNECT 192.0.2.1:443
   // or [v6]:443).
   bool mAddress = false;
-  // The proxy accepts a tunnel to port 80.
-  bool mPort80 = false;
   // The exit (the line) has IPv4.
   bool mV4 = false;
   // The exit has IPv6: true exactly when the road carries the address of the
@@ -131,8 +133,6 @@ struct StealthRoad {
   // measured once, which the host IPv6 entry of a PeerConnection takes
   // (StealthContextIPv6Of). Empty when the exit has no IPv6.
   nsCString mV6Address;
-  // The line has UDP whole (the core's fact); false = none.
-  bool mUdp = false;
   // The DoH of this road did not answer when the road was born: the confirmation of the DoH of the session through this proxy (the one
   // Mozilla makes in mode 2, one NS query for network.trr.confirmationNS, StealthConfirmTheDoHOfAContext, netwerk/dns/StealthTRRWarm.h)
   // ended with no answer. Written by Juggler in the entry as the token `doh-none`; the absence of the token is "confirmed, or not
@@ -155,12 +155,12 @@ struct StealthRoad {
  *           only, no sign, no leading zero except "0" itself, at most
  *           4294967295
  *   token = http | socks4 | socks5 (the kind of the proxy, at most one in an
- *           entry, sets mProxy), or name | address | port80 | v4 | udp |
+ *           entry, sets mProxy), or name | address | v4 | udp |
  *           doh-none (each at most once in an entry; each sets the field of
- *           the same name, port80 sets mPort80, doh-none sets mDoHNone), or
+ *           the same name, doh-none sets mDoHNone), or
  *           v6:<address> (at most once; the exit has IPv6 and this is its
  *           address: it sets mV6 and mV6Address). Juggler writes doh-none
- *           last (type, name, address, port80, v4, v6:<address>, udp,
+ *           last (type, name, address, v4, v6:<address>, udp,
  *           doh-none); the reader takes the words in any order. On an entry
  *           with no kind of proxy (the direct line) it is read and has no
  *           effect.
@@ -173,7 +173,7 @@ struct StealthRoad {
  *           canonical text of the address.
  * An entry has at least one of v4 and v6 (an exit has a family). An entry with
  * a kind of proxy needs no form token: a typed entry with none of name,
- * address, port80 is the road nothing was measured on (the core could not
+ * address is the road nothing was measured on (the core could not
  * measure the exit), it is well formed, and the proxy receives the name, as the
  * retail Firefox sends it. An entry with no kind is the direct line: the forms
  * it lists are neither required nor forbidden. A key appears at most once in
@@ -209,11 +209,16 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(
     mozilla::Maybe<StealthRoad>* aBrowserWide = nullptr);
 
 /**
- * The road of a context from the pref network.trr.stealth.roads (read under the
- * lock of its DataMutex, copied, and handed to StealthRoadFrom). aOwnEntry,
- * aMalformed and aBrowserWide as in StealthRoadFrom. Any thread. The session resolver does not
- * use it: it reads the same pref itself and hands the copy to StealthRoadFrom
- * through StealthContextHasProxy (netwerk/dns/StealthSessionResolver.cpp).
+ * A copy of the pref network.trr.stealth.roads, read under the lock of its
+ * DataMutex: the one reading of the pref in the engine. Any thread.
+ */
+nsCString StealthDeclaredRoads();
+
+/**
+ * The road of a context from the pref (StealthDeclaredRoads handed to
+ * StealthRoadFrom). aOwnEntry, aMalformed and aBrowserWide as in
+ * StealthRoadFrom. Any thread. The session resolver asks the pref for a yes or
+ * no instead, with StealthContextHasProxy (netwerk/dns/StealthSessionResolver.cpp).
  */
 mozilla::Maybe<StealthRoad> StealthRoadOf(
     uint32_t aUserContextId, bool* aOwnEntry = nullptr,
@@ -226,13 +231,7 @@ enum class StealthRouteDestination : uint8_t {
   kTheDoHServer,  // the server of the DoH of the session
 };
 
-enum class StealthRouteResolver : uint8_t {
-  kSystem,      // the resolver of the system, as the retail
-  kSessionDoH,  // the DoH of the session
-};
-
 struct StealthRoute {
-  StealthRouteResolver mResolver = StealthRouteResolver::kSystem;
   // The connection waits for our own lookup to finish.
   bool mHoldForLookup = false;
   // The browser resolves the origin itself, with the DoH of the session, for the page: the strategy of the channel is ORIGIN, the HTTPS
@@ -242,16 +241,15 @@ struct StealthRoute {
   bool mBrowserResolvesTheOrigin = true;
   // The proxy receives the name (after our lookup), not an address.
   bool mNameToProxy = false;
+  // An HTTP road with the name form: a connection whose lookup did not answer goes on by name, which this proxy takes. The time the
+  // lookups of the session get on a road follows from this and from mNameToProxy (StealthTRRApplyContext).
+  bool mNameFallback = false;
   // The proxy may receive an IPv4 address.
   bool mAddressV4 = false;
   // The proxy may receive an IPv6 address.
   bool mAddressV6 = false;
-  // The families of the line the machine declares.
-  bool mFamilyV4 = false;
+  // The line the machine declares has IPv6 (the family the CONNECT prefers).
   bool mFamilyV6 = false;
-  // Datagrams go (directly without a proxy, through the SOCKS5 relay with
-  // one); false = none, and never outside the proxy.
-  bool mUdp = false;
 };
 
 /**

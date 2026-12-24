@@ -18,11 +18,11 @@
   "juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs": "100644"
  },
  "sha256": {
-  "gfx/gl/StealthGLMultisample.cpp": "a69477f037a872a8a6fa3b4c51e4a616ebbf43a596bc007f42ca3bfe9d2b87f9",
-  "gfx/gl/StealthGLMultisample.h": "ed4ef1d789e484fd282c379bbf4895b264b7bab0ea82348522cde60641dc0487",
-  "gfx/gl/StealthGLSampleCounts.cpp": "05367771b45d38f9b71c32466f927c61e1032a85e7a72d5c35e96c898c89c802",
+  "gfx/gl/StealthGLMultisample.cpp": "740fe0b7cba8ff2a4f5dbb18f6d1f8fc247c90bbae7d15fbd0384715489567b8",
+  "gfx/gl/StealthGLMultisample.h": "e12fc4af22a860219507d46e6d96381e62ff611f72b8857b94effff942b79050",
+  "gfx/gl/StealthGLSampleCounts.cpp": "e07e4fb5349b93d02ebf06e61527b95ffd7a8b0e2bc24da69cfa7e41def657f0",
   "gfx/gl/StealthGLSampleCounts.h": "9a29c2e73ae1e8e939936b606b3c5da2c7f9afe67a3a8c7cec0ebaafe2e8a168",
-  "gfx/gl/gtest/TestStealthGLMultisample.cpp": "fd96f2b9042a46b0f5daab53328d005227be5463aa7ff249d789dd9594acaafe",
+  "gfx/gl/gtest/TestStealthGLMultisample.cpp": "605b61622946878ed02686b8a19cd2fd38a658d46e3e2ae3e8040c5ffea36db0",
   "gfx/gl/gtest/TestStealthGLSampleCounts.cpp": "830e0d2413ac3f196ef57b4ffc5575382e619bd45ab1f558741f30327fc1b40d",
   "juggler/tests/the_sample_counts_of_the_declared_gpu_are_read_by_the_hooks_in_their_place.test.mjs": "c9c2fe73ef7f3279cb813c46f7899db5c534a7bfbb1d8e7dc9ad963ae3df74ce"
  },
@@ -91,9 +91,9 @@
    "prefs": [
     "webgl.msaa-samples"
    ],
-   "added": 4,
+   "added": 3,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "after #include \"GLContext.h\", after InitFeatures() in GLContext::InitImpl, and after the closing brace of its driver-workaround block",
@@ -110,9 +110,9 @@
    "prefs": [
     "webgl.msaa-samples"
    ],
-   "added": 3,
+   "added": 2,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "after the mAvailableFeatures member of GLContext; after the includes of Mozilla, in a block of ours; at the head of GLContext::fGetInternalformativ",

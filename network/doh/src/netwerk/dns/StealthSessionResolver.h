@@ -87,14 +87,18 @@ nsIDNSService::DNSFlags StealthResolverFlags(nsIDNSService::DNSFlags aFlags,
                                              bool aHostIsTRRServer);
 
 /**
- * The hook of nsHostResolver: reads the pref, asks the TRR service for its
- * server (when there is one) and returns the flags to resolve with. aAttrs are
- * the attributes of the lookup, which carry its user context. Any thread.
+ * The hook of nsHostResolver::ResolveHost and DetachCallback, the first thing
+ * both do with their flags: reads the pref, asks the TRR service for its server
+ * (when there is one) and returns the flags to resolve with. aAttrs are the
+ * attributes of the lookup, which carry its user context. The session sets the
+ * request mode only and never narrows the family of a lookup, which asks for the
+ * one its caller gave, as the retail does; whether the exit of the context has
+ * IPv6, or IPv4, orders only the finished record (StealthSessionOrderOfTheExit).
+ * Any thread.
  */
 nsIDNSService::DNSFlags StealthFlagsFollowSession(
     const nsACString& aHost, const OriginAttributes& aAttrs,
     nsIDNSService::DNSFlags aFlags);
-
 
 /**
  * Whether the host resolver sends this lookup to the DoH of the session: true
@@ -111,21 +115,6 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
 bool StealthLookupGoesToSessionDoH(const nsACString& aHost,
                                    const OriginAttributes& aAttrs,
                                    nsIDNSService::DNSFlags aFlags);
-
-/**
- * What nsHostResolver::ResolveHost and DetachCallback do first with the flags
- * they were given: the lookup resolves by the proxy of its context (*aFlags =
- * StealthFlagsFollowSession(aHost, aAttrs, *aFlags)). The session never
- * narrows the family of a lookup: *aAf is never written, and a lookup asks for
- * the family its caller gave, as the retail does (TRRQuery asks for A and AAAA).
- * Whether the exit of the context has IPv6, or IPv4, orders only the finished
- * record of a lookup of the session (StealthSessionOrderOfTheExit), never what the lookup
- * asks. aType and aAf stay in the signature as the contract of the two lines of
- * the hook, which pass them.
- */
-void StealthApplySessionFlags(const nsACString& aHost,
-                              const OriginAttributes& aAttrs, uint16_t aType,
-                              nsIDNSService::DNSFlags* aFlags, uint16_t* aAf);
 
 /**
  * The context of a lookup of the session: its id when the lookup is the
@@ -178,8 +167,8 @@ already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
  *    server answered for;
  *  - the channel of the last request that completed (aChannelStatus) is none
  *    of the proxy authentication errors (NS_ERROR_PROXY_UNAUTHORIZED,
- *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): Mozilla's own retry follows the
- *    hook;
+ *    NS_ERROR_PROXY_AUTHENTICATION_FAILED): those are
+ *    StealthSessionRetriesAfterProxyAuth's;
  *  - the reason that decides the lookup is a connection failure. TRRQuery
  *    decides by the family of the lookup with the reason of each type it asked
  *    for: PR_AF_INET reads the reason of the A request (aAReason), PR_AF_INET6
@@ -217,7 +206,7 @@ void StealthTRRQueryReasons(DataMutex<RefPtr<TRRQuery>>& aQuery,
                             TRRSkippedReason* aAAAAReason);
 
 /**
- * The hook of nsHostResolver::MaybeRetryTRRLookup: the fields of the record of
+ * The rule of nsHostResolver::MaybeRetryTRRLookup: the fields of the record of
  * the lookup (its effective mode, its TRR server, its origin suffix, its
  * attempts, its family, its TRRQuery) and the two values the resolver was given
  * about the attempt (the status of the lookup and the status of the channel of
@@ -242,6 +231,47 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             nsresult aChannelStatus);
 
 /**
+ * What a 407 does to a lookup of the session. Nothing when aChannelStatus is
+ * not a proxy authentication error or the lookup is not the session's; else
+ * Some(true) for one new attempt, on the same thread, and Some(false) when the
+ * lookup is over: it had that attempt, its container was removed or it did not
+ * fail. Mozilla's branch is not reached: its retry has no limit and it moves
+ * the lookups of the whole browser to the main thread for good. Any thread.
+ */
+Maybe<bool> StealthSessionRetriesAfterProxyAuth(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, int32_t aTrrAttempts,
+    nsresult aFirstAttemptStatus, nsresult aChannelStatus);
+
+/**
+ * The hook of nsHostResolver::MaybeRetryTRRLookup: the answer of
+ * StealthSessionRetriesAfterProxyAuth when it has one, else the rule above.
+ * Some(false) ends the lookup, Some(true or false) is the result of the new
+ * attempt (aResolver->*aRetry)(aRecord), Nothing leaves it to Mozilla's code.
+ * aRetry is &nsHostResolver::DoRetryTRR, which is private: the resolver names it
+ * in the hook, and the caller holds the queue lock it requires.
+ */
+template <class Resolver, class Record>
+Maybe<bool> StealthSessionRetryTRR(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, int32_t aTrrAttempts, uint16_t aAf,
+    DataMutex<RefPtr<TRRQuery>>& aQuery, nsresult aFirstAttemptStatus,
+    nsresult aChannelStatus, Resolver* aResolver,
+    bool (Resolver::*aRetry)(Record*), Record* aRecord) {
+  if (const Maybe<bool> again = StealthSessionRetriesAfterProxyAuth(
+          aMode, aTrrServer, aOriginSuffix, aTrrAttempts, aFirstAttemptStatus,
+          aChannelStatus)) {
+    return Some(*again && (aResolver->*aRetry)(aRecord));
+  }
+  if (StealthSessionRetryTRR(aMode, aTrrServer, aOriginSuffix, aTrrAttempts,
+                             aAf, aQuery, aFirstAttemptStatus,
+                             aChannelStatus)) {
+    return Some((aResolver->*aRetry)(aRecord));
+  }
+  return Nothing();
+}
+
+/**
  * The hook of nsHostResolver::Init, its first statement: the observer of the
  * containers that are removed is made and registered, the first time, for
  * "contextual-identity-deleted" (the event ContextualIdentityService emits when
@@ -262,6 +292,12 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
  * the end of A is the event. Main thread.
  */
 void StealthSessionClosedObserve();
+
+/**
+ * The DoH of the road of a context did not answer a lookup: Juggler is told,
+ * and confirms the road again. Any thread.
+ */
+void TellTheDoHFailed(uint32_t aContextId);
 
 }  // namespace mozilla::net
 

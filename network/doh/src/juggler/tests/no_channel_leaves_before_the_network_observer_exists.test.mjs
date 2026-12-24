@@ -101,6 +101,7 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
       notifyObservers() {},
     },
     scriptloader: { loadSubScript() {} },
+      ppmm: { loadProcessScript() {} },
     appShell: { hasHiddenWindow: false },
     prefs: {
       prefHasUserValue: () => false,
@@ -168,6 +169,7 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
     rootSession() { return { setHandler() {} }; }
   }
   class BrowserHandler {}
+  const registeredActors = [];
   const byUrl = {
     'protocol/Dispatcher.js': { Dispatcher },
     'protocol/BrowserHandler.js': { BrowserHandler },
@@ -177,7 +179,7 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
     'Helper.js': { Helper },
     'Say.js': { say },
     'psm/StealthSecurityState.sys.mjs': { StealthSecurityState: { whenStorageReady: () => Promise.resolve() } },
-    'ActorManagerParent.sys.mjs': { ActorManagerParent: { addJSWindowActors() {} } },
+    'ActorManagerParent.sys.mjs': { ActorManagerParent: { addJSWindowActors: actors => registeredActors.push(...Object.keys(actors)) } },
   };
   const { Juggler } = load('components/Juggler.js', {
     Components: components, Services: services, dump,
@@ -207,7 +209,7 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
     return answers;
   };
   return {
-    juggler, cmdLine, registered, observers, log, ask, dumped, TargetRegistry, EarlyProxyHold,
+    juggler, cmdLine, registeredActors, registered, observers, log, ask, dumped, TargetRegistry, EarlyProxyHold,
     timers, letTimePass, HELD_TOO_LONG_MS, HELD_TOO_LONG_LINE,
     start: async () => {
       await juggler.observe(null, 'profile-after-change');
@@ -278,6 +280,16 @@ test('a proxy that fails validation leaves the early channels held until a good 
   assert.equal(b.registry().browserProxyDecided, false);
   b.registry().setBrowserProxy({ type: 'http', host: 'gw2', port: 3128, bypass: [], road: ROAD });
   assert.deepEqual(early, [{ proxyInfoOf: 'gw2' }]);
+});
+
+test('the frame actors are registered only when the browser is driven', async () => {
+  const driven = browser();
+  assert.deepEqual(driven.registeredActors, [], 'nothing when the module is loaded');
+  await driven.start();
+  assert.deepEqual(driven.registeredActors, ['JugglerFrame']);
+  const plain = browser({ flag: false });
+  await plain.start();
+  assert.deepEqual(plain.registeredActors, []);
 });
 
 test('without the pipe flag nothing is registered and no later topic is observed', async () => {

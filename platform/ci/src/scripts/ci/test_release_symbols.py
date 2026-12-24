@@ -24,7 +24,6 @@ import struct
 import sys
 import tarfile
 import tempfile
-import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -32,6 +31,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
 
 import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 WORKFLOWS = HERE.parent.parent / ".github" / "workflows"
 BUILD = "20261126101112"
@@ -77,18 +77,14 @@ def tar_package(path: Path, files: dict) -> Path:
 
 
 def zip_package(path: Path, files: dict) -> Path:
-    with zipfile.ZipFile(path, "w") as z:
-        for name, data in files.items():
-            z.writestr(name, data)
+    path.write_bytes(zipped(files))
     return path
 
 
 def symbols_zip(path: Path, binaries: dict) -> Path:
     import symbols_match as sm
 
-    with zipfile.ZipFile(path, "w") as z:
-        for name, data in binaries.items():
-            z.writestr("%s/%s/%s.sym" % (name, sm.elf_debug_id(data), name), "MODULE Linux x86_64 %s %s\n" % (sm.elf_debug_id(data), name))
+    path.write_bytes(zipped({"%s/%s/%s.sym" % (name, sm.elf_debug_id(data), name): "MODULE Linux x86_64 %s %s\n" % (sm.elf_debug_id(data), name) for name, data in binaries.items()}))
     return path
 
 
@@ -285,10 +281,7 @@ def _cases() -> list:
                 return 0, ("%s-id" % leg if leg in self.artifacts else ""), ""
             if args[0] == "api" and args[1].endswith("/zip"):
                 leg = args[1].split("/artifacts/")[1].split("-id")[0]
-                buf = io.BytesIO()
-                with zipfile.ZipFile(buf, "w") as z:
-                    z.writestr("x.crashreporter-symbols.zip", self.artifacts[leg])
-                return 0, buf.getvalue(), ""
+                return 0, zipped({"x.crashreporter-symbols.zip": self.artifacts[leg]}), ""
             return 1, "", "unexpected %r" % (args,)
 
     def release_assets(**override):

@@ -51,9 +51,7 @@ RoadTable& TheRoadTable() {
 void SettleWith(const RefPtr<GenericPromise::Private>& aPromise, bool aKept) { aPromise->Resolve(aKept, __func__); }
 
 // A one-shot timer the timer thread keeps alive until it fires: the last resort for a process that never answers. Main thread.
-// It is the same last resort already accepted for the observation of the exit (the end of nICEr's STUN client, StealthExitStunLimitMs),
-// here for a socket process that never answers. A rejection of the message already resolves the promise (false) without waiting for it,
-// and the wait for this promise and the wait for the exit are in the same Promise.all of the command, so the timer adds no wait.
+// A rejection of the message already resolves the promise (false) without waiting for it.
 void ArmTheLastResort(const RefPtr<GenericPromise::Private>& aPromise, uint32_t aMs) {
   nsCOMPtr<nsITimer> timer;
   NS_NewTimerWithCallback(

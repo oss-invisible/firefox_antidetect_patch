@@ -32,9 +32,10 @@
 //    navigator.languages. It raises NO event of its own in the engine: `languagechange` comes from the field of the
 //    context (BrowsingContext::DidSet(LanguageOverride)), once, and only if the list changed. That is why the prefs are
 //    written BEFORE the fields: the handler of the event reads the new header, and the new floors.
-//  - zoom.stealth.hw_concurrency, fpp.hw_seed, media.enumeration_ms, storage.quota_mb: read at every use by the engine
-//    (RuntimeService.cpp ClampedHardwareConcurrency, StealthDeclarationGate.h StealthCanvasNoiseDeclared,
-//    StealthMediaEnumeration.h, StealthQuotaEstimate.h).
+//  - zoom.stealth.hw_concurrency, fpp.hw_seed, media.enumeration_ms: read at every use by the engine
+//    (RuntimeService.cpp ClampedHardwareConcurrency, the canvas noise of WebGL, StealthMediaEnumeration.h).
+//  - zoom.stealth.storage.disk_capacity_kib: the quota manager computes its limit again when the pref changes
+//    (dom/quota/StealthDiskCapacity.h).
 //  - ui.prefersReducedMotion, ui.prefersReducedTransparency: read by LookAndFeel at every use, with the retail's own
 //    observer (nsXPLookAndFeel.cpp OnPrefChanged): matchMedia changes and says so.
 //  - zoom.stealth.voices.list   the voices of the main process's registry, as SAPI's (dom/media/webspeech/synth/stealth/
@@ -53,7 +54,7 @@ export const LIVE_PREFS = [
   ['zoom.stealth.hw_concurrency', { type: 'int', min: 1, max: 1024 }],
   ['zoom.stealth.fpp.hw_seed', { type: 'int', min: 1, max: 2147483647 }],
   ['zoom.stealth.media.enumeration_ms', { type: 'int', min: 0, max: 600000 }],
-  ['zoom.stealth.storage.quota_mb', { type: 'int', min: 1, max: 10240 }],  // 10 GiB, the ceiling of the persona file
+  ['zoom.stealth.storage.disk_capacity_kib', { type: 'int', min: 10240, max: 2147483647 }],  // from a quota of 1 MB up
   ['ui.prefersReducedMotion', { type: 'int', min: 0, max: 1 }],
   ['ui.prefersReducedTransparency', { type: 'int', min: 0, max: 1 }],
   ['zoom.stealth.voices.list', { type: 'string', domain: 'voices' }],

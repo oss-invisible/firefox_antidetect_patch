@@ -178,18 +178,6 @@ def fake_commit(ref):
     return commit_of(ref)
 
 
-def commit_of(ref):
-    """The commit a ref names, offline: a full sha is itself, a name is a fixed 40-hex made from it (a branch moves, so the plan must not use the name)."""
-    return ref if p.FULL_SHA.fullmatch(ref) else hashlib.sha1(ref.encode()).hexdigest()
-
-
-def fake_commit(ref):
-    """The commits API on text: every ref names a commit but `no-such-ref`."""
-    if ref == "no-such-ref":
-        raise p.PlanError(f"the commit of {p.WRAPPER_REPOSITORY} at {ref!r} cannot be read: not found")
-    return commit_of(ref)
-
-
 def plan(*args, **kw):
     """p.plan with the offline resolvers: every plan asks the commit of the wrapper, the pin and the core, so every test hands them in."""
     return p.plan(*args, core_ref_resolver=kw.pop("core_ref_resolver", fake_resolve),
@@ -213,11 +201,20 @@ STOP_REFUSED = [
     ("stop_after=objects with no ref type", ("workflow_dispatch", "candidate", "", "latitude/x"), "objects"),
     ("stop_after=objects on a push", ("push", "", "", "main", "", "branch"), "objects"),
     ("stop_after=objects on the weekly timer", ("schedule", "", "", "main", "", "branch"), "objects"),
-    ("a stop_after nobody declared", ("workflow_dispatch", "candidate", "", "latitude/x", "", "branch"), "link"),
+    ("a stop_after nobody declared", ("workflow_dispatch", "candidate", "", "latitude/x", "", "branch"), "package"),
+    ("stop_after=link on a release from main", ("workflow_dispatch", "release", "firefox-50", "main", "", "branch"), "link"),
+    ("stop_after=link on a release from a latitude branch",
+     ("workflow_dispatch", "release", "firefox-50", "latitude/x", "", "branch"), "link"),
+    ("stop_after=link on a candidate from main", ("workflow_dispatch", "candidate", "", "main", "", "branch"), "link"),
+    ("stop_after=link on a push", ("push", "", "", "main", "", "branch"), "link"),
     ("a stop_after that is only a prefix", ("workflow_dispatch", "candidate", "", "latitude/x", "", "branch"), "object"),
 ]
 
 STOP_ACCEPTED = [
+    ("a candidate on a latitude branch that stops after the link: no gtests",
+     ("workflow_dispatch", "candidate", "", "latitude/link-only", "", "branch"), "link",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+      "compile_cache": "disk", "stop_after": "link", "gtests": "false"}),
     ("a candidate on a latitude branch that stops after the objects",
      ("workflow_dispatch", "candidate", "", "latitude/objects-only", "", "branch"), "objects",
      {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
@@ -249,6 +246,7 @@ RED_REFUSED = [
     ("kind=red-on-old with a candidate's tag", dict(release_tag="firefox-50-candidate")),
     ("kind=red-on-old asking to publish", dict(publish="true")),
     ("kind=red-on-old with stop_after=objects", dict(stop_after="objects")),
+    ("kind=red-on-old with stop_after=link", dict(stop_after="link")),
     ("kind=red-on-old with a compile cache nobody declared", dict(compile_cache="on")),
     ("kind=red-on-old by a push", dict(event="push", ref_type="branch")),
     ("kind=red-on-old by the weekly timer", dict(event="schedule", ref_type="branch")),
@@ -271,6 +269,7 @@ RED_REFUSED = [
     ("kind=red-on-old with a candidate's tag", dict(release_tag="firefox-50-candidate")),
     ("kind=red-on-old asking to publish", dict(publish="true")),
     ("kind=red-on-old with stop_after=objects", dict(stop_after="objects")),
+    ("kind=red-on-old with stop_after=link", dict(stop_after="link")),
     ("kind=red-on-old with a compile cache nobody declared", dict(compile_cache="on")),
     ("kind=red-on-old by a push", dict(event="push", ref_type="branch")),
     ("kind=red-on-old by the weekly timer", dict(event="schedule", ref_type="branch")),

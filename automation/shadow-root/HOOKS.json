@@ -15,7 +15,7 @@
   "line": "ShadowRoot* Element::GetShadowRootForBindings(nsIPrincipal& aSubject) const {  // STEALTH-HOOK(automation/shadow-root)",
   "removed": "ShadowRoot* Element::GetShadowRootForBindings() const {",
   "test": "wrapper:tests/test_ua_widget_not_selectable.py::test_an_author_closed_shadow_root_is_still_reachable",
-  "exception": "a parameter of ours in a Mozilla signature: the getter needs the caller's principal and the design that moved it to a member behind BinaryName was refused (the closed-root/no-root timing ratio, which a page measures, would move) the binding layer (NeedsSubjectPrincipal) passes the caller's principal as an argument; a side state set before the getter would be read by every caller of GetShadowRoot, the timing ratio the pm refused.",
+  "exception": "a parameter of ours in a Mozilla signature: the getter needs the caller's principal and a member of ours behind BinaryName would move the timing ratio between a closed root and no root, which a page measures the binding layer (NeedsSubjectPrincipal) passes the caller's principal as an argument; a side state set before the getter would be read by every caller of GetShadowRoot, and it would move the timing ratio between a closed root and no root, which a page measures.",
   "reason_kind": "declaration",
   "pm": "approvato"
  },
@@ -36,7 +36,7 @@
   "line": "  ShadowRoot* GetShadowRootForBindings(nsIPrincipal& aSubject) const;  // STEALTH-HOOK(automation/shadow-root)",
   "removed": "  ShadowRoot* GetShadowRootForBindings() const;",
   "test": "wrapper:tests/test_ua_widget_not_selectable.py::test_an_author_closed_shadow_root_is_still_reachable",
-  "exception": "a parameter of ours in a Mozilla signature: the getter needs the caller's principal and the design that moved it to a member behind BinaryName was refused (the closed-root/no-root timing ratio, which a page measures, would move) the binding layer (NeedsSubjectPrincipal) passes the caller's principal as an argument; a side state set before the getter would be read by every caller of GetShadowRoot, the timing ratio the pm refused.",
+  "exception": "a parameter of ours in a Mozilla signature: the getter needs the caller's principal and a member of ours behind BinaryName would move the timing ratio between a closed root and no root, which a page measures the binding layer (NeedsSubjectPrincipal) passes the caller's principal as an argument; a side state set before the getter would be read by every caller of GetShadowRoot, and it would move the timing ratio between a closed root and no root, which a page measures.",
   "reason_kind": "declaration",
   "pm": "approvato"
  },
@@ -48,7 +48,7 @@
   "line": "  [NeedsSubjectPrincipal, BinaryName=\"shadowRootForBindings\"]  // STEALTH-HOOK(automation/shadow-root)",
   "removed": "  [BinaryName=\"shadowRootForBindings\"]",
   "test": "wrapper:tests/test_ua_widget_not_selectable.py::test_an_author_closed_shadow_root_is_still_reachable",
-  "exception": "NeedsSubjectPrincipal on the existing attribute: the binding passes the caller's principal to the getter above the binding layer (NeedsSubjectPrincipal) passes the caller's principal as an argument; a side state set before the getter would be read by every caller of GetShadowRoot, the timing ratio the pm refused.",
+  "exception": "NeedsSubjectPrincipal on the existing attribute: the binding passes the caller's principal to the getter above the binding layer (NeedsSubjectPrincipal) passes the caller's principal as an argument; a side state set before the getter would be read by every caller of GetShadowRoot, and it would move the timing ratio between a closed root and no root, which a page measures.",
   "reason_kind": "declaration",
   "pm": "approvato"
  }

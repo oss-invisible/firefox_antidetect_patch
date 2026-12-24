@@ -218,16 +218,18 @@ function handler() {
   const emitted = [];
   const committed = [];
   const pageHandler = Object.create(PageHandler.prototype);
+  pageHandler._repliesHeld = new Set();
   pageHandler._session = { emitEvent: (name, params) => emitted.push([name, params.frameId]) };
   pageHandler._pageNetwork = { onMainFrameNavigationCommitted: id => committed.push(id) };
   // The frames the client has been told of: a frame's events leave once it is announced.
   pageHandler._reportedFrameIds = new Set([mainFrameId, subframeId]);
   pageHandler._droppedFrameIds = new Set();
   pageHandler._frameEventsBeforeFrame = new Map();
-  pageHandler._eventsAfterName = new Map();
   pageHandler._liveFrameIds = new Set();
   pageHandler._parentOfFrame = new Map();
   pageHandler._heldBackFrames = new Map();
+  // A page with no change of process in flight: it has no gate to tell.
+  pageHandler._pageTarget = {};
   return { pageHandler, emitted, committed };
 }
 

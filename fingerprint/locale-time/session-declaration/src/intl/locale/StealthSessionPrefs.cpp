@@ -185,26 +185,9 @@ void SessionLanguageTag(nsACString& aTag) {
   PrimaryLanguageTag(list, aTag);
 }
 
-already_AddRefed<nsAtom> SessionLocaleLanguage() {
-  nsAutoCString declared;
-  SessionLanguageTag(declared);
-  if (declared.IsEmpty()) {
-    return nullptr;
-  }
-  ToLowerCase(declared);  // use lowercase for all language atoms
-  return NS_Atomize(declared);
-}
-
-// STEALTHFOX (firefox-50): the regional settings of the machine the session
-// declares, in place of this machine's: its language when one is declared,
-// else what the operating system says. Only the INPUT changes; the rule in
-// LocaleService::GetRegionalPrefsLocales, which keeps the app locale unless
-// the regional language matches it, stays upstream's, because this is an
-// en-US build and a real en-US build on a de-DE machine formats as en-US.
-// Before, the input was the host's, so the same session gave en-GB on an
-// en-GB machine and en-US on any other, in the main runtime's default locale
-// (XPCLocale), the locales date and time inputs render with
-// (GetWebExposedLocales, datetimebox.js) and AppDateTimeFormat.
+// The regional settings of the declared machine are its language. Only the
+// input changes: LocaleService keeps the app locale unless the regional
+// language matches it, and the fonts of text with no `lang` follow this list.
 bool StealthDeclaredRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {
   nsAutoCString declared;
   SessionLanguageTag(declared);

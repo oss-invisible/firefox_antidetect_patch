@@ -24,10 +24,12 @@ deciding again from the event and the inputs.
              `stop_after` given to it is refused, and so is any other branch. The plan records the commit of the series it built
              (`series_commit`) and the filter in release-plan.json, which a registry tool reads with the run's gtest reports.
 
-A candidate can stop early (`stop_after=objects`): the compile-only run. It builds the objects of every
-directory the series touches (scripts/ci/objects_first.py) and stops there: no link, no package, no gtest
-run, no gate. Only a candidate by hand, on a `latitude/*` branch (the branches the proofs run on); the
-plan refuses it anywhere else, and it turns the gtests off, as a run that does not link has none to run. Every other run, a candidate or a release, runs its gtests: no input
+A candidate can stop early (`stop_after`). `objects`, the compile-only run: it builds the objects of every
+directory the series touches (scripts/ci/objects_first.py) and stops there, with no link. `link`: the same, then
+the browser's build up to the link of its binaries and libraries (`Build - the link`), configured as a whole run,
+so that a missing symbol or a bad relocation shows; the gtests' libxul is not linked. Neither packages, runs
+gtests or gates. Only a candidate by hand, on a `latitude/*` branch (the branches the proofs run on); the
+plan refuses it anywhere else, and it turns the gtests off, as a run that stops early builds no gtest binary. Every other run, a candidate or a release, runs its gtests: no input
 asks for them or turns them off (the binary a release ships is the binary whose gtests ran).
 
 The compile cache (`compile_cache`) is decided here too, for the same reason.
@@ -147,8 +149,8 @@ CORE_VERSION_SEAL_READ = 'pathlib.Path(__file__).with_name("seal.json")'
 CORE_REVISION_LINE = re.compile(r"^CORE_REVISION = ([0-9]+)[ \t]*$", re.MULTILINE)
 CORE_REVISION_ANY = re.compile(r"^\s*CORE_REVISION\s*[:=]", re.MULTILINE)
 SEAL_TAG = re.compile(r"firefox-([0-9]+)")
-# What `stop_after` can say: nothing (the whole run), or the objects of the touched directories.
-STOP_AFTERS = ("", "objects")
+# What `stop_after` can say: nothing (the whole run), the objects of the touched directories, or the link of the browser's binaries and libraries.
+STOP_AFTERS = ("", "objects", "link")
 # The only branches a compile-only run starts from: the ones the proofs run on.
 STOP_AFTER_BRANCH_PREFIX = "latitude/"
 
@@ -370,41 +372,6 @@ def plan_document(outputs: dict[str, str], series_commit: str, run_id: str = "")
     return document
 
 
-def red_on_old_branch(ref_name: str) -> bool:
-    """Whether `ref_name` is a `latitude/<name>-red-on-old` branch."""
-    return fnmatch.fnmatchcase(ref_name, RED_ON_OLD_BRANCH) and len(ref_name) > len(RED_ON_OLD_BRANCH) - 1
-
-
-def red_on_old(ref_name: str, ref_type: str, release_tag: str, publish: str, stop_after: str, gtest_filter: str,
-               compile_cache: str, common: dict[str, str], refs: Callable[[], dict[str, str]], default_filter: str) -> dict[str, str]:
-    """The plan of kind=red-on-old (only a run by hand gets here): the branch, the inputs it refuses, the gtests it must name."""
-    if ref_type != "branch" or not red_on_old_branch(ref_name):
-        raise PlanError(f"kind={RED_ON_OLD} runs from a {RED_ON_OLD_BRANCH} branch, never from {ref_name!r} ({ref_type or 'no ref type'})")
-    if release_tag:
-        raise PlanError(f"kind={RED_ON_OLD} publishes nothing, so it takes no release tag (got {release_tag!r})")
-    if publish and publish != "false":
-        raise PlanError(f"kind={RED_ON_OLD} publishes nothing and has no release step (publish={publish!r})")
-    if stop_after:
-        raise PlanError(f"kind={RED_ON_OLD} runs the gtests, which need the link: it takes no stop_after (got {stop_after!r})")
-    if not gtest_filter or gtest_filter == default_filter:
-        raise PlanError(f"kind={RED_ON_OLD} runs only the gtests a regression row names: gtest_filter is required, and the default list is not a row")
-    if compile_cache in OLD_COMPILE_CACHE:
-        raise PlanError(f"compile_cache {compile_cache!r} is now called {OLD_COMPILE_CACHE[compile_cache]!r}: ask for {OLD_COMPILE_CACHE[compile_cache]!r} or 'off'")
-    if compile_cache and compile_cache not in COMPILE_CACHES:
-        raise PlanError(f"compile_cache must be one of {', '.join(COMPILE_CACHES)}, got {compile_cache!r}")
-    return {"kind": RED_ON_OLD, "tag": "", "num": "", "prevtag": "", "seal_tag": "", "compile_cache": compile_cache or "disk", "stop_after": "",
-            **common, "gtests": "true", **refs()}
-
-
-def plan_document(outputs: dict[str, str], series_commit: str, run_id: str = "") -> dict:
-    """release-plan.json: every output of the plan (the kind, core_ref, wrapper_commit among them), the commit of the series the run builds and, when the
-    run gives it, the id of the run: the artifact `release-plan` of every run."""
-    document: dict = {**outputs, "series_commit": series_commit}
-    if run_id:
-        document["run_id"] = int(run_id)
-    return document
-
-
 def plan(event: str, kind: str, release_tag: str, ref_name: str,
          compile_cache: str = "", ref_type: str = "",
          gtest_filter: str = "", core_ref: str = "", wrapper_ref: str = "",
@@ -419,10 +386,10 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
     run started from; republish.yml builds nothing, passes none and is not asked.
     gtest_filter, core_ref and wrapper_ref are the run's inputs, empty on an
     automatic run: it is a candidate from main with the defaults. The gtests are no input: a candidate or a release that links runs them (gtests=true),
-    a candidate that stops after the objects does not (gtests=false); only stop_after decides.
+    a candidate that stops early does not (gtests=false); only stop_after decides.
     last_release is the number N of the last published `firefox-N` (the workflow reads
-    it from the tags): a candidate is the engine after it. stop_after is "" or "objects":
-    only a candidate by hand on a `latitude/*` branch may stop after the objects. publish is a request to publish ("true"): kind=red-on-old refuses it
+    it from the tags): a candidate is the engine after it. stop_after is "", "objects" or "link":
+    only a candidate by hand on a `latitude/*` branch may stop early. publish is a request to publish ("true"): kind=red-on-old refuses it
     (release.yml has no such input, so nothing passes one today).
     core_ref_resolver(wrapper_ref, core_ref) is the core the run uses (`resolve_core_ref`, see the top of this file): `v<pin>` for an empty core_ref,
     the given one when it builds the pinned version, else PlanError. Every event and kind asks it, once the inputs are valid; without it the plan is
@@ -476,7 +443,7 @@ def plan(event: str, kind: str, release_tag: str, ref_name: str,
         if ref_type != "branch" or not ref_name.startswith(STOP_AFTER_BRANCH_PREFIX):
             raise PlanError(f"stop_after={stop_after} runs from a {STOP_AFTER_BRANCH_PREFIX}* branch, "
                             f"not from {ref_name!r} ({ref_type or 'no ref type'})")
-    # The gtests: every run that links runs them, a release as a candidate, with no input to say otherwise. Nothing links after the objects, so no gtest binary exists to run.
+    # The gtests: every whole run runs them, a release as a candidate, with no input to say otherwise. A run that stops early builds no gtest binary to run.
     common["gtests"] = "false" if stop_after else "true"
     if compile_cache in OLD_COMPILE_CACHE:
         raise PlanError(f"compile_cache {compile_cache!r} is now called {OLD_COMPILE_CACHE[compile_cache]!r} (sccache over a disk folder that actions/cache saves and "

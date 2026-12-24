@@ -9,6 +9,7 @@
 
 #include "GLContext.h"
 #include "StealthDeclarationGate.h"
+#include "nsPrintfCString.h"
 #include "nsString.h"
 
 namespace mozilla {
@@ -139,26 +140,13 @@ Maybe<uint32_t> ParseWhole(const nsACString& aText) {
 }  // namespace
 
 Maybe<uint32_t> StealthParseDeclaredMaxSamples(const nsACString& aIntParams) {
-  const size_t length = aIntParams.Length();
-  size_t start = 0;
-  while (start <= length) {
-    const int32_t comma =
-        start < length ? aIntParams.FindChar(',', start) : kNotFound;
-    const size_t end = comma == kNotFound ? length : size_t(comma);
-    const nsDependentCSubstring entry(aIntParams, start, end - start);
-    const int32_t bar = entry.FindChar('|');
-    if (bar != kNotFound) {
-      const Maybe<uint32_t> name = ParseWhole(Substring(entry, 0, bar));
-      if (name && *name == kMaxSamplesPname) {
-        // The first entry of the name decides, as Mozilla's reader of the table.
-        const Maybe<uint32_t> value = ParseWhole(Substring(entry, bar + 1));
-        if (value && StealthSampleMaxIsDeclarable(*value)) {
-          return value;
-        }
-        return Nothing();
-      }
+  nsAutoCString text;
+  if (gfx::StealthFindParamEntry(aIntParams, nsPrintfCString("%u", kMaxSamplesPname),
+                                 text)) {
+    const Maybe<uint32_t> value = ParseWhole(text);
+    if (value && StealthSampleMaxIsDeclarable(*value)) {
+      return value;
     }
-    start = end + 1;
   }
   return Nothing();
 }

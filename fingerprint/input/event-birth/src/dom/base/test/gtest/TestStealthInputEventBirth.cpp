@@ -4,12 +4,11 @@
 
 // The properties of the synthesized input event birth ([B299] [B301]) and of
 // the Juggler id that rides on a synthesized mouse event ([B217]), the flag a Juggler event does not carry on the
-// asynchronous route (APZ) and the data of the notification of a crashed frame.
+// asynchronous route (APZ).
 
 #include <limits>
 #include <type_traits>
 
-#include "StealthFrameCrash.h"
 #include "StealthInputEventBirth.h"
 #include "StealthJugglerEventId.h"
 #include "gtest/gtest.h"
@@ -118,12 +117,45 @@ TEST(StealthInputEventBirth, KeysAndMouseShareTheOrderOfBirths)
   EXPECT_TRUE(key >= mouse.mTimeStamp);
 }
 
+// The wheel: in lines it is the notch of a mouse wheel, 3 lines a tick, which is what a page reads as wheelDelta 120;
+// in pixels it carries no tick. The same door Mozilla's SendWheelEvent takes.
+TEST(StealthInputEventBirth, AWheelInLinesCarriesTheTicksOfAMouseWheel)
+{
+  struct NoPage {
+    dom::BrowsingContext* GetBrowsingContext() { return nullptr; }
+  } source;
+
+  WidgetWheelEvent notch(true, eWheel, nullptr);
+  notch.mDeltaMode = dom::WheelEvent_Binding::DOM_DELTA_LINE;
+  notch.mDeltaY = 3;
+  StealthSetInputEventBirth(notch, 0, &source);
+  EXPECT_EQ(notch.mWheelTicksY, 1);
+  EXPECT_EQ(notch.mWheelTicksX, 0);
+
+  WidgetWheelEvent back(true, eWheel, nullptr);
+  back.mDeltaMode = dom::WheelEvent_Binding::DOM_DELTA_LINE;
+  back.mDeltaX = -3;
+  StealthSetInputEventBirth(back, 0, &source);
+  EXPECT_EQ(back.mWheelTicksX, -1);
+
+  WidgetWheelEvent pixels(true, eWheel, nullptr);
+  pixels.mDeltaMode = dom::WheelEvent_Binding::DOM_DELTA_PIXEL;
+  pixels.mDeltaY = 120;
+  StealthSetInputEventBirth(pixels, 0, &source);
+  EXPECT_EQ(pixels.mWheelTicksY, 0);
+}
+
 TEST(StealthJugglerEventId, TravelsOnTheMouseEvent)
 {
   WidgetMouseEvent event(true, eMouseDown, nullptr, WidgetMouseEvent::eReal);
   EXPECT_EQ(event.mJugglerEventId, 0u);
-  StealthSetJugglerId(event, 7);
+  const StealthJugglerIdScope id(7);
+  StealthSetJugglerId(event);
   EXPECT_EQ(event.mJugglerEventId, 7u);
+  // the id names one event: the next one made inside the same call has none
+  WidgetMouseEvent next(true, eMouseDown, nullptr, WidgetMouseEvent::eReal);
+  StealthSetJugglerId(next);
+  EXPECT_EQ(next.mJugglerEventId, 0u);
 }
 
 // The asynchronous (APZ) route marks an event "async synthesized for tests", and nsBaseDragService then sends a drag
@@ -132,7 +164,8 @@ TEST(StealthJugglerEventId, TravelsOnTheMouseEvent)
 TEST(StealthJugglerEventId, ADragStartedByAJugglerEventIsNotAsyncSynthesized)
 {
   WidgetMouseEvent juggler(true, eMouseDown, nullptr, WidgetMouseEvent::eReal);
-  StealthSetJugglerId(juggler, 7);
+  const StealthJugglerIdScope id(7);
+  StealthSetJugglerId(juggler);
   juggler.mFlags.mIsSynthesizedForTests = true;
   juggler.mFlags.mIsAsyncSynthesizedForTests = true;
   StealthJugglerNotAsyncSynthesized(juggler);
@@ -150,29 +183,6 @@ TEST(StealthJugglerEventId, AnEventWithNoIdKeepsTheFlagOfTheRoute)
   StealthJugglerNotAsyncSynthesized(other);
   EXPECT_TRUE(other.mFlags.mIsAsyncSynthesizedForTests);
   EXPECT_TRUE(other.mFlags.mIsSynthesizedForTests);
-}
-
-// The data of oop-frameloader-crashed is the id of the browsing context that crashed, as digits; none when the caller
-// does not say which one (a frameloader that failed to build: the observer takes that for the tab).
-TEST(StealthFrameCrash, NoContextIsNoData)
-{
-  nsAutoString buffer;
-  EXPECT_EQ(StealthCrashedContextData(static_cast<dom::BrowsingContext*>(nullptr), buffer), nullptr);
-  EXPECT_TRUE(buffer.IsEmpty());
-}
-
-TEST(StealthFrameCrash, TheIdIsTheDigits)
-{
-  nsAutoString buffer;
-  // an id of the kind the engine makes: the process in the high word, the counter in the low one
-  const char16_t* data = StealthCrashedContextData(uint64_t(15032385537), buffer);
-  ASSERT_NE(data, nullptr);
-  EXPECT_TRUE(nsDependentString(data).EqualsLiteral("15032385537"));
-  // the buffer holds the digits for as long as the notification runs, and a second id does not append to the first
-  data = StealthCrashedContextData(uint64_t(9), buffer);
-  EXPECT_TRUE(nsDependentString(data).EqualsLiteral("9"));
-  // char16ptr_t has no unambiguous == with const char16_t* on Windows (clang-cl): compare the plain pointers
-  EXPECT_EQ(data, static_cast<const char16_t*>(buffer.get()));
 }
 
 // The scope that nsITextInputProcessor opens around keydown(), keyup() and commitCompositionWith() ([B299]): the latency
@@ -238,6 +248,31 @@ TEST(StealthKeyBirthScope, AScopeThatEndsRestoresTheOneAround)
   WidgetKeyboardEvent second(true, eKeyDown, nullptr);
   StealthKeyBirthScope::Stamp(second);
   EXPECT_TRUE(second.mTimeStamp == first.mTimeStamp);
+}
+
+// What an inserted text's composition is committed with: the birth of the call in
+// progress, or nothing, and then the processor stamps as it always did.
+TEST(StealthKeyBirthScope, TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScope)
+{
+  EXPECT_EQ(StealthKeyBirthScope::StealthEventTime(), nullptr);
+  StealthKeyBirth none;
+  {
+    StealthKeyBirthScope scope(none);
+    EXPECT_EQ(StealthKeyBirthScope::StealthEventTime(), nullptr);
+  }
+  StealthKeyBirth declared{80, 0};
+  {
+    StealthKeyBirthScope scope(declared);
+    const WidgetEventTime* born = StealthKeyBirthScope::StealthEventTime();
+    ASSERT_NE(born, nullptr);
+    WidgetKeyboardEvent key(true, eKeyDown, nullptr);
+    StealthKeyBirthScope::Stamp(key);
+    EXPECT_TRUE(born->mTimeStamp == key.mTimeStamp);
+    StealthKeyBirth inner;
+    StealthKeyBirthScope nested(inner);
+    EXPECT_EQ(StealthKeyBirthScope::StealthEventTime(), nullptr);
+  }
+  EXPECT_EQ(StealthKeyBirthScope::StealthEventTime(), nullptr);
 }
 
 // The cap on a key's latency is gone ([B299]): a client that sends a key at its planned instant and reaches the engine
@@ -418,15 +453,9 @@ TEST(StealthInputEventBirth, ThePageIsFoundFromTheDocumentOrThePresShellAtHand)
   EXPECT_TRUE(fromShell.mTimeStamp >= fromDocument.mTimeStamp);
 }
 
-// The hook of the mouse path reads the latency from the data of the call ([B299] [B301]): a mouse event is stamped
-// with the latency the caller declared in the data, and an event with no latency keeps the stamp of its construction.
-namespace {
-struct FakeMouseEventData {
-  double mLatency = 0;
-};
-}  // namespace
-
-TEST(StealthInputEventBirth, TheMouseHookReadsTheLatencyOfTheDataAndStampsTheEvent)
+// The hook of the mouse path takes the latency the door declared ([B299] [B301]): a mouse event is stamped with it
+// once, and an event with no latency declared keeps the stamp of its construction.
+TEST(StealthInputEventBirth, TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent)
 {
   FakeDocument document;
   FakePresShell shell;
@@ -434,7 +463,7 @@ TEST(StealthInputEventBirth, TheMouseHookReadsTheLatencyOfTheDataAndStampsTheEve
 
   WidgetEventTime none;
   const TimeStamp before = none.mTimeStamp;
-  StealthSetMouseEventBirth(none, FakeMouseEventData{}, &shell);
+  StealthSetMouseEventBirth(none, &shell);
   EXPECT_TRUE(none.mTimeStamp == before);  // the negative control: no latency declared, nothing stamped
 
   // The fake document has no browsing context, so this is the stream of page 0, which the tests before stamped a few
@@ -446,9 +475,15 @@ TEST(StealthInputEventBirth, TheMouseHookReadsTheLatencyOfTheDataAndStampsTheEve
   }
   const TimeStamp start = TimeStamp::Now();
   WidgetEventTime declared;
-  StealthSetMouseEventBirth(declared, FakeMouseEventData{45}, &shell);
+  const StealthDeclaredLatencyScope latency(45);
+  StealthSetMouseEventBirth(declared, &shell);
   EXPECT_TRUE(declared.mTimeStamp <= TimeStamp::Now() - TimeDuration::FromMilliseconds(44));
   EXPECT_TRUE(declared.mTimeStamp >= start - TimeDuration::FromMilliseconds(45));
+  // the latency is for one event: the next one inside the same call gets none
+  WidgetEventTime next;
+  const TimeStamp built = next.mTimeStamp;
+  StealthSetMouseEventBirth(next, &shell);
+  EXPECT_TRUE(next.mTimeStamp == built);
 }
 
 // A real nsITextInputProcessor ([B299]): the field its hooks pass to the scope is private, so the test reaches it by the

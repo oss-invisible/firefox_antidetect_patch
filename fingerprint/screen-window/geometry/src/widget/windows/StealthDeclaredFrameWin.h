@@ -16,6 +16,9 @@
 // frame; with the engine off, or for any other window, it is the call it
 // replaces. Included by nsWindow.cpp.
 
+// nsWindow.cpp takes the fullscreen declarations from here too, so it carries
+// one include line of ours for both.
+#include "StealthFullscreenWin.h"
 #include <windows.h>
 
 #include "Units.h"
@@ -31,6 +34,19 @@ namespace mozilla::widget {
 // the popup's client top minus the border. Any other metric is
 // WinUtils::GetSystemMetricsForDpi.
 int StealthGetSystemMetricsForDpi(int aIndex, UINT aDpi);
+
+// nsWindow::SetSizeConstraints, after Mozilla has raised the minimum aMin to
+// the host's minimum track size (SM_CXMINTRACK, SM_CYMINTRACK): with a declared
+// frame the minimum is the declared one in its place, never below the minimum
+// aAsked by the caller. aScale is the widget's desktop to device scale. With no
+// declared frame aMin is left as it is.
+void StealthDeclaredMinimumConstraint(const DesktopIntSize& aAsked,
+                                      double aScale, DesktopIntSize& aMin);
+
+// WM_GETMINMAXINFO, before nsWindow adds its own constraints: the minimum
+// track size Windows proposes is the host's; a window with a declared frame
+// gets the declared one.
+void StealthDeclaredMinimumTrackSize(nsIWidget& aWidget, LPARAM aLParam);
 
 // nsWindow::DefaultResizeMargins: with a declared frame the resize margin is the
 // declared border on both axes (the padded border is none), whatever the DPI.
@@ -88,8 +104,12 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam);
 // window manager's
 // adjustment, on the WINDOWPOS that is about to be applied. It changes nothing
 // when the engine is off, when the window has no declared frame, when it is not
-// zoomed, when it is fullscreen (StealthHoldDeclaredFullscreen holds that), or
-// when aPos has SWP_NOMOVE or SWP_NOSIZE. aPos is the message's lParam.
+// zoomed or when it is fullscreen (StealthHoldDeclaredFullscreen holds that);
+// with SWP_NOMOVE or SWP_NOSIZE it leaves the rectangle alone. aPos is the
+// message's lParam. When the declared rectangle reaches the host's work area,
+// the window is left a tool window for this change of position, the one way
+// Windows keeps the rectangle; a runnable undoes it in the next turn of the
+// event loop.
 void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos);
 
 // Whether the window manager replaces the rectangle aPos of a maximized window

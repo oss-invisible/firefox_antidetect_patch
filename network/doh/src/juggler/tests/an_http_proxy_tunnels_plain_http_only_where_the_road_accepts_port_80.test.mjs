@@ -1,5 +1,5 @@
 // Behind an http or an https proxy of the session a plain-text http:// request is a tunnel only where the road of the proxy says it
-// accepts the CONNECT to port 80 (`forms.port_80` is `accepted`: the rule that writes the `port80` token of the roads pref, which the
+// accepts the CONNECT to port 80 (`forms.port_80` is `accepted`: the answer the
 // core measures with a twin CONNECT). The Juggler then sets ALWAYS_TUNNEL_VIA_PROXY (nsIProxyInfo.idl) on the proxy info it builds,
 // where the proxy info of the session is born; necko turns it into RESOLVE_ALWAYS_TUNNEL (nsProxyInfo.cpp, nsProtocolProxyService.cpp)
 // and the connection info into a CONNECT (UsingConnect). With any other value (`refused`, `unmeasured`, no `port_80`, no `forms`, no

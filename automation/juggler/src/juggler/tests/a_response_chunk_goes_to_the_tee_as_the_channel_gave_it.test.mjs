@@ -9,11 +9,14 @@
 //   a  one chunk: the tee gets the very stream the channel gave, the original listener gets it through the tee, the product reads none of it
 //   b  many chunks: one copy for the response, every chunk goes through its tee, in order, with its offset and count
 //   c  over the cap of one response: the stream goes straight to the listener of the channel, the tee gets no more, the copy is given up
-//   d  a listener that throws takes nothing from the next chunks (the exception is taken as ever)
+//   d  a listener that throws takes nothing from the next chunks, and its exception goes back to the channel as it is, as
+//      without Juggler (nsInputStreamPump::OnStateTransfer cancels the channel with it)
 //   e  a copy that cannot be opened (no service, no queue): the stream goes straight to the listener and the body is answered as evicted
 //   f  a tee that fails before it reaches the listener of the channel (the tee of the stream cannot be made): the page still gets every
 //      byte of every chunk, the chunk the tee lost included, and the body is answered as evicted
 //   g  a listener that throws through the tee: the chunk reached it once, and is not given again; the body is kept
+//   h  a failed start, chunk or stop of the listener reaches the channel with its own nsresult, on the road of the tee and
+//      on the straight one, and the request still ends, once
 //
 // Run: node --test juggler/tests/*.test.mjs
 
@@ -72,17 +75,32 @@ function channelStream(data) {
 }
 
 // One request of the page, started: `push(stream, count)` is one onDataAvailable of the channel, `stop()` its stop.
+// What an XPCOM method throws: an exception that carries its nsresult, which XPConnect hands to the C++ caller.
+const failure = result => Object.assign(new Error(`nsresult ${result.toString(16)}`), { result });
+const NS_ERROR_INVALID_CONTENT_ENCODING = 0x804b001b;
+
 // The listener of the page records what it is given (the stream itself, never its bytes) and may be told to throw.
-function open(page, name, { throwOn } = {}) {
+function open(page, name, { throwOn, failStart, failStop } = {}) {
   const seen = [];
+  const raised = [];
+  const fail = () => {
+    raised.push(failure(NS_ERROR_INVALID_CONTENT_ENCODING));
+    throw raised.at(-1);
+  };
   const listener = {
-    onStartRequest() {},
+    onStartRequest() {
+      if (failStart)
+        fail();
+    },
     onDataAvailable(request, stream, offset, count) {
       seen.push({ request, stream, offset, count });
       if (throwOn === seen.length)
-        throw new Error('NS_ERROR_ABORT');
+        fail();
     },
-    onStopRequest() {},
+    onStopRequest() {
+      if (failStop)
+        fail();
+    },
   };
   const channel = engine.newChannel({
     url: `https://site.test/${name}`,
@@ -92,10 +110,14 @@ function open(page, name, { throwOn } = {}) {
   });
   Services.obs.notifyObservers(channel, 'http-on-modify-request');
   engine.offerToInterceptController(channel);
-  channel.listener.onStartRequest(channel);
   const thrown = [];
+  try {
+    channel.listener.onStartRequest(channel);
+  } catch (e) {
+    thrown.push(e);
+  }
   return {
-    channel, seen, thrown,
+    channel, seen, thrown, raised,
     requestId: String(channel.channelId),
     push(stream, count, offset = 0) {
       try {
@@ -104,7 +126,13 @@ function open(page, name, { throwOn } = {}) {
         thrown.push(e);
       }
     },
-    stop: () => channel.listener.onStopRequest(channel, 0),
+    stop(status = 0) {
+      try {
+        channel.listener.onStopRequest(channel, status);
+      } catch (e) {
+        thrown.push(e);
+      }
+    },
   };
 }
 
@@ -194,7 +222,8 @@ test('d: a listener that throws takes nothing from the next chunks', async () =>
   const request = open(page, 'throws', { throwOn: 2 });
   const streams = ['one', 'two', 'three', 'four'].map(channelStream);
   streams.forEach((stream, i) => request.push(stream, stream.length, i * 5));
-  assert.deepEqual(request.thrown, [], 'the exception of the listener is taken, as it always was');
+  assert.equal(request.thrown.length, 1, 'the exception of the listener goes back to the channel');
+  assert.equal(request.thrown[0], request.raised[0], 'the very one, with its nsresult');
   assert.deepEqual(request.seen.map(chunk => chunk.stream), streams, 'every chunk reached the listener, the one that threw included');
   assert.deepEqual(copyOf(request)[0].copy.received.map(chunk => chunk.stream), streams, 'and went through the tee');
   request.stop();
@@ -249,11 +278,64 @@ test('g: a listener that throws through the tee gets the chunk once, never twice
   const request = open(page, 'listener-throws', { throwOn: 2 });
   const streams = ['one', 'two', 'three'].map(channelStream);
   streams.forEach((stream, i) => request.push(stream, stream.length, i * 5));
-  assert.deepEqual(request.thrown, []);
+  assert.equal(request.thrown.length, 1);
+  assert.equal(request.thrown[0], request.raised[0], 'the failure of the listener reaches the channel');
   assert.deepEqual(request.seen.map(chunk => chunk.stream), streams, 'each chunk reached the listener exactly once, the one that threw included');
   assert.equal(copyOf(request)[0].copy.stopped, false, 'the copy is not given up');
   request.stop();
   await io.whenIdle();
   assert.equal((await page.pageNetwork.getResponseBody(request.requestId)).base64body,
       Buffer.from('onetwothree', 'latin1').toString('base64'), 'the whole body is kept');
+});
+
+// The events the client gets for the end of a request.
+function endsOf(page, request) {
+  const ends = [];
+  for (const name of [PageNetwork.Events.RequestFinished, PageNetwork.Events.RequestFailed]) {
+    page.pageNetwork.on(name, (_, payload) => {
+      if (payload.requestId === request.requestId)
+        ends.push(name);
+    });
+  }
+  return ends;
+}
+
+for (const [road, over] of [['through the tee', false], ['straight to the listener', true]]) {
+  test(`h: a failed chunk reaches the channel and the request ends once, ${road}`, async () => {
+    const page = await newPage(`h-${over}`);
+    if (over) {
+      const Storage = page.pageNetwork._responseStorage.constructor;
+      page.pageNetwork._responseStorage = new Storage(1000, 1, 1);
+    }
+    const request = open(page, `failed-chunk-${over}`, { throwOn: 1 });
+    const ends = endsOf(page, request);
+    request.push(channelStream('abc'), 3);
+    assert.equal(request.thrown.length, 1);
+    assert.equal(request.thrown[0].result, NS_ERROR_INVALID_CONTENT_ENCODING);
+    request.stop(request.thrown[0].result);
+    assert.deepEqual(ends, [PageNetwork.Events.RequestFailed]);
+    await io.whenIdle();
+  });
+}
+
+test('h: a failed start reaches the channel, and the request ends once', async () => {
+  const page = await newPage('h-start');
+  const request = open(page, 'failed-start', { failStart: true });
+  const ends = endsOf(page, request);
+  assert.equal(request.thrown.length, 1);
+  assert.equal(request.thrown[0], request.raised[0]);
+  request.stop(request.thrown[0].result);
+  assert.deepEqual(ends, [PageNetwork.Events.RequestFailed]);
+  await io.whenIdle();
+});
+
+test('h: a failed stop reaches the channel after the end was said, once', async () => {
+  const page = await newPage('h-stop');
+  const request = open(page, 'failed-stop', { failStop: true });
+  const ends = endsOf(page, request);
+  request.stop();
+  assert.equal(request.thrown.length, 1);
+  assert.equal(request.thrown[0], request.raised[0]);
+  assert.deepEqual(ends, [PageNetwork.Events.RequestFinished]);
+  await io.whenIdle();
 });

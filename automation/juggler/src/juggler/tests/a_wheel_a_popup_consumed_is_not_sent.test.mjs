@@ -56,7 +56,8 @@ function handler(code, consumed) {
     },
   };
   Object.assign(object, {
-    _pagePixels: async () => ({browser: {}, inBrowser: (x, y) => ({x: x + 100, y: y + 200})}),
+    _awaitFirstPaint: async () => {},
+    _pagePixels: async () => ({browser: {}, contains: () => false, inBrowser: (x, y) => ({x: x + 100, y: y + 200})}),
     _pageTarget: {
       _window: {windowUtils},
       ensureContextMenuClosed: () => { calls.push('ensureContextMenuClosed'); },
@@ -69,7 +70,7 @@ function handler(code, consumed) {
 }
 
 const ticket = {mustWait: () => false, release() {}, tagged: false, latency: () => 0};
-const wheel = {x: 5, y: 6, deltaX: 0, deltaY: 120, deltaZ: 0, modifiers: 0, latency: 0};
+const wheel = {x: 5, y: 6, notchX: 0, notchY: 1, modifiers: 0, latency: 0};
 
 test('a wheel the door says is consumed is not sent, and is answered at once without a wait', async () => {
   const {h, calls, waits} = handler(source, true);

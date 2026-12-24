@@ -57,6 +57,7 @@ export const ROUTES = {
   disposeObject: byContext,
   // by frame
   describeNode: byFrame,
+  getContentSecurityPolicy: byFrame,
   elementAtom: byFrame,
   getFrameQuads: retryingOnRootGone(byFrame),
   frameViewport: retryingOnRootGone(byFrame),
@@ -70,15 +71,15 @@ export const ROUTES = {
   barrier: retryingOnRootGone(byFrame),
   // the frame's parent: the box of a child frame is measured where its element is
   frameBoxTransform: retryingOnRootGone(p => ({kind: 'parentOf', id: p.childFrameId})),
-  // the name of a child frame is read where its <iframe> is
-  frameName: p => ({kind: 'parentOf', id: p.childFrameId}),
   // without an object: the context the node is adopted into; with one: the frame of the object
   adoptNode: p => p.objectId ? {kind: 'frame', id: p.frameId} : {kind: 'ctx', id: p.executionContextId},
   // the main root, until the input steps route them by focus and by gesture
   dispatchKeyEvent: toMain,
   insertText: toMain,
-  dispatchTapEvent: toMain,
+  focusHere: toMain,
   effectiveZoom: toMain,
+  // the document of the top, which the first gesture on a frameLoader waits to be painted (PageHandler._awaitFirstPaint)
+  firstPaint: toMain,
   awaitViewportDimensions: toMain,
   // every root with an actor
   setInitScripts: toAll,
@@ -156,16 +157,15 @@ export class ContentMux {
     // new actor answers to such a request is this very error. Nothing else would end it: the actor is gone, and
     // `Runtime.evaluate` is sent plainly. A replacement bound first never gets here (`endpoint.actor !== actor`), and a
     // document that goes into the back-forward cache keeps its actor: neither is touched.
-    // The same for what asks something of the document this actor was of: the name of an <iframe> (`frameName`) and the
-    // barrier a `load` waits behind (`barrier`). A new actor would answer the first "Failed to find frame" and the
-    // second at once; neither is answered by the one that is gone, and what waits for them (the commit that waits for a
-    // name, the `load` that waits for a barrier) would wait for good.
+    // The same for what asks something of the document this actor was of: the barrier a `load` waits behind
+    // (`barrier`). A new actor would answer it at once, the one that is gone never does, and the `load` that waits for it
+    // would wait for good.
     endpoint.channel.rejectPendingWhere(({methodName, namespace, params}) => {
       if (namespace !== '' && namespace !== 'page')
         return null;
-      if (methodName === 'frameName' || methodName === 'barrier') {
+      if (methodName === 'barrier') {
         const route = ROUTES[methodName](params[0] || {});
-        return new Error('Failed to find frame with id = ' + (route.kind === 'parentOf' ? params[0].childFrameId : route.id));
+        return new Error('Failed to find frame with id = ' + route.id);
       }
       const route = ROUTES[methodName] && ROUTES[methodName](params[0] || {});
       return route && route.kind === 'ctx' ? new Error('Failed to find execution context with id = ' + route.id) : null;
@@ -327,6 +327,15 @@ export class ContentMux {
       current = current.parent;
     }
     return current.id;
+  }
+
+  // No frame of the page is in a process of its own.
+  hasOnlyTheMainRoot() {
+    for (const endpoint of this._endpoints.values()) {
+      if (!endpoint.isMain)
+        return false;
+    }
+    return true;
   }
 
   rootOf(frameId) {

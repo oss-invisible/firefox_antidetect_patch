@@ -549,6 +549,14 @@ test('11b. every method of ROUTES resolves to a route', () => {
   assert.equal(routeOf('dispatchKeyEvent', params).kind, 'main');
 });
 
+test('11c. every command the page agent registers has a route', () => {
+  const agent = fs.readFileSync(path.join(ROOT, 'content/PageAgent.js'), 'utf8');
+  const block = agent.split("browserChannel.register('page', {")[1].split('\n      }),')[0];
+  const registered = [...block.matchAll(/^ {8}(\w+):/gm)].map(match => match[1]);
+  assert.ok(registered.includes('getContentSecurityPolicy') && registered.includes('evaluate'), registered.join(' '));
+  assert.deepEqual(registered.filter(name => !ROUTES[name]), []);
+});
+
 test('12. a new main root takes over the endpoint of the old one: pending requests, contexts and landings follow', {timeout: 10000}, async () => {
   // A request waiting on the old main root is delivered to the new one.
   {

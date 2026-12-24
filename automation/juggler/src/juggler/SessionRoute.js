@@ -62,6 +62,11 @@ const UINT32_MAX = Math.pow(2, 32) - 1;
 // The two nsIProxyInfo of each record, each built once (see newProxyInfoFor): the one of the pages, and the one of the DoH service channel.
 const proxyInfoOfRecord = new WeakMap();
 const dohProxyInfoOfRecord = new WeakMap();
+// The page info of a literal address: the one of a road whose DoH answered, built at the first literal channel (see
+// proxyInfoForChannel). It asks the engine what the first page info of the record asked, so it cannot be refused after it.
+const literalProxyInfoOfRecord = new WeakMap();
+// The outcome of the confirmation of the DoH of the road a record's page info was built with ('none', or undefined).
+const dohOfRecord = new WeakMap();
 
 /**
  * ONE expression of how a stored proxy record becomes an nsIProxyInfo.
@@ -86,13 +91,13 @@ const dohProxyInfoOfRecord = new WeakMap();
  * everywhere (StealthRouteFor, netwerk/base/StealthRoute.h): Juggler names no server and derives no part of the road from the
  * type of the proxy or the family of the exit.
  */
-export function newProxyInfoFor(proxy, forTheDoHServer = false) {
+export function newProxyInfoFor(proxy, forTheDoHServer = false, forALiteral = false) {
   // Built once, when the proxy is SET (that call throws for a record that cannot
   // be expressed, or that the engine cannot answer for). The channel filter asks
   // again for every request and gets the same object: a filter that threw would
   // end the request DIRECT, because necko skips a filter that throws, and no
   // request of a session behind a proxy may take that road.
-  const cache = forTheDoHServer ? dohProxyInfoOfRecord : proxyInfoOfRecord;
+  const cache = forTheDoHServer ? dohProxyInfoOfRecord : forALiteral ? literalProxyInfoOfRecord : proxyInfoOfRecord;
   let info = cache.get(proxy);
   if (!info) {
     info = buildProxyInfo(proxy, forTheDoHServer);
@@ -116,12 +121,12 @@ function exitReflexService() {
 // roads pref carries. An http or https record never asks and never has it: the CONNECT names the origin. The answer for the
 // request of the DoH server is not the one for a page (an exit without IPv4 gets the DoH server by name, and a page by address).
 // A malformed entry makes the engine throw, and so refuses the command.
-function nameFlagFor(proxy, forTheDoHServer) {
+function nameFlagFor(proxy, forTheDoHServer, doh) {
   if (!PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type))
     return 0;
   // Loaded where it is needed and not on top: the pingsender background task loads this module too, and for an http record it needs nothing of it.
   const { roadEntry } = ChromeUtils.importESModule('resource://gre/modules/juggler/TrrPrefs.js');
-  const goes = exitReflexService().nameGoesToTheProxy(roadEntry(proxy, proxy.road), !!forTheDoHServer);
+  const goes = exitReflexService().nameGoesToTheProxy(roadEntry(proxy, proxy.road, doh), !!forTheDoHServer);
   return goes === true ? Ci.nsIProxyInfo.TRANSPARENT_PROXY_RESOLVES_HOST : 0;
 }
 
@@ -183,7 +188,7 @@ function udpFlagFor(proxy) {
 
 // An http or https proxy of the session gets the tunnel flag (ALWAYS_TUNNEL_VIA_PROXY, which necko turns into RESOLVE_ALWAYS_TUNNEL and
 // the connection info into a CONNECT) for a plain-text http:// request only where its road says the proxy accepts the CONNECT to port 80
-// (`forms.port_80` is `accepted`, the rule that writes the `port80` token of the roads pref, TrrPrefs.js roadEntry). Anywhere else (the
+// (`forms.port_80` is `accepted`). Anywhere else (the
 // form refused or not measured, no `forms`, no road) there is no flag, and necko sends the GET in the absolute form of Mozilla, as the
 // retail does, so a proxy that refuses the CONNECT outside port 443 serves the page. Requests to https:// are tunnels whatever the flag
 // says. SOCKS tunnels by nature and takes no flag.
@@ -193,7 +198,7 @@ function tunnelFlagFor(proxy) {
   return proxy.road?.forms?.port_80 === 'accepted' ? Ci.nsIProxyInfo.ALWAYS_TUNNEL_VIA_PROXY : 0;
 }
 
-function buildProxyInfo(proxy, forTheDoHServer) {
+function buildProxyInfo(proxy, forTheDoHServer, doh) {
   const carriesOwnCredentials = PROXY_TYPES_THAT_CARRY_THEIR_OWN_CREDENTIALS.has(proxy.type);
   const protocolProxyService = Cc['@mozilla.org/network/protocol-proxy-service;1'].getService();
   return protocolProxyService.newProxyInfoWithAuth(
@@ -204,7 +209,7 @@ function buildProxyInfo(proxy, forTheDoHServer) {
       carriesOwnCredentials ? (proxy.password || '') : '',
       proxyAuthorizationHeaderFor(proxy, forTheDoHServer), /* aProxyAuthorizationHeader: the DoH request only */
       connectionIsolationKeyFor(proxy, forTheDoHServer), /* aConnectionIsolationKey: its own for the DoH server's proxy info */
-      udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy whose road accepts the CONNECT to port 80, the name flag the engine decides for a SOCKS proxy */
+      udpFlagFor(proxy) | tunnelFlagFor(proxy) | nameFlagFor(proxy, forTheDoHServer, doh), /* aFlags: the UDP flag of a SOCKS5, the tunnel flag of an http/https proxy whose road accepts the CONNECT to port 80, the name flag the engine decides for a SOCKS proxy */
       UINT32_MAX, /* aFailoverTimeout */
       null, /* failover proxy */
   );
@@ -299,7 +304,16 @@ export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services
     newProxyInfoFor(proxy);
     newProxyInfoFor(proxy, true);
   }
+  // The flag of the page info of a SOCKS record is read from the same entry the roads pref carries, so it follows the outcome of the
+  // confirmation of the DoH of its road: built before any pref is written, taken only once they are.
+  const reborn = [...(browserProxy ? [{ proxy: browserProxy, doh: browserDoH }] : []), ...own]
+      .filter(({ proxy, doh }) => dohOfRecord.get(proxy) !== doh)
+      .map(({ proxy, doh }) => ({ proxy, doh, info: buildProxyInfo(proxy, false, doh) }));
   syncTrrPrefs(browserProxy, browserRoad, own, prefs, browserDoH);
+  for (const { proxy, doh, info } of reborn) {
+    proxyInfoOfRecord.set(proxy, info);
+    dohOfRecord.set(proxy, doh);
+  }
 }
 
 /**
@@ -309,11 +323,19 @@ export function deriveRoad(browserProxy, browserRoad, contexts, prefs = Services
  * (NetworkObserver.js) and the one of the pingsender background task (StealthPingsenderRoute.sys.mjs). A filter of its own that
  * handed one object to every channel left the DoH channel of the task without the Proxy-Authorization of its proxy: the proxy
  * answered 407 and the resolver went round TRR-only until the task was closed.
- * Like the filter that calls it, it builds nothing new: both infos of a record are made when the record is SET (newProxyInfoFor).
+ * The infos of a name and of the DoH server are made when the record is SET (newProxyInfoFor); the one of a literal at its first channel.
  */
 export function proxyInfoForChannel(proxy, channel) {
   const forTheDoHServer = channel instanceof Ci.nsIHttpChannelInternal && channel.isTRRServiceChannel;
-  return newProxyInfoFor(proxy, forTheDoHServer);
+  return newProxyInfoFor(proxy, forTheDoHServer, !forTheDoHServer && isLiteralAddress(channel));
+}
+
+// Whether the host of the channel is an address written in the URL: an IPv6 literal has ':' and the URL parser writes every form of an
+// IPv4 literal as four decimal numbers. Such a destination needs no lookup, so the outcome of the confirmation of the DoH of its road
+// does not change where it goes (StealthRouteFor, kAddress).
+function isLiteralAddress(channel) {
+  const host = channel?.URI?.asciiHost ?? '';
+  return host.includes(':') || /^\d+\.\d+\.\d+\.\d+$/.test(host);
 }
 
 /**

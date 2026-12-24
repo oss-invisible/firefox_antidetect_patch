@@ -36,6 +36,20 @@
   mirror: always
 
 #---------------------------------------------------------------------------
+# Prefs starting with "media."
+#---------------------------------------------------------------------------
+
+# Firefox's own pref (CubebUtils.cpp reads it through a callback and answers
+# PreferredSampleRate with it before the fingerprint-resistance rate and before
+# the cubeb device): the core declares the AudioContext sample rate with it.
+# Mozilla declares no static default; this one (0 = no forced rate, as when the
+# pref is absent) gives our readers a value on any thread.
+- name: media.cubeb.force_sample_rate
+  type: RelaxedAtomicUint32
+  value: 0
+  mirror: always
+
+#---------------------------------------------------------------------------
 # Prefs starting with "network."
 #---------------------------------------------------------------------------
 
@@ -46,7 +60,7 @@
 #   key   = "*" (the road of the browser as a whole, which every context with no
 #           entry of its own has) or the decimal userContextId
 #   token = http | socks4 | socks5 (the kind of the proxy, at most one), or
-#           name | address | port80 (the forms the proxy accepts in a tunnel),
+#           name | address (the forms the proxy accepts in a tunnel),
 #           v4 (the exit has IPv4), v6:<address> (the exit has IPv6, and this is its address), udp (the exit has UDP whole)
 # An entry has a family; an entry with a kind of proxy needs no form (with none
 # it is the road nothing was measured on, and the proxy receives the name, as in
@@ -78,20 +92,6 @@
 #---------------------------------------------------------------------------
 # Prefs starting with "stealthfox."
 #---------------------------------------------------------------------------
-
-# The STUN servers the engine asks, once per exit, which IPv6 address that exit has (dom/media/webrtc/transport/StealthExitStun.cpp;
-# the answer is kept for the exit, StealthExitReflex.h, and is not the IPv6 host address of the PeerConnections: that one is the
-# address their road carries, the token v6:<address> of network.trr.stealth.roads). A comma-separated list of
-# "ip:port" entries written by the core, an IPv6 literal in square brackets ("[2001:db8::1]:3478"); an IPv4 entry, a name and
-# a malformed entry are ignored, and the IPv6 literals are all asked at once: the first answer wins. Empty, or with no IPv6 literal,
-# means no binding: the exits have no observed IPv6 address.
-#
-# DataMutexString with a mirror, so that any thread reads it. The parent reads it and sends the list to the socket process with
-# the request (a change after the start of that process is not forwarded to it).
-- name: stealthfox.network.exit_stun_servers
-  type: DataMutexString
-  value: ""
-  mirror: always
 
 # STEALTHFOX: the time zone each container declares, written by Juggler
 # (BrowserContext.setTimezoneOverride, juggler/TargetRegistry.js): one entry
@@ -142,10 +142,9 @@
 # Prefs starting with "zoom."
 #---------------------------------------------------------------------------
 
-# The session seed. Atomic because it is read off the main thread: the canvas
-# noise runs on worker threads (an OffscreenCanvas in a worker) and in the GPU
-# process on the CanvasTranslator's task queue, and a plain int32_t mirror is
-# only safe to read from the main thread. Same name and same values as before:
+# The session seed. Atomic because it is read off the main thread (worker
+# threads, task queues of the GPU process): a plain int32_t mirror is only safe
+# to read from the main thread. Same name and same values as before:
 # it is the contract with the core.
 - name: zoom.stealth.fpp.hw_seed
   type: RelaxedAtomicInt32
@@ -162,11 +161,6 @@
   value: -1
   mirror: always
 
-- name: zoom.stealth.audio.sample_rate
-  type: int32_t
-  value: -1
-  mirror: always
-
 # Stealthfox [B300]: when above 0, the device enumeration is DECLARED, not
 # asked of the host. The speakers are not enumerated (with fake cameras and
 # microphones they were the only thing asked of the machine, through its audio
@@ -179,30 +173,29 @@
   value: 0
   mirror: always
 
-# Diagnostic gate (2026-06-22): when false, disable the per-session OfflineAudioContext
-# noise even if hw_seed > 0. Lets us isolate whether the audio noise (vs the font jitter)
-# is what drives a commercial fingerprinting service's tampering_ml on Windows. Default true = noise on (legacy behaviour).
-- name: zoom.stealth.audio.fp_noise
-  type: RelaxedAtomicBool
-  value: true
-  mirror: always
-
 - name: zoom.stealth.audio.output_latency_ms
   type: int32_t
   value: -1
   mirror: always
 
 - name: zoom.stealth.audio.max_channel_count
-  type: int32_t
-  value: -1
-  mirror: always
-
-- name: zoom.stealth.hw_concurrency
   type: RelaxedAtomicInt32
   value: -1
   mirror: always
 
-- name: zoom.stealth.max_touch_points
+# The time the first stream of the silent output takes to start, drawn
+# uniformly between the two once per process. -1 is none.
+- name: zoom.stealth.audio.start_delay_min_ms
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+- name: zoom.stealth.audio.start_delay_max_ms
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+- name: zoom.stealth.hw_concurrency
   type: RelaxedAtomicInt32
   value: -1
   mirror: always
@@ -287,28 +280,6 @@
 # 0 and mozInnerScreenX is simply window_x; if a persona ever pins a non-zero
 # one, splitting it evenly between the two sides is the only assumption
 # available, and it is written in the code rather than left implicit.
-# The CSS interaction media features: `pointer`, `hover`, `any-pointer`,
-# `any-hover`. Bitmask of PointerCapabilities (ServoTypes.h): Coarse 1, Fine 2,
-# Hover 4. A desktop with a mouse is 6; a touch laptop is 7 for the union and
-# still 6 for the primary pointer.
-#
-# nsMediaFeatures.cpp compiled `Fine | Hover` for both, which was right about
-# the leak it was stopping - GetAllPointerCapabilities adds Coarse whenever the
-# HOST has touch - and wrong about being a second source: the core already says
-# how many touch points the persona has, and a touch-laptop persona could not
-# be expressed at all. Both are derived from hardware.max_touch_points now, so
-# any-pointer, dom.w3c_touch_events.enabled and navigator.maxTouchPoints move
-# together instead of contradicting each other, which on 2026-08-09 they did.
-- name: zoom.stealth.pointer.primary
-  type: RelaxedAtomicInt32
-  value: -1
-  mirror: always
-
-- name: zoom.stealth.pointer.all
-  type: RelaxedAtomicInt32
-  value: -1
-  mirror: always
-
 # The window frame, in DEVICE pixels, measured on retail Firefox 151 on
 # Windows 11 at the four persona scales (known bugs B258, B261). Device
 # pixels because that is where the rule is one rule: an invisible resize border
@@ -338,12 +309,38 @@
   value: -1
   mirror: always
 
+# A restored main window: from the window top to the content top, device
+# pixels, at the normal and at the compact UI density.
+- name: zoom.stealth.screen.normal_ui
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+- name: zoom.stealth.screen.compact_ui
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
 # A popup: from the window top (border included) to the top of its client area,
 # in device pixels (31, 38, 45, 58 at 100/125/150/200%; round 5 of the retail
 # captures, WINDOW_GEOMETRY_POPUP_FRAME.csv). popup_ui above is the content top;
 # this is the client top, the origin an out-of-process frame reads before its
 # first matrix.
 - name: zoom.stealth.screen.popup_client_top
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+# Windows' minimum window size, SM_CXMINTRACK and SM_CYMINTRACK at the declared
+# scale, device pixels (136x39, 166x47, 198x56, 232x64, 258x71 at 100 to 200%;
+# win32kfull 10.0.26100.9974). No window with a caption is smaller, and a page
+# reads it from a popup asked to be smaller.
+- name: zoom.stealth.screen.min_track_width
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+- name: zoom.stealth.screen.min_track_height
   type: RelaxedAtomicInt32
   value: -1
   mirror: always
@@ -397,6 +394,15 @@
 - name: zoom.stealth.webgl.persona
   type: DataMutexString
   value: ""
+  mirror: always
+
+# The noise of the WebGL interpolators: the translator reads each smooth varying
+# a part of a pixel away, a shift that depends on zoom.stealth.fpp.hw_seed and on
+# the position (fingerprint/webgl/interpolator-noise). False leaves every shader
+# as written. It takes effect on the shaders compiled after the change.
+- name: zoom.stealth.webgl.interpolator_noise
+  type: RelaxedAtomicBool
+  value: true
   mirror: always
 
 # The LANGUAGE in which `getTranslatedShaderSource` answers the page. A finite
@@ -487,38 +493,6 @@
   value: ""
   mirror: always
 
-# CSS system-ui generic family (e.g. "Segoe UI"). When set, the system-ui
-# generic resolves to exactly this family on every host. Empty = vanilla.
-- name: zoom.stealth.font.system_ui
-  type: DataMutexString
-  value: ""
-  mirror: always
-
-# The canvas noise is on: the WebGL and WebGPU pixels a page reads, and the
-# pixels such a canvas hands over as the source of another drawing, go through
-# gfx::StealthProjectPixels (gfx/2d/StealthCanvasProjection.h). A 2D canvas is
-# never projected (from firefox-52): it reads back as drawn, as on retail.
-# Declared by the core. The name is the one the core has always written;
-# it used to choose between two older algorithms, and
-# zoom.stealth.webgl.substitute_pixels and zoom.stealth.canvas.noise_skip_mask,
-# which tuned them, are gone with them.
-- name: zoom.stealth.canvas.substitute_pixels
-  type: RelaxedAtomicBool
-  value: false
-  mirror: always
-
-# How far, in RGBA channel units with the low bit of R, G and B cleared, a
-# colour of a pixel's 3x3 neighbourhood may sit from the segment between the two
-# farthest colours there and still count as a BLEND OF TWO. Such a pixel (text
-# at any contrast, the antialiased edge between two fills, a two-stop gradient)
-# is left exactly as drawn by the canvas noise; only a neighbourhood with a third
-# independent colour is touched. Declared by the core (0-255); -1 is NOT
-# DECLARED, and the declaration gate refuses it.
-- name: zoom.stealth.canvas.edge_tolerance
-  type: RelaxedAtomicInt32
-  value: -1
-  mirror: always
-
 # The declared speech voices (comma-separated entries, each "NAME|LANG|D|L": D is 0
 # and L is 1, as every voice of SAPI is). StealthSpeechService (the main process)
 # adds them to the voice registry as the voices of SAPI, and Mozilla's own registry
@@ -582,21 +556,6 @@
 # rather than one per table, because the binary already parses this text.
 # Empty means "use the file", which is what keeps a browser launched without
 # that package rendering with fonts instead of none.
-# The CSS generic families, as "generic|lang|family" records separated by
-# NEWLINES: generic is one of serif/sans-serif/monospace/cursive, lang is a
-# Gecko langgroup ("x-math", "ja", "ko", "zh-CN", "zh-TW") or empty for the
-# default, and family is the Windows face that answers.
-#
-# It was a table compiled into gfxPlatformFontList.cpp - about ten rows, a
-# finite and perfectly known domain, and therefore exactly the kind of value
-# that belongs where every other declared surface lives rather than in C++
-# where changing it costs a browser rebuild. Empty keeps the compiled table,
-# which stays as the floor for a browser launched without the core.
-- name: zoom.stealth.fonts.generics
-  type: DataMutexString
-  value: ""
-  mirror: always
-
 - name: zoom.stealth.fonts.manifest
   type: DataMutexString
   value: ""
@@ -686,12 +645,11 @@
 # 2026-08-09 after grepping for a reader and finding none. A declared pref
 # nobody reads is worse than no pref: the next reader trusts the comment.
 
-# Storage quota override (megabytes). When > 0, navigator.storage.estimate()
-# returns exactly this value (in MB) to the page, overriding the disk-based
-# group/origin limit. -1 (default) = vanilla Firefox behavior. Python Forge
-# samples this conditional on gpu_class to fake realistic SSD sizes without
-# exposing the real host disk size as a fingerprint signal.
-- name: zoom.stealth.storage.quota_mb
+# The declared size, in KiB, of the volume that holds the profile: the quota
+# manager derives every limit from it (dom/quota/StealthDiskCapacity.h), so a
+# page's storage quota and the writes it may make agree. -1 (default) = the
+# host's volume.
+- name: zoom.stealth.storage.disk_capacity_kib
   type: RelaxedAtomicInt32
   value: -1
   mirror: always

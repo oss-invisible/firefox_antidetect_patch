@@ -25,8 +25,7 @@ struct StealthRoadToken {
 
 constexpr StealthRoadToken kStealthRoadTokens[] = {
     {"name", &StealthRoad::mName},   {"address", &StealthRoad::mAddress},
-    {"port80", &StealthRoad::mPort80}, {"v4", &StealthRoad::mV4},
-    {"udp", &StealthRoad::mUdp},   {"doh-none", &StealthRoad::mDoHNone},
+    {"v4", &StealthRoad::mV4},     {"doh-none", &StealthRoad::mDoHNone},
 };
 
 // The token of the IPv6 family of the exit: "v6:" and the address. It is no
@@ -265,39 +264,42 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(
   return browserWide;
 }
 
+nsCString StealthDeclaredRoads() {
+  auto declared = StaticPrefs::network_trr_stealth_roads();
+  return *declared;
+}
+
 mozilla::Maybe<StealthRoad> StealthRoadOf(
     uint32_t aUserContextId, bool* aOwnEntry, bool* aMalformed,
     mozilla::Maybe<StealthRoad>* aBrowserWide) {
-  nsAutoCString roads;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_roads();
-    roads = *declared;
-  }
-  return StealthRoadFrom(roads, aUserContextId, aOwnEntry, aMalformed,
-                         aBrowserWide);
+  return StealthRoadFrom(StealthDeclaredRoads(), aUserContextId, aOwnEntry,
+                         aMalformed, aBrowserWide);
 }
 
 StealthRoute StealthRouteFor(const StealthRoad& aRoad,
                              StealthRouteDestination aDestination) {
   const StealthRouteProxy proxy = aRoad.mProxy;
   StealthRoute route;
-  route.mFamilyV4 = aRoad.mV4;
   route.mFamilyV6 = aRoad.mV6;
   if (proxy == StealthRouteProxy::kNone) {
-    // The direct line, as the retail: the system resolves, nothing waits, the
-    // proxy receives nothing, datagrams go. The destination does not matter.
-    route.mUdp = true;
+    // The direct line, as the retail: the system resolves, nothing waits and
+    // the proxy receives nothing. The destination does not matter.
     return route;
   }
-  route.mResolver = StealthRouteResolver::kSessionDoH;
   // SOCKS4 carries an IPv4 address and nothing else, whatever forms were
   // measured, as the retail sends it: network.proxy.socks_remote_dns is false
   // (no name), and the protocol has no IPv6.
   const bool socks4 = proxy == StealthRouteProxy::kSocks4;
-  const bool address = socks4 || aRoad.mAddress;
+  // A road that takes both forms and whose DoH did not answer when it was born has
+  // the name alone for a name: an address would come from a lookup that never
+  // answers. A literal needs no lookup, so it keeps the address form of the road,
+  // and with it the local refusal of a family the exit lacks.
+  const bool address =
+      socks4 ||
+      (aRoad.mAddress && !(aDestination == StealthRouteDestination::kName &&
+                           aRoad.mDoHNone && aRoad.mName));
   route.mAddressV4 = address && aRoad.mV4;
-  route.mAddressV6 = !socks4 && aRoad.mAddress && aRoad.mV6;
-  route.mUdp = proxy == StealthRouteProxy::kSocks5 && aRoad.mUdp;
+  route.mAddressV6 = !socks4 && address && aRoad.mV6;
   switch (aDestination) {
     case StealthRouteDestination::kName:
       // Decided per road, never per destination. Through an HTTP proxy the
@@ -308,13 +310,14 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
       route.mNameToProxy = !address;
       route.mHoldForLookup =
           proxy == StealthRouteProxy::kHttp || route.mNameToProxy;
+      route.mNameFallback = proxy == StealthRouteProxy::kHttp && aRoad.mName;
       // The DoH of the road did not answer when the road was born, and the
       // proxy is told the name: the retail browser behind that proxy waits for
       // no lookup of its own and resolves nothing, so nothing waits and the
-      // browser does not resolve the origin (mResolver and mNameToProxy stay:
+      // browser does not resolve the origin (mNameToProxy stays:
       // the lookups of the session still go to its DoH, and the proxy is told
-      // the name). A road that sends an address keeps its route: its lookup is
-      // the transport's.
+      // the name). A road with no name form keeps its route: it sends an address,
+      // and its lookup is the transport's.
       if (aRoad.mDoHNone && route.mNameToProxy) {
         route.mHoldForLookup = false;
         route.mBrowserResolvesTheOrigin = false;

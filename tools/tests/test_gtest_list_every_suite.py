@@ -171,6 +171,17 @@ def test_a_moz_build_above_the_directory_that_builds_it_on_windows_only_makes_it
     assert by_suite(gtest_list.suites(root, tree_of(DIRS_ABOVE))) == {"StealthOwn": (True, False), "StealthPlain": (False, False)}
 
 
+def test_the_directory_of_a_toolkit_listed_through_the_variable_is_built_on_that_platform_only(tmp_path):
+    above = ('toolkit = CONFIG["MOZ_WIDGET_TOOLKIT"]\nif toolkit in ("gtk", "windows"):\n    DIRS += [toolkit]\nDIRS += ["tests"]\n')
+    tree = tree_of({"widget/moz.build": above, "widget/windows/moz.build": 'TEST_DIRS += ["tests"]\n', "widget/windows/tests/moz.build": 'DIRS = ["gtest"]\n',
+                    "widget/windows/tests/gtest/moz.build": 'UNIFIED_SOURCES += ["TestStealthW.cpp"]\n',
+                    "widget/gtk/moz.build": 'TEST_DIRS += ["gtest"]\n', "widget/gtk/gtest/moz.build": 'UNIFIED_SOURCES += ["TestStealthG.cpp"]\n',
+                    "widget/tests/gtest/moz.build": 'UNIFIED_SOURCES += ["TestStealthB.cpp"]\n'})
+    root = make_series(tmp_path, {"widget/windows/tests/gtest/TestStealthW.cpp": "TEST(StealthW, One) {}\n", "widget/gtk/gtest/TestStealthG.cpp": "TEST(StealthG, One) {}\n",
+                                  "widget/tests/gtest/TestStealthB.cpp": "TEST(StealthB, One) {}\n"})
+    assert by_suite(gtest_list.suites(root, tree)) == {"StealthB": (False, False), "StealthG": (False, True), "StealthW": (True, False)}
+
+
 def test_the_list_without_the_tree_may_be_narrower_than_the_series_says_and_never_wider(tmp_path):
     root = make_series(tmp_path, {"dom/TestStealthA.cpp": "TEST(StealthA, One) {}\n", "dom/TestStealthW.cpp": "TEST(StealthW, One) {}\n",
                                   "dom/moz.build": 'if CONFIG["OS_TARGET"] == "WINNT":\n    UNIFIED_SOURCES += ["TestStealthW.cpp"]\n'
@@ -343,7 +354,7 @@ def test_the_committed_list_holds_every_suite_of_the_series_with_its_platform():
     rows = json.loads((engine.ROOT / gtest_list.FILE).read_text(encoding="utf-8"))
     by = by_suite(rows)
     for suite in ("Idwr", "StealthBirthOrder", "StealthBundleDWrite", "StealthBundleFTFace", "StealthBundleFileCache", "StealthExclusivePort",
-                  "StealthFallbackNames", "StealthFrameCrash", "StealthJugglerEventId", "StealthScaleDeclaration", "StealthSocksUdpPool",
+                  "StealthFallbackNames", "StealthJugglerEventId", "StealthScaleDeclaration", "StealthSocksUdpPool",
                   "StealthTtcFace", "TestStealthDocShellDefaults"):
         assert suite in by, suite
     assert by["StealthOwnBinaries"] == (True, False), "toolkit/xre/moz.build builds dllservices, and its gtests, on Windows only"

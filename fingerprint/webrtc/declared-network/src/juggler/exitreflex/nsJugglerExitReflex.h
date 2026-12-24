@@ -9,7 +9,7 @@
 
 namespace mozilla {
 
-// The service Juggler asks for the first observation of an exit. Everything it does is in transport/StealthExitStun.h.
+// The service Juggler asks about the road it decides (nsIJugglerExitReflex.idl). Everything it does is in netwerk/.
 class nsJugglerExitReflex final : public nsIJugglerExitReflex {
  public:
   NS_DECL_ISUPPORTS

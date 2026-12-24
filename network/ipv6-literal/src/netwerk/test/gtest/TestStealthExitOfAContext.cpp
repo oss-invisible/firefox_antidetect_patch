@@ -206,7 +206,7 @@ TEST(StealthDeclaredNetwork, AContextWithAProxyOfItsOwnTakesTheExitOfItsProxyNot
       Preferences::SetBool("network.dns.disableIPv6", true)));
   ASSERT_TRUE(NS_SUCCEEDED(Preferences::SetCString(
       "network.trr.stealth.roads",
-      "7=socks5,name,address,port80,v4,v6:2001:db8::1;8=socks5,name,address,port80,v4"_ns)));
+      "7=socks5,name,address,v4,v6:2001:db8::1;8=socks5,name,address,v4"_ns)));
 
   // The exit of the context 7 has IPv6: the connect is not refused by the engine, it reaches the layer under the socket.
   ConnectOutcome seven = ConnectOfContext(7);
@@ -231,7 +231,7 @@ TEST(StealthDeclaredNetwork, AContextsTransportIsClosedBeforeTheDescriptorItWasG
       Preferences::SetBool("network.dns.disableIPv6", true)));
   ASSERT_TRUE(NS_SUCCEEDED(Preferences::SetCString(
       "network.trr.stealth.roads",
-      "7=socks5,name,address,port80,v4,v6:2001:db8::1;8=socks5,name,address,port80,v4"_ns)));
+      "7=socks5,name,address,v4,v6:2001:db8::1;8=socks5,name,address,v4"_ns)));
 
   ConnectOutcome seven = ConnectOfContext(7);
   ASSERT_TRUE(seven.mMade);

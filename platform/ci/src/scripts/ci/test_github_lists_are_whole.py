@@ -20,7 +20,6 @@ import json
 import re
 import sys
 import urllib.parse
-import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -30,6 +29,7 @@ sys.path.insert(0, str(HERE))
 import py_junit  # noqa: E402
 import reuse_run  # noqa: E402
 import supersede  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 NOW = dt.datetime.now(dt.timezone.utc)
 TREE, COMMIT, FILTER = "a" * 40, "b" * 40, "StealthA.*"
@@ -63,14 +63,6 @@ class Pages:
 
 def stamp(hours_ago: float) -> str:
     return (NOW - dt.timedelta(hours=hours_ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def zipped(files: dict) -> bytes:
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as z:
-        for name, text in files.items():
-            z.writestr(name, text)
-    return out.getvalue()
 
 
 # --- reuse_run.py ----------------------------------------------------------------------------------------------------------------------------------------

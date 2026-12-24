@@ -87,7 +87,7 @@ bool StealthLaunchExitHasIPv4();
  * other (no entry of its own, the entry "*", an entry with no kind, a malformed
  * value) is aLaunchHasIPv6.
  */
-bool StealthExitHasIPv6(uint32_t aUserContextId, const nsACString& aRoads,
+bool StealthExitHasIPv6ForTests(uint32_t aUserContextId, const nsACString& aRoads,
                         bool aLaunchHasIPv6);
 
 /**
@@ -117,10 +117,10 @@ bool StealthContextHasIPv6(uint32_t aUserContextId);
 bool StealthContextIPv6Of(uint32_t aUserContextId, nsACString& aAddress);
 
 /**
- * The fact for one context, pure, the twin of StealthExitHasIPv6: the entry of
+ * The fact for one context, pure, the twin of StealthExitHasIPv6ForTests: the entry of
  * its own with a kind of proxy says v4, any other is aLaunchHasIPv4.
  */
-bool StealthExitHasIPv4(uint32_t aUserContextId, const nsACString& aRoads,
+bool StealthExitHasIPv4ForTests(uint32_t aUserContextId, const nsACString& aRoads,
                         bool aLaunchHasIPv4);
 
 /**

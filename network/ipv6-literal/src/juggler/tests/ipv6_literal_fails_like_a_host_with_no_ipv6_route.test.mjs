@@ -7,20 +7,19 @@
 // The DNS family only keeps hostnames from resolving to AAAA; a literal such as
 // http://[2001:db8::1]/ never goes through that: nsHostResolver::FromIPLiteral
 // hands the address straight to the socket, so the page could load over a host
-// IPv6 route the exit does not have. The one point every direct TCP connection passes is
-// nsSocketTransport::InitiateSocket (ordinary connections, Happy Eyeballs,
-// WebSocket, fetch, XHR, DoH, a connection to an HTTP proxy), and the one point
-// a SOCKS connection reaches the network is nsSOCKSSocketInfo::ConnectToProxy.
-// Both call the same wrapper in place of PR_Connect.
+// IPv6 route the exit does not have. The one point every TCP connection of a
+// page passes is nsSocketTransport::InitiateSocket (ordinary connections, Happy
+// Eyeballs, WebSocket, fetch, XHR, DoH), which calls our wrapper in place of
+// PR_Connect. The road to the user's own proxy is not a destination and is not
+// judged: the address of an HTTP or HTTPS proxy goes to PR_Connect as it is,
+// and the SOCKS layer connects to its proxy as Mozilla wrote it.
 //
 // An IPv4-mapped literal (::ffff:a.b.c.d, ::ffff:0:0/96 only) is a second rule
 // of the same wrapper and does not depend on the declaration: a Firefox-style
 // socket (IPV6_V6ONLY on) connecting to it fails on Windows with WSAEADDRNOTAVAIL,
 // while Linux's dual-stack socket would connect over IPv4. Every OS now fails the
 // Windows way (PR_ADDRESS_NOT_AVAILABLE_ERROR, nothing sent). Only a direct
-// connection is judged by that rule: the mapped addresses the SOCKS layer builds
-// for its own IPv4 proxy (FixupAddressFamily, NSPR's IPv6-to-IPv4 emulation)
-// are not a page's literal. A destination behind a SOCKS proxy is judged by the
+// connection is judged by that rule. A destination behind a SOCKS proxy is judged by the
 // route rule like a direct one (the exit is the proxy's), and its error is set
 // the way the SOCKS layer of Mozilla reports a destination its proxy rejects
 // (PR_UNKNOWN_ERROR, the real error in the OS error), which InitiateSocket reads
@@ -28,8 +27,7 @@
 //
 // The error is the real one: connect() gives WSAENETUNREACH, NSPR maps it to
 // PR_NETWORK_UNREACHABLE_ERROR (win32_errors.c), ErrorAccordingToNSPR to
-// NS_ERROR_CONNECTION_REFUSED (NS_ERROR_PROXY_CONNECTION_REFUSED when the
-// socket goes to an HTTP proxy): about:neterror "connectionFailure", a TypeError in
+// NS_ERROR_CONNECTION_REFUSED: about:neterror "connectionFailure", a TypeError in
 // fetch, an error event in XHR and WebSocket. No delay and no new error.
 //
 // Source guards (the predicate and its table run in the candidate's gtest
@@ -91,7 +89,7 @@ test('the predicate is pure, gated on the declaration, and exempts what retail c
 
 test('the IPv4-mapped rule is pure, independent of the declaration, direct-only, and ::ffff:0:0/96 only', () => {
   const header = read('netwerk/base/StealthIPv6Literal.h');
-  assert.match(header, /enum class StealthConnectTarget \{\s+kDirect,\s+kBehindSocksProxy,\s+kSocksProxyHop,?\s+\};/);
+  assert.match(header, /enum class StealthConnectTarget \{\s+kDirect,\s+kBehindSocksProxy,?\s+\};/);
   assert.match(header, /PRErrorCode StealthConnectError\(const NetAddr& aAddr,\s+StealthConnectTarget aTarget,\s+bool aIPv6Disabled\);/);
   assert.doesNotMatch(header, /is IPv4's and is left alone/);
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');
@@ -104,7 +102,7 @@ test('the IPv4-mapped rule is pure, independent of the declaration, direct-only,
   const mappedAt = fn.indexOf('IPv6ADDR_IS_V4MAPPED(&ip)');
   assert.ok(direct >= 0 && mappedAt >= 0);
   assert.doesNotMatch(fn, /kBehindSocksProxy|return 0;/, 'a destination behind a proxy is not exempt');
-  assert.ok(direct < mappedAt, 'only a direct connection is judged as a mapped literal: the proxy hop of the SOCKS layer is not');
+  assert.ok(direct < mappedAt, 'only a direct connection is judged as a mapped literal');
   // The mapped rule does not look at the declaration: it sits before the pref-gated route rule.
   assert.ok(mappedAt < fn.indexOf('StealthIPv6ConnectError('), 'mapped is judged before the route rule');
   // The macro is ::ffff:0:0/96: the first 80 bits zero, then ffff. Not ::ffff:0:a.b.c.d, not ::a.b.c.d.
@@ -145,8 +143,7 @@ test('an IPv4 destination is AF_INET, never mapped: nothing in the resolver or t
   assert.match(fix, /memset\(proxyp \+ 10, 0xff, 2\);/);
   assert.match(fix, /\(char\*\)&mInternalProxyAddr\.inet\.ip/);
   const connect = body(socks, 'PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {');
-  assert.ok(connect.indexOf('FixupAddressFamily(fd, &proxy)') < connect.indexOf('StealthHopConnect(this, '));
-  assert.match(connect, /StealthHopConnect\(this, fd->lower->methods->connect\)\(fd->lower, &prProxy, mTimeout\)/);
+  assert.ok(connect.indexOf('FixupAddressFamily(fd, &proxy)') < connect.indexOf('methods->connect(fd->lower, &prProxy, mTimeout)'));
   for (const rel of ['netwerk/dns/nsHostResolver.cpp', 'netwerk/dns/DNSUtils.cpp', 'netwerk/dns/nsDNSService2.cpp', 'netwerk/dns/TRR.cpp', 'netwerk/dns/DNSPacket.cpp'])
     assert.doesNotMatch(read(rel), /u8\[10\] = 0xff|memset\([^)]*0xff, 2\)|IPv6ADDR_IS_V4MAPPED|PR_IpAddrV4Mapped/, rel);
 });
@@ -154,11 +151,11 @@ test('an IPv4 destination is AF_INET, never mapped: nothing in the resolver or t
 test('the connect wrapper takes the fact of the exit, fails without touching the network, and otherwise is PR_Connect', () => {
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');
   const fn = body(impl, 'PRStatus StealthConnect(PRFileDesc* aFd, const NetAddr& aAddr,');
-  // The target (behind a proxy, the SOCKS hop, direct) and the fact of the exit are the predicate's inputs.
+  // The target (behind a proxy, direct) and the fact of the exit are the predicate's inputs.
   assert.match(fn, /StealthConnectError\(aAddr, aTarget, !aExitHasIPv6\)/);
   // A destination behind a SOCKS proxy gets the error as the SOCKS layer of Mozilla sets a rejection by its proxy
   // (PR_UNKNOWN_ERROR, the real error in the OS error); any other target gets it as the code of the call.
-  assert.match(fn, /if \(aTarget == StealthConnectTarget::kBehindSocksProxy\) \{(?:\s*\/\/[^\n]*)*\s+PR_SetError\(PR_UNKNOWN_ERROR, error\);\s+\} else \{\s+PR_SetError\(error, 0\);\s+\}\s+return PR_FAILURE;/);
+  assert.match(fn, /if \(aTarget == StealthConnectTarget::kBehindSocksProxy\) \{(?:\s*\/\/[^\n]*\n)*\s+PR_SetError\(PR_UNKNOWN_ERROR, error\);\s+\} else \{\s+PR_SetError\(error, 0\);\s+\}\s+return PR_FAILURE;/);
   const socks = read('netwerk/socket/nsSOCKSIOLayer.cpp');
   assert.match(body(socks, 'void nsSOCKSSocketInfo::HandshakeFinished(PRErrorCode err) {'), /PR_SetError\(PR_UNKNOWN_ERROR, err\);/);
   // The transport reads it from the OS error, on the very condition that makes the target kBehindSocksProxy.
@@ -196,27 +193,18 @@ test('nsSocketTransport::InitiateSocket connects only through the wrapper; a SOC
   // IPv4-mapped rule does not. The decision is made in our function, on those fields.
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');
   const fn = body(impl, 'PRStatus StealthConnect(const NetAddr& aAddr, bool aProxyTransparent,');
-  assert.match(fn, /aProxyTransparent && !aProxyHost\.IsEmpty\(\)\s*\?\s*StealthConnectTarget::kBehindSocksProxy\s*:\s*StealthConnectTarget::kDirect/);
+  // An HTTP or HTTPS proxy (a proxy host, not transparent) is the road to the user's proxy: the connect is PR_Connect.
+  assert.match(fn, /if \(!aProxyTransparent && !aProxyHost\.IsEmpty\(\)\) \{\s+return PR_Connect\(aFd, aPrAddr, aTimeout\);\s+\}/);
+  assert.match(fn, /aProxyHost\.IsEmpty\(\)\s*\?\s*StealthConnectTarget::kDirect\s*:\s*StealthConnectTarget::kBehindSocksProxy/);
   assert.match(fn, /return StealthConnect\(aFd, aAddr, target, aExitHasIPv6, aPrAddr, aTimeout\);/);
 });
 
-test('the SOCKS layer reaches its proxy through the wrapper: the route rule applies, the mapped rule does not', () => {
+test('the road to a SOCKS proxy is Mozilla\'s own connect: the exit of a context says nothing about it', () => {
   const socks = read('netwerk/socket/nsSOCKSIOLayer.cpp');
-  assert.match(socks, /#include "StealthIPv6Literal\.h"\s+\/\/ STEALTH-HOOK\(network\/ipv6-literal\)/);
+  assert.doesNotMatch(socks, /StealthIPv6|StealthHopConnect|STEALTH-HOOK\(network\/ipv6-literal\)/);
   const fn = body(socks, 'PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {');
-  const lines = fn.split('\n').filter(l => l.includes('StealthHopConnect('));
-  assert.equal(lines.length, 1);
-  assert.ok(lines[0].includes(HOOK), 'the hook is on the line');
-  // Mozilla's own sub-expression, the layer's connect, inside our call with `this` in front: the function that is called is
-  // chosen before anything is sent, and Mozilla's arguments stay as Mozilla wrote them.
-  assert.match(lines[0], /status = StealthHopConnect\(this, fd->lower->methods->connect\)\(fd->lower, &prProxy, mTimeout\);/);
-  assert.equal(fn.match(/StealthConnect\(/g), null);
-  // The function it returns: the connect with the target of the hop (the proxy's own address, never a page's literal), the
-  // address taken from the PRNetAddr the call carries.
-  const hop = read('netwerk/base/StealthIPv6Literal.cpp');
-  // It has no context: the fact of the exit is the launch's.
-  assert.match(hop, /static PRStatus StealthHopConnectCall\(PRFileDesc\* aFd, const PRNetAddr\* aPrAddr,\s+PRIntervalTime aTimeout\) \{\s+(?:\/\/[^\n]*\n\s+)?return StealthConnect\(aFd, NetAddr\(aPrAddr\),\s+StealthConnectTarget::kSocksProxyHop,\s+StealthLaunchExitHasIPv6\(\), aPrAddr, aTimeout\);/);
-  assert.match(hop, /PRConnectFN StealthHopConnect\(nsSOCKSSocketInfo\*, PRConnectFN\) \{\s+return StealthHopConnectCall;/);
+  assert.match(fn, /status = fd->lower->methods->connect\(fd->lower, &prProxy, mTimeout\);\n/);
+  assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.cpp'), /kSocksProxyHop|StealthLaunchExitHasIPv6/);
 });
 
 test('no other code decides: neither the HTTP channel, nor the DNS service, nor the resolver is hooked', () => {
@@ -227,18 +215,19 @@ test('no other code decides: neither the HTTP channel, nor the DNS service, nor 
 
 test('the build lists the source, and the gtest runs in a suite the candidate filter selects', (t) => {
   assert.match(read('netwerk/base/moz.build'), /UNIFIED_SOURCES \+= \["StealthExitFamily\.cpp", "StealthIPv6Literal\.cpp"\]\s+# STEALTH-HOOK\(network\/ipv6-literal\)/);
-  assert.match(read('netwerk/test/gtest/moz.build'), /include\("stealth\.build"\)  # STEALTH-HOOK\(network\/socks\)/);
+  assert.match(read('netwerk/test/gtest/moz.build'), /include\("stealth\.build"\)  # STEALTH-HOOK\(network\/proxy-udp\)/);
   assert.match(read('netwerk/test/gtest/stealth.build'), /SOURCES \+= \[[^\]]*"TestStealthIPv6Literal\.cpp",/);
   const test = read('netwerk/test/gtest/TestStealthIPv6Literal.cpp');
   assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv6LiteralFailsLikeAHostWithNoIPv6Route\)/);
   assert.match(test, /TEST\(StealthDeclaredNetwork, NothingIsBlockedWhileIPv6IsDeclared\)/);
   assert.match(test, /TEST\(StealthDeclaredNetwork, TheConnectFailsWithTheRealErrorAndSendsNothing\)/);
   assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv4MappedLiteralFailsLikeWindowsWhateverTheDeclaration\)/);
-  assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheProxyHop\)/);
+  assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv4MappedAddressIsLeftAloneBehindASocksProxy\)/);
   assert.match(test, /TEST\(StealthDeclaredNetwork, TheSameConnectIsNotRefusedWhileTheExitHasIPv6\)/);
   assert.match(test, /TEST\(StealthDeclaredNetwork, AnHttp3PeerOnIPv6IsRefusedWhenTheExitHasNoIPv6\)/);
   assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv6DestinationBehindASocksProxyIsUnreachableWhenTheExitHasNoIPv6\)/);
   assert.match(test, /TEST\(StealthDeclaredNetwork, ARefusedDestinationBehindASocksProxyFailsAsWhenTheProxyRefusesIt\)/);
+  assert.match(test, /TEST\(StealthDeclaredNetwork, TheAddressOfAnHttpProxyIsNotJudged\)/);
   assert.match(read('netwerk/test/gtest/stealth.build'), /SOURCES \+= \[[^\]]*"TestStealthExitFamily\.cpp",/);
   const family = read('netwerk/test/gtest/TestStealthExitFamily.cpp');
   assert.match(family, /TEST\(StealthDeclaredNetwork, TheExitOfAContextIsTheProxysOrTheLaunchs\)/);
@@ -257,7 +246,7 @@ test('the UDP socket of HTTP/3 is refused before its bind, as the first statemen
   assert.match(udp, /\n#include "StealthHttp3Socks\.h"  \/\/ STEALTH-HOOK\(network\/proxy-udp\)\n#include "StealthIPv6Literal\.h"  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n/);
   const init = body(udp, 'nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,');
   // The guard is the first statement, with the marker, and the only line of the folder in the function.
-  assert.match(init, /bool isInTunnel\) \{\n  if \(StealthUdpPeerRefused\(this, aPeerAddr, isInTunnel\)\) return NS_ERROR_CONNECTION_REFUSED;  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n  mSocket = aSocket;\n/);
+  assert.match(init, /bool isInTunnel\) \{\n  if \(StealthUdpPeerRefused\(this, aPeerAddr, isInTunnel\)\) return StealthUdpRefusal\(mConnInfo, NS_ERROR_CONNECTION_REFUSED, mErrorBeforeConnect, mSocket\);  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n  mSocket = aSocket;\n/);
   assert.equal((udp.match(/StealthUdpPeerRefused\(/g) || []).length, 1);
   // Before every bind of the function.
   assert.ok(init.indexOf('StealthUdpPeerRefused(') < init.indexOf('InitWithAddress('));
@@ -294,7 +283,7 @@ test('the fact of the exit is read by one file, from the roads of the registry a
   assert.match(impl, /getenv\("STEALTHFOX_WEBRTC_NETWORK"\)/);
   assert.match(impl, /#ifdef MOZ_WEBRTC\n#  include "transport\/nr_stealth_network\.h"\n#endif/);
   // A context with an entry of its own with a proxy type in the roads (the "*" entry is not its own) takes the families of that entry, any other the launch.
-  const fact = body(impl, 'bool StealthExitHasIPv6(uint32_t aUserContextId,');
+  const fact = body(impl, 'bool StealthExitHasIPv6ForTests(uint32_t aUserContextId,');
   // The "*" entry and an entry with no kind of proxy are not a context's own road: one helper answers only for an own entry with a kind.
   const own = body(impl, 'Maybe<StealthRoad> StealthOwnProxyRoad(const Maybe<StealthRoad>& aRoad,');
   assert.match(own, /if \(aRoad && aOwnEntry && aRoad->mProxy != StealthRouteProxy::kNone\) \{\s+return aRoad;\s+\}\s+return Nothing\(\);/);
@@ -306,10 +295,11 @@ test('the fact of the exit is read by one file, from the roads of the registry a
   assert.equal((impl.match(/StealthRoad(From|Of)\(/g) || []).length, 2);
   assert.doesNotMatch(impl, /StealthOwnProxyRoad\(\s*StealthRoad(From|Of)\(/);
   // The facts of the families call it: the value of the roads and the launch's answer, or the declared roads and the launch's own fact.
-  assert.match(fact, /StealthOwnProxyRoadOf\(aUserContextId, &aRoads\);\s+return road \? road->mV6 : aLaunchHasIPv6;/);
-  assert.match(body(impl, 'bool StealthContextHasIPv6(uint32_t aUserContextId) {'), /StealthOwnProxyRoadOf\(aUserContextId, nullptr\);\s+return road \? road->mV6 : StealthLaunchExitHasIPv6\(\);/);
-  assert.match(body(impl, 'bool StealthExitHasIPv4(uint32_t aUserContextId,'), /StealthOwnProxyRoadOf\(aUserContextId, &aRoads\);\s+return road \? road->mV4 : aLaunchHasIPv4;/);
-  assert.match(body(impl, 'bool StealthContextHasIPv4(uint32_t aUserContextId) {'), /StealthOwnProxyRoadOf\(aUserContextId, nullptr\);\s+return road \? road->mV4 : StealthLaunchExitHasIPv4\(\);/);
+  assert.match(body(impl, 'bool StealthFamilyOfContext(const Maybe<StealthRoad>& aRoad,'), /return aRoad \? \(\*aRoad\)\.\*aFamily : aLaunchHas;/);
+  assert.match(fact, /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, &aRoads\),\s+&StealthRoad::mV6, aLaunchHasIPv6\);/);
+  assert.match(body(impl, 'bool StealthContextHasIPv6(uint32_t aUserContextId) {'), /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, nullptr\),\s+&StealthRoad::mV6, StealthLaunchExitHasIPv6\(\)\);/);
+  assert.match(body(impl, 'bool StealthExitHasIPv4ForTests(uint32_t aUserContextId,'), /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, &aRoads\),\s+&StealthRoad::mV4, aLaunchHasIPv4\);/);
+  assert.match(body(impl, 'bool StealthContextHasIPv4(uint32_t aUserContextId) {'), /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, nullptr\),\s+&StealthRoad::mV4, StealthLaunchExitHasIPv4\(\)\);/);
   // The pref: the one registry of the roads, in the file of ours, with the prefix the socket process follows.
   const yaml = read('modules/libpref/init/StealthPrefList.yaml');
   assert.match(yaml, /- name: network\.trr\.stealth\.roads\n  type: DataMutexString\n  value: ""\n  mirror: always\n/);
@@ -343,10 +333,11 @@ test('the order of the answer of a lookup of the session is made where the answe
   assert.match(hook, /aInfo->Build\(\)/);
   assert.match(hook, /builder\.SetAddresses\(/);
   assert.doesNotMatch(hook, /GenCnt/);
-  // The session's lookup is read once: the retry of the TRR query and the order of the record take the same function.
-  assert.equal((dns.match(/StealthSessionContextOfLookup\(/g) || []).length, 3);
+  // The session's lookup is read once: the retry of the TRR query, its end after a 407 and the order of the record take the same function.
+  assert.equal((dns.match(/StealthSessionContextOfLookup\(/g) || []).length, 4);
   assert.match(body(dns, 'bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,'), /StealthSessionContextOfLookup\(aMode, aTrrServer, aOriginSuffix\)/);
-  assert.match(body(dns, 'Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,'), /StealthContextHasProxy\(contextId, roads\)/);
+  assert.match(body(dns, 'Maybe<bool> StealthSessionRetriesAfterProxyAuth('), /StealthSessionContextOfLookup\(aMode, aTrrServer, aOriginSuffix\)/);
+  assert.match(body(dns, 'Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,'), /StealthContextHasProxy\(contextId, StealthDeclaredRoads\(\)\)/);
   // The family rule is written once, in the file of the fact; the CONNECT and the order of the record both call it.
   const family = read('netwerk/base/StealthExitFamily.cpp');
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');

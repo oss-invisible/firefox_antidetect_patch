@@ -4,11 +4,10 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-# The first observation of an exit (the IPv6 address a STUN binding answers on it): the service Juggler asks when it decides an exit.
-# The rules are in dom/media/webrtc/transport/StealthExitStun.h. Built with WebRTC only (juggler/moz.build): the code it calls is
-# part of the WebRTC transport. The JavaScript side does without the service for the observation of an exit when the build does not
-# have it; a SOCKS record does not: the flag that hands its proxy a name is the service's answer (nameGoesToTheProxy), so without the
-# service the command that sets a SOCKS proxy is refused (SessionRoute.js, nameFlagFor).
+# The service Juggler asks about the road it decides: the declaration of the road of a PeerConnection's UDP, whether a proxy is told
+# the name, the DoH of the road. Built with WebRTC only (juggler/moz.build). Without it Juggler declares no road of UDP, and a SOCKS
+# record cannot be set: the flag that hands its proxy a name is the service's answer (nameGoesToTheProxy), so the command is refused
+# (SessionRoute.js, nameFlagFor).
 
 XPIDL_SOURCES = [
     "nsIJugglerExitReflex.idl",

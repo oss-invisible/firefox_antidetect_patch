@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.voices.list
-Test: gtest:StealthSpeechVoices.TheServiceHoldsTheListInTheRegistryAsTheVoicesOfSapi, gtest:StealthSpeechVoices.AChangeOfTheListIsOneNoticeAndTheSameListIsNone, gtest:StealthSpeechVoices.AServiceOfTheHostPublishesNothingWhileAListIsDeclared, gtest:StealthSpeechVoices.TheCategoryHoldsOnlyTheBackendsWeKnow, wrapper:tests/test_voices_e2e.py::test_the_voices_are_retail_windows_in_its_order_and_none_is_the_default, wrapper:tests/test_voices_e2e.py::test_the_voice_uri_is_the_retail_form_and_an_empty_list_falls_to_the_registry, wrapper:tests/test_voices_as_retail_e2e.py::test_the_voices_are_the_declared_ones_in_the_declared_order_with_the_retail_uri_no_default_and_all_local
+Test: gtest:StealthSpeechVoices.TheServiceHoldsTheListInTheRegistryAsTheVoicesOfSapi, gtest:StealthSpeechVoices.AChangeOfTheListIsOneNoticeAndTheSameListIsNone, gtest:StealthSpeechVoices.AServiceOfTheHostPublishesNothingWhileAListIsDeclared, gtest:StealthSpeechVoices.TheCategoryHoldsOnlyTheBackendsWeKnow, wrapper:tests/test_voices_e2e.py::test_the_voices_are_retail_windows_in_its_order_and_none_is_the_default, wrapper:tests/test_voices_e2e.py::test_the_voice_uri_is_the_retail_form_and_an_empty_list_falls_to_the_registry, wrapper:tests/test_voices_as_retail_e2e.py::test_the_voices_are_the_declared_ones_in_the_declared_order_with_the_retail_uri_no_default_and_all_local, wrapper:tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py::test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux (the difference of Linux below)
 
 ## What it does
 
@@ -14,12 +14,22 @@ A change of the pref while the browser runs is the series of the registry: the c
 
 ## Hooks in Mozilla files
 
-All hooks are one line with the marker on the line, in files that the lines of the other features do not share.
+All hooks are one line with the marker on the line.
 
 - `dom/media/webspeech/synth/moz.build`: `DIRS += ["stealth"]` after the `speechd` block.
 - `dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp`: registration (`#include "mozilla/dom/StealthSpeechService.h"`); guards as the first statement of `AddVoice` (`if (StealthDivertHostVoice(...)) return NS_OK;`: with a list declared, the voice of a host service goes to the table of our service and not to the registry) and of `NotifyVoicesChanged` (`if (StealthHostNotifySuppressed()) return NS_OK;`: the notice of a host service does not go out; ours does). Both predicates are false outside the main process and with no list declared.
+
+- `dom/base/test/gtest/moz.build`: our gtest.
 
 ## Our files
 
 - `dom/media/webspeech/synth/stealth/` (`StealthSpeechService.cpp/.h`, `components.conf`, `moz.build`): the service in the main process, registered in the categories `speech-synth-started` (like SAPI) and `profile-after-change` (the registry of the main process is born at launch, which is the state a page reads as the retail's warm main process). It reads the pref in the main process, parses it, holds the host voices it diverted, and picks the host voice for `Speak`. `StealthPickHostVoice` is a pure function.
 - `dom/base/test/gtest/TestStealthSpeechVoices.cpp`: the parser, the difference between two lists, the choice of the host voice, the service on the real registry, `Speak` and the categories.
+
+## Shape
+
+chosen: hooks=5 files=3 removed=0 conflicts=0; our service removes the host voices from the registry after they are added: hooks=2 files=2 removed=0 conflicts=0; why the pages can read the voices of the host before they are removed.
+
+The other shape keeps only the lines in synth/moz.build and in the gtest moz.build: our service would call RemoveVoice for each voice of the host and leave nsSynthVoiceRegistry.cpp as it is.
+AddVoice and NotifyVoicesChanged of nsSynthVoiceRegistry send each voice and each notice to the content processes at once, and SpeechDispatcherService registers its voices from its "speechd init" thread at any later time.
+A removal after the fact leaves a page with host names in getVoices() and more than one voiceschanged; the guards stop both before anything is sent.

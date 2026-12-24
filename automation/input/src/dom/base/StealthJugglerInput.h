@@ -25,10 +25,14 @@
 // receives a point other than the one asked for.
 
 #include "StealthChromeOffset.h"
+#include "StealthClickCount.h"
 #include "StealthDeclarationGate.h"
 #include "StealthDragGesture.h"
+#include "StealthInputEventBirth.h"
+#include "StealthJugglerEventId.h"
 #include "StealthJugglerPoint.h"
 #include "StealthJugglerRollup.h"
+#include "StealthLastMouseMove.h"
 #include "Units.h"
 #include "mozilla/EventForwards.h"
 #include "mozilla/Logging.h"
@@ -37,6 +41,7 @@
 #include "mozilla/PresShell.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/Result.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/ViewportUtils.h"
 #include "mozilla/dom/BindingDeclarations.h"
 #include "mozilla/dom/BrowserParent.h"
@@ -46,6 +51,7 @@
 #include "mozilla/dom/WindowBinding.h"
 #include "mozilla/widget/InitData.h"
 #include "mozilla/widget/nsAutoRollup.h"
+#include "nsAtom.h"
 #include "nsCOMPtr.h"
 #include "nsContentUtils.h"
 #include "nsDOMWindowUtils.h"
@@ -53,6 +59,8 @@
 #include "nsGkAtoms.h"
 // Stealthfox [B212]: jugglerSendDragEvent sets the session's drag action from
 // the modifier state, the way nsNativeDragTarget::ProcessDrag does.
+// STEALTH-MIRROR(dragtarget-action) nsNativeDragTarget::ProcessDrag of
+// nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE.
 #include "nsIDragService.h"
 #include "nsIDragSession.h"
 #include "nsIFrame.h"
@@ -247,24 +255,17 @@ NS_IMETHODIMP
 nsDOMWindowUtils::JugglerSendMouseEvent(
     const nsAString& aType, mozilla::dom::Element* aBrowser, float aX,
     float aY, int32_t aButton, int32_t aClickCount, int32_t aModifiers,
-    float aPressure, unsigned short aInputSourceArg,
-    bool aIsDOMEventSynthesized, bool aIsWidgetEventSynthesized,
-    int32_t aButtons, uint32_t aIdentifier, double aLatency,
+    int32_t aButtons, double aLatency, bool aBeginsDrag,
     uint32_t* aJugglerEventId) {
   *aJugglerEventId = StealthNextJugglerEventId();
-
-  // Stealthfox [B299]: aLatency took the place of aDisablePointerEvent, which
-  // this method accepted for FF146's signature and ignored (FF150's
-  // SynthesizeMouseEvent gates pointer dispatch on the event type). XPConnect
-  // takes 15 arguments at most, and a 16th failed the build. The <browser>
-  // (aBrowser) took the place of aIgnoreRootScrollFrame, which every caller
-  // passed as false: the option is false below.
 
   RefPtr<mozilla::PresShell> presShell = GetPresShell();
   if (!presShell) {
     return NS_ERROR_FAILURE;
   }
 
+  // STEALTH-MIRROR(juggler-input-widget) nsDOMWindowUtils::SendWheelEvent, nsDOMWindowUtils.cpp at FIREFOX_159_0_RELEASE
+  // The three senders below open as it does: presShell, then the widget.
   nsPoint offset;
   nsCOMPtr<nsIWidget> widget = GetWidget(&offset);
   if (!widget) {
@@ -274,13 +275,13 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   mozilla::LayoutDeviceIntPoint refPoint = StealthJugglerWidgetPoint(
       aBrowser, aX, aY, widget, offset, presShell->GetPresContext());
 
-  // STEALTH-MIRROR(nsautorollup-scope) nsWindow::WindowProcInternal, nsWindow.cpp:4711-4716 at FIREFOX_159_0_RELEASE
+  // STEALTH-MIRROR(nsautorollup-scope) nsWindow::WindowProcInternal, nsWindow.cpp at FIREFOX_159_0_RELEASE
   // The window procedure holds this across DealWithPopups and the processing of
   // the message, so that the popup the rollup closed is not reopened by the
   // press that closed it; here it is held across the dispatch below.
   mozilla::widget::nsAutoRollup autoRollup;
 
-  // STEALTH-MIRROR(dealwithpopups-press) nsWindow::DealWithPopups, nsWindow.cpp:7711-7733 at FIREFOX_159_0_RELEASE
+  // STEALTH-MIRROR(dealwithpopups-press) nsWindow::DealWithPopups, nsWindow.cpp at FIREFOX_159_0_RELEASE
   // An event that Juggler hands to the widget does not pass the window
   // procedure, which is where a real press reaches the popup manager. While a
   // popup is open the press goes through the same decision: a left press on
@@ -290,6 +291,48 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // goes to the popup's widget. Every type of event at a point inside a popup
   // goes to the popup's widget.
   nsCOMPtr<nsIWidget> target = widget;
+  // The count of a mouse's events is the platform's, not the caller's
+  // (StealthClickCount.h).
+  static mozilla::StealthClickCounter sClicks;
+  const bool isPress = aType.EqualsLiteral("mousedown");
+  const mozilla::TimeStamp when =
+      mozilla::TimeStamp::Now() -
+      mozilla::TimeDuration::FromMilliseconds(aLatency);
+  // A move that stays on its pixel of the screen does not reach the page. The
+  // move a release sends to begin the parent's drag session is not the
+  // pointer's: the drag loop of Windows needs none, so it is always sent.
+  // The last point is kept with the page's <browser>: each page has its own
+  // pointer, and pages driven side by side stand on the same pixels. A move
+  // with no <browser> to keep it on is sent.
+  if (aType.EqualsLiteral("mousemove") && aBrowser) {
+    RefPtr<nsAtom> key = NS_Atomize(u"stealthLastMouseMove"_ns);
+    auto* lastMove = static_cast<mozilla::StealthLastMouseMove*>(
+        aBrowser->GetProperty(key));
+    if (!lastMove) {
+      lastMove = new mozilla::StealthLastMouseMove();
+      if (NS_FAILED(aBrowser->SetProperty(
+              key, lastMove, [](void*, nsAtom*, void* aValue, void*) {
+                delete static_cast<mozilla::StealthLastMouseMove*>(aValue);
+              }))) {
+        delete lastMove;
+        return NS_ERROR_FAILURE;
+      }
+    }
+    const mozilla::LayoutDeviceIntPoint screenPoint =
+        refPoint + widget->WidgetToScreenOffset();
+    const bool fullscreen = widget->SizeMode() == nsSizeMode_Fullscreen;
+    if (!aBeginsDrag && lastMove->ShouldIgnore(screenPoint, fullscreen)) {
+      *aJugglerEventId = 0;
+      return NS_OK;
+    }
+    lastMove->WillDispatch(screenPoint, fullscreen);
+  }
+
+  const int32_t rollupCount =
+      isPress &&
+              sClicks.IsDoubleClickPress(widget.get(), refPoint, aButton, when)
+          ? 2
+          : aClickCount;
   {
     const mozilla::LayoutDeviceIntPoint screenPoint =
         refPoint + widget->WidgetToScreenOffset();
@@ -298,10 +341,11 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
     const mozilla::StealthMouseRollup rollup =
         mozilla::StealthJugglerMouseRollup(
             nsIWidget::GetActiveRollupListener(),
-            aType.EqualsLiteral("mousedown"), screenPoint, aButton,
-            aClickCount, StealthPopupGeometryOf);
+            aType.EqualsLiteral("mousedown"), screenPoint,
+            aButton, rollupCount, StealthPopupGeometryOf);
     StealthEndRollupTrace(trace, aType, screenPoint, rollup);
     if (rollup.mConsumed) {
+      sClicks.NoteConsumedPress(widget.get(), refPoint, aButton, when);
       *aJugglerEventId = 0;
       return NS_OK;
     }
@@ -311,23 +355,30 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
     }
   }
 
+  const int32_t clickCount = sClicks.Count(
+      isPress ? mozilla::StealthClickEvent::Press
+      : aType.EqualsLiteral("mouseup") ? mozilla::StealthClickEvent::Release
+      : aType.EqualsLiteral("mousemove") ? mozilla::StealthClickEvent::Move
+                                         : mozilla::StealthClickEvent::Other,
+      target.get(), refPoint, aButton, when, aClickCount);
+
   mozilla::dom::SynthesizeMouseEventData mouseEventData;
-  mouseEventData.mIdentifier = aIdentifier;
+  // Every event of this door is the mouse's: its pointer id, its input source
+  // and no pressure of its own (the engine makes the Pointer Events pressure
+  // from the buttons).
+  mouseEventData.mIdentifier = nsIDOMWindowUtils::DEFAULT_MOUSE_POINTER_ID;
   mouseEventData.mButton = aButton;
   mouseEventData.mButtons.Construct(aButtons);
-  mouseEventData.mClickCount.Construct(aClickCount);
-  mouseEventData.mPressure.Construct(aPressure);
-  mouseEventData.mInputSource = aInputSourceArg;
+  mouseEventData.mClickCount.Construct(clickCount);
+  mouseEventData.mPressure.Construct(0);
+  mouseEventData.mInputSource =
+      mozilla::dom::MouseEvent_Binding::MOZ_SOURCE_MOUSE;
   mouseEventData.mModifiers = aModifiers;
-  mouseEventData.mJugglerEventId = *aJugglerEventId;
-  // Stealthfox [B299]: born that many milliseconds before its dispatch; see
-  // nsContentUtils::SynthesizeMouseEvent.
-  mouseEventData.mLatency = aLatency;
 
   mozilla::dom::SynthesizeMouseEventOptions options;
   options.mIgnoreRootScrollFrame = false;
-  options.mIsDOMEventSynthesized = aIsDOMEventSynthesized;
-  options.mIsWidgetEventSynthesized = aIsWidgetEventSynthesized;
+  options.mIsDOMEventSynthesized = true;
+  options.mIsWidgetEventSynthesized = false;
   // Stealthfox [F6]: asynchronous means the APZ hit test: the event gets the
   // layers id of the process that owns the point (an iframe of another site
   // is handled in its own process), and EventStateManager sends it there. On
@@ -336,6 +387,10 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // Without the hit test a click on such an iframe never reaches it.
   options.mIsAsyncEnabled = true;
 
+  // The id of the event and its birth, aLatency milliseconds before the
+  // dispatch (Stealthfox [B299]): the hooks of SynthesizeMouseEvent take them.
+  const mozilla::StealthJugglerIdScope idScope(*aJugglerEventId);
+  const mozilla::StealthDeclaredLatencyScope latencyScope(aLatency);
   auto result = nsContentUtils::SynthesizeMouseEvent(
       presShell, target, aType, refPoint, mouseEventData, options,
       mozilla::dom::Optional<
@@ -395,9 +450,12 @@ nsDOMWindowUtils::JugglerSendWheelEvent(
       mozilla::ViewportUtils::VisualToLayout(visualPoint,
                                              presContext->PresShell()),
       offset);
+  // Born aLatency milliseconds before its dispatch (Stealthfox [B299]): the
+  // hook of SendWheelEvent takes it.
+  const mozilla::StealthDeclaredLatencyScope latencyScope(aLatency);
   return SendWheelEvent(cssPoint.x, cssPoint.y, aDeltaX, aDeltaY, aDeltaZ,
                         aDeltaMode, aModifiers, aLineOrPageDeltaX,
-                        aLineOrPageDeltaY, aOptions, aCallback, aLatency);
+                        aLineOrPageDeltaY, aOptions, aCallback);
 }
 
 // Playwright: whether the declared engine is on (the same answer as every
@@ -439,7 +497,7 @@ nsDOMWindowUtils::GetStealthEngineActive(bool* aActive) {
 // dispatch of DispatchDragDropEvent, the session action of ProcessDrag, and
 // for the drop and the exit the end of the session that Drop and the end of
 // the source's drag loop do (nsNativeDragTarget::Drop, nsDragSession::
-// InvokeDragSessionImpl). It is not the mIsSynthesizedForTests path that
+// StartInvokingDragSession). It is not the mIsSynthesizedForTests path that
 // EventStateManager also accepts: both deliver the event, only one puts the
 // engine on the code path a retail Firefox runs, for the same reason
 // inputSource moved from 0 to MOZ_SOURCE_MOUSE.
@@ -449,6 +507,13 @@ nsDOMWindowUtils::GetStealthEngineActive(bool* aActive) {
 // page has handled a dragover or a drop the way it learns it for a mouse
 // event. Whether the page called preventDefault is NOT reported back: the drop
 // decision is the page's, and the caller learns it from the session.
+//
+// STEALTH-MIRROR(dragtarget-effect) nsNativeDragTarget::GetGeckoDragAction, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragtarget-dispatch) nsNativeDragTarget::DispatchDragDropEvent, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragtarget-action) nsNativeDragTarget::ProcessDrag, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragtarget-over) nsNativeDragTarget::DragOver, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragtarget-drop) nsNativeDragTarget::Drop, nsNativeDragTarget.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(dragsource-end) nsDragSession::StartInvokingDragSession, nsDragService.cpp at FIREFOX_159_0_RELEASE
 NS_IMETHODIMP
 nsDOMWindowUtils::JugglerSendDragEvent(const nsAString& aType,
                                        mozilla::dom::Element* aBrowser,
@@ -549,7 +614,7 @@ nsDOMWindowUtils::JugglerSendDragEvent(const nsAString& aType,
   // A drop and an exit end the gesture: the platform's drop target ends the
   // session at the drop (nsNativeDragTarget::Drop), and the source's drag loop
   // ends it when the release found no drop target (nsDragSession::
-  // InvokeDragSessionImpl). The session is looked up again: the page may have
+  // StartInvokingDragSession). The session is looked up again: the page may have
   // ended it during the dispatch.
   //
   // The end point is set first, as retail sets it, and it is not the same
@@ -560,7 +625,7 @@ nsDOMWindowUtils::JugglerSendDragEvent(const nsAString& aType,
   // - no drop (the release found no drop target, or Escape): the drag loop of
   //   the source ends the session with the cursor's position converted to the
   //   client coordinates of the source window (nsDragService.cpp,
-  //   InvokeDragSessionImpl: ScreenToClient, then SetDragEndPoint and
+  //   StartInvokingDragSession: ScreenToClient, then SetDragEndPoint and
   //   EndDragSession), which is the point of the top-level widget.
   if (step.mEndsSession && dragService) {
     if (nsCOMPtr<nsIDragSession> session =

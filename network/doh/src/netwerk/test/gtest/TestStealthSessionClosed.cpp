@@ -327,7 +327,7 @@ TEST(TestStealthSessionClosed, TheLookupOfAContainerThatWasRemovedIsNotRetriedAn
   ASSERT_TRUE(StartTheResolver());
   const uint32_t removed = 9111;
   const uint32_t stays = 9112;
-  PrefGuard roads("network.trr.stealth.roads", "9111=socks5,name,address,port80,v4,v6;9112=socks5,name,address,port80,v4,v6"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "9111=socks5,name,address,v4,v6;9112=socks5,name,address,v4,v6"_ns);
 
   mozilla::DataMutex<RefPtr<TRRQuery>> query("TestStealthSessionClosed.query");
   {
@@ -367,7 +367,7 @@ TEST(TestStealthSessionClosed, TheConnectionBeingMadeForAContainerThatWasRemoved
   ASSERT_TRUE(gHttpHandler);
   const uint32_t removed = 9121;
   const uint32_t stays = 9122;
-  PrefGuard roads("network.trr.stealth.roads", "9121=http,name,address,port80,v4;9122=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "9121=http,name,address,v4;9122=http,name,address,v4"_ns);
   SilentProxy proxy;
   ASSERT_TRUE(proxy.Start());
   const char* host = "doh.closed-test";
@@ -439,7 +439,7 @@ TEST(TestStealthSessionClosed, TheLookupOfAContainerThatWasRemovedStartsOnceAnsw
 {
   ASSERT_TRUE(StartTheResolver());
   const uint32_t removed = 9141;
-  PrefGuard roads("network.trr.stealth.roads", "9141=socks5,name,address,port80,v4,v6"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "9141=socks5,name,address,v4,v6"_ns);
   nsCOMPtr<nsIProxyInfo> proxy = NewSocksProxyInfo();
   ASSERT_TRUE(proxy);
 

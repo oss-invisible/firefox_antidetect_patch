@@ -22,6 +22,7 @@
 #include "nsTArray.h"
 
 #include "StealthProxyName.h"
+#include "StealthTunnelCost.h"
 
 /*
  * What the proxy of a connection is told, and what the connection waits for, is the road's (StealthRoute.h: StealthRouteFor, asked for the road
@@ -62,8 +63,8 @@
  * speculative connect"): a browser behind a proxy, as Mozilla sees it, has nothing to gain from a connection opened ahead. The model
  * here is a user at the exit of the proxy, who opens it. StealthSpeculativeThroughProxy gives the speculative connection of an HTTP,
  * HTTPS, SOCKS5 or SOCKS4 proxy the connection info nsHttpChannel gives the request that follows (the proxy, the attributes, the
- * flags), and hands it to the connection manager: a name is held there by the guard above for the lookup where the road sends an address
- * (StealthConnectNeedsTarget), a road that sends the name holds nothing (the connection goes on and the CONNECT names the origin), an
+ * flags), and hands it to the connection manager: a name is held there by the guard above for the lookup, where the road sends an address and
+ * where it sends the name (StealthConnectNeedsTarget), an
  * address is not held, and a connection through a SOCKS proxy on a road that accepts addresses is resolved by its socket transport, as the
  * request's is. It never goes through nsHttpHandler::SpeculativeConnectInternal: that one builds a connection info with no proxy, a connection from this host to the site itself.
  *
@@ -92,6 +93,7 @@ class OriginAttributes;
 namespace mozilla::net {
 
 class ConnectionEntry;
+class HttpConnectionBase;
 class Http2StreamTunnel;
 class nsAHttpTransaction;
 class nsHttpConnectionInfo;
@@ -101,6 +103,8 @@ class nsHttpTransaction;
 class nsProxyInfo;
 class SpeculativeTransaction;
 struct StealthRoute;
+class NullHttpTransaction;
+struct TimingStruct;
 
 enum class StealthConnectState : uint8_t {
   kNone,       // nobody asked yet
@@ -110,11 +114,13 @@ enum class StealthConnectState : uint8_t {
 
 // One of those that wait for the lookup of a connection info: a transaction (nsHttpTransaction, held by its ARefBase: this header cannot
 // see the class) or, when mTransaction is null, a speculative connection (a speculative transaction is no ARefBase): a function that gets
-// the answer of the lookup and repeats the connection, or lets it drop (a fallback connection is given its callback). Held only on a road
-// that sends an address.
+// the answer of the lookup and repeats the connection, or lets it drop (a fallback connection is given its callback).
 struct StealthConnectHeld {
   RefPtr<ARefBase> mTransaction;
   std::function<void(nsresult)> mSpeculative;
+  // True for a transaction that the manager holds nowhere (the tunnel of an HTTP/2 proxy): the end of the lookup gives it to
+  // ProcessNewTransaction again. False for one that is in the pending queue of its entry, where the manager finds it.
+  bool mOutOfQueue = false;
 };
 }  // namespace mozilla::net
 
@@ -131,8 +137,20 @@ namespace mozilla::net {
 // made in the other process, or by a clone, starts at kNone and is settled before its transaction is dispatched.
 struct StealthConnectLiteral {
   StealthConnectState mState = StealthConnectState::kNone;
+  // A lookup serves one attempt at a connection. The end of the lookup sets the mark; the guard of the attempt it unblocks takes it, and a
+  // transaction that stays in the pending queue after that loses it (FinishForManager). Any attempt without the mark looks the origin up
+  // again, as a user at home does when a connection is opened: the address comes from the cache of the DNS, the DNS phase is its own.
+  bool mJustResolved = false;
   // The address as Origin() would hold it: IPv4 dotted, IPv6 without brackets. Empty = the CONNECT names the origin.
   nsCString mHost;
+  // When the lookup of this connection info started and ended: the DNS phase of the connection it opens (StealthConnectDnsPhase).
+  // Null when no lookup ran on this object; a clone does not carry them.
+  TimeStamp mLookupStart;
+  TimeStamp mLookupEnd;
+  // Who waited for that lookup: the transactions, by address (compared, never dereferenced), and whether a speculative connection did. The
+  // first connection opened for one of them moves mLookupEnd to its own connectStart (StealthConnectDnsPhase) and empties this.
+  nsTArray<const ARefBase*> mWaited;
+  bool mSpeculationWaited = false;
   // The transactions and the speculative connections held while the lookup runs, every one of them, in the order they reached the guard.
   // The end of the lookup takes the list and gives each its answer, once, in that order: the socket thread of Mozilla runs first what
   // reached it first, and a speculative connection that came before a transaction is not made after it.
@@ -186,7 +204,7 @@ nsTArray<StealthConnectAsk> StealthConnectAsks(uint32_t aCaps, bool aIPv4Disable
 // of network.trr.bootstrapAddr): the address when the service has one for the server and it is an address, empty otherwise.
 nsCString StealthConnectTrrLiteral(bool aFound, const nsACString& aBootstrap);
 
-// Gives the connection info its literal (empty: the CONNECT names the origin) and the state kDone.
+// Gives the connection info its literal (empty: the CONNECT names the origin), the state kDone and the mark of a lookup just ended.
 void StealthConnectSettle(nsHttpConnectionInfo* aCi, const nsACString& aLiteral);
 
 // Settles the connection info of a DoH server connection with network.trr.bootstrapAddr when the service has it for the server,
@@ -239,7 +257,7 @@ uint32_t StealthConnectResolutionDelayMs();
 nsresult StealthConnectResolve(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aDone);
 
 // Puts aTrans (an nsHttpTransaction) at the end of the list of those waiting for the lookup of aTarget. Returns the length of the list.
-size_t StealthConnectHold(StealthConnectLiteral& aTarget, ARefBase* aTrans);
+size_t StealthConnectHold(StealthConnectLiteral& aTarget, ARefBase* aTrans, bool aOutOfQueue = false);
 
 // StealthConnectFinish for transactions (nsHttpTransaction): the same answers, aProcess(transaction) (the transaction goes back to the
 // manager) or aClose(transaction, error).
@@ -252,26 +270,47 @@ void StealthConnectFinishTransactions(nsHttpConnectionInfo* aCi, nsresult aStatu
 // aResume(transaction) and, when that fails, aClose(transaction, that error); on failure of the lookup aClose(transaction, aStatus), except on a
 // road that tells the proxy the name (StealthRouteOfConnection(aCi).mNameToProxy): there the connection info is settled with an empty literal
 // (the CONNECT names the origin) before any is resumed, and every transaction is resumed as on success. Road that sends an address: closed.
-// A speculative connection: its function is given aStatus. The list is empty afterwards.
+// A speculative connection: its function is given the answer the transactions get (NS_OK on the road that tells the proxy the name,
+// aStatus on a road that sends an address). The list is empty afterwards.
 void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std::function<nsresult(ARefBase*)>& aResume,
                           const std::function<void(ARefBase*, nsresult)>& aClose);
 
 // nsHttpConnectionInfo::Clone: a clone made after the lookup is over keeps its literal (a transaction that is told to leave HTTP/2
 // replaces its connection info by a clone). A lookup that is still running stays with the original.
+// DispatchTransaction carries the literal of the entry to the connection info of the transaction too: its CONNECT would name the origin, and
+// its connection would have no DNS phase.
 void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnectionInfo* aTo);
 
-// nsHttpConnectionMgr::ProcessNewTransaction, first statement. True: the transaction is held until the origin of its CONNECT is
-// resolved; the manager gets it again (ProcessNewTransaction) when the lookup is over, or the transaction is closed with the error (on a road that
-// sends an address; on a road that sends the name a lookup with no answer resumes it and its CONNECT names the origin).
-bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* aTrans);
+// nsHttpConnectionMgr, where a new connection is about to be opened for a transaction (MakeNewConnection, and the new tunnel of an
+// HTTP/2 proxy): a transaction that goes on an open connection needs no lookup. True: the origin of the CONNECT is not resolved yet.
+// In MakeNewConnection the transaction stays in the pending queue (the manager answers NS_ERROR_NOT_AVAILABLE) and the queue of its
+// connection info is processed when the lookup is over; with aOutOfQueue the manager holds it nowhere and gets it again
+// (ProcessNewTransaction). A lookup that failed closes it with the error on a road that sends an address; on a road that sends the name
+// it goes on and its CONNECT names the origin. False with a literal: it is carried to aEntryCi, the connection info of the entry, from
+// which the connections that are not opened for a transaction (a speculative one) get it.
+bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* aTrans, nsHttpConnectionInfo* aEntryCi = nullptr,
+                                 bool aOutOfQueue = false);
+
+// DnsAndConnectSocket::TransportSetup::SetupConn, after BootstrapTimings: the DNS phase of a connection to a proxy is the lookup of the
+// origin that was waited for before it was opened, taken from the connection info of the transaction it is opened for. A connection
+// with no such lookup is left as it is. With no aConn (StealthConnectTargetPending, at the new tunnel of an HTTP/2 proxy) the times go
+// to the transaction of aTrans, since a tunnel hands it no connect phase.
+void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans);
+// The same for the hook of SetupConn, which has the connect phase of the connection too (that of aNullTrans where the connection is opened for a
+// null transaction, else aObserved): it records the cost of the tunnel of its SOCKS5 proxy (StealthTunnelCost.h) first. It then ends the
+// lookup where the connection that waited for it starts: at a user at home the transport goes from the one to the other, ours goes through
+// the queue of the manager between the two. A connection with no connectStart, one that started before the lookup ended and one that nothing
+// waited for keep the end of the lookup.
+void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,
+                            const TimingStruct& aObserved);
 
 // nsHttpConnectionMgr::DoSpeculativeConnectionInternal, first statement. A speculative connection that would CONNECT to a name takes
 // the way of a transaction: with no literal yet the origin is resolved (StealthConnectResolve: the attributes and the flags of the
 // connection) and the connection is made again when the lookup is over, through the public DoSpeculativeConnection with the same
 // arguments, the way SpeculativeTransaction::OnHTTPSRRAvailable repeats it (SpeculativeTransaction.cpp:61). A lookup that fails lets the
 // speculative connection drop, and a fallback connection (HTTP/3) is given its callback as Mozilla's code gives it when it cannot make the
-// connection (InvokeCallback), so the transaction waiting for it falls back. On a road that tells the proxy the name the connection is not
-// held (StealthRouteOfConnection(aCi).mNameToProxy): it goes on now and its CONNECT names the origin. True: the connection is held, the
+// connection (InvokeCallback), so the transaction waiting for it falls back. On a road that tells the proxy the name the connection is held for
+// the lookup too, and a lookup with no answer lets it go on: its CONNECT names the origin. True: the connection is held, the
 // caller returns, or it drops because its literal is a local address and the transaction does not allow RFC1918 (StealthConnectLiteralIsRefused; the connection made again after the lookup comes back
 // through here, so this is the one place). A tunnel of an HTTP or HTTPS proxy whose literal is there (or none is needed) is made by a
 // StealthTunnelSpeculation in place of aTrans, once (StealthTunnelSpeculationFor): the manager is given it again and the call is true.
@@ -298,7 +337,7 @@ bool StealthTunnelDrivesConnect(nsAHttpTransaction* aTransaction, bool aMozillaD
 
 // The same for a connection info: aResume(status) runs when the lookup is over (at once, with the result of the call, if the lookup
 // could not start); aOnLookupEnd(status) is what the lookup does when it ends (the caller's StealthConnectFinish). True: held. False, with no
-// lookup started, on a road that tells the proxy the name (the answer of the lookup is not used there).
+// lookup started, when the connection info needs none or has its literal.
 bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aResume,
                                    const std::function<void(nsresult)>& aOnLookupEnd);
 
@@ -317,7 +356,7 @@ nsIHttpChannelInternal::ProxyDNSStrategy StealthSpeculationDNSStrategy(const nsH
                                                                        nsIHttpChannelInternal::ProxyDNSStrategy aStrategy);
 
 // Any thread. True when a request through aCi is the SOCKS5 proxy of the session, with the lookup of its origin going to the DoH of the session: aCi
-// has a proxy, the proxy is SOCKS5 (nsProxyInfo::IsSOCKS5), its flags do not leave the name to the proxy
+// has a proxy, the proxy is SOCKS5 (StealthIsSocks5), its flags do not leave the name to the proxy
 // (nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST), and the browser resolves the origin with the DoH of the session
 // (SessionDoHResolves, the one judgement of a lookup, given the name, the attributes and the TRR mode of aCi: the list of the session is read there and nowhere else). There the
 // connection is made by Happy Eyeballs, which resolves the origin by the DoH of the session and connects through the SOCKS5 proxy to the address

@@ -17,6 +17,7 @@
 
 #include "mozilla/Attributes.h"
 #include "nsIDNSService.h"
+#include "nsIRequest.h"
 #ifdef DEBUG
 #  include "prthread.h"
 #endif
@@ -29,7 +30,7 @@ namespace mozilla::net {
 /**
  * Why the mode is TRR_ONLY: a browser context that has a proxy lives as a
  * retail Firefox in TRR mode 3 would, with every lookup answered by DoH only,
- * and its lookups are TRR_ONLY by the resolver hook (StealthApplySessionFlags,
+ * and its lookups are TRR_ONLY by the resolver hook (StealthFlagsFollowSession,
  * StealthSessionResolver.h). The global mode (network.trr.mode) stays 0, so the
  * code of Mozilla that asks the mode would otherwise see a mode 0 browser
  * making TRR_ONLY lookups, a state no retail Firefox is in. The two functions
@@ -109,6 +110,20 @@ bool StealthRequestTRRMode(nsIDNSService::ResolverMode* aMode);
  */
 nsIDNSService::ResolverMode StealthRequestResolverMode(
     nsIDNSService::ResolverMode aGlobal);
+
+/**
+ * The hook of TRRService::IsExcludedFromTRR: whether the hosts file of the
+ * machine makes a lookup of a name it lists (aListed) skip DoH. The condition
+ * reads the mode of the LOOKUP (aMode), never a pref or the global mode. A
+ * lookup that asks for TRR only is the lookup of a road with a proxy
+ * (StealthSessionResolver.h): its name goes to the proxy, and the file does not
+ * count for it. A context without a proxy, also beside one with a proxy, stays
+ * as in retail, and so does a user who sets network.trr.mode 3 with no proxy:
+ * their lookups carry no TRR only mode of their own. Pure.
+ */
+inline bool StealthHostsFileCounts(nsIRequest::TRRMode aMode, bool aListed) {
+  return aMode != nsIRequest::TRR_ONLY_MODE && aListed;
+}
 
 }  // namespace mozilla::net
 

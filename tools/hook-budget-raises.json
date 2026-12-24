@@ -60,16 +60,6 @@
   "test": "gtest:StealthCanvasPageSnapshot.TheSnapshotOfTheContextIsNotTakenWhenItHasAnElement"
  },
  {
-  "file": "dom/html/HTMLCanvasElement.h",
-  "from": 2,
-  "to": 3,
-  "folder": "fingerprint/canvas/noise-projection",
-  "reason": "port-06: registration of the gtest/declaration that tests the reshaped hook",
-  "decided_by": "pm",
-  "date": "2026-11-25",
-  "test": "wrapper:tests/test_moz_element_paints_a_webgl_canvas_as_drawn_e2e.py::test_moz_element_paints_a_webgl_canvas_as_drawn"
- },
- {
   "file": "dom/media/gtest/moz.build",
   "from": 2,
   "to": 3,
@@ -727,5 +717,199 @@
   "decided_by": "pm, 21/12",
   "date": "2026-12-21",
   "test": "wrapper:tests/test_context_locale_e2e.py::test_a_worker_with_its_own_language_ignores_the_accept_languages_pref"
+ },
+ {
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "from": 6,
+  "to": 7,
+  "folder": "network/doh",
+  "reason": "one hook: the DNS times of the browser's lookup become the DNS phase of the new connection, where Mozilla gives the connection its bootstrap timings (StealthConnectDnsPhase)",
+  "decided_by": "pm, 22/12 (diff a7747492a9d, three net hook lines, raise declared)",
+  "date": "2026-12-22",
+  "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "from": 5,
+  "to": 7,
+  "folder": "network/doh",
+  "reason": "the wait for the lookup moves from the start of the request to the two places where a connection is made (MakeNewConnection and the new tunnel of an HTTP/2 proxy) and the literal is carried to the request that takes a connection of the entry; one hook leaves ProcessNewTransaction's start, three come, so that a request with an open connection does not wait, as retail",
+  "decided_by": "pm, 22/12 (diff a7747492a9d, three net hook lines, raise declared)",
+  "date": "2026-12-22",
+  "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone"
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "automation/navigation",
+  "reason": "a goto failed as interrupted when HTTPS-First started the same address over in http: the identifier of the fallback load exists only where the downgrade is applied, so one notice there names it in the abort of the load it replaces",
+  "decided_by": "pm, 22/12 (diff 51d6675bdbb, one hook line, raise declared)",
+  "date": "2026-12-22",
+  "test": "node:juggler/tests/an_https_first_fallback_is_named_in_the_abort_of_the_load_it_replaces.test.mjs#the parent listens on the topic the engine tells it on, on the HTTPS-First branch only, and the event declares the field"
+ },
+ {
+  "file": "dom/base/TextInputProcessor.cpp",
+  "from": 7,
+  "to": 8,
+  "folder": "fingerprint/input/event-birth",
+  "reason": "an inserted text was stamped at its delivery, not at its birth: the composition it is committed with takes the birth of the call where Mozilla commits it, which only that line can give it",
+  "decided_by": "pm, 22/12 (one hook line, raise declared)",
+  "date": "2026-12-22",
+  "test": "gtest:StealthKeyBirthScope.TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScope"
+ },
+ {
+  "file": "dom/base/TextInputProcessor.cpp",
+  "from": 0,
+  "to": 1,
+  "folder": "fingerprint/input/event-birth",
+  "budget": "removed",
+  "reason": "the same line: Mozilla's call of CommitComposition is written again with the event time as its third argument, which it already accepts; nothing else of the line changes",
+  "decided_by": "pm, 22/12 (one hook line, raise declared)",
+  "date": "2026-12-22",
+  "test": "gtest:StealthKeyBirthScope.TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScope"
+ },
+ {
+  "file": "netwerk/dns/TRRService.cpp",
+  "from": 3,
+  "to": 4,
+  "folder": "network/doh",
+  "reason": "the choice is per lookup: IsExcludedFromTRR_unlocked is the only place where the name and the mode of the lookup meet",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 168afe1913c929cb6dcae777510fcedab8b1e921)",
+  "date": "2026-12-23",
+  "test": "gtest:TestStealthRequestTRRMode.ANameOfTheHostsFileIsNotExcludedForALookupOfARoadWithAProxy"
+ },
+ {
+  "file": "netwerk/dns/TRRService.cpp",
+  "from": 1,
+  "to": 2,
+  "budget": "removed",
+  "folder": "network/doh",
+  "reason": "the choice is per lookup: IsExcludedFromTRR_unlocked is the only place where the name and the mode of the lookup meet",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 168afe1913c929cb6dcae777510fcedab8b1e921)",
+  "date": "2026-12-23",
+  "test": "gtest:TestStealthRequestTRRMode.ANameOfTheHostsFileIsNotExcludedForALookupOfARoadWithAProxy"
+ },
+ {
+  "file": "dom/canvas/ClientWebGLContext.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "fingerprint/webgl/parameters",
+  "reason": "one hook: the declared limits travel with the context creation message, where the content process sends it (StealthWithDeclaredLimits), so the context enforces the numbers getParameter declares",
+  "decided_by": "pm, 22/12 (diff 28a88123ffa, raise approved; 1c0da624b70 adds the change asked with it)",
+  "date": "2026-12-22",
+  "test": "wrapper:tests/test_webgl_declared_limits_e2e.py::test_the_declared_webgl_limits_are_the_ones_the_context_enforces"
+ },
+ {
+  "budget": "removed",
+  "file": "dom/canvas/ClientWebGLContext.cpp",
+  "from": 0,
+  "to": 1,
+  "folder": "fingerprint/webgl/parameters",
+  "reason": "the same hook wraps the argument of SendInitialize: Mozilla's line is rewritten",
+  "decided_by": "pm, 22/12 (diff 28a88123ffa, raise approved; 1c0da624b70 adds the change asked with it)",
+  "date": "2026-12-22",
+  "test": "wrapper:tests/test_webgl_declared_limits_e2e.py::test_the_declared_webgl_limits_are_the_ones_the_context_enforces"
+ },
+ {
+  "file": "dom/canvas/WebGLContextValidate.cpp",
+  "from": 7,
+  "to": 8,
+  "folder": "fingerprint/webgl/parameters",
+  "reason": "one hook in InitAndValidateGL: the context's limits are narrowed to the declared ones once the driver's are read (StealthDeclareContextLimits)",
+  "decided_by": "pm, 22/12 (diff 28a88123ffa, raise approved; 1c0da624b70 adds the change asked with it)",
+  "date": "2026-12-22",
+  "test": "wrapper:tests/test_webgl_declared_limits_e2e.py::test_the_declared_webgl_limits_are_the_ones_the_context_enforces"
+ },
+ {
+  "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",
+  "from": 4,
+  "to": 5,
+  "folder": "fingerprint/media/decode-declaration",
+  "reason": "one hook in the software DRM branch of decodingInfo: powerEfficient is the declared one, as without a key system (StealthDeclarePowerEfficient), instead of what a decoder of the host answers",
+  "decided_by": "pm, 22/12 (diff e0fe7822e72, raise approved; a872a6c375c is the same hook as a call statement, the form a hook line takes)",
+  "date": "2026-12-22",
+  "test": "wrapper:tests/test_drm_decoding_info_is_the_declared_one_e2e.py::test_a_key_system_does_not_change_the_declared_power_efficiency"
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
+  "from": 12,
+  "to": 13,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "one line after Mozilla's two std::max in SetSizeConstraints and one in WM_GETMINMAXINFO: the declared minimum track size takes the place of the host's, which no common path of the widgets can do; the logic is in widget/windows/StealthDeclaredFrameWin.cpp",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 2ad7fbc89e9)",
+  "date": "2026-12-23",
+  "test": "gtest:StealthDeclaredFrameWin.TheSmallestWindowIsTheDeclaredMinimumTrackSize"
+ },
+ {
+  "file": "docshell/base/CanonicalBrowsingContext.h",
+  "from": 4,
+  "to": 5,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "one declaration: the size the client sets on a popup drops the outer size declared for it, which lives in the browsing context; the body is in dom/ipc/StealthScreenToReal.cpp",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 4ed34165bac)",
+  "date": "2026-12-23",
+  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_the_client_resizes_keeps_its_frame"
+ },
+ {
+  "file": "dom/chrome-webidl/BrowsingContext.webidl",
+  "from": 3,
+  "to": 4,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "one ChromeOnly method: Juggler resizes a popup from the browser window and has no other way to reach the browsing context; no page can see it",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 4ed34165bac)",
+  "date": "2026-12-23",
+  "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_the_client_resizes_keeps_its_frame"
+ },
+ {
+  "file": "gfx/thebes/gfxFT2FontBase.cpp",
+  "from": 5,
+  "to": 6,
+  "folder": "fingerprint/fonts/metrics",
+  "reason": "deadlock of the content process on Linux: the design advance was read with the FreeType face held, against the lock order of gfxFT2FontEntryBase::GetGlyph; the read moves before the face lock, the write stays where it was",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-24 (source cdd5648eba89)",
+  "date": "2026-12-24",
+  "test": "gtest:StealthFontMetrics.AnAdvanceTakesTheEntryLockBeforeTheFace"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "from": 9,
+  "to": 11,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "one line in SetSizeConstraints, which does not call the base class: the declared minimum track size is added to the constraints of the window; the logic is in widget/StealthDeclaredFrame.cpp. Under the declared frame the bounds come from the X window with a zero margin, so that a window manager started later cannot put the host's decoration into a value a page reads.",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 2ad7fbc89e9); the pm, hook line and diff read and approved 2026-12-24 (source 979e95820264)",
+  "date": "2026-12-24",
+  "test": "wrapper:tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_window_manager_started_after_the_first_window_changes_nothing_a_page_reads_of_it"
+ },
+ {
+  "file": "dom/html/HTMLCanvasElement.h",
+  "from": 2,
+  "to": 3,
+  "folder": "fingerprint/canvas/noise-projection",
+  "reason": "port-06: registration of the gtest/declaration that tests the reshaped hook",
+  "decided_by": "pm",
+  "date": "2026-11-25",
+  "test": "wrapper:tests/test_moz_element_paints_a_webgl_canvas_as_drawn_e2e.py::test_moz_element_paints_a_webgl_canvas_as_drawn"
+ },
+ {
+  "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
+  "from": 1,
+  "to": 2,
+  "folder": "network/doh",
+  "reason": "F94: the scope that declares the cost of the tunnel of the request to Happy Eyeballs is opened in CreateHappyEyeballs, where Mozilla creates the machine; the logic is in the folder's StealthTunnelCost.cpp",
+  "decided_by": "the pm, budget approved 2026-12-24",
+  "date": "2026-12-24",
+  "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations"
+ },
+ {
+  "file": "dom/media/webrtc/transport/mdns_service/src/lib.rs",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/webrtc/declared-network",
+  "reason": "on the loopback the mDNS responder speaks in a group of its own: the line that sets the group it sends to is one wrap of Mozilla's address",
+  "decided_by": "pm",
+  "date": "2026-12-24",
+  "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group",
+  "budget": "removed"
  }
 ]

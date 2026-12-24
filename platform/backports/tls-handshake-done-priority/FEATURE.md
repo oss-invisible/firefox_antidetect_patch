@@ -23,3 +23,9 @@ that does, and so does `check` once `mozilla_tag` is at `fixed_in`.
 ## Hooks in Mozilla files
 
 - `netwerk/protocol/http/TlsHandshaker.cpp` (TlsHandshaker::HandshakeDone, the dispatch of the completion, hard): the diff of the commit.
+
+## Shape
+
+chosen: hooks=0 files=1 removed=2 conflicts=0; a wrap of the dispatch with a function of ours: hooks=2 files=1 removed=1 conflicts=0; why the backport is the diff of Mozilla and leaves with the tag that has it, while the wrap would rewrite the same line and stay after it.
+
+The numbers of the other shape are an estimate: one include and one wrapped line. At a port the upstream diff is applied again in `TlsHandshaker.cpp` until the tag has it; then the folder is removed.

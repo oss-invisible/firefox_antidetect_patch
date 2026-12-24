@@ -38,6 +38,7 @@ import gtest_suites  # noqa: E402
 import legs  # noqa: E402
 import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
 import linker_shim  # noqa: E402
+import py_junit  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
 
 ROOT = HERE.parent.parent
@@ -47,11 +48,14 @@ SUITES_FILE = HERE / "testdata" / "gtest-suites.json"
 SUITES = gtest_suites.load(SUITES_FILE)
 FILTER = gtest_suites.default_filter(SUITES)
 GTEST_JOBS = ("gtest-linux", "gtest-cross")
-COMPILE_ONLY_IF = "needs.plan.outputs.stop_after != 'objects'"
+COMPILE_ONLY_IF = "needs.plan.outputs.stop_after == ''"
 # The steps of a build leg that come after the objects, and are for the browser's build and its package: a compile-only run (stop_after=objects) runs none.
 AFTER_THE_OBJECTS = ("Build", "WebGPU's Vulkan driver (linux-x86_64) - done", "Package + validate", "Upload build artifact", "Build configuration",
                      "Upload build configuration", "Crash symbols (never shipped)", "The crash symbols describe the shipped binaries",
                      "Upload crash symbols")
+# Of those, the ones that build the browser up to the link of its binaries and libraries: a run with stop_after=link runs them, and none of the others.
+UP_TO_THE_LINK = ("Build", "WebGPU's Vulkan driver (linux-x86_64) - done")
+AFTER_THE_LINK = tuple(n for n in AFTER_THE_OBJECTS if n not in UP_TO_THE_LINK)
 OBJECTS_STEP = "Our objects first - every directory the series touches, compile only"
 # configure's files, for which options exist; the ones the tree has at the plan's stage too.
 CONFIGURE_FILES = ("moz.configure", "toolkit/moz.configure", "js/moz.configure", "browser/moz.configure", "build/moz.configure/*.configure")
@@ -158,8 +162,17 @@ if "--gtest_list_tests" in sys.argv:
 with open(%r, "a") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "cwd": os.getcwd(), "env": dict(env)}) + "\\n")
 suite = env["GTEST_FILTER"]
+if env.get("FAKE_HANG_BEFORE") and suite.startswith(env["FAKE_HANG_BEFORE"]):
+    open(env["FAKE_EVENT"], "w").close()  # says "I am hung now" to whoever waits for this suite, then stays until a signal
+    import signal
+    signal.pause()
+print("fake: in " + suite, flush=True)
 with open(env["GTEST_OUTPUT"][5:], "w") as f:
     json.dump({"tests": 1, "failures": 0, "disabled": 0, "errors": 0, "testsuites": []}, f)
+if env.get("FAKE_HANG_AFTER") and suite.startswith(env["FAKE_HANG_AFTER"]):
+    open(env["FAKE_EVENT"], "w").close()  # says "I am hung now" to whoever waits for this suite, then stays until a signal
+    import signal
+    signal.pause()
 if env.get("FAKE_CRASH") and suite.startswith(env["FAKE_CRASH"]):
     import signal
     if env.get("FAKE_CORES"):
@@ -168,6 +181,99 @@ if env.get("FAKE_CRASH") and suite.startswith(env["FAKE_CRASH"]):
 sys.exit(3 if env.get("FAKE_FAIL") and suite.startswith(env["FAKE_FAIL"]) else 0)
 """ % str(record), encoding="utf-8", newline="\n")
     path.chmod(path.stat().st_mode | stat.S_IEXEC)
+
+
+# The wait of a hung suite in hung_run, with no time: the fake firefox opens the fifo when it has stopped for good, and only then does the wait that
+# was given a limit say the limit is passed, once. Every other wait is Popen's own, without a time. A runner that waits for a hung suite without a
+# limit never ends, and the job's own limit makes that red.
+HUNG_POPEN = """
+import subprocess, sys
+sys.path.insert(0, %r)
+import gtest_run
+
+
+class HungPopen(subprocess.Popen):
+    def __init__(self, args, *rest, **kwargs):
+        environment = kwargs.get("env") or {}
+        suite = environment.get("GTEST_FILTER", "")
+        self.hung = any(environment.get(k) and suite.startswith(environment[k]) for k in ("FAKE_HANG_BEFORE", "FAKE_HANG_AFTER"))
+        super().__init__(args, *rest, **kwargs)
+
+    def wait(self, timeout=None):
+        if self.hung and timeout is not None:
+            self.hung = False
+            with open(self.event) as event:
+                event.read()
+            raise subprocess.TimeoutExpired(self.args, timeout)
+        return super().wait()
+
+
+HungPopen.event = %r
+gtest_run.SUITE_TIMEOUT = 2  # only the number the line about the hung suite says: no wait here uses it
+gtest_run.subprocess.Popen = HungPopen
+sys.exit(gtest_run.run(gtest_run.Path(%r), "Suite*", gtest_suites=[], red_is_data=%r))
+"""
+
+
+def hung_run(red_is_data=False, **hang):
+    """gtest_run.run on two suites, on a tree of its own with the fake firefox, in a process of its own (HUNG_POPEN). SuiteA's process is the one that
+    `hang` stops. A runner that declares no limit fails here, before it is started: it would never end. Returns (its exit status, what it printed, in
+    order)."""
+    assert hasattr(gtest_run, "SUITE_TIMEOUT"), "gtest_run has no limit for a suite: one that never exits would hold the job"
+    with tempfile.TemporaryDirectory() as temporary:
+        root = Path(temporary) / "run"
+        (root / "bin").mkdir(parents=True)
+        fake_firefox(root / "bin" / "firefox", record=Path(temporary) / "calls.jsonl")
+        event = str(Path(temporary) / "hung")
+        os.mkfifo(event)
+        code = HUNG_POPEN % (str(Path(__file__).resolve().parent), event, str(root), red_is_data)
+        env = dict(os.environ, FAKE_SUITES="SuiteA SuiteB", FAKE_FAIL="", FAKE_EVENT=event, **hang)
+        env.pop("PYTHONUNBUFFERED", None)
+        done = subprocess.run([sys.executable, "-c", code], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False)
+        return done.returncode, done.stdout.splitlines()
+
+
+# The cases of a suite that never ends (POSIX: the fake firefox is a script). Each is a function, so that the registry names it and `prove` runs it on
+# the fix's parent; cases() runs the same ones.
+def test_a_suite_that_never_exits_is_red_and_the_next_suite_still_runs():
+    if os.name != "posix":
+        return
+    code, said = hung_run(FAKE_HANG_AFTER="Suite*-SuiteB")
+    assert code == 1, (code, said)
+    assert "SuiteA: did not end in 2 s (its report is written: the exit hangs)" in said, said
+    assert "SuiteB: running" in said and any("Ran 2 test(s)" in line for line in said), said
+
+
+def test_each_line_of_gtest_run_leaves_at_once():
+    if os.name != "posix":
+        return
+    _, said = hung_run(FAKE_HANG_AFTER="Suite*-SuiteB")
+    assert "SuiteA: running" in said and "fake: in Suite*-SuiteB.*" in said, said
+    assert said.index("SuiteA: running") < said.index("fake: in Suite*-SuiteB.*"), said
+
+
+def test_a_suite_that_hangs_with_no_report_is_red_and_the_next_suite_still_runs():
+    if os.name != "posix":
+        return
+    code, said = hung_run(FAKE_HANG_BEFORE="Suite*-SuiteB")
+    assert code == 1, (code, said)
+    assert "SuiteA: did not end in 2 s (no report: it had not finished its tests)" in said, said
+    assert "SuiteA: left no report" in said and "SuiteB: running" in said, said
+
+
+def test_with_red_is_data_a_hung_suite_is_red_only_without_its_report():
+    if os.name != "posix":
+        return
+    code, said = hung_run(red_is_data=True, FAKE_HANG_AFTER="Suite*-SuiteB")
+    assert code == 0, (code, said)
+    assert "SuiteA: did not end in 2 s (its report is written: the exit hangs)" in said, said
+    code, said = hung_run(red_is_data=True, FAKE_HANG_BEFORE="Suite*-SuiteB")
+    assert code == 1, (code, said)
+
+
+HUNG_SUITE_TESTS = ("test_a_suite_that_never_exits_is_red_and_the_next_suite_still_runs", "test_each_line_of_gtest_run_leaves_at_once",
+                    "test_a_suite_that_hangs_with_no_report_is_red_and_the_next_suite_still_runs",
+                    "test_with_red_is_data_a_hung_suite_is_red_only_without_its_report")
 
 
 def group_compile_only(doc) -> list:
@@ -195,15 +301,28 @@ def group_compile_only(doc) -> list:
                 and all(n + upload_rule.SECOND in steps and not e.step_runs(steps[n + upload_rule.SECOND], dict(on, steps={steps[n]["id"]: {"outcome": "skipped"}}))
                         for n in AFTER_THE_OBJECTS if n.startswith("Upload "))   # the second attempt of an upload that was skipped is skipped with it
                 and all(e.step_runs(steps[n], context("false", leg="linux-x86_64")) for n in ("Build", "Package + validate", "Upload build artifact"))))
+    linked = outcome(jobs, {}, gtests="false", kind="candidate", stop_after="link")
+    out.append(("link-only: the gate and the publish are skipped, the gtest jobs are green with no step run",
+                linked["gate"] == "skipped" and linked["publish"] == "skipped" and linked["hook-tests-judge"] == "skipped"
+                and all(linked[j] == "success" for j in GTEST_JOBS)))
+    link = context("false", stop_after="link")
+    after_build = {"steps": {"build": {"outcome": "success"}}}
+    out.append(("link-only: the objects step, the build and its link run, and lavapipe's wait; no step of the package does",
+                all(e.step_runs(steps[n], link) for n in (OBJECTS_STEP,) + UP_TO_THE_LINK)
+                and e.step_runs(steps["Build - the link"], dict(link, **after_build))
+                and not any(e.step_runs(steps[n], link) for n in AFTER_THE_LINK)))
+    out.append(("link-only: the objects step is strict, as in a compile-only run",
+                e.evaluate("needs.plan.outputs.stop_after != '' && '--strict' || ''", link) == "--strict"
+                and e.evaluate("needs.plan.outputs.stop_after == ''", link) is False))
     step = steps[OBJECTS_STEP]
-    strict = "${{ needs.plan.outputs.stop_after == 'objects' && '--strict' || '' }}"
+    strict = "${{ needs.plan.outputs.stop_after != '' && '--strict' || '' }}"
     out.append(("compile-only: the objects step fails the leg only with stop_after=objects (--strict), and in a whole candidate neither its exit nor a crash stops the leg",
                 "scripts/ci objects" in step["run"] and "$STRICT" in step["run"] and step["env"]["STRICT"] == strict
-                and step["continue-on-error"] == "${{ needs.plan.outputs.stop_after != 'objects' }}"
-                and e.evaluate("needs.plan.outputs.stop_after == 'objects' && '--strict' || ''", on) == "--strict"
-                and e.evaluate("needs.plan.outputs.stop_after == 'objects' && '--strict' || ''", off) == ""
-                and e.evaluate("needs.plan.outputs.stop_after != 'objects'", on) is False
-                and e.evaluate("needs.plan.outputs.stop_after != 'objects'", off) is True))
+                and step["continue-on-error"] == "${{ needs.plan.outputs.stop_after == '' }}"
+                and e.evaluate("needs.plan.outputs.stop_after != '' && '--strict' || ''", on) == "--strict"
+                and e.evaluate("needs.plan.outputs.stop_after != '' && '--strict' || ''", off) == ""
+                and e.evaluate("needs.plan.outputs.stop_after == ''", on) is False
+                and e.evaluate("needs.plan.outputs.stop_after == ''", off) is True))
     out.append(("compile-only: the compile cache is saved after the objects step even when the build never ran",
                 "steps.objects.outcome == 'success'" in steps["Compile cache - save this leg's"]["if"]
                 and "steps.objects.outcome == 'failure'" in steps["Compile cache - save this leg's"]["if"]))
@@ -285,7 +404,7 @@ def group_gtest(doc) -> list:
     fetched = steps.get("The Linux packages (the run's linux-deps-gtest job, no mirror)", {})
     out.append(("gtests: Linux reads no mirror: its packages come from the run's linux-deps-gtest repository (xvfb and gdb), by name with --no-download, after a download of that "
                 "artifact and before the gtests; no apt line of its own, no timeouts file to protect one",
-                deps.get("uses") == "./.github/workflows/linux-deps.yml" and deps.get("with") == {"name": "gtest", "packages": "xvfb gdb"} and "needs" not in deps and "if" not in deps
+                deps.get("uses") == "./.github/workflows/linux-deps.yml" and deps.get("with") == {"name": "gtest", "packages": "xvfb gdb libavcodec60"} and "needs" not in deps and "if" not in deps
                 and str(fetched.get("uses", "")).startswith("actions/download-artifact") and fetched["with"] == {"name": "${{ needs.linux-deps-gtest.outputs.artifact }}", "path": "/tmp/linux-deps"}
                 and "apt - network timeouts and retries" not in steps
                 and [l.strip() for l in display.splitlines() if "apt-get" in l] == ["sudo apt-get $APT update",
@@ -457,7 +576,7 @@ def group_gtest(doc) -> list:
                     gtest_run.signal_name(-11) == "SIGSEGV" and gtest_run.signal_name(-200) == "signal 200"))
         cores_run = steps["Engine gtests (gtests=true only)"]["run"]
         out.append(("gtests: Linux installs gdb with the display, points core_pattern at the job, and hands gtest_run the directory",
-                    deps.get("with", {}).get("packages") == "xvfb gdb" and "$(cat /tmp/linux-deps/roots.txt)" in display
+                    deps.get("with", {}).get("packages") == "xvfb gdb libavcodec60" and "$(cat /tmp/linux-deps/roots.txt)" in display
                     and cores_run.index("mkdir -p gtest-cores") < cores_run.index('kernel.core_pattern="$PWD/gtest-cores/core.%e.%p.%t"')
                     < cores_run.index("--cores gtest-cores")))
         (root / "bin" / "firefox").rename(root / "bin" / "firefox.exe")
@@ -1014,6 +1133,10 @@ def cases() -> list:
             out += group(*args)
         except Exception as exc:
             out.append(("%s: stopped on %s: %s" % (group.__name__, type(exc).__name__, exc), False))
+    if os.name == "posix":
+        out += py_junit.cases_of({name: globals()[name] for name in HUNG_SUITE_TESTS}, "gtests: ")
+    else:
+        print("skip  gtests: a suite that never ends: POSIX only")
     return out
 
 

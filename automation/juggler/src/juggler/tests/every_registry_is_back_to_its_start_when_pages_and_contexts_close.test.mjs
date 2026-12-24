@@ -363,3 +363,11 @@ test('extra: a command routed to the main root, arriving after dispose, does not
   assert.equal(run.afterLate['CM._endpoints'].size, run.start['CM._endpoints'].size,
       `endpoints after a late updateViewportSize on a disposed page: [${run.afterLate['CM._endpoints'].left.join(', ')}]`);
 });
+
+test('the name of an <iframe> said by its embedder is kept until its browsing context is discarded', () => {
+  registry.onFrameNamed(4242, 'pay');
+  registry.onFrameNamed(4242, 'renamed');
+  assert.equal(registry._frameNames.get(4242), 'renamed');
+  world.Services.obs.notifyObservers({ id: 4242, browserId: 999 }, 'browsing-context-discarded');
+  assert.equal(registry._frameNames.has(4242), false);
+});

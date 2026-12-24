@@ -76,7 +76,7 @@ export function takeSessionRoute() {
     );
   sessionProxy = proxy;
   // From here a ping of this task carries the callbacks of its host's road:
-  // sendStandalonePing asks for them (attachRoute) between open() and send.
+  // sendStandalonePing asks for them (stealthAttachRoute) between open() and send.
   useCallbacksFrom(pingAuthFor);
   return proxy;
 }
@@ -85,7 +85,7 @@ export function takeSessionRoute() {
  * The notification callbacks that answer an HTTP proxy's 407 for a ping sent
  * to `hostname`, or null when the ping takes the default road (no proxy, or
  * the host matches the record's bypass list). What sendStandalonePing attaches
- * to the channel of a ping (StealthPingsender.attachRoute).
+ * to the channel of a ping (StealthPingsender.stealthAttachRoute).
  */
 export function pingAuthFor(hostname) {
   const record = proxyForHost(sessionProxy, hostname);

@@ -92,3 +92,10 @@ Behaviour:
   - the fields `mStealthWrittenCacheData` (after mCacheData, before mMonitor) and `mStealthWrittenCacheAdoptedSize` (after it).
 - `js/xpconnect/loader/moz.build`:
   - registration: `include("StealthScriptCacheTests.mozbuild")` at the end of the file, after Mozilla's last `include`, which builds the gtest suite of the folder.
+
+## Shape
+
+chosen: hooks=11 files=3 removed=0 conflicts=0; mapping the written file from the main thread: hooks=9 files=3 removed=0 conflicts=0; why it opens and maps a file on the parent's main thread, which ScriptPreloader keeps free by writing the cache on its save thread.
+
+The other shape drops the anchor in ScriptPreloader::WriteCache and the StealthMapWrittenCache declaration in ScriptPreloader.h, and lets the adoption called from CacheWriteComplete find the cache file again and map it.
+WriteCache runs on the SaveScripts thread and holds the final path after MoveTo; AutoMemMap::init opens the file, so calling it from ScriptPreloader::Run puts disk I/O on the main thread.

@@ -47,7 +47,7 @@ def holds_a_secret(doc) -> bool:
     return "secrets." in str(doc).replace("${{ secrets.%s }}" % fetch_closed.KEY_ENV, "")
 
 
-PIN_FETCH = 'git fetch --no-tags origin "+$SERIES_MAIN:refs/remotes/origin/main"'
+PIN_FETCH = 'python3 platform/ci/src/scripts/ci/git_network.py git fetch --no-tags origin "+$SERIES_MAIN:refs/remotes/origin/main"'
 
 
 def pins_main_before_the_judge(steps) -> bool:
@@ -210,6 +210,17 @@ PLAYWRIGHT_INSTALL = re.compile(r"\bplaywright\s+install(-deps)?\b")
 DOWNLOAD_COMMAND = re.compile(r"\b(curl|wget|Invoke-WebRequest|iwr)\b|urllib\.request\.urlopen")
 APT_INSTALL = re.compile(r"\bapt(-get)?\b[^\n|;&]*\binstall\b")
 APT_UPDATE = re.compile(r"\bapt(-get)?\b[^\n|;&]*\bupdate\b")
+
+
+_NETWORK = re.compile(r"\bapt(-get)?\b[^|;&]*\b(update|install|download)\b|\bpip\b[^|;&]*\b(download|install)\b|\bcurl\b|\bwget\b")
+_LIMITED = re.compile(r"(^|\|\| )(limited [0-9]+ |timeout )|--max-time|--print-uris")
+
+
+def unlimited_fetches(run: str) -> list:
+    """The lines of a step that read the network with no time limit of their own. e78 lettura 6: `apt-get download`, under apt's own timeouts only,
+    printed nothing for 19 minutes and the job died at its limit with no package and no address in the log."""
+    lines = [line.strip() for line in run.replace("\\\n", " ").splitlines()]
+    return [s for s in lines if not s.startswith(("#", "echo ")) and _NETWORK.search(s) and not _LIMITED.search(s)]
 
 
 def ci03_problems(docs: dict, scope: dict = CI03_SCOPE) -> list:
@@ -526,6 +537,55 @@ def checkout_problems(release_doc: dict, checks_doc: dict) -> list:
     return out
 
 
+def twice_defined(source: str) -> list:
+    """The names a module, or a class of it, defines twice with def or class: the second one silently replaces the first. A decorated definition (a property and its setter) and one inside an `if` are not counted."""
+    found = []
+    for scope in [ast.parse(source)] + [n for n in ast.parse(source).body if isinstance(n, ast.ClassDef)]:
+        seen = set()
+        for node in scope.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not node.decorator_list:
+                if node.name in seen:
+                    found.append(node.name)
+                seen.add(node.name)
+    return found
+
+
+def scripts_nothing_names(texts: dict) -> list:
+    """The scripts of scripts/ that no other file of `texts` ({path: text}, the workflows, the scripts and the build files) names: by file name, or with an import."""
+    found = []
+    for path in sorted(texts):
+        if not (path.startswith("scripts/") and path.endswith((".py", ".sh"))):
+            continue
+        name = path.rsplit("/", 1)[1]
+        stem = name.rsplit(".", 1)[0]
+        use = re.compile(r"(?<![\w])%s|^\s*(?:import|from)\s+(?:[\w.]+\.)?%s\b" % (re.escape(name), re.escape(stem)), re.M)
+        if not any(use.search(text) for other, text in texts.items() if other != path):
+            found.append(path)
+    return found
+
+
+def script_files(tree: Path = TREE) -> dict:
+    out = {}
+    for top in (".github", "scripts", "build"):
+        for path in (tree / top).rglob("*"):
+            if path.suffix in (".py", ".sh", ".yml", ".yaml", ".json") and "__pycache__" not in path.parts and path.is_file():
+                out[path.relative_to(tree).as_posix()] = path.read_text(encoding="utf-8", errors="replace")
+    return out
+
+
+def _script_hygiene_cases() -> list:
+    texts = script_files()
+    ours = [p for p in sorted(texts) if p.endswith(".py") and (p.startswith("scripts/") or p.startswith("build/stealth"))]
+    twice = ["%s: %s" % (p, n) for p in ours for n in twice_defined(texts[p])]
+    orphans = scripts_nothing_names(texts)
+    bad = {"scripts/used.py": "", "scripts/dead.sh": "", "scripts/lib.py": "", ".github/workflows/w.yml": "run: python scripts/used.py", "scripts/other.py": "import lib  # other.py"}
+    return [("scripts: no python file of scripts/ or build/stealth* defines a name twice (%d files; %s)" % (len(ours), "; ".join(twice) or "none"), bool(ours) and not twice),
+            ("scripts: every script of scripts/ is named by a workflow, a script or a build file (%s)" % (", ".join(orphans) or "all are"), not orphans),
+            ("scripts: a second def of a name is seen, a property with its setter and a def per branch are not", twice_defined("def f(): pass\ndef f(): pass\n") == ["f"]
+             and twice_defined("class C:\n    @property\n    def a(self): pass\n    @a.setter\n    def a(self, v): pass\nif 1:\n    def f(): pass\nelse:\n    def f(): pass\n") == []),
+            ("scripts: a script nothing names is seen, a named and an imported one are not", scripts_nothing_names(bad) == ["scripts/dead.sh", "scripts/other.py"])]
+
+
 def _cases() -> list:
     out = []
     doc = load("release.yml")
@@ -572,9 +632,9 @@ def _cases() -> list:
                 and holds_a_secret({"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.%s_X }}" % fetch_closed.KEY_ENV}}]}}})
                 and holds_a_secret({"on": {"workflow_call": {"secrets": {"OTHER": {"required": False}}}}, "x": "${{ secrets.OTHER }}"})))
     out.append(("checks: the job `tree` has a limit", 0 < tree.get("timeout-minutes", 0) <= 30))
-    out.append(("checks: the jobs the two rounds share, by name: rules, regressions-prove-linux and -windows (ci-14), churn (port-07), range-diff (series-02), rebuilds, noreply-identity, tree, and the three that give them their packages "
+    out.append(("checks: the jobs the two rounds share, by name: rules, regressions-prove-linux and -windows (ci-14), churn (port-07), ffmpeg-sources, range-diff (series-02), rebuilds, noreply-identity, tree, port-dry (port-09), and the three that give them their packages "
                 "(ci-03): py-deps-tools, core-ref, py-deps-core",
-                list(called["jobs"]) == ["py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "range-diff", "rebuilds", "noreply-identity", "tree", "main-titles", "floors"]))
+                list(called["jobs"]) == ["py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "ffmpeg-sources", "port-dry", "range-diff", "rebuilds", "noreply-identity", "tree", "main-titles", "floors"]))
     # The series rule «export commits are named export:» is judged in the job `noreply-identity` (its checkout, its range of the event), not in a job of its own.
     noreply_steps = called["jobs"]["noreply-identity"]["steps"]
     rule_steps = [st for st in noreply_steps if "export_commit_names.py" in str(st.get("run", ""))]
@@ -587,7 +647,7 @@ def _cases() -> list:
                 and not any("export_commit_names.py" in str(job.get("steps")) for name, job in called["jobs"].items() if name != "noreply-identity")))
     sparse = str(noreply_steps[0]["with"]["sparse-checkout"]).split()
     out.append(("export rule: the sparse checkout of the series holds the script and its classes (tools/export_paths.py) beside .github, in the same style, and still no tree",
-                sparse == ["/.github/", "/platform/ci/src/scripts/ci/export_commit_names.py", "/tools/export_paths.py"] and noreply_steps[0]["with"]["filter"] == "tree:0"
+                sparse == ["/.github/", "/platform/ci/src/scripts/ci/export_commit_names.py", "/platform/ci/src/scripts/ci/git_network.py", "/tools/export_paths.py"] and noreply_steps[0]["with"]["filter"] == "tree:0"
                 and noreply_steps[0]["with"]["fetch-depth"] == 0))
     out.append(("export rule: a pull request judges base..head, a push before..after (HEAD~1..HEAD when before is all zeros), a schedule or a dispatch what the ref adds to the default branch",
                 '$BASE_SHA..$HEAD_SHA' in rule_run and '$BEFORE..$AFTER' in rule_run and "0000000000000000000000000000000000000000" in rule_run
@@ -602,7 +662,7 @@ def _cases() -> list:
     out.append(("noreply judge: RED without the step that fetches the pinned main, with it after the judge, with another sha or ref, or with a SERIES_MAIN from elsewhere",
                 not pins_main_before_the_judge([st for st in noreply_steps if st is not pin_step])
                 and not pins_main_before_the_judge([st for st in noreply_steps if st is not pin_step] + [pin_step])
-                and not pins_main_before_the_judge([dict(pin_step, run='git fetch --no-tags origin "+main:refs/remotes/origin/main"') if st is pin_step else st for st in noreply_steps])
+                and not pins_main_before_the_judge([dict(pin_step, run=PIN_FETCH.replace("+$SERIES_MAIN:", "+main:")) if st is pin_step else st for st in noreply_steps])
                 and not pins_main_before_the_judge([dict(pin_step, env={"SERIES_MAIN": "main"}) if st is pin_step else st for st in noreply_steps])
                 and not pins_main_before_the_judge([dict(pin_step, env={"SERIES_MAIN": "${{ github.sha }}"}) if st is pin_step else st for st in noreply_steps])))
     out.append(("export rule: a script that is missing is an error, not a pass, and the rule is written beside the step",
@@ -862,6 +922,8 @@ def _cases() -> list:
     # ModuleNotFoundError, run 46606338186)
     import copy
 
+    import test_every_download_of_the_gate_has_a_limit_and_a_second_try as download_rule
+
     every = {p.name: load(p.name) for p in sorted(WORKFLOWS.glob("*.yml"))}
     real_sparse = sparse_script_problems(every)
     out.append(("sparse checkouts: every python script a job runs from a sparse checkout, and every module of the tree it imports (transitively), is in that checkout's list%s"
@@ -893,7 +955,9 @@ def _cases() -> list:
             deps_jobs = [n for n in need if str((wf_jobs.get(n) or {}).get("uses", "")) == "./.github/workflows/linux-deps.yml"]
             fetched = [st for st in job.get("steps", []) if "download-artifact" in str(st.get("uses", ""))
                        and str((st.get("with") or {}).get("name", "")) in ["${{ needs.%s.outputs.artifact }}" % n for n in deps_jobs]
-                       and str((st.get("with") or {}).get("path", "")) == "/tmp/linux-deps"]
+                       and str((st.get("with") or {}).get("path", "")) == "/tmp/linux-deps"
+                       # gate.yml downloads twice (the pair is held by the download rule): the first attempt is counted
+                       and not (wf_name == "gate.yml" and download_rule.is_second_attempt(st))]
             installing = [i for i, st in enumerate(job.get("steps", [])) if allowed[1] in str(st.get("run", ""))]
             out.append(("%s %s: its repository is the artifact of a linux-deps.yml job it needs, downloaded to /tmp/linux-deps before the install" % (wf_name, job_name),
                         len(deps_jobs) == 1 and len(fetched) == 1 and len(installing) == 1 and job["steps"].index(fetched[0]) < installing[0]))
@@ -909,8 +973,13 @@ def _cases() -> list:
     out.append(("linux-deps.yml: a root may be a name a package of the repository provides, the entry is per release of the image (not per build), "
                 "the closure is downloaded 8 at a time and every package of it is checked",
                 "Provides: (.*, )?$e" in deps_run and 'RELEASE="${ImageVersion%%.*}"' in deps_run and "$ImageVersion-$SHA" not in deps_run
-                and "Reverse Provides:" in deps_run and "not by one package" in deps_run and "xargs -n 20 -P 8 apt-get download -qq -o Acquire::Retries=5" in deps_run and "of the closure was not downloaded" in deps_run and "MB in $((T1 - T0)) s" in deps_run
+                and "Reverse Provides:" in deps_run and "not by one package" in deps_run and 'xargs -n 4 -P 8 bash "$RUNNER_TEMP/linux-deps-fetch.sh"' in deps_run and "of the closure was not downloaded" in deps_run and "MB in $((T1 - T0)) s" in deps_run
                 and load("linux-deps.yml")["jobs"]["debs"]["timeout-minutes"] == 20))
+    mute = unlimited_fetches(deps_run)
+    out.append(("linux-deps.yml: every command of it that reads the network has a time limit (%s)" % ("; ".join(mute) or "all of them"),
+                not mute and "--speed-time" in deps_run and "--max-time" in deps_run and "Not downloaded, package and address" in deps_run))
+    old_fetch = '( cd /tmp/linux-deps && echo "$REAL" | xargs -n 20 -P 8 apt-get download -qq -o Acquire::Retries=5 )\nsudo apt-get update -qq'
+    out.append(("linux-deps.yml: red on the download and the update with no time limit", len(unlimited_fetches(old_fetch)) == 2))
     out.append(("linux-deps.yml: the archive is read only when the entry of this image and list is missing",
                 all(st.get("if") == "steps.restore.outputs.cache-hit != 'true'" for st in deps_steps
                     if "apt-get" in str(st.get("run", "")) or str(st.get("uses", "")).startswith("actions/cache/save"))))
@@ -1276,7 +1345,7 @@ def _reuse_cases(doc) -> list:
 def cases() -> list:
     """The cases; a workflow that does not have what they read is a FAIL that names it, not a crash of the caller."""
     try:
-        return _cases()
+        return _cases() + _script_hygiene_cases()
     except (KeyError, IndexError, TypeError, AttributeError, StopIteration) as exc:
         return [("release checks: stopped on %s: %s (the workflow lacks what these cases read)" % (type(exc).__name__, exc), False)]
 

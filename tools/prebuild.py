@@ -43,7 +43,8 @@ renamed body that is allowed).
     13 HOST ENV READ    a read of the process environment (`std::env::var`, `std::env::var_os`, `.with_env(`, `from_env(`, `getenv(`,
                         `PR_GetEnv(`) in gfx/wgpu_bindings/src/*.rs or under dom/webgpu of the head, in a file of Mozilla's (a file of
                         ours, Stealth* or stealth_*, is where the engine decides what the read answers); a line that calls a
-                        Stealth-named function or carries a STEALTH-HOOK marker is not a read
+                        Stealth-named function or carries a STEALTH-HOOK marker is not a read; neither is a read of a `WGPU_*` variable
+                        (`.with_env(`, `env::var_os("WGPU_..."`): the core takes that family out of the engine's environment at launch
     14 MIRRORS          a region of Mozilla's code that a file of ours copies on purpose (tools/mirror-ledger.json) changed at the tag (its sha), moved
                         (the lines our STEALTH-MIRROR comment cites), lost its function or an anchor, or our marker is gone from the head
     15 NICER CONFIG     a unit of ours (outside dom/media/webrtc/transport/third_party/) that includes a header of nICEr without
@@ -64,6 +65,7 @@ from __future__ import annotations
 import argparse
 import bisect
 import difflib
+import hashlib
 import json
 import os
 import re
@@ -83,6 +85,7 @@ C_EXT = {"cpp", "cc", "cxx", "c", "h", "hpp", "mm", "m"}
 C_SOURCE_EXT = {"cpp", "cc", "cxx", "c", "mm"}
 JS_EXT = {"js", "mjs", "jsm", "jsx"}
 RS_EXT = {"rs"}
+IDL_EXT = {"idl", "webidl"}
 HEADER_EXT = {"h", "hpp"}
 KEYWORDS = {"return", "else", "new", "delete", "case", "throw", "co_return", "co_yield", "co_await", "goto",
             "sizeof", "and", "or", "not", "typeof", "do", "if", "while", "for", "switch", "using", "typedef"}
@@ -774,7 +777,7 @@ class CppScan:
         if not b:
             return []
         s = self.clean[self.stmt_start(b[0]):b[0]]
-        m = re.search(r"((?:~?\w+\s*(?:<[^<>]*>)?\s*::\s*)+)~?\w+\s*\(", s)
+        m = re.search(r"((?:~?\w+\s*(?:<[^<>]*>\s*)?::\s*)+)~?\w+\s*\(", s)
         return [x for x in re.findall(r"\w+", m.group(1))] if m else []
 
 
@@ -920,9 +923,19 @@ class BuildIndex:
             if t and re.search(r"(?<![\w.\-])" + re.escape(rel) + pat_tail, t):
                 return (d + "/" if d else "") + "moz.build"
             if not d:
-                return None
+                return self._named_from_the_root(path)
             rel = base_of(d) + "/" + rel
             d = dir_of(d)
+
+    def _named_from_the_root(self, path: str):
+        """A build file of the series anywhere in the tree (a sibling directory, not a parent) that names the file by
+        its path from the root of the source, quoted: "/third_party/..."."""
+        quoted = re.compile(r"[\"']/" + re.escape(path) + r"[\"']")
+        for p in sorted(set(self.proj.own) | set(self.proj.mozilla)):
+            if base_of(p) == "moz.build" or p.endswith(".mozbuild"):
+                if quoted.search(self.proj.read(p) or ""):
+                    return p
+        return None
 
     def included_by_source(self, path: str) -> bool:
         """A file that another file of ours, or a Mozilla file the head changes, #includes (the C++ include, or the
@@ -1634,10 +1647,21 @@ def check_restored(proj: Project) -> list:
     for n in proj.tag.contains_names(maybe):
         del uses[n]
     own = set(proj.own)
+    idls = [blank_for(q, t) for q in list(proj.own) + list(proj.mozilla)
+            if q not in restored and ext_of(q) in IDL_EXT and (t := proj.read(q))]
+    # A script of ours that is not a test can also bring a name to life: a test only fakes what the product is meant to have.
+    scripts = [t for q, t in texts.items() if q in own and ext_of(q) in JS_EXT and not {"test", "tests"} & set(q.split("/")[:-1])]
     for n, files in sorted(uses.items()):
         pat = re.compile(r"\b(?:class|struct|enum|union|namespace|using|typedef)\s+(?:\w+\s+)*%(n)s\b|#\s*define\s+%(n)s\b|"
                          r"(?:^|[\s*&>~:])%(n)s\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?[;{]|"
                          r"[\w>*&]\s+%(n)s\s*(?:=[^=]|;|\[|\{)|\b(?:function|const|let|var|fn)\s+%(n)s\b" % {"n": re.escape(n)}, re.M)
+        idl = re.compile(r"\b(?:interface|dictionary|enum|callback|namespace)\s+(?:(?:interface|mixin)\s+)?%(n)s\b(?=\s*[:{=])|"
+                         r"\battribute\s+[^;()]*?\b%(n)s\s*;" % {"n": re.escape(n)})
+        # A field of our own messages: an object key given a number, which only a literal that builds an object can do (a destructuring
+        # cannot bind to a number, and `{name: x.name}` only passes on what somebody else wrote). It gives a name to scripts, never to C++.
+        made = re.compile(r"[{,]\s*%(n)s\s*:\s*-?\d" % {"n": re.escape(n)})
+        if any(idl.search(t) for t in idls) or all(ext_of(q) in JS_EXT for q in files) and any(made.search(t) for t in scripts):
+            continue
         if any(pat.search(texts[q]) for q in files):
             continue                      # a file of the head defines it (a file of ours, or a line of ours in a Mozilla file: a
                                           # member or a local a hook declares; the tag has no such name): the old hunk's declaration
@@ -1650,6 +1674,22 @@ def check_restored(proj: Project) -> list:
 
 
 # ============================================================================================ 6. our files
+
+#: The files of media/ffvpx that are byte for byte FFmpeg's: one "sha256, path, path in FFmpeg" per line (rule G19).
+FFMPEG_UNCHANGED_LIST = "media/ffvpx/stealth_ffmpeg_sources.sha256"
+
+
+def unchanged_ffmpeg_files(tree: Tree) -> set:
+    """The paths FFMPEG_UNCHANGED_LIST names whose bytes have, now, the sha256 it writes: the list alone is not trusted."""
+    out = set()
+    for line in (tree.read(FFMPEG_UNCHANGED_LIST) or "").splitlines():
+        cells = line.split()
+        if len(cells) != 3 or line.startswith("#"):
+            continue
+        data = tree.read_bytes(cells[1])
+        if data is not None and hashlib.sha256(data).hexdigest() == cells[0]:
+            out.add(cells[1])
+    return out
 
 def check_our_files(proj: Project, tree_path: str | None = None) -> list:
     out = []
@@ -1685,8 +1725,10 @@ def check_our_files(proj: Project, tree_path: str | None = None) -> list:
     for p in own:
         if ext_of(p) in C_EXT | JS_EXT | RS_EXT and base_of(p) not in ("lib.rs", "mod.rs", "main.rs", "build.rs"):
             by.setdefault(base_of(p), []).append(p)
+    ffmpeg = unchanged_ffmpeg_files(proj.head)
     for b, ps in sorted(by.items()):
-        if len(ps) > 1 and any(proj.in_scope(p) for p in ps):
+        if len(ps) > 1 and any(proj.in_scope(p) for p in ps) and not all(p in ffmpeg for p in ps):
+            ps = sorted(ps, key=lambda p: p not in ffmpeg)     # the file the message keeps is FFmpeg's, when there is one
             out.append(Finding.failed(6, fail(ps[0], "rule G19: %d files of ours are named %s (%s)" % (len(ps), b, ", ".join(ps[1:])), "keep %s and rename each of the others (%s): `git mv` the file, under the same src/ directory, to a basename that no other file of ours has "
                  "(its directory's name in front of it), then change the moz.build, jar.mn, `mod` or #include line that names it" % (ps[0], ", ".join(ps[1:])), RULE_OWN)))
     # rule G68 (hook_contract.GETHBFACE_ALLOWED_FILE): a file of ours calls GetHBFace( only in the file that defines StealthHBFace
@@ -2202,6 +2244,10 @@ ENV_READ_FILES = (("gfx/wgpu_bindings/src/", False), ("dom/webgpu/", True))     
 ENV_READ = re.compile(r"\b(?:std::)?env::var(?:_os)?\s*\(|\.with_env\s*\(|\bfrom_env\s*\(|\bgetenv\s*\(|\bPR_GetEnv\s*\(")
 ENV_STEALTH_CALL = re.compile(r"\b(?:Stealth|stealth_)\w*\s*\(")
 ENV_OUR_FILE = re.compile(r"^(?:Stealth|stealth_)")
+# The core removes every WGPU_* variable from the engine's environment (invisible_core environment.HOST_FAMILIES, its test
+# test_the_wgpu_variables_of_the_host_do_not_reach_the_engine): wgpu's `with_env()` reads only that family, and so does a read
+# that names one of its variables, so neither can bring a value of the host in. Matched on the source line: the name is a string.
+ENV_REMOVED_AT_LAUNCH = re.compile(r'\.with_env\s*\(|\b(?:std::)?env::var(?:_os)?\s*\(\s*"WGPU_')
 
 
 def env_read_scope(path: str) -> bool:
@@ -2213,7 +2259,7 @@ def env_read_scope(path: str) -> bool:
 
 def env_read_sites(path: str, text: str) -> list:
     """[(line, source line)]: each read of the environment in `text` not on a line that calls a Stealth-named function or carries a
-    STEALTH-HOOK marker. Comments and strings are not read."""
+    STEALTH-HOOK marker. Comments and strings are not read; a read of a variable the core removes at launch is not listed."""
     clean = blank_for(path, text)
     starts = line_starts(text)
     lines = text.split("\n")
@@ -2225,6 +2271,8 @@ def env_read_sites(path: str, text: str) -> list:
             continue
         seen.add(ln)
         if hc.MARKER_RE.search(lines[ln - 1]) or ENV_STEALTH_CALL.search(clean_lines[ln - 1]):
+            continue
+        if ENV_REMOVED_AT_LAUNCH.match(lines[ln - 1], m.start() - starts[ln - 1]):
             continue
         out.append((ln, lines[ln - 1].strip()))
     return out
@@ -2249,6 +2297,20 @@ def check_mirrors(proj: Project) -> list:
     rows = mirrors.load_ledger(proj.series)
     proj.stats[14] = "%d mirrored regions" % len(rows)
     return [Finding.failed(14, f) for f in mirrors.check(proj.tag, proj.head, rows, proj.tag.name)]
+
+
+# ============================================================================================ 19. copies on the code
+def check_copy_blocks(proj: Project) -> list:
+    """mirror-01: a block of our files that is Mozilla's and no ledger row pins (tools/copy_blocks.py)."""
+    if proj.series is None or not (proj.series / "SERIES").is_file():
+        return []
+    import copy_blocks
+    import hooks_list
+    import mirrors
+    idioms = copy_blocks.load_idioms(proj.series)
+    proj.stats[19] = "%d declared idioms" % len(idioms)
+    return [Finding.failed(19, f) for f in copy_blocks.problems(proj.series, hooks_list.series_names(proj.series), proj.tag,
+                                                                mirrors.load_ledger(proj.series), idioms)]
 
 
 # ============================================================================================ 15. nICEr's definitions in our units
@@ -2781,16 +2843,72 @@ def check_gtest_member_init_order(proj: Project) -> list:
     return out
 
 
+# ============================================================================================ 18. real transactions given to the manager
+GIVES_TO_THE_MANAGER = re.compile(r"\bConnMgr\s*\(\s*\)\s*->\s*ProcessNewTransaction\s*\(\s*(\w+)|"
+                                  r"\bStealthConnectTargetPending\s*\(\s*gHttpHandler\s*->\s*ConnMgr\s*\(\s*\)\s*,\s*(\w+)")
+LOCAL_REQUEST_HEAD = re.compile(r"\bnsHttpRequestHead\s+\w+\s*[;,({=\[]")
+CLOSER_DECLARED = re.compile(r"\bClosedBeforeTheTestEnds\s+(\w+)")
+
+
+def gtest_given_transactions(path: str, text: str) -> tuple:
+    """(given, findings) for a gtest source: `given` counts the transactions a body gives to the real connection manager; a finding (line, name, what)
+    is one whose body declares a local nsHttpRequestHead, which the transaction holds by a weak pointer, or ends without the transaction closed:
+    neither `closes.Add(name)` on a ClosedBeforeTheTestEnds of the body nor `name->Close(`. A body is the outermost function that holds the call."""
+    c = blank_for(path, text)
+    braces = _braces(c)
+    starts = line_starts(text)
+    given, out = 0, []
+    for m in GIVES_TO_THE_MANAGER.finditer(c):
+        name = m.group(1) or m.group(2)
+        given += 1
+        k, top = _innermost(braces, m.start()), -1
+        while k >= 0:
+            if braces[k][2] == "body":
+                top = k
+            k = braces[k][4]
+        body = c[braces[top][0]:braces[top][1]] if top >= 0 else c
+        line = bisect.bisect_right(starts, m.start())
+        if LOCAL_REQUEST_HEAD.search(body):
+            out.append((line, name, "head"))
+        elif not (re.search(r"\b%s\s*->\s*Close\s*\(" % name, body)
+                  or any(re.search(r"\b%s\s*\.\s*Add\s*\(\s*%s\s*\)" % (closer, name), body) for closer in CLOSER_DECLARED.findall(body))):
+            out.append((line, name, "open"))
+    return given, out
+
+
+def check_gtest_given_transactions(proj: Project) -> list:
+    """Check 18: a gtest of ours that gives a real transaction to the connection manager keeps no local nsHttpRequestHead and ends with the
+    transaction closed: the manager and its connection hold the transaction after the body returns, and it reads its head when it reads the response."""
+    out, files, given = [], 0, 0
+    for p in _own_c_files(proj):
+        if not is_gtest_source(p):
+            continue
+        files += 1
+        n, found = gtest_given_transactions(p, proj.read(p) or "")
+        given += n
+        for line, name, what in found:
+            why = ("`%s` is given to the connection manager by a body that declares a local nsHttpRequestHead: the transaction holds its head by a weak "
+                   "pointer and can read it after the body has returned" % name) if what == "head" else (
+                   "`%s` is given to the connection manager and the body does not end with it closed: the socket thread can still work on it when the "
+                   "next test runs" % name)
+            out.append(Finding.failed(18, fail("%s:%d" % (p, line), why,
+                                               "make the head live as long as the process (a factory that owns it, not a local) and add the transaction "
+                                               "to a `ClosedBeforeTheTestEnds` of the body, or close it in the body", RULE_GTEST_WAIT)))
+    proj.stats[18] = "%d transactions given to the connection manager in %d gtest sources of ours, %d left open or with a local head" % (given, files, len(out))
+    return out
+
+
 # ============================================================================================ run
 CHECK_NAMES = {1: "hook link", 2: "rename consistency", 3: "Mozilla tokens untouched", 4: "mechanical equivalence",
                5: "restored files", 6: "our files built and unique", 7: "gtest suites", 8: "removed lines not more than the base",
                9: "binding headers exist", 10: "this from a const member", 11: "refcounted class on the stack",
                12: "no host GL read of a declared value", 13: "no host environment read in the WebGPU sources",
                14: "mirrored regions of Mozilla's code unchanged", 15: "nICEr's definitions in our units",
-               16: "no blocking wait on the main thread in our gtests", 17: "no member initializer reads a later member in our gtests"}
+               16: "no blocking wait on the main thread in our gtests", 17: "no member initializer reads a later member in our gtests",
+               18: "no real transaction left open or with a local head in our gtests", 19: "no undeclared block of Mozilla's code"}
 
 
-def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17), tree_path: str | None = None) -> dict:
+def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19), tree_path: str | None = None) -> dict:
     res = {"findings": [], "times": {}, "equivalence": [], "mozilla_lines": None}
     for n in checks:
         t0 = time.time()
@@ -2835,6 +2953,10 @@ def run(proj: Project, checks=(1, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 1
             f = check_gtest_main_thread_waits(proj)
         elif n == 17:
             f = check_gtest_member_init_order(proj)
+        elif n == 18:
+            f = check_gtest_given_transactions(proj)
+        elif n == 19:
+            f = check_copy_blocks(proj)
         else:
             f = check_gtest_suites(proj)
         res["findings"] += f
@@ -2894,7 +3016,7 @@ def main(argv=None) -> int:
     ap.add_argument("--series", type=Path, default=ROOT, help="the series repository whose HOOKS.json and MANIFEST.json to read")
     ap.add_argument("--folder", action="append", default=[], help="only the files of this series folder (repeatable)")
     ap.add_argument("--tree", help="a full checkout: also run its build/stealth_check_build_files.py (check 6)")
-    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17", help="which checks, e.g. 1,3 (8 is only run when asked for)")
+    ap.add_argument("--checks", default="1,2,3,4,5,6,7,9,10,11,12,13,14,15,16,17,18,19", help="which checks, e.g. 1,3 (8 is only run when asked for)")
     ap.add_argument("--json", type=Path, help="write the findings, the Mozilla lines and the per-file classes here")
     a = ap.parse_args(argv)
     if not a.source:

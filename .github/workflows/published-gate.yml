@@ -83,6 +83,7 @@ jobs:
           sparse-checkout: |
             /platform/ci/src/scripts/ci/published_gate.py
             /platform/ci/src/scripts/ci/main_pins.py
+            /platform/ci/src/scripts/ci/git_network.py
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: The mains this run reads, pinned once

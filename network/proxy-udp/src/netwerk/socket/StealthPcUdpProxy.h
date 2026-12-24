@@ -17,14 +17,36 @@ class nsIProxyInfo;
 namespace mozilla::net {
 
 class LoadInfoArgs;
+class nsProxyInfo;
 class WebrtcProxyConfig;
 
-// The proxy of a SOCKS5 answer, as the nsIProxyInfo of the lookup says it.
+// Is this proxy SOCKS5 ("socks" or "socks5")? The type alone, not whether it carries UDP. aProxyInfo is not null.
+bool StealthIsSocks5(nsProxyInfo* aProxyInfo);
+
+// A SOCKS5 proxy: what Firefox learns when it opens a SOCKS5 connection (nsSOCKSIOLayer.cpp) and what the lookup of a
+// PeerConnection answers. It is also the identity of a pool of UDP associations (nsSOCKSUDPIOLayer).
 struct PcUdpSocks5Info {
   nsCString mHost;
   int32_t mPort = 0;
   nsCString mUser;
   nsCString mPass;
+  bool operator==(const PcUdpSocks5Info& aOther) const {
+    return mPort == aOther.mPort && mHost == aOther.mHost && mUser == aOther.mUser && mPass == aOther.mPass;
+  }
+  // The identity as one string: two proxies are equal exactly when their strings are (every field is length-prefixed). In
+  // memory only, it holds the credentials: never logged.
+  nsCString ToString() const {
+    nsCString out;
+    out.AppendLiteral("socks5:");
+    for (const nsCString* field : {&mHost, &mUser, &mPass}) {
+      out.AppendInt(static_cast<uint64_t>(field->Length()));
+      out.Append(':');
+      out.Append(*field);
+      out.Append('|');
+    }
+    out.AppendInt(mPort);
+    return out;
+  }
 };
 
 /**

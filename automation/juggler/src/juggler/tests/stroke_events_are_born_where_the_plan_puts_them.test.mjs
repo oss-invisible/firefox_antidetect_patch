@@ -69,13 +69,14 @@ function world() {
   return w;
 }
 
+import { Services, TASK_HELPER, manualTasks } from './_task.mjs';
 const keySource = bodyOf(read('content/PageAgent.js'), 'async _dispatchKeyEvent(');
 const textSource = bodyOf(read('content/PageAgent.js'), 'async _insertText(');
 const base = {keyCode: 65, code: 'KeyA', key: 'a', repeat: false, location: 0};
 
 // The real key and insertText methods of the content agent, whose processor records what the engine would be told:
 // what was delivered, with the latency declared for it and the time of the test at which it was handed over.
-function agent(w) {
+function agent(w, services = Services) {
   const log = [];
   let declared = 0;
   const tip = {
@@ -86,7 +87,7 @@ function agent(w) {
   };
   class KeyboardEvent {}
   const frame = {textInputProcessor: () => tip, domWindow: () => ({KeyboardEvent, browsingContext: {top: {id: 7}}})};
-  const object = new Function('return {\n' + keySource + ',\n' + textSource + '\n};')();
+  const object = new Function('Services', 'return {\n' + [TASK_HELPER, keySource, textSource].join(',\n') + '\n};')(services);
   object._frameTree = {mainFrame: () => frame};
   object._inputGate = () => w.gate;
   return {object, log};
@@ -199,16 +200,24 @@ test('an event that would wait past the bound goes out at the deadline, born `la
   assert.equal(next.latency(), 30, 'born at the same birth, never before the previous one');
 });
 
-test('without stroke and at (a client that waits for the replies) the key is born as before, in the same turn', async () => {
+test('without stroke and at (a client that waits for the replies) the key is born as before, in the task of its command', async () => {
   for (const extra of [{}, {stroke: 's'}, {at: 5}, {stroke: 's', at: 'soon'}, {stroke: 's', at: NaN}]) {
     const w = world();
-    const {object, log} = agent(w);
-    const promise = key(object, {latency: 40, ...extra});
+    const q = manualTasks();
+    const {object, log} = agent(w, q.Services);
+    const sent = key(object, {latency: 40, ...extra});
+    assert.deepEqual(log, [], 'nothing before the task');
+    q.runOne();   // one task only: the key is delivered in it, with its latency
     assert.deepEqual(log.map(e => e.what + ':' + e.latency), ['keydown:40'], JSON.stringify(extra));
-    await promise;
+    assert.equal(q.tasks.length, 0);
+    await sent;
     // insertText too, when nothing before it waits
-    const text = object._insertText({text: 'é'});
+    const text = object._insertText({text: 'é', latency: 25});
+    assert.deepEqual(log.map(e => e.what), ['keydown'], 'nothing before the task');
+    q.runOne();
     assert.deepEqual(log.map(e => e.what), ['keydown', 'text:é']);
+    assert.equal(log[1].latency, 25, 'declared in the task that commits');
+    assert.equal(q.tasks.length, 0);
     await text;
     assert.equal(w.sleeping.length, 0);
   }
@@ -368,7 +377,9 @@ test('every input command enters the gate of its page before its first await, an
   const mouseCommand = bodyOf(handler, "async ['Page.dispatchMouseEvent'](");
   assert.ok(mouseCommand.indexOf('this._dispatchMouseEvent(') > 0 && mouseCommand.indexOf('this._dispatchMouseEvent(') < mouseCommand.lastIndexOf('ticket.release()'), 'the mouse command releases its ticket after all its work');
   // a key and a text commanded to the parent take their place after the mouse and the wheel that wait
-  assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /await this\._passInputGate\(\);/);
+  // a key enters with its stroke, and the instant of that stroke is what says who receives its release
+  assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /const born = await this\._passInputGate\(\{stroke, at, latency\}\);/);
+  assert.match(bodyOf(handler, 'async _passInputGate('), /const ticket = this\._inputGate\(\)\.enter\(options\);[\s\S]*return ticket\.born\(\);/);
   assert.match(bodyOf(handler, "async ['Page.insertText']("), /await this\._passInputGate\(\);/);
 });
 

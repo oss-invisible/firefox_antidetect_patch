@@ -14,16 +14,14 @@
   "dom/webgpu/StealthWebGPUDeclaration.cpp": "100644",
   "dom/webgpu/StealthWebGPUDeclaration.h": "100644",
   "gfx/tests/gtest/TestStealthWebGPUDeclaration.cpp": "100644",
-  "gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs": "100644",
-  "gfx/wgpu_bindings/src/stealth_webgpu_env.rs": "100644"
+  "gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs": "100644"
  },
  "sha256": {
-  "dom/webgpu/StealthAdaptLimitKey.inc.h": "a3f399ec031be8815bd603c2fb1021b946553cc81858770374a9b4d18f4cbfe1",
-  "dom/webgpu/StealthWebGPUDeclaration.cpp": "957cdfd83dfe52b94599cc3a1fdd323da2e024cd4f4c523d4995d14c4056c862",
-  "dom/webgpu/StealthWebGPUDeclaration.h": "e8cfbfcbdda7215c641c2669c90f745b010832d7acef44b49ce4949423f0d2e2",
-  "gfx/tests/gtest/TestStealthWebGPUDeclaration.cpp": "caf1484b279ecf329a9c9b563eaed3751cebd7a9d06c581d51dbf1d922d65a92",
-  "gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs": "68902b5c9a22b218cf2d7dc8ca5eb1862de26833b69eea7f38b988520ac21bd3",
-  "gfx/wgpu_bindings/src/stealth_webgpu_env.rs": "cb30e71ccc0e9484fa06745a5bbd723456beca034bc496b7d0c83d945412dad1"
+  "dom/webgpu/StealthAdaptLimitKey.inc.h": "b29f026939cdd662bbb8dbc57a84b52bb98f671fd3ed01612ee2ade842d2c743",
+  "dom/webgpu/StealthWebGPUDeclaration.cpp": "e7c71be87e316f67ae50bfac8d6ae43857b26acd9e9b48bdabc132525326b1d7",
+  "dom/webgpu/StealthWebGPUDeclaration.h": "9f7cf5f46e9eecc34fbe719e2fa30478f92d87832b74fea13f6644474af3163c",
+  "gfx/tests/gtest/TestStealthWebGPUDeclaration.cpp": "1db447ac6fdf40785ad2d790bc491ae388a41255cfc7ee2b31cafa887ee4afb7",
+  "gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs": "57a1c748a042f8d142e30adf9ffb2296b5e89dd25bd1ce7b14f4e6453f10a4a3"
  },
  "inventory": [
   {
@@ -117,7 +115,7 @@
     "dom.webgpu.external-texture.enabled",
     "zoom.stealth.fpp.hw_seed"
    ],
-   "added": 4,
+   "added": 3,
    "removed": 1,
    "hunks": 2,
    "inline_logic_lines": 2,
@@ -132,9 +130,9 @@
    "prefs": [
     "zoom.stealth.fpp.hw_seed"
    ],
-   "added": 8,
-   "removed": 2,
-   "hunks": 4,
+   "added": 5,
+   "removed": 1,
+   "hunks": 5,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "after the instance_flags statement of wgpu_server_new (with_env), and after the Windows compositor-LUID block of Message::RequestAdapter; each line declares, in its own block, the path module it calls",

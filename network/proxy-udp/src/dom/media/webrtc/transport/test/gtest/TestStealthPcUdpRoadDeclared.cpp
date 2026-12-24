@@ -9,7 +9,7 @@
 // (nr_stealth_exit_addrs_guard) then cannot say which exit the PeerConnection leaves by: it leaves the IPv6 host address out. Here: Juggler
 // declares the road (the nsIProxyInfo its filter gives a channel of that road, StealthPcUdpRoadDeclare); the PeerConnection made after it
 // has the kind AT ONCE, with no turn of the event loop, equal to what the old lookup gave for the same nsIProxyInfo (PcUdpProxy::KindFor);
-// the key of the deposit of the exit is the same whether it is written from the declaration or read from the PeerConnection; and a road
+// and a road
 // that was not declared is asked as it always was, with the gather waiting for the event that the kind is known (StealthIceGatherWait.h).
 //
 // Each case is red without the correction. The call that declares (StealthPcUdpRoadDeclare) does not exist in the old code, so none of them
@@ -21,8 +21,6 @@
 
 #include <memory>
 
-#include "StealthExitReflex.h"
-#include "StealthExitStun.h"
 #include "StealthIceGatherWait.h"
 #include "StealthPcUdpProxy.h"
 #include "StealthPcUdpRoad.h"
@@ -350,24 +348,6 @@ TEST(StealthPcUdpRoadDeclared, NoRecordIsNoProxyOnlyWhileTheProxyTypeIsTheEngine
   ASSERT_TRUE(proxy);
   EXPECT_EQ(PcUdpProxy::Kind::Resolving, proxy->GetKind()) << "no record under another proxy type was declared as no proxy";
   ASSERT_TRUE(SpinUntilKnown(proxy));
-}
-
-TEST(StealthPcUdpRoadDeclared, TheKeyOfTheDepositIsTheSameWhetherItIsWrittenFromTheDeclarationOrReadFromThePeerConnection)
-{
-  Scope scope;
-  nsCOMPtr<nsIProxyInfo> socks = InfoOf("socks", nsIProxyInfo::CARRIES_COHERENT_UDP, "alice", "s3cret");
-  ASSERT_TRUE(socks);
-  for (nsIProxyInfo* info : {socks.get(), static_cast<nsIProxyInfo*>(nullptr)}) {
-    Declare(false, 0, true, info);
-    RefPtr<PcUdpProxy> proxy = ProxyOfAPeerConnection(0);
-    ASSERT_TRUE(proxy);
-    nsCString written;
-    nsCString read;
-    // What the observation of the exit keys the address by, and what the PeerConnection reads it by.
-    ASSERT_TRUE(StealthExitKeyOfPlan(StealthExitPlanOf(info, true), &written));
-    ASSERT_TRUE(StealthExitKeyOfProxy(proxy, &read)) << "the PeerConnection has no exit: its kind is not known";
-    EXPECT_EQ(written, read) << (info ? "a SOCKS5 relay" : "the direct road");
-  }
 }
 
 TEST(StealthPcUdpRoadDeclared, AGatherThatStartsBeforeTheKindIsKnownWaitsForTheEventAndStartsOnceAfterIt)

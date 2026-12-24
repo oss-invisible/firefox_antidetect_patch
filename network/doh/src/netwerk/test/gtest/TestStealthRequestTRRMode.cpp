@@ -8,10 +8,12 @@
 // candidate's gtest filter runs. The tests use the scope and Mozilla's public API only, never a line of a hook.
 
 #include "StealthRequestTRRMode.h"
+#include "StealthTRRWarm.h"
 #include "TRRService.h"
 #include "gtest/gtest.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/gtest/MozAssertions.h"
 #include "nsCOMPtr.h"
 #include "nsContentUtils.h"
@@ -164,7 +166,7 @@ TEST(TestStealthRequestTRRMode, AChannelOfTheSessionReadsTheModeTRROnlyInsideIts
 {
   CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
@@ -187,7 +189,7 @@ TEST(TestStealthRequestTRRMode, AChannelOfAContextWithoutAProxyReadsTheGlobalMod
 {
   CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
@@ -209,7 +211,7 @@ TEST(TestStealthRequestTRRMode, NestedScopesGiveTheModeOfTheInnermostAndTheOuter
 {
   CStringPrefRestorer proxied("network.trr.stealth.roads");
   PrefRestorer globalMode("network.trr.mode");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
   ASSERT_TRUE(dns);
@@ -243,7 +245,7 @@ TEST(TestStealthRequestTRRMode, TheTimeoutOfTheDoHRequestOfARecordOfTheSessionIs
   PrefRestorer timeout("network.trr.request_timeout_ms");
   PrefRestorer timeoutTRROnly("network.trr.request_timeout_mode_trronly_ms");
   BoolPrefRestorer strict("network.trr.strict_native_fallback");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_ms", 1111), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_mode_trronly_ms", 2222), NS_OK);
@@ -277,7 +279,7 @@ TEST(TestStealthRequestTRRMode, ARecordThatIsNotTheSessionsAndNoScopeKeepTheTime
   PrefRestorer timeout("network.trr.request_timeout_ms");
   PrefRestorer timeoutTRROnly("network.trr.request_timeout_mode_trronly_ms");
   BoolPrefRestorer strict("network.trr.strict_native_fallback");
-  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,port80,v4,v6:2001:db8::1"_ns), NS_OK);
+  ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_NATIVEONLY)), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_ms", 1111), NS_OK);
   ASSERT_EQ(Preferences::SetUint("network.trr.request_timeout_mode_trronly_ms", 2222), NS_OK);
@@ -302,4 +304,40 @@ TEST(TestStealthRequestTRRMode, ARecordThatIsNotTheSessionsAndNoScopeKeepTheTime
     EXPECT_EQ(service->GetRequestTimeout(), 1111u) << "a null record took the TRR_ONLY timeout";
   }
   EXPECT_EQ(service->GetRequestTimeout(), 1111u) << "with no scope the timeout is not the global one";
+}
+
+// The hosts file of the machine and the road of a lookup. The names of the file are put in the list as TRRService::ReadEtcHostsFile
+// puts them. A lookup of a road with a proxy asks for TRR only, and its name goes to the proxy: the file does not count for it. Every
+// other lookup follows Mozilla's rule, also when the user set the global mode to TRR only.
+TEST(TestStealthRequestTRRMode, ANameOfTheHostsFileIsNotExcludedForALookupOfARoadWithAProxy)
+{
+  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get());
+  StealthTRRWarmAccess::AddHostsName(TRRService::Get(), "proxied.hosts-entry.test"_ns);
+  EXPECT_FALSE(TRRService::Get()->IsExcludedFromTRR("proxied.hosts-entry.test"_ns, nsIRequest::TRR_ONLY_MODE));
+  EXPECT_FALSE(TRRService::Get()->IsExcludedFromTRR("under.proxied.hosts-entry.test"_ns, nsIRequest::TRR_ONLY_MODE));
+}
+
+TEST(TestStealthRequestTRRMode, ANameOfTheHostsFileIsExcludedForADirectLookup)
+{
+  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get());
+  EXPECT_TRUE(mozilla::StaticPrefs::network_trr_exclude_etc_hosts()) << "the hosts file of the machine is not read";
+  StealthTRRWarmAccess::AddHostsName(TRRService::Get(), "direct.hosts-entry.test"_ns);
+  EXPECT_TRUE(TRRService::Get()->IsExcludedFromTRR("direct.hosts-entry.test"_ns, nsIRequest::TRR_DISABLED_MODE));
+  EXPECT_TRUE(TRRService::Get()->IsExcludedFromTRR("direct.hosts-entry.test"_ns, nsIRequest::TRR_DEFAULT_MODE));
+}
+
+TEST(TestStealthRequestTRRMode, ANameOfTheHostsFileIsExcludedWhenTheUserSetTheGlobalModeToTrrOnly)
+{
+  PrefRestorer globalMode("network.trr.mode");
+  nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+  ASSERT_TRUE(dns);
+  ASSERT_TRUE(TRRService::Get());
+  ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRRONLY)), NS_OK);
+  ASSERT_EQ(ModeOf(dns), static_cast<uint32_t>(nsIDNSService::MODE_TRRONLY));
+  StealthTRRWarmAccess::AddHostsName(TRRService::Get(), "user-mode.hosts-entry.test"_ns);
+  EXPECT_TRUE(TRRService::Get()->IsExcludedFromTRR("user-mode.hosts-entry.test"_ns, nsIRequest::TRR_DEFAULT_MODE));
 }

@@ -49,24 +49,17 @@
   "function": "nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,",
   "kind": "add",
   "form": "guard",
-  "line": "  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED;  // STEALTH-HOOK(network/ipv6-literal)",
-  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+  "line": "  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_CONNECTION_REFUSED, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/ipv6-literal)",
+  "test": "gtest:StealthDeclaredNetwork.ARefusedIPv6PeerLeavesNothingOfTheAttempt",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51562933794"
  },
  {
-  "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
-  "function": "",
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "nsresult HttpConnectionUDP::Activate(nsAHttpTransaction* trans, uint32_t caps,",
   "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthIPv6Literal.h\"  // STEALTH-HOOK(network/ipv6-literal)",
-  "test": "gtest:StealthSessionUdpProxy.TheLayerConnectsToTheProxyOfThePeerConnection"
- },
- {
-  "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
-  "function": "PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    status = StealthHopConnect(this, fd->lower->methods->connect)(fd->lower, &prProxy, mTimeout);  // STEALTH-HOOK(network/ipv6-literal)",
-  "removed": "    status = fd->lower->methods->connect(fd->lower, &prProxy, mTimeout);",
-  "test": "gtest:StealthDeclaredNetwork.AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheProxyHop"
+  "form": "guard",
+  "line": "  if (StealthUdpRefusedActivate(mConnInfo, !!mHttp3Session, mErrorBeforeConnect, trans)) return NS_OK;  // STEALTH-HOOK(network/ipv6-literal)",
+  "test": "gtest:StealthDeclaredNetwork.ARefusedIPv6PeerLeavesNothingOfTheAttempt",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51431255117"
  }
 ]

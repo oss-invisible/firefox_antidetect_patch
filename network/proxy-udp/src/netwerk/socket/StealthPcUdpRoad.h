@@ -50,6 +50,10 @@ void StealthPcUdpRoadKeep(bool aForContext, uint32_t aUserContextId, PcUdpRoadSt
 // that of the launch. Already known (never Resolving). Null when nothing is declared for it (the caller asks the lookup). Any thread.
 already_AddRefed<PcUdpProxy> StealthPcUdpRoadOf(uint32_t aUserContextId);
 
+// The limit the service of Juggler gives that last resort: the time nICEr's STUN client takes, with its default schedule
+// (100 ms, factor 2, 7 transmits, a final wait of 16 timeouts: 100+200+400+800+1600+3200+4800), to give up on a silent server.
+constexpr uint32_t kStealthPcUdpRoadLastResortMs = 11100;
+
 // Parent process, main thread: declare the road of the launch (aForContext false, aHasOwn true) or of a context. aHasOwn false is a
 // context with no proxy of its own: its entry is removed and it takes the road of the launch. aProxy is what the filter of Juggler gives a
 // channel of the lookup of the road ("https://stun.invalid/"), null when no record applies: that is no proxy (Direct) when the proxy type
@@ -57,9 +61,7 @@ already_AddRefed<PcUdpProxy> StealthPcUdpRoadOf(uint32_t aUserContextId);
 // The kind is computed here (PcUdpProxy::KindFor) and kept in this process when it makes the ICE sockets, else sent to the socket process
 // (a rejection of the message is an answer, like for an exit). The promise is resolved, never rejected: with true when the process that
 // makes the ICE sockets has it, false when the message was lost or aGuardMs, the last resort for a process that never answers (it does
-// not start, it dies), ended the wait. That limit is the same last resort already accepted for the observation of the exit (the end of
-// nICEr's STUN client, StealthExitStunLimitMs): a rejection of the message already resolves the promise, and the wait for this promise
-// and the wait for the exit are in the same Promise.all of the command, so the limit adds no wait.
+// not start, it dies), ended the wait. A rejection of the message already resolves the promise, so the limit is reached only then.
 RefPtr<GenericPromise> StealthPcUdpRoadDeclare(bool aForContext, uint32_t aUserContextId, bool aHasOwn, nsIProxyInfo* aProxy,
                                                uint32_t aGuardMs);
 

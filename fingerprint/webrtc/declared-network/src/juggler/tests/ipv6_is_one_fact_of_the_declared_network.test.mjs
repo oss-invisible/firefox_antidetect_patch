@@ -126,12 +126,11 @@ test('the fact of the exit is read at the sockets, each by the context of its ow
   assert.match(read('netwerk/base/StealthIPv6Literal.cpp'), /StealthContextHasIPv6\(aTransport->mOriginAttributes\.mUserContextId\)/);
   // UDP: the connection's own attributes.
   assert.match(read('netwerk/base/StealthIPv6Literal.cpp'), /StealthContextHasIPv6\(info->GetOriginAttributes\(\)\.mUserContextId\)/);
-  // DNS: a lookup asks for the family its caller gave (retail: A and AAAA). The function the two hooks call writes the flags only
-  // and never *aAf; the function that narrowed the family does not exist.
+  // DNS: a lookup asks for the family its caller gave (retail: A and AAAA). The function the two hooks call takes and returns flags
+  // only; the function that narrowed the family does not exist.
   const dns = read('netwerk/dns/StealthSessionResolver.cpp');
-  const apply = body(dns, 'void StealthApplySessionFlags(const nsACString& aHost,');
-  assert.match(apply, /\*aFlags = StealthFlagsFollowSession\(aHost, aAttrs, \*aFlags\);/);
-  assert.doesNotMatch(apply, /\*aAf\s*=|StealthContextHasIPv6|StealthLookupFamily/);
+  const apply = body(dns, 'nsIDNSService::DNSFlags StealthFlagsFollowSession(');
+  assert.doesNotMatch(apply, /StealthContextHasIPv6|StealthLookupFamily/);
   // The one reading of the fact in the resolver orders the record a lookup of the session finishes with, the IPv4 addresses first on
   // an exit with no IPv6, as the resolver of the OS of a retail on such a network orders its answer (RFC 6724). Source of this
   // expectation: the design of the pm, disegno-pm.md, «h3peer RIVISTO dal pm, alla nascita», point 1. Nowhere else in the file.
@@ -144,14 +143,14 @@ test('the fact of the exit is read at the sockets, each by the context of its ow
   assert.doesNotMatch(read('netwerk/dns/nsHostResolver.cpp'), /StealthLookupFamily|StealthContextHasIPv6/);
 });
 
-test('the gtests run the table of the fact, of the connect, of the UDP peer and of the lookup that keeps its family', () => {
+test('the gtests run the table of the fact, of the connect, of the UDP peer and of the lookup of a context without IPv6', () => {
   const lit = read('netwerk/test/gtest/TestStealthIPv6Literal.cpp');
   assert.match(lit, /TEST\(StealthDeclaredNetwork, TheConnectFailsWithTheRealErrorAndSendsNothing\)/);
   assert.match(lit, /TEST\(StealthDeclaredNetwork, AnHttp3PeerOnIPv6IsRefusedWhenTheExitHasNoIPv6\)/);
   const fact = read('netwerk/test/gtest/TestStealthExitFamily.cpp');
   assert.match(fact, /TEST\(StealthDeclaredNetwork, TheExitOfAContextIsTheProxysOrTheLaunchs\)/);
   const res = read('netwerk/test/gtest/TestStealthSessionResolver.cpp');
-  assert.match(res, /TEST\(TestStealthSessionResolver, AStandardLookupOfAContextWithoutIPv6KeepsItsFamily\)/);
+  assert.match(res, /TEST\(TestStealthSessionResolver, ALookupOfAContextWithoutIPv6IsDoHOnlyLikeAnyOther\)/);
   assert.doesNotMatch(res, /StealthLookupFamily|TheFamilyOfALookupIsTheExitsWhenItHasNoIPv6|TheHookGivesTheFamilyOfTheContextsExit/);
   // The candidate runs every suite of tools/gtest-suites.json, which the series' `check` holds to every suite the source defines.
 });

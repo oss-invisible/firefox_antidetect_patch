@@ -96,7 +96,9 @@ on:
         description: >
           objects: the compile-only candidate. Each leg compiles the objects of every
           directory the series touches (all the errors of all of them, in the summary)
-          and stops: no link, no package, no gtests, no gate. Only a candidate on a
+          and stops: no link. link: the same, then the build of the browser up to the
+          link of its binaries and libraries, with the same configuration as a whole
+          run, and stops. Neither packages, runs gtests or gates. Only a candidate on a
           latitude/* branch; the plan refuses it anywhere else. Empty: the whole run.
         type: string
         default: ''
@@ -180,7 +182,7 @@ jobs:
         id: last_release
         run: |
           set -e
-          LAST=$(git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}" 'refs/tags/firefox-*' \
+          LAST=$(python3 .series/platform/ci/src/scripts/ci/git_network.py git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}" 'refs/tags/firefox-*' \
             | sed 's#.*refs/tags/firefox-##' | grep -E '^[0-9]+$' | sort -n | tail -1)
           [ -n "$LAST" ] || { echo "ERROR: no firefox-N tag in ${GITHUB_REPOSITORY}: the number of the next engine is unknown"; exit 1; }
           echo "last_release=$LAST" | tee -a "$GITHUB_OUTPUT"
@@ -297,7 +299,7 @@ jobs:
           sparse-checkout: |
             tools
             docs/decisions
-      - name: The wrapper at the commit of this run (its tests and scripts)
+      - name: The wrapper at the commit of this run (its tests and scripts, and what its rounds run)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/playwright
@@ -307,9 +309,11 @@ jobs:
           sparse-checkout: |
             tests
             scripts
+            ci
+            .github/workflows
           token: ${{ github.token }}
           persist-credentials: false
-      - name: Every wrapper test a hook names is in the wrapper
+      - name: Every wrapper test the series names is in the wrapper and a round runs it
         shell: bash
         run: |
           TOOL=.series-main/tools/hooks_list.py
@@ -965,12 +969,12 @@ jobs:
         id: objects
         timeout-minutes: 60
         # A whole candidate never loses a leg to this step: it reports in the summary and the real build runs next (its errors would be the same).
-        # Only the compile-only run (stop_after=objects) fails on an error, which is all it is for. continue-on-error covers a crash of the step itself.
+        # Only a run that stops early (stop_after) fails on an error, which is all it is for. continue-on-error covers a crash of the step itself.
         # continue-on-error: a compile step, not a test (it lists compile errors in the summary; the build after it reports the same errors)
-        continue-on-error: ${{ needs.plan.outputs.stop_after != 'objects' }}
+        continue-on-error: ${{ needs.plan.outputs.stop_after == '' }}
         shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         env:
-          STRICT: ${{ needs.plan.outputs.stop_after == 'objects' && '--strict' || '' }}
+          STRICT: ${{ needs.plan.outputs.stop_after != '' && '--strict' || '' }}
         run: python3 scripts/ci objects --upstream .series/UPSTREAM.json $STRICT
 
       - name: Build
@@ -1293,7 +1297,7 @@ jobs:
       # Packaging per family (scripts/ci/package_linux.sh, package_win.sh):
       # the same gates, the archive layout each platform ships.
       - name: Package + validate
-        if: needs.plan.outputs.stop_after != 'objects'
+        if: needs.plan.outputs.stop_after == ''
         shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
         env:
           ASSET: ${{ matrix.asset }}
@@ -1307,7 +1311,7 @@ jobs:
         run: python3 scripts/ci phase package -- bash scripts/ci/package_${{ matrix.family }}.sh
 
       - name: Upload build artifact
-        if: needs.plan.outputs.stop_after != 'objects'
+        if: needs.plan.outputs.stop_after == ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         id: upload_3
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
@@ -1318,7 +1322,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Upload build artifact (second attempt)
-        if: needs.plan.outputs.stop_after != 'objects' && steps.upload_3.outcome == 'failure'
+        if: needs.plan.outputs.stop_after == '' && steps.upload_3.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: asset-${{ matrix.leg }}
@@ -1333,7 +1337,7 @@ jobs:
       # was thrown away with the runner and the answer to "which flags does the
       # engine ship with" had to be pieced together from the mozconfig.
       - name: Build configuration
-        if: needs.plan.outputs.stop_after != 'objects'
+        if: needs.plan.outputs.stop_after == ''
         run: |
           set -e
           mkdir -p buildconfig
@@ -1347,7 +1351,7 @@ jobs:
                   print("%s = %s" % (key, out["substs"][key]))
           PY
       - name: Upload build configuration
-        if: needs.plan.outputs.stop_after != 'objects'
+        if: needs.plan.outputs.stop_after == ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         id: upload_4
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
@@ -1358,7 +1362,7 @@ jobs:
           if-no-files-found: error
           retention-days: 90
       - name: Upload build configuration (second attempt)
-        if: needs.plan.outputs.stop_after != 'objects' && steps.upload_4.outcome == 'failure'
+        if: needs.plan.outputs.stop_after == '' && steps.upload_4.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: buildconfig-${{ matrix.leg }}
@@ -1373,7 +1377,7 @@ jobs:
       # separate artifact, never part of the asset (gate.yml takes asset-* only; publish.yml publishes
       # the symbols of a release beside the archives, never inside them).
       - name: Crash symbols (never shipped)
-        if: needs.plan.outputs.stop_after != 'objects'
+        if: needs.plan.outputs.stop_after == ''
         # A ceiling of its own: in run 40593659072 this step recompiled Rust
         # (621 crates, 35 minutes against 2 the run before) and nothing bounded
         # it below the job's 350.
@@ -1391,7 +1395,7 @@ jobs:
           mv obj-rel/dist/*.crashreporter-symbols.zip symbols/
           ls -la symbols/
       - name: The crash symbols describe the shipped binaries
-        if: needs.plan.outputs.stop_after != 'objects'
+        if: needs.plan.outputs.stop_after == ''
         # Run 40593659072 uploaded symbols for a xul.dll it did not ship: its
         # symbols step relinked xul after the package was made, and the archive
         # named 3E2BB500 for a binary that shipped as 030D79D8. Nothing said so;
@@ -1399,7 +1403,7 @@ jobs:
         shell: bash
         run: python3 scripts/ci symbols-match --package "out/${{ matrix.asset }}" --symbols symbols/*.zip
       - name: Upload crash symbols
-        if: needs.plan.outputs.stop_after != 'objects'
+        if: needs.plan.outputs.stop_after == ''
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         id: upload_5
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
@@ -1414,7 +1418,7 @@ jobs:
           # on a republish a few weeks later: 30 days.
           retention-days: ${{ needs.plan.outputs.kind == 'release' && 30 || 2 }}
       - name: Upload crash symbols (second attempt)
-        if: needs.plan.outputs.stop_after != 'objects' && steps.upload_5.outcome == 'failure'
+        if: needs.plan.outputs.stop_after == '' && steps.upload_5.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: symbols-${{ matrix.leg }}
@@ -1423,7 +1427,7 @@ jobs:
           retention-days: ${{ needs.plan.outputs.kind == 'release' && 30 || 2 }}
           overwrite: true
 
-      # The engine's own tests, of every run that links (the plan's gtests; no input): the stealth hooks each have one (StealthStartupCache, the bundled-font and own-binary rules)
+      # The engine's own tests, of every run that links (the plan's gtests; no input): the stealth hooks each have one (the bundled-font and own-binary rules)
       # and nothing else runs them. They run in the jobs gtest-linux and gtest-cross, on GitHub's runners, from the binaries this job builds (the step below).
       # The leg only compiles, on both legs: a hosted job runs what it built.
       - name: The leg - its gtest binaries, for a job on GitHub's runners
@@ -1621,14 +1625,14 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # THE UBUNTU PACKAGES OF gtest-linux (xvfb with its recommends, gdb), from Ubuntu's archive once per runner image and list (linux-deps.yml), never by the leg.
+  # THE UBUNTU PACKAGES OF gtest-linux (xvfb with its recommends, gdb, and libavcodec60: the libavcodec of the system that StealthBundledCodecs asks), from Ubuntu's archive once per runner image and list (linux-deps.yml), never by the leg.
   # No `needs`: it starts with the run, long before the legs' build is done, and its entry is almost always in the cache.
   linux-deps-gtest:
     name: linux-deps-gtest
     uses: ./.github/workflows/linux-deps.yml
     with:
       name: gtest
-      packages: xvfb gdb
+      packages: xvfb gdb libavcodec60
 
   # The Linux leg's gtests, as `mach gtest` ran them on the green candidate
   # (scripts/ci/gtest_run.py), and always running for the reason gtest-cross does:
@@ -1804,8 +1808,8 @@ jobs:
     # was the first to run the gate at all). The run is red if either is red; the publish needs both.
     # The checks green too: the build no longer waits for them, so the gate does (it used to, through the py-deps jobs). The checks end before a build does, so it costs no time.
     needs: [plan, checks, build]
-    # A compile-only run (stop_after=objects) has no binary to judge, and a red-on-old run gates nothing.
-    if: needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old'
+    # A run that stops early (stop_after) has no package to judge, and a red-on-old run gates nothing.
+    if: needs.plan.outputs.stop_after == '' && needs.plan.outputs.kind != 'red-on-old'
     permissions: { actions: read, contents: read }
     uses: ./.github/workflows/gate.yml
     with:
@@ -1847,9 +1851,9 @@ jobs:
   # skipped ancestor of the publish in a run that builds: the publish says so itself (always(), and the result of each of its needs), as it must.
   hook-tests-judge:
     needs: [plan, checks, build, gate, gtest-cross, gtest-linux, junit-py]
-    # A compile-only run has no binary and no results; a run whose build failed has no gate to read (the run is red for the build); a red-on-old run has no gate and no judge.
+    # A run that stops early has no package and no results; a run whose build failed has no gate to read (the run is red for the build); a red-on-old run has no gate and no judge.
     # The checks green: the build no longer waits for them, so the verdict does.
-    if: always() && needs.plan.result == 'success' && needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old' && needs.build.result == 'success' && needs.checks.result == 'success'
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.stop_after == '' && needs.plan.outputs.kind != 'red-on-old' && needs.build.result == 'success' && needs.checks.result == 'success'
     permissions: { actions: read, contents: read }
     uses: ./.github/workflows/hook-tests-judge.yml
     with:

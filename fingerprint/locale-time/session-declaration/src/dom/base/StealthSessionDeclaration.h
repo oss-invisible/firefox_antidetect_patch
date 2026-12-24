@@ -156,19 +156,6 @@ void SetRealmDeclaredLocale(JS::Realm* aRealm, const nsACString& aLanguage);
 void StealthSetRealmLocaleOverride(JS::Realm* aRealm, const char* aLanguage);
 
 /**
- * `aTime` exploded as the local time of a page in `aDocument`, with
- * `tm_params` filled: UTC when resistFingerprinting asks for it, else the
- * declared zone's wall clock at that instant (daylight saving included),
- * computed with ICU. It replaces PR_ExplodeTime with PR_LocalTimeParameters,
- * the C runtime's local time, which on Windows is the host's whatever `TZ`
- * says ([B339]), for document.lastModified and EXSLT's date:date-time; that
- * path remains only when nothing is declared. A zone ICU does not know is
- * exploded as UTC, never as the host's. Main thread only.
- */
-void ExplodeLocalTime(PRTime aTime, const Document* aDocument,
-                      PRExplodedTime* aExploded);
-
-/**
  * What Document::GetFormattedTimeString (document.lastModified) and EXSLT's
  * date:date-time() call in place of PR_ExplodeTime, with the parameters Mozilla
  * chose: PR_GMTParameters (resistFingerprinting asks for UTC) is exploded as
@@ -289,11 +276,30 @@ void StealthAnnounceLanguageChange(BrowsingContext* aTop,
  * BiDi does for its own. The page sees nothing: the sandboxes are ours, and the
  * notification is sent after the realms of the page have been moved.
  * Main thread only.
+ *
+ * When the field held a value and `aResolved` is another one, each of the two
+ * first moves the windows that a script can still read and the walk of the tree
+ * does not reach (a removed or navigated frame, a closed popup): their realm
+ * takes the value, and a discarded top takes it in its field.
  */
 void StealthAnnounceDeclaredTimezone(BrowsingContext* aTop,
+                                     const nsString& aOldValue,
                                      const nsString& aResolved);
 void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
+                                     const nsCString& aOldValue,
                                      const nsCString& aResolved);
+
+// What BrowsingContext::DidSet(LanguageOverride) says once its realms, caches
+// and workers hold the new list: StealthAnnounceDeclaredLanguage, then
+// StealthAnnounceLanguageChange, in that order, so that the sandboxes of the
+// automation have moved when the page hears the event. Main thread only.
+void StealthAnnounceLanguageOfTheContext(BrowsingContext* aTop,
+                                         const nsCString& aOldValue,
+                                         const nsCString& aResolved);
+
+// How many times StealthAnnounceDeclaredTimezone and
+// StealthAnnounceDeclaredLanguage have walked those windows (the gtest).
+uint32_t StealthKeptWindowWalksForTests();
 
 // Computes the document's language again; when it changed and the document is
 // already styled, flushes its font cache and restyles it, as a change of

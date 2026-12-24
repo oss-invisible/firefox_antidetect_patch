@@ -6,7 +6,7 @@ Start with `python tools/engine.py` (no argument): it prints the state of the se
 
 `OLD` is `mozilla_tag` in `UPSTREAM.json`, `NEW` the target tag (the commands below read them as shell variables, `OLD=FIREFOX_...`). `<source>` is the source repository (`--source`, or the environment variable `FIREFOX_SOURCE`). Commands run in the root of this repository. `<R>` is the number of the engine release: the last published `firefox-<R-1>` plus one. It counts our releases, not Firefox versions.
 
-Rules behind it: [port-01](decisions/port-01-one-run.md), [port-02](decisions/port-02-stable-retail-of-the-target.md), [port-03](decisions/port-03-births-ledger.md), [hook-02](decisions/hook-02-shape-and-contract.md), [backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md), [port-07](decisions/port-07-quiet-anchors.md), [mirror-01](decisions/mirror-01-copied-mozilla-glue.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md), [series-01](decisions/series-01-export-is-the-only-writer.md), [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md), [hook-04](decisions/hook-04-one-test-per-hook.md), [ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md). The hook forms are in [STRUCTURE.md](STRUCTURE.md).
+Rules behind it: [port-01](decisions/port-01-one-run.md), [port-02](decisions/port-02-stable-retail-of-the-target.md), [port-03](decisions/port-03-births-ledger.md), [hook-02](decisions/hook-02-shape-and-contract.md), [backport-01](decisions/backport-01-upstream-code-as-is.md), [port-04](decisions/port-04-backport-as-commits.md), [port-07](decisions/port-07-quiet-anchors.md), [port-09](decisions/port-09-the-next-port-runs-dry.md), [port-10](decisions/port-10-the-shape-is-argued.md), [mirror-01](decisions/mirror-01-copied-mozilla-glue.md), [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md), [series-01](decisions/series-01-export-is-the-only-writer.md), [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md), [hook-04](decisions/hook-04-one-test-per-hook.md), [ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md). The hook forms are in [STRUCTURE.md](STRUCTURE.md).
 
 ## What can break, and what tells you
 
@@ -18,7 +18,7 @@ Rules behind it: [port-01](decisions/port-01-one-run.md), [port-02](decisions/po
 | Vendored backports (`third_party/rust/`) | Mozilla vendors another revision, or regenerated a checksum | `check` (the vendored revision is no longer in the patch; job `rules` of `checks.yml`), then `port`, which replays the commits |
 | Behaviour | A hook applies and compiles, but the value is now born somewhere else | The hook's own test, which has a negative control (`HOOKS.json`, rule [hook-04](decisions/hook-04-one-test-per-hook.md)) |
 | Network births | Mozilla added a place that creates a request, or changed the context handling around one | `births.py`: NEW, CHANGED, MOVED, GONE. It runs on GitHub, in the step `The birth points of a request, against the ledger` of the job `rebuilds` of `checks.yml`, and at the end of `port` on the PC |
-| Mirrored code | Mozilla changed, moved or removed a region that a file of ours copies (the rollup glue of `nsWindow::DealWithPopups`) | `mirrors.py` (prebuild check 14: it runs on GitHub, in the step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.yml`; `port` runs it at the end on the PC): reread the region at the tag, update our copy and the range its `STEALTH-MIRROR` comment cites, then run `mirrors.py --accept` on the PC ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)) |
+| Mirrored code | Mozilla changed, moved or removed a region that a file of ours copies (every row of `tools/mirror-ledger.json`) | `mirrors.py` (prebuild check 14: it runs on GitHub, in the step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.yml`; `port` runs it at the end on the PC): reread the region at the tag, update our copy, then run `mirrors.py --accept` on the PC ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)) |
 | Values pinned to the old retail | The retail of the new version gives another value | The re-measure of step 10, and the retail parity checks of the build |
 
 ## 1. Choose the tag
@@ -33,6 +33,8 @@ git -C <source> fetch --depth 1 <mozilla_repository> refs/tags/$NEW:refs/tags/$N
 
 `port` needs git 2.40 or later (`git merge-tree --write-tree --merge-base`).
 
+**The next release is measured before it is chosen.** `tools/next-tag.json` pins it and lists the folders that do not merge onto it; the job `port-dry` of `checks.yml` keeps that list true on every pull request and candidate ([port-09](decisions/port-09-the-next-port-runs-dry.md)). The port to the pinned tag pins the release after it in the same change.
+
 ## 2. Measure before changing anything
 
 ```
@@ -42,6 +44,8 @@ python tools/engine.py drift --to $NEW --source <source>
 Run it on the PC: it reads the source repository.
 
 It prints one line per file we patch that Mozilla changed between the two tags (`changed`, `DELETED by Mozilla`, `added`; the folders that patch it in parentheses), then `N of our M patched Mozilla files changed between OLD and NEW`. Only those files can conflict. It reads the `inventory` of the MANIFEST.json files, so it does not see a Mozilla function our own code calls: step 6 does.
+
+`python tools/engine.py numbers` prints what the port has to replay, against the previous release tag (`--since` for another): hooks, lines added and removed in Mozilla files, Mozilla files, exceptions, anchors `deferred` and `only-place`.
 
 ## 3. Port: one run, every conflict
 
@@ -53,6 +57,7 @@ Run it on the PC: it writes the port branch in the source repository. The births
 
 - It applies the series on `OLD`, then replays each folder in the order of `SERIES` on `NEW` with a three-way merge (`git merge-tree`, the old layer as the base). A conflicted folder still gets its commit, titled `<folder> (CONFLICT: <files>)`, with markers in the files, and the run goes on.
 - The result is the branch `port/<NEW>` in `<source>`: one commit per folder. `--head <branch>` names it otherwise. A branch that exists is refused unless you pass `--force`, which rebuilds it (its commits are lost).
+- A file whose conflicts are additions only is resolved by itself: every line of the base is still there, in order, both in Mozilla's side and in ours, and the result is Mozilla's plus our lines (moz.build lists stay sorted). It prints `RESOLVED <folder> (additions only): <files>`; read those in the diff of the branch. A line of Mozilla's changed or removed where we add is never resolved. The last word on what is left is `by hand: N folder(s): ...`.
 - It prints `CONFLICT <folder>: <files>` per conflict and a total: `N folders moved from OLD to NEW, N clean, N with conflicts (N files)`.
 - A backport of a Mozilla commit whose change the tag already holds is printed as `FAIL <folder>: the tag NEW already contains the backport of <file> (commit <sha>): take the backport out of the series`. Take it out in step 4.
 - Before it merges anything it stops when a folder's `FOLDER.json` has a `fixed_in` at or before `NEW` ([series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md)). Review each folder first (its `upstream` is the bug): drop it (remove its change on the source branch; `export` removes the folder with its `FOLDER.json`) or rebase it onto Mozilla's fix and change or delete its `fixed_in`; then run `port` again.
@@ -124,7 +129,7 @@ The step `Pre-build static checks (prebuild)` of the job `rebuilds` of `checks.y
 | 9 binding headers | Every `mozilla/dom/<X>Binding.h` that a file of ours or a hook line includes is generated by a `.webidl` file of the tree; the fix names the header of the webidl that declares the interface |
 | 10 this from a const member | A hook line inside a const member function does not pass `this` to a function of ours whose parameter is a non-const pointer or reference; a case the text does not show is a NOTE naming the hook |
 | 11 refcounted on the stack | A file or test of ours does not build a refcounted class (`NS_INLINE_DECL_REFCOUNTING`, `NS_DECL_ISUPPORTS`, a private or protected destructor) on the stack: `RefPtr<T> x = new T(...)` or `MakeRefPtr<T>(...)` |
-| 14 mirrors | Each region of `tools/mirror-ledger.json` is as the ledger pins it at the tag, our file has its `STEALTH-MIRROR(<id>)` marker, and the comment of the marker cites the lines the tag has |
+| 14 mirrors | Each region of `tools/mirror-ledger.json` is as the ledger pins it at the tag, our file has its `STEALTH-MIRROR(<id>)` marker, and the comment of the marker cites no line numbers |
 
 Checks 4, 5 and 8 (`--base`) compare the head with a branch on the same tag, the form of a rework between two exports. Across two tags they would list everything Mozilla changed, so leave `--base` out. Fix a FAIL in our own files; the hook stays one line.
 
@@ -157,6 +162,8 @@ gh workflow run release.yml --ref latitude/<name> -f kind=candidate -f stop_afte
 ```
 
 Both legs (Linux and Windows x86_64) compile the objects of every directory the series touches, then stop: no link, no package, no gtest, no gate. All the errors of all the directories come out in one run, listed by file in the summary. Fix each error in our files; if a hook is the cause, in its form, never by adding lines to it. Push again; a newer push cancels the older run.
+
+A port that adds or removes library sources, `moz.build` entries, symbols or assembly (new tag or not) is tried with `-f stop_after=link`: the same, then the browser's build up to the link of its binaries and libraries, where a missing symbol or a bad relocation shows ([ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md)).
 
 ## 9. The core of the new version
 

@@ -232,6 +232,17 @@ def test_the_fake_world_gives_the_same_zip_bytes_whatever_the_clock_says():
         assert a == b, "%s: the zip is %d bytes at one instant and %d at another 10 s on, and the first byte that differs is at %s" % (path, len(a), len(b), differ)
 
 
+def test_no_test_of_the_scripts_dates_a_zip_member_by_the_clock():
+    """`writestr(<str name>, data)` stamps the member with the time of the moment, so no test here calls writestr: their archives come from zip_fixture.zipped. Read as syntax, from
+    every test_*.py of this folder; zip_fixture itself is the one place that writes a member, with a ZipInfo of a fixed date."""
+    found = []
+    for path in sorted(HERE.glob("test_*.py")):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), path.name)):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "writestr":
+                found.append("%s:%d" % (path.name, node.lineno))
+    assert not found, "writestr in a test (build the archive with zip_fixture.zipped): %s" % ", ".join(found)
+
+
 def test_the_api_is_read_by_the_whole_list_or_by_name_and_every_attempt_of_a_job():
     world = World()
     fake = world.fake()

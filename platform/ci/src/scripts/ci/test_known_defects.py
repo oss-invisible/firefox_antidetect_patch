@@ -187,7 +187,7 @@ def scenario(folder: Path, judge, thread="FSBroker", report="whole", status=-11,
         def __init__(self, args, cwd=None, env=None, preexec_fn=None):
             self.env = env
 
-        def wait(self):
+        def wait(self, timeout=None):
             target = Path(self.env["GTEST_OUTPUT"][5:])
             if report == "whole":
                 target.write_text(json.dumps({"tests": 1, "failures": 0, "disabled": 0}), encoding="utf-8")
