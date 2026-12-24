@@ -264,15 +264,6 @@
  },
  {
   "file": "netwerk/base/nsUDPSocket.h",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"nsIProxyInfo.h\"  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthSessionUdpProxy.AnHttp3SocketGoesByTheSocks5ProxyOfItsConnection",
-  "why": "registration of the header of the member's parameter; without it the gtest and the product do not compile"
- },
- {
-  "file": "netwerk/base/nsUDPSocket.h",
   "function": "class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {",
   "kind": "add",
   "form": "member",
