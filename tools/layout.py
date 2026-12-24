@@ -39,6 +39,7 @@ FEATURES = {
     "script-cache-adopt-written": "platform/script-cache",
     "startup-cache-foreground-writes": "platform/startup-cache",
     "wr-shared-fonts-cleared-with-namespace": "platform/webrender-memory",
+    "platform-breach-list": "platform/breach-list",
     "untrusted-modules-own-binaries": "platform/untrusted-modules",
     "gfx-feature-status-declared": "platform/declaration-gate",
     "windows-version-declared": "platform/windows-version",

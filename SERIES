@@ -1,6 +1,7 @@
 platform/backports/fontconfig-face-index
 platform/backports/glean-init-shutdown-race
 platform/backports/tls-handshake-done-priority
+platform/breach-list
 platform/build-config
 platform/build-tools
 platform/ci

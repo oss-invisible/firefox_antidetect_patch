@@ -215,7 +215,7 @@ const IDENTITY_NAME = 'JUGGLER ';
 const PROCESS_EXIT_WAIT_MS = 3000;
 const PROCESS_KILL_WAIT_MS = 2000;
 const PROCESS_POLL_MS = 20;
-// A safety bound on the wait for a window's "activate", not a pace: the 5 s of every wait on the page's input (PageHandler).
+// A safety bound on the wait for a window's "activate", not a pace: the 5 s of a wait that only delays an input (PageHandler).
 // A window whose activation never comes (a window manager that refuses the focus) is not waited for again.
 const ACTIVATION_WAIT_MS = 5000;
 const windowsThatSayNoActivation = new WeakSet();

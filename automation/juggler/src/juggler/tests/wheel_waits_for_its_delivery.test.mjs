@@ -63,17 +63,17 @@ test('what is waited for resolves the wait, and nothing is left behind', async (
   const waiting = object._awaitBounded(new Promise(r => { resolve = r; }), 'the wheel event');
   resolve();
   assert.equal(await waiting, 'done');
-  assert.equal(timers.pending.size, 0, 'the 5 s timer is cleared');
+  assert.equal(timers.pending.size, 0, 'the timer is cleared');
   assert.equal(listeners.length, 0, 'the dialog listener is removed');
 });
 
-test('five seconds without it is an error that names what did not happen', async () => {
+test('thirty seconds without it, the time a client gives an action, is an error that names what did not happen', async () => {
   const timers = fakeTimers();
   const {object} = bounded({timers});
   const waiting = object._awaitBounded(new Promise(() => {}), 'the wheel event');
-  assert.equal([...timers.pending][0].ms, 5000);
+  assert.equal([...timers.pending][0].ms, 30000);
   timers.fire();
-  await assert.rejects(waiting, /the page did not handle the wheel event within 5 s/);
+  await assert.rejects(waiting, /the page did not handle the wheel event within 30 s/);
 });
 
 test('a dialog ends the wait, open already or opening', async () => {

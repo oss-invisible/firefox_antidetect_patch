@@ -371,6 +371,7 @@
  "toolkit/components/geolocation/moz.build|fingerprint/geolocation/no-host-provider": 4,
  "toolkit/components/nimbus/ExperimentAPI.sys.mjs|automation/first-page-after-nimbus": 1,
  "toolkit/components/parentalcontrols/nsParentalControlsServiceWin.cpp|network/doh": 3,
+ "toolkit/components/passwordmgr/BreachAlertsData.sys.mjs|platform/breach-list": 2,
  "toolkit/components/pictureinpicture/PictureInPicture.sys.mjs|fingerprint/screen-window/geometry": 3,
  "toolkit/components/telemetry/app/TelemetrySend.sys.mjs|stillborn/telemetry": 4,
  "toolkit/components/telemetry/moz.build|stillborn/telemetry": 2,

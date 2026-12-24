@@ -2441,7 +2441,7 @@ export class PageHandler {
     const handled = press?.handled;
     if (handled) {
       try {
-        await this._awaitBounded(handled, 'the press of this release');
+        await this._awaitBounded(handled, 'the press of this release', {ms: 5000});
       } catch (e) {
         const what = 'the press of this release was not handled by the page within 5 s, the release goes on';
         dump(`WARNING: ${what}
@@ -2473,13 +2473,13 @@ export class PageHandler {
   }
 
   /**
-   * `promise` bounded, as every wait on the page's input: 5 seconds, and an error when they pass (`what` did not
-   * happen: saying "done" would bring the defect back silently); a dialog ends the wait, because the process that
-   * would answer is inside it, and so does a dialog already open; a page that closes ends it too, because nothing
-   * answers for it any more. Resolves to 'dialog' for a dialog, to 'closed' for a page that is gone, else to 'done'. A wait that only delays an input, never confirms it, passes `throwOnExpiry: false` and
-   * gets 'expired' back instead: the input still goes.
+   * `promise` bounded, as every wait on the page's input. A wait that confirms an input is an error when it expires (`what` did not happen: saying "done" would bring the defect back
+   * silently), and it lasts as long as a client gives an action by default, 30 seconds: the time only tells an input that was lost from a page that answers, and on a loaded machine a page answers
+   * late (thirty pages opened at once on four cores: up to 3.4 s, and one click of them went past the 5 s this was). A wait that only delays an input, never confirms it, passes
+   * `throwOnExpiry: false`, lasts 5 seconds and gets 'expired' back instead: the input still goes. A dialog ends the wait, because the process that would answer is inside it, and so does a
+   * dialog already open; a page that closes ends it too, because nothing answers for it any more. Resolves to 'dialog' for a dialog, to 'closed' for a page that is gone, else to 'done'.
    */
-  async _awaitBounded(promise, what, {throwOnExpiry = true} = {}) {
+  async _awaitBounded(promise, what, {throwOnExpiry = true, ms = throwOnExpiry ? 30000 : 5000} = {}) {
     if (this._pageTarget.dialogs().length)
       return 'dialog';
     if (this._disposed)
@@ -2492,7 +2492,7 @@ export class PageHandler {
       offs.push(helper.on(this._pageTarget, PageTarget.Events.DialogOpened, resolve));
     });
     let timer;
-    const expired = new Promise(resolve => { timer = setTimeout(() => resolve('expired'), 5000); });
+    const expired = new Promise(resolve => { timer = setTimeout(() => resolve('expired'), ms); });
     try {
       const outcome = await Promise.race([
         promise.then(() => 'done'),
@@ -2501,7 +2501,7 @@ export class PageHandler {
         expired,
       ]);
       if (outcome === 'expired' && throwOnExpiry)
-        throw new Error('the page did not handle ' + what + ' within 5 s');
+        throw new Error('the page did not handle ' + what + ' within ' + ms / 1000 + ' s');
       return outcome;
     } finally {
       clearTimeout(timer);
@@ -2513,7 +2513,7 @@ export class PageHandler {
   // A navigation to a page whose previous document stays in the back/forward cache keeps painting that document until
   // the new one is painted, and until then a point of the screen goes to the process of the OLD page: the input is lost.
   // A gesture waits, once for each frameLoader of a document of the top, for the document to say that it painted: an event, never a time. A
-  // navigation or a close ends the wait (the content says so), a dialog too, and it has the bound of every input wait.
+  // navigation or a close ends the wait (the content says so), a dialog too, and it has the bound of a wait that only delays an input.
   // It only delays the gesture: at the bound, or in a window that does not paint, the gesture goes (its own wait says if
   // it was lost) and the frameLoader is not seen painted, so the next gesture asks again.
   // A document still loading takes input as it does while it loads, and keys do not come here: they do not hit test.
