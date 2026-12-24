@@ -900,5 +900,16 @@
   "decided_by": "the pm, budget approved 2026-12-24",
   "date": "2026-12-24",
   "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations"
+ },
+ {
+  "file": "dom/media/webrtc/transport/mdns_service/src/lib.rs",
+  "from": 1,
+  "to": 2,
+  "folder": "fingerprint/webrtc/declared-network",
+  "reason": "on the loopback the mDNS responder speaks in a group of its own: the line that sets the group it sends to is one wrap of Mozilla's address",
+  "decided_by": "pm",
+  "date": "2026-12-24",
+  "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group",
+  "budget": "removed"
  }
 ]

@@ -108,14 +108,12 @@ Every hook is one line with the marker, in a form of the contract; the explanati
   needs `mProxyConfig` first, a declared exception), and the lookup started where the `Private` is made: Mozilla's `new Private({aProxyConfig})` inside
   `net::StealthPcUdpProxyOf(aProxyConfig, <it>)` in the initialiser of `mPrivate` (a wrap of the expression, netwerk/socket; it starts the lookup on the new `Private`
   and hands it back, and the lookup has to start before the first socket of the gather asks for the proxy).
-- `dom/media/webrtc/transport/nr_socket_prsock.{h,cpp}`: the NrSocket takes the proxy config of its PeerConnection (`NrSocket(config)` is an added constructor, Mozilla's default
-  one is as Mozilla wrote it, and `friend struct StealthNrSocketAccess` gives our functions its fields); Mozilla's `new NrSocket()` inside `StealthNrSocketOf(config, new NrSocket())` in `CreateSocket` (parent and socket process, two wraps); `StealthUdpProxyAttachRefused(fd_, mProxyConfig)` in `create`
+- `dom/media/webrtc/transport/nr_socket_prsock.{h,cpp}`: the NrSocket has the proxy config of its PeerConnection (the member `mProxyConfig`); Mozilla's two
+  `new NrSocket()` in `CreateSocket` (parent and socket process) are `new StealthNrSocket(config)`, the class of fingerprint/webrtc/declared-network,
+  whose constructor sets it; `StealthUdpProxyAttachRefused(fd_, mProxyConfig)` in `create`
   right after the socket is opened (the layer is pushed before options and bind; a refused layer is R_INTERNAL: the socket must not exist); `StealthPRBind` for Mozilla's
   `PR_Bind` (a call wrap: the bind with its test seam, and the birth of the socket after a bind that worked); and `if (config) ABORT(R_REJECTED);` in the content-process
-  branch of `CreateSocket` (a UDP socket of a PeerConnection made there would go out direct; the socket is made where the proxy is known and the layer can go on). The file also
-  carries the hooks of fingerprint/webrtc/declared-network, one line each, calling `nr_stealth_network.{h,cpp}` with the private fields (`my_addr_`, `stealth_own_port_`): the
-  bind address, the port that is not available, the declared address kept, the attach and its test seam, the release of the own port, and the own-peer rewrite of the destination
-  in `sendto` and of the source in `recvfrom` (pure additions; the bodies of those two functions are Mozilla's).
+  branch of `CreateSocket` (a UDP socket of a PeerConnection made there would go out direct; the socket is made where the proxy is known and the layer can go on).
 - `netwerk/base/nsUDPSocket.{h,cpp}`: the include of `nsIProxyInfo.h`, the declaration of `SetSocksProxy` (the override of the method of `nsIUDPSocket`), the member `mSocksProxy` and the three hooks of
   `InitWithAddress` and `GetFileDescriptor`, calls into `nsSOCKSUDPIOLayer.h` with the field of the socket (`StealthSocksUdpLayerFailed` after the open, `StealthSocksUdpBorn` after the bind,
   `StealthSocksUdpHasNoHandle` after the assertion of `GetFileDescriptor`); `nsUDPSocket::SetSocksProxy` is defined in `netwerk/socket/StealthPcUdpProxy.cpp`; `StealthHttp3Socks.cpp` calls it on the socket
@@ -165,8 +163,10 @@ Every hook is one line with the marker, in a form of the contract; the explanati
 
 ## Shape
 
-chosen: hooks=70 files=32 removed=12 conflicts=0; keep setSocksProxy out of nsIUDPSocket.idl and cast to nsUDPSocket in our code: hooks=68 files=31 removed=12 conflicts=0; why the cast is not safe by type, so the interface method is what guarantees that the object receiving the proxy has it.
+chosen: hooks=69 files=32 removed=12 conflicts=0; keep setSocksProxy out of nsIUDPSocket.idl and cast to nsUDPSocket in our code: hooks=67 files=31 removed=12 conflicts=0; our proxy config written into NrSocket through a friend: hooks=70 files=32 removed=12 conflicts=0; why the cast is not safe by type, and the two `new` lines make our class without a friend.
 
-The other shape drops the two lines of netwerk/base/nsIUDPSocket.idl and declares the method on nsUDPSocket only. nsIUDPSocket has a
+The first other shape drops the two lines of netwerk/base/nsIUDPSocket.idl and declares the method on nsUDPSocket only. nsIUDPSocket has a
 second implementation in Firefox, Http3ConnectUDPStream (netwerk/protocol/http/Http3ConnectUDPStream.h), and HttpConnectionUDP::InitCommon
-holds the socket as nsIUDPSocket: a static_cast to nsUDPSocket is right only while no caller reaches it with the tunnel stream.
+holds the socket as nsIUDPSocket: a static_cast to nsUDPSocket is right only while no caller reaches it with the tunnel stream. The two
+`new` lines of `NrSocketBase::CreateSocket` are shared with fingerprint/webrtc/declared-network, one hook each: its class takes the proxy
+config in its constructor.

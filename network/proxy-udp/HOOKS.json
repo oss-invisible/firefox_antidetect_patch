@@ -142,8 +142,8 @@
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
   "function": "int NrSocketBase::CreateSocket(",
   "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    *sock = StealthNrSocketOf(config, new NrSocket());  // STEALTH-HOOK(network/proxy-udp)",
+  "form": "wrap-call",
+  "line": "    *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
   "removed": "    *sock = new NrSocket();",
   "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer"
  },
@@ -151,8 +151,8 @@
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
   "function": "int NrSocketBase::CreateSocket(",
   "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "      *sock = StealthNrSocketOf(config, new NrSocket());  // STEALTH-HOOK(network/proxy-udp)",
+  "form": "wrap-call",
+  "line": "      *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
   "removed": "      *sock = new NrSocket();",
   "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer"
  },
@@ -172,14 +172,6 @@
   "kind": "add",
   "form": "member",
   "line": "  std::shared_ptr<NrSocketProxyConfig> mProxyConfig;  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.h",
-  "function": "class NrSocket : public NrSocketBase, public nsASocketHandler {",
-  "kind": "add",
-  "form": "member",
-  "line": "  friend struct StealthNrSocketAccess;  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer"
  },
  {

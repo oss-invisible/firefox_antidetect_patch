@@ -1722,55 +1722,6 @@
   "text": "StealthTcpSocketBorn(this, &prAddr); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
  },
  {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|3ef0abe5c5dc",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "if (StealthBindPortNotAvailable()) ABORT(R_ALREADY); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
- },
- {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|589e4e923f04",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "if ((r = StealthDeclaredAddressKept(&my_addr_, addr, nr_praddr_to_transport_addr(&naddr, &my_addr_, addr->protocol, 1)))"
- },
- {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|9e1ce58364a1",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "StealthSocketAttached(&my_addr_, &stealth_own_port_, addr, rv); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
- },
- {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|fa482e71b692",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "if (StealthBindAddress(addr, &naddr)) ABORT(R_INTERNAL); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
- },
- {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|fcbd673d878a",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "if (StealthSocketAttachRefusedForTests(addr)) ABORT(R_INTERNAL); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
- },
- {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags,|deebb50d0ac6",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "StealthOwnPeerFromKernel(&my_addr_, from); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
- },
- {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::sendto(const void* msg, size_t len, int flags,|e71194ab2215",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "to = StealthOwnPeerToKernel(&my_addr_, to); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
- },
- {
   "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nricectx.cpp|void nr_ice_compute_codeword(char* buf, int len, char* codeword) {|edb7c0ee8954",
   "rule": "C22",
   "folder": "fingerprint/webrtc/declared-network",
@@ -2238,20 +2189,6 @@
   "folder": "network/proxy-udp",
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
   "text": "if (config) ABORT(R_REJECTED); // STEALTH-HOOK(network/proxy-udp)"
- },
- {
-  "key": "C22|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocketBase::CreateSocket(|bbdaca2cb893",
-  "rule": "C22",
-  "folder": "network/proxy-udp",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "*sock = StealthNrSocketOf(config, new NrSocket()); // STEALTH-HOOK(network/proxy-udp)"
- },
- {
-  "key": "C22|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocketBase::CreateSocket(|d4cb51c68af2",
-  "rule": "C22",
-  "folder": "network/proxy-udp",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "*sock = StealthNrSocketOf(config, new NrSocket()); // STEALTH-HOOK(network/proxy-udp) #2"
  },
  {
   "key": "C22|network/proxy-udp|dom/media/webrtc/transport/nricectx.cpp|nsresult NrIceCtx::StartGathering(bool default_route_only,|9956e9963bdc",

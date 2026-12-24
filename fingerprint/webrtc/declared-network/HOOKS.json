@@ -80,6 +80,15 @@
   "why": "one wrap of the loop's expression sets the multicast interface as the list goes into Mozilla's join loop (kind rewrite, form wrap-expression); the second hook after the loop is gone"
  },
  {
+  "file": "dom/media/webrtc/transport/mdns_service/src/lib.rs",
+  "function": "impl MDNSService {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "            let mdns_addr = stealth_interface::stealth_group_of(&socket, std::net::SocketAddr::from(([224, 0, 0, 251], port)));  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "removed": "            let mdns_addr = std::net::SocketAddr::from(([224, 0, 0, 251], port));",
+  "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group"
+ },
+ {
   "file": "dom/media/webrtc/transport/moz.build",
   "function": "include(\"/tools/fuzzing/libfuzzer-config.mozbuild\")",
   "kind": "add",
@@ -92,92 +101,7 @@
   "function": "nrappkit copyright:",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"nr_stealth_network.h\"    // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthBindAddress(addr, &naddr)) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "if ((r = nr_transport_addr_to_praddr(addr, &naddr))) ABORT(r);",
-  "why": "naddr is the intermediate value that the family, the bind and the later GetSockName of Mozilla use"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "    if (StealthBindPortNotAvailable()) ABORT(R_ALREADY);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "the `if (status != PR_SUCCESS) {` of the bind in NrSocket::create",
-  "why": "the condition is the NSPR error that Mozilla bind left, read before Mozilla logs and aborts"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    if ((r = StealthDeclaredAddressKept(&my_addr_, addr, nr_praddr_to_transport_addr(&naddr, &my_addr_, addr->protocol, 1))))  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "removed": "    if ((r = nr_praddr_to_transport_addr(&naddr, &my_addr_, addr->protocol, 1)))",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthSocketAttachRefusedForTests(addr)) ABORT(R_INTERNAL);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "// Finally, register with the STS",
-  "why": "the position, right before the attach, is the point of the test"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::create(nr_transport_addr* addr) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthSocketAttached(&my_addr_, &stealth_own_port_, addr, rv);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "the `if (!NS_SUCCEEDED(rv)) {...}` block after stservice->AttachSocket in NrSocket::create",
-  "why": "a declared UDP host socket is registered as the last step, only after the attach worked"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::sendto(const void* msg, size_t len, int flags,",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  to = StealthOwnPeerToKernel(&my_addr_, to);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "int32_t status; (the locals of NrSocket::sendto)",
-  "why": "the destination is the value Mozilla nr_transport_addr_to_praddr converts next"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "int NrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthOwnPeerFromKernel(&my_addr_, from);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind",
-  "anchor": "if ((r = nr_praddr_to_transport_addr(&nfrom, from, my_addr_.protocol, 0))) ABORT(r); in NrSocket::recvfrom",
-  "why": "the source address is the value Mozilla returns to the caller, rewritten once it is converted"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "function": "void NrSocket::close() {",
-  "kind": "add",
-  "form": "notice",
-  "line": "  StealthOwnPortReleased(&my_addr_, &stealth_own_port_);  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind"
- },
- {
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.h",
-  "function": "class NrSocket : public NrSocketBase, public nsASocketHandler {",
-  "kind": "add",
-  "form": "member",
-  "line": "  uint16_t stealth_own_port_ = 0;  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "line": "#include \"nr_stealth_socket.h\"     // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
   "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind"
  },
  {
