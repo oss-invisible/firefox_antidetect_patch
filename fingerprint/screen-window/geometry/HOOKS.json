@@ -370,7 +370,8 @@
   "form": "wrap-call",
   "line": "        StealthGtkWindow::StealthUnmaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "        gtk_window_unmaximize(GTK_WINDOW(mShell));",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -411,7 +412,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthGtkWindow::StealthMakeFullScreenWithoutWM(this, aFullScreen)) return NS_OK;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_fullscreen_without_wm_e2e.py::test_fullscreen_without_a_window_manager_is_the_declared_screen"
+  "test": "wrapper:tests/test_fullscreen_without_wm_e2e.py::test_fullscreen_without_a_window_manager_is_the_declared_screen",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "widget/gtk/nsWindow.h",
@@ -432,7 +434,8 @@
   "form": "wrap-expression",
   "line": "  bool PersistClientBounds() const override { return StealthGtkWindow::StealthPersistClientBounds(this, true); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "  bool PersistClientBounds() const override { return true; }",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "widget/gtk/nsWindow.h",

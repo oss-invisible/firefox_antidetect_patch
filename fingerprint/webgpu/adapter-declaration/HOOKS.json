@@ -29,7 +29,8 @@
   "kind": "add",
   "form": "rewire",
   "line": "  remainingFeatureBits = StealthWebGPUFeatureBits(remainingFeatureBits);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
-  "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_the_page_sees_the_declared_adapter_e2e"
+  "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_the_page_sees_the_declared_adapter_e2e",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "dom/webgpu/Adapter.cpp",
@@ -39,7 +40,8 @@
   "line": "  StealthWebGPUDeclareAdapter(this, aParent, aInfo->id, *mLimits->mFfi, StealthAdaptLimitKey<ToJsKey>);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
   "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_the_page_sees_the_declared_adapter_e2e",
   "anchor": "while (remainingFeatureBits) { ... } (the loop that fills mFeatures)",
-  "why": "the declared limits must be in place before the RFP clamp that Mozilla applies after the loop; a tail hook would change the order with RFP"
+  "why": "the declared limits must be in place before the RFP clamp that Mozilla applies after the loop; a tail hook would change the order with RFP",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "dom/webgpu/Instance.cpp",
@@ -179,6 +181,7 @@
   "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_a_declared_limit_above_the_real_one_still_gives_a_device_e2e",
   "anchor": "after RequestDevice's own handling of the message and before `let res =`, the call that hands the descriptor to wgpu",
   "why": "it shadows desc, the descriptor that the next statement moves into wgpu, and keeps what was asked for the answer; the branch lives inside a function of several hundred lines",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002",
   "quiet_anchor_why": {
    "kind": "only-place",
    "why": "The page's request reaches wgpu only in the RequestDevice arm of process_message, and the cut has to be the statement before the call that creates the device."
@@ -192,6 +195,7 @@
   "line": "                    stealth_webgpu_adapter::stealth_device_answer(asked, global.device_limits(device_id)) // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
   "removed": "                    global.device_limits(device_id)",
   "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_a_declared_limit_above_the_real_one_still_gives_a_device_e2e",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002",
   "quiet_anchor_why": {
    "kind": "only-place",
    "why": "The device's limits are answered only here, inside the success closure of the RequestDevice arm of process_message; no quieter line sees both the answer and what was asked."

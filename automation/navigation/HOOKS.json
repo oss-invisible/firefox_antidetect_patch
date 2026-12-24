@@ -95,7 +95,8 @@
   "line": "  StealthSetLoadIdentifier(mChannel, mIsDocumentLoad, mLoadIdentifier);  // STEALTH-HOOK(automation/navigation)",
   "test": "wrapper:tests/test_navigation_response.py::test_navigation_answers_with_a_real_response",
   "anchor": "if (!nsDocShell::CreateAndConfigureRealChannelForLoadState(...)) {...} (the channel creation in DocumentLoadListener::Open)",
-  "why": "the property is written on the channel that line creates, before AsyncOpen, and every channel Mozilla copies it to inherits it; the channel does not exist on an earlier line"
+  "why": "the property is written on the channel that line creates, before AsyncOpen, and every channel Mozilla copies it to inherits it; the channel does not exist on an earlier line",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "netwerk/ipc/DocumentLoadListener.cpp",

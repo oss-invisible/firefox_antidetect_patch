@@ -92,7 +92,8 @@
   "line": "  StealthSetMouseEventBirth(mouseOrPointerEvent, aPresShell);  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "gtest:StealthInputEventBirth.TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent",
   "anchor": "if (aMouseEventData.mMovementX.WasPassed()) {...} (the last write of the event before it is dispatched)",
-  "why": "The birth is stamped on the local event once Mozilla has filled it and before HandleEvent hands it to the page, with the pres shell of the dispatch. It adds a write and changes no condition or value of Mozilla, so there is nothing to guard or to wrap."
+  "why": "The birth is stamped on the local event once Mozilla has filled it and before HandleEvent hands it to the page, with the pres shell of the dispatch. It adds a write and changes no condition or value of Mozilla, so there is nothing to guard or to wrap.",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "dom/base/nsDOMWindowUtils.cpp",
@@ -110,7 +111,8 @@
   "line": "  StealthSetWheelEventBirth(wheelEvent, GetDocument());  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "wrapper:tests/test_input_is_born_before_the_page_sees_it_e2e.py::test_every_key_and_move_is_born_before_its_handler_runs",
   "anchor": "wheelEvent.mFlags.mIsSynthesizedForTests = true;",
-  "why": "The birth is stamped on the local wheel event once Mozilla has filled its fields and before it is dispatched, with the document of the window. It adds a write and changes no condition or value of Mozilla, so there is nothing to guard or to wrap."
+  "why": "The birth is stamped on the local wheel event once Mozilla has filled its fields and before it is dispatched, with the document of the window. It adds a write and changes no condition or value of Mozilla, so there is nothing to guard or to wrap.",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "dom/base/test/gtest/moz.build",

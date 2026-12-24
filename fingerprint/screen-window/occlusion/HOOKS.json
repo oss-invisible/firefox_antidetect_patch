@@ -13,6 +13,7 @@
   "kind": "add",
   "form": "rewire",
   "line": "  aState = StealthOcclusionState(aState);  // STEALTH-HOOK(fingerprint/screen-window/occlusion)",
-  "test": "wrapper:tests/test_window_occlusion_e2e.py::test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled"
+  "test": "wrapper:tests/test_window_occlusion_e2e.py::test_a_covered_window_stays_visible_unless_occlusion_tracking_is_enabled",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  }
 ]

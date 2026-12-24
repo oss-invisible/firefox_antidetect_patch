@@ -145,7 +145,8 @@
   "form": "wrap-call",
   "line": "    *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
   "removed": "    *sock = new NrSocket();",
-  "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer"
+  "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
@@ -154,7 +155,8 @@
   "form": "wrap-call",
   "line": "      *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
   "removed": "      *sock = new NrSocket();",
-  "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer"
+  "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
@@ -500,7 +502,8 @@
   "line": "  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_FAILURE, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
   "anchor": "mSocket->MarkAsTRRServiceChannel();",
-  "why": "the proxy is set on the socket after InitCommon creates it and before it is bound: InitCommon has no function of Mozilla between the two to guard or wrap"
+  "why": "the proxy is set on the socket after InitCommon creates it and before it is bound: InitCommon has no function of Mozilla between the two to guard or wrap",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/00000000001"
  },
  {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",

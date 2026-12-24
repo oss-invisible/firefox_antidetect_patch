@@ -86,7 +86,8 @@
   "form": "wrap-expression",
   "line": "            let mdns_addr = stealth_interface::stealth_group_of(&socket, std::net::SocketAddr::from(([224, 0, 0, 251], port)));  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
   "removed": "            let mdns_addr = std::net::SocketAddr::from(([224, 0, 0, 251], port));",
-  "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group"
+  "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51527850266"
  },
  {
   "file": "dom/media/webrtc/transport/moz.build",

@@ -265,7 +265,8 @@
   "kind": "add",
   "form": "rewire",
   "line": "  flags = StealthFlagsFollowSession(aHost, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/00000000001"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -273,7 +274,8 @@
   "kind": "add",
   "form": "rewire",
   "line": "  flags = StealthFlagsFollowSession(host, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionResolver.ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce"
+  "test": "gtest:TestStealthSessionResolver.ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/00000000001"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -281,7 +283,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (auto done = StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus, this, &nsHostResolver::DoRetryTRR, aAddrRec)) return *done;  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried"
+  "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/00000000001"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",

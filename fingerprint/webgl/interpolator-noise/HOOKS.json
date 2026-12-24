@@ -67,6 +67,7 @@
   "test": "gtest:StealthInterpolatorNoise.AVaryingIsReadAPartOfAPixelAway",
   "anchor": "Mozilla's `if (compileOptions.clampFragDepth) { ... }` block in checkAndSimplifyAST",
   "why": "the step rewrites the validated tree `root`, after Mozilla's clamps and before the rewrites made for the output: no statement of Mozilla's there can be guarded or wrapped, the step is one more pass of the list",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51524196239",
   "quiet_anchor_why": {
    "kind": "only-place",
    "why": "checkAndSimplifyAST is the one function that holds the validated tree for every output language, and the pass must run among its passes"

@@ -98,7 +98,8 @@
   "form": "wrap-expression",
   "line": "          JS::SetRealmLocaleOverride(realm, intl::StealthPrimaryLanguageTag(aLanguageOverride).get());  // STEALTH-HOOK(fingerprint/locale-time/workers)",
   "removed": "          JS::SetRealmLocaleOverride(realm, aLanguageOverride.get());",
-  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_dedicated_worker_hears_one_languagechange_and_reads_the_new_list"
+  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_dedicated_worker_hears_one_languagechange_and_reads_the_new_list",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
  },
  {
   "file": "dom/workers/WorkerPrivate.cpp",
