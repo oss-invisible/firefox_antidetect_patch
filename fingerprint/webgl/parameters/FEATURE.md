@@ -34,3 +34,10 @@ Not proven by a test: on a host whose GL serves the extension, removing one of t
 
 - `dom/canvas/StealthWebGLParams.h` and `.cpp`: the declared values and the functions above. The `name|value` tables are read by `gfx::StealthFindParamEntry` (`gfx/thebes/StealthDeclarationGate.h`), shared with fingerprint/webgl/multisample.
 - `dom/canvas/gtest/TestStealthWebGLParams.cpp`.
+
+## Shape
+
+chosen: hooks=35 files=11 removed=5 conflicts=0; Firefox's override prefs for renderer and vendor: hooks=34 files=11 removed=5 conflicts=0; only the declared extensions the host also serves: hooks=26 files=9 removed=5 conflicts=0; why both change what a page reads.
+
+The override prefs (`webgl.override-unmasked-renderer` and `-vendor`, read in `ClientWebGLContext::GetParameter`) would drop the entry guard, but renderer, vendor and limits would arrive as separate pref messages (`ContentChild::RecvPreferenceUpdate`), so a live change of the persona lets one task read the renderer of one GPU with the limits of another. One persona pref cannot feed Mozilla's two.
+Serving the intersection with the host would drop the guard of `RequestExtension` and the six entry points of `WebGLContextGL.cpp` and `WebGLContextFramebufferOperations.cpp` (`ColorMask`, `BlendEquationSeparate`, `BlendFuncSeparate`, `PolygonOffsetClampEXT`, `ProvokingVertex`, `ClipControlEXT`), but the list of `getSupportedExtensions` would then depend on the host.

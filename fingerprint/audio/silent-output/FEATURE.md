@@ -27,3 +27,9 @@ Limit: a device plugged in after the context was created is not picked up: the p
 - `dom/media/gtest/TestStealthSilentCubeb.cpp`
 
 `kSilentOps` is initialised by position: it follows the order of `cubeb_ops` in `media/libcubeb/src/cubeb-internal.h`, and a port checks that order.
+
+## Shape
+
+chosen: hooks=4 files=3 removed=0 conflicts=0; the call inside libcubeb's `cubeb_init`: hooks=4 files=3 removed=0 conflicts=0; why it costs the same and puts two of our lines in a vendored copy of libcubeb, which an update of that library replaces.
+
+The other shape is an include and one call at the end of a successful `cubeb_init` in `media/libcubeb/src/cubeb.c`, with the silent output still in our own file, in place of the two lines in `dom/media/CubebUtils.cpp`. `cubeb.c` is C, so our C++ file, which reads the declared values through `StaticPrefs`, would also need a C entry point, and with the audio sandbox the call would run in the audio server while `GetCubebUnlocked` connects through `audioipc2_client_init`. A Firefox preference alone does not do it: `media.cubeb.backend` only picks among the backends of libcubeb, and none of them runs without a device.

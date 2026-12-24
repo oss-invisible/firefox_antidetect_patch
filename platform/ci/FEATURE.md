@@ -20,3 +20,10 @@ Builds, checks, gates and publishes the engine on GitHub and on the Ubicloud run
 
 - A Python file of `scripts/` or `build/stealth*` does not define a name twice, and a script of `scripts/` that no workflow, script or build file names fails (`scripts/ci/test_release_checks.py`).
 - The names of the release assets agree with the version the tree builds (`scripts/check_release_naming.py`).
+
+## Shape
+
+chosen: hooks=0 files=0 removed=0 conflicts=0; our jobs added to the task graph of Mozilla in taskcluster/: hooks=1 files=1 removed=0 conflicts=0; why that graph runs on Taskcluster workers and our builds and gates run on GitHub and Ubicloud runners.
+
+The other shape would need at least one hunk in .taskcluster.yml at the root, which decides when the graph of Mozilla is made and names no GitHub event: it answers hg pushes, cron and actions.
+A task described there is scheduled by the Taskcluster service of Mozilla: no GitHub workflow reads it, so the workflows of this folder would still be needed to start every job.

@@ -101,3 +101,11 @@ The rule of the family of an address is written once, in `netwerk/base/StealthEx
   `nsSocketTransport2.cpp` is the wrapper on the marked line, the friend is the one line of the class, the choice of target is
   in `StealthIPv6Literal.cpp`, the guard of the UDP socket is the first statement of `InitCommon`, and the fact is read by one file from the two lists and the launch, never from a DNS pref),
   `juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs` (every site of netwerk, dom and security/manager/ssl that opens a socket or creates a transport is judged, so a new road to a destination fails there).
+
+## Shape
+
+chosen: hooks=7 files=4 removed=1 conflicts=0; network.dns.disableIPv6 set from the exit's fact: hooks=0 files=0 removed=0 conflicts=0; why an address written as a literal never passes the resolver, and the pref is one value for every context.
+
+The other shape is a pref and no file of Mozilla: nsHostResolver would drop the AAAA records, with nothing in nsSocketTransport2.cpp or HttpConnectionUDP.cpp.
+A page that requests an IPv6 literal would still have it reach nsSocketTransport::InitiateSocket and go to the exit, where a machine with no IPv6 route fails with a network unreachable error.
+A context with a proxy of its own would read the fact of another exit.

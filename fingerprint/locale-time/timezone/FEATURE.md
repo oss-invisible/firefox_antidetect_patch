@@ -40,3 +40,11 @@ Each with what goes red without it.
 - `dom/base/test/gtest/TestStealthTimezone.cpp`
 
 No copy of Mozilla code.
+
+## Shape
+
+chosen: hooks=22 files=7 removed=7 conflicts=0; one time zone for the whole process, declared at launch, with no hook on the time paths: hooks=13 files=6 removed=4 conflicts=0; why a context that declares its own zone, or a change of the declared zone in a running browser, would not reach `document.lastModified` and EXSLT `date:date-time()`.
+
+The other shape drops `dom/xslt/xslt/txEXSLTFunctions.cpp`, the time hooks of `dom/base/Document.cpp` and the `DidSet(TimezoneOverride)` hooks of `docshell/base/BrowsingContext.cpp`.
+`GetFormattedTimeString` (Document.cpp) and `date:date-time()` (txEXSLTFunctions.cpp) call `PR_ExplodeTime` with `PR_LocalTimeParameters`, which reads the zone of the process and not the override of the realm.
+One content process can host contexts with different declared zones, so a page would read one zone from `Date` and another from those two.

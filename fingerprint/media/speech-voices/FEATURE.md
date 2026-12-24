@@ -25,3 +25,11 @@ All hooks are one line with the marker on the line.
 
 - `dom/media/webspeech/synth/stealth/` (`StealthSpeechService.cpp/.h`, `components.conf`, `moz.build`): the service in the main process, registered in the categories `speech-synth-started` (like SAPI) and `profile-after-change` (the registry of the main process is born at launch, which is the state a page reads as the retail's warm main process). It reads the pref in the main process, parses it, holds the host voices it diverted, and picks the host voice for `Speak`. `StealthPickHostVoice` is a pure function.
 - `dom/base/test/gtest/TestStealthSpeechVoices.cpp`: the parser, the difference between two lists, the choice of the host voice, the service on the real registry, `Speak` and the categories.
+
+## Shape
+
+chosen: hooks=5 files=3 removed=0 conflicts=0; our service removes the host voices from the registry after they are added: hooks=2 files=2 removed=0 conflicts=0; why the pages can read the voices of the host before they are removed.
+
+The other shape keeps only the lines in synth/moz.build and in the gtest moz.build: our service would call RemoveVoice for each voice of the host and leave nsSynthVoiceRegistry.cpp as it is.
+AddVoice and NotifyVoicesChanged of nsSynthVoiceRegistry send each voice and each notice to the content processes at once, and SpeechDispatcherService registers its voices from its "speechd init" thread at any later time.
+A removal after the fact leaves a page with host names in getVoices() and more than one voiceschanged; the guards stop both before anything is sent.

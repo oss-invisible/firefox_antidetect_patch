@@ -177,3 +177,11 @@ asked for the change ends; a closed page or a crashed process releases it. No ti
 - `juggler/scroll/nsJugglerScroll.h`
 - `juggler/tests/`: the node tests and their engine fakes.
 - `netwerk/test/gtest/TestJugglerBodyTee.cpp`
+
+## Shape
+
+chosen: hooks=1 files=1 removed=0 conflicts=0; frame crash told by a hook in the frame loader: hooks=3 files=2 removed=1 conflicts=0; why Firefox already fires an event that says which frame crashed, so the hook adds nothing.
+
+The other shape keeps the `DIRS` line in `toolkit/toolkit.mozbuild` and adds, in `dom/base/nsFrameLoader.cpp`, an include and a wrapped argument of the `oop-frameloader-crashed` notification.
+Right after that notification the same function fires `FrameCrashedEvent` on the tab's browser element, with `browsingContextId` and `isTopFrame`, which `TargetRegistry.js` listens to.
+The `DIRS` line itself has no cheaper place: without it the build does not enter `/juggler`.

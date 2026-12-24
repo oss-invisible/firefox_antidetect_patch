@@ -21,3 +21,10 @@ A Windows Firefox writes CF_HTML on the clipboard (`nsDataObj::BuildPlatformHTML
 ## Mozilla code we repeat
 
 `StealthWrapHTMLFragment` and `StealthBuildNativeHTML` repeat the envelope, the header and the widths of `nsDataObj::BuildPlatformHTML` (mirror `buildplatformhtml`): that function is a member of a class only the Windows build compiles.
+
+## Shape
+
+chosen: hooks=9 files=4 removed=2 conflicts=0; shared function moved out of the Windows writer: hooks=11 files=5 removed=105 conflicts=0; why the only Mozilla code that builds CF_HTML is a member of the Windows data object, so sharing it means rewriting a Windows file to serve the GTK widget.
+
+The other shape would move the body of `nsDataObj::BuildPlatformHTML` (widget/windows/nsDataObj.cpp, compiled only on Windows) into a function both widgets compile, and replace it with a call, while the GTK hooks in nsClipboard.cpp and nsGtkHtmlUtils.cpp stay as they are.
+Every line of that function would then be a removed line that can conflict at a port; instead the GTK side holds a declared mirror of it, which the mirror ledger watches.

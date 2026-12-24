@@ -144,3 +144,10 @@ StealthBundleFontFile.h (the two functions gfx/2d calls), StealthDWriteFontList.
 - `gfx/thebes/StealthFcFontList.mozbuild`
 - `gfx/thebes/StealthFontListHooks.cpp`
 - `gfx/thebes/StealthFontListHooks.h`
+
+## Shape
+
+chosen: hooks=54 files=13 removed=11 conflicts=0; our own subclass of each platform font list: hooks=51 files=15 removed=14 conflicts=0; only the font.system.whitelist pref with the fonts in Mozilla's bundled directory: hooks=0 files=0 removed=0 conflicts=0; why the hooks sit where Mozilla reads the host, the subclass saves three lines at the price of two more Mozilla files and rewritten class lines, and the pref keeps the host's font files.
+
+A subclass would override the methods that today are whole-function guards (CreateFontEntry, FindAndAddFamiliesLocked and the like). gfxDWriteFontList and gfxFcPlatformFontList are declared final, so both class lines in their headers and the two `new` expressions in gfxWindowsPlatform.cpp and gfxPlatformGtk.cpp would be rewritten, while the other hooks stay: GetFontsFromCollection, GetFontSubstitutes, GetDirectWriteSubstitutes and UpdateSystemFontOptions are not virtual.
+The pref alone gives a different result: gfxPlatformFontList::ApplyWhitelist filters families by name and keeps whatever file the host has for that name, so measureText and canvas text change from one machine to the next.

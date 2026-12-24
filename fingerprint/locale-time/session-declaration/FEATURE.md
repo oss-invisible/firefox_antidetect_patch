@@ -35,3 +35,10 @@ Each with what goes red without it.
 - `intl/locale/tests/gtest/TestStealthSystemLocales.cpp`
 
 No copy of Mozilla code.
+
+## Shape
+
+chosen: hooks=11 files=6 removed=2 conflicts=0; fill the language and time zone fields in the content process too: hooks=9 files=5 removed=0 conflicts=0; why it is not shown that the content fill happens before the first global of a popup, where the page reads the language.
+
+The other shape would run SeedDeclaredTimezoneAndLanguage outside the parent process as well, and leave CreateNativeGlobalForInner (dom/base/nsGlobalWindowOuter.cpp) as Mozilla has it.
+A BrowsingContext made by window.open() is born in the content process, and its first global is created there.

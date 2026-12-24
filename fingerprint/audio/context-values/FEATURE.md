@@ -21,3 +21,10 @@ Own code in `dom/media/StealthAudioContextValues.h` (header only).
 - `dom/media/CubebUtils.cpp`: the include, and a guard at the head of `MaxNumberOfChannels` that answers the declared channel count before the cubeb read. The pref is atomic because decoder and background threads call the function. Red without it: `TheOutputDeviceHasTheDeclaredChannels`.
 - `dom/media/GraphDriver.cpp`: the include, and an anchor in `AudioCallbackDriver::AudioOutputLatency` after `cubeb_stream_get_latency`: the declared latency, when the stream answered or no stream can be opened. Main thread only. Red without it: `AStartedStreamHasTheDeclaredLatency`.
 - `dom/media/gtest/moz.build`: registers the two gtests.
+
+## Shape
+
+chosen: hooks=6 files=3 removed=0 conflicts=0; declared values at the two page getters only: hooks=3 files=1 removed=0 conflicts=0; why it leaves the host's channel count in the audio graph and in the decoders.
+
+The other shape wraps the two expressions of `dom/media/webaudio/AudioContext.cpp` that a page reads (`AudioContext::OutputLatency` and `AudioContext::MaxChannelCount`) and touches no other Mozilla file.
+`CubebUtils::MaxNumberOfChannels` has other callers: `MediaTrackGraph::GetInstance` (`MediaTrackGraph.cpp`) gives a real-time graph that many output channels, and `IsDefaultPlaybackDeviceMono` (`VideoUtils.cpp`) makes the decoders downmix to mono. With the getters alone both would follow the host, so decoded audio a page analyses could differ from the declared machine.
