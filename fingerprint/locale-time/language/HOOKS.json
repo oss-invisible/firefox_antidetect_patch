@@ -4,20 +4,10 @@
   "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthAnnounceDeclaredLanguage(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "line": "  StealthAnnounceLanguageOfTheContext(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
   "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler",
-  "anchor": "the end of BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>), after the realm of the page has moved",
-  "why": "the sandboxes of Juggler take the zone and the languages at their birth (Sandbox.cpp:1388-1400) and DidSet does not move them; the value stays the field's. No test of the wrapper reads Intl...resolvedOptions().locale from the client after a change of the persona: the test is the one of the languagechange of the persona file, which reads the new list in the window after the change (it was not proven to fall on the engine of the 14 for the zone)"
- },
- {
-  "file": "docshell/base/BrowsingContext.cpp",
-  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthAnnounceLanguageChange(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
-  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler",
-  "anchor": "the last statement of BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>), the loop that sets the realm locale override of each window",
-  "why": "The languagechange event is said after the field has changed, once per change of the languages a page resolves; a guard or a wrapped function would run before the field is set or on every call, and a wrapped expression has no later statement to ride on, so the announcement is its own last statement."
+  "anchor": "the last statement of BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>), after the loop that sets the realm locale override of each window",
+  "why": "The languagechange event is said after the field has changed, once per change of the languages a page resolves, and after the sandboxes of the automation have moved; a guard or a wrapped function would run before the field is set or on every call, and a wrapped expression has no later statement to ride on, so the announcement is its own last statement."
  },
  {
   "file": "dom/base/nsGlobalWindowInner.cpp",

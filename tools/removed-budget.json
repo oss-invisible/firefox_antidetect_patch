@@ -84,7 +84,6 @@
  "netwerk/protocol/http/nsHttpChannel.cpp|network/doh": 3,
  "netwerk/protocol/http/nsHttpConnection.cpp|network/doh": 2,
  "netwerk/protocol/http/nsHttpConnectionInfo.cpp|network/doh": 1,
- "netwerk/protocol/http/nsHttpHandler.cpp|fingerprint/locale-time/accept-language": 1,
  "netwerk/protocol/res/SubstitutingProtocolHandler.cpp|fingerprint/js-surface/branding": 1,
  "python/mozbuild/mozbuild/backend/recursivemake.py|platform/build-tools": 1,
  "python/mozbuild/mozbuild/frontend/data.py|platform/build-tools": 2,

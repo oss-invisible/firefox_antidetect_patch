@@ -28,8 +28,8 @@ Each with what goes red without it.
   of `session-declaration`). Gtests `TheDeclaredLanguageIsTheRegionalLanguage`, `WithTheOSLocalesPreferenceTheDeclaredLanguageIsTheOnlyOne`.
 - `intl/locale/nsLanguageAtomService.cpp`: include, and first statement of `GetLocaleLanguage` the worker's own language. Gtest
   `TheLanguageAtomServiceAnswersAWorkersDeclaredLanguage`.
-- `docshell/base/BrowsingContext.cpp`: two calls in `DidSet(LanguageOverride)` that say the change once to the windows, the workers and the
-  sandboxes of the automation. The persona file e2e.
+- `docshell/base/BrowsingContext.cpp`: one call at the end of `DidSet(LanguageOverride)`, `StealthAnnounceLanguageOfTheContext` (of
+  `session-declaration`), that says the change once to the sandboxes of the automation and then to the windows. The persona file e2e.
 - `dom/base/nsGlobalWindowInner.cpp`: include, and the guard that lets Firefox's `intl.accept_languages` event pass only when the context's
   field did not already say it. The persona file e2e (its control with no change of the resolved list).
 - `intl/locale/tests/gtest/moz.build`: our gtest.
@@ -40,3 +40,10 @@ Each with what goes red without it.
 - `juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs`
 
 No copy of Mozilla code.
+
+## Shape
+
+chosen: hooks=7 files=5 removed=1 conflicts=0; two calls at the end of DidSet of the language override: hooks=8 files=5 removed=1 conflicts=0; why one function of ours holds the order of the two announcements, and Mozilla's function gets one line.
+
+The other shape adds a second line to BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>) in docshell/base/BrowsingContext.cpp: the
+declared language is announced, then the languagechange event, both after the field has changed, so the two belong to one call.
