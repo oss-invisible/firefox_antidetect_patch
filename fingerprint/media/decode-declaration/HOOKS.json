@@ -4,8 +4,8 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthMediaDeclaration.cpp\"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)",
-  "test": "gtest:StealthMediaDeclaration.SupportsAsyncAnswersFromTheDeclaration"
+  "line": "SOURCES += [\"TestStealthMediaDeclaration.cpp\"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)",
+  "test": ""
  },
  {
   "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",

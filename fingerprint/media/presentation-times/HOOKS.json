@@ -1,11 +1,11 @@
 [
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [\"TestStealthAudioContextValues.cpp\"]  # STEALTH-HOOK(fingerp",
+  "function": "SOURCES += [\"TestStealthAudioContextValues.cpp\"]  # STEALTH-HOOK(fingerprint/aud",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthPresentationTimes.cpp\"]  # STEALTH-HOOK(fingerprint/media/presentation-times)",
-  "test": "gtest:StealthPresentationTimes.HoldsBackAsManyPicturesAsWindows"
+  "line": "SOURCES += [\"TestStealthPresentationTimes.cpp\"]  # STEALTH-HOOK(fingerprint/media/presentation-times)",
+  "test": ""
  },
  {
   "file": "dom/media/moz.build",
