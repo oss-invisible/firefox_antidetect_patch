@@ -108,12 +108,9 @@ void StealthDeclaredMaximizedTrackSize(nsIWidget& aWidget, LPARAM aLParam);
 // with SWP_NOMOVE or SWP_NOSIZE it leaves the rectangle alone. aPos is the
 // message's lParam. When the declared rectangle reaches the host's work area,
 // the window is left a tool window for this change of position, the one way
-// Windows keeps the rectangle (StealthReleaseDeclaredMaximized undoes it).
+// Windows keeps the rectangle; a runnable undoes it in the next turn of the
+// event loop.
 void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos);
-
-// WM_WINDOWPOSCHANGED: takes off the extended style bits
-// StealthHoldDeclaredMaximized added, and no other. Nothing when it added none.
-void StealthReleaseDeclaredMaximized(nsIWidget& aWidget);
 
 // Whether the window manager replaces the rectangle aPos of a maximized window
 // with a caption by the work area aWork of its monitor inflated by the frame

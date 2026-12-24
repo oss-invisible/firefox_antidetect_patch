@@ -42,7 +42,7 @@
 #include <fontconfig/fontconfig.h>
 
 #include "gfxFont.h"
-#include "mozilla/gfx/StealthMultistrikeBold.h"
+#include "StealthMultistrikeBold.h"
 
 class gfxFontEntry;
 

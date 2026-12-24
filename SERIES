@@ -25,7 +25,6 @@ network/ipv6-literal
 network/proxy
 network/proxy-udp
 network/route
-network/socks
 automation/docshell-attrs
 automation/downloads
 automation/element-atoms
@@ -50,7 +49,6 @@ fingerprint/fonts/metrics
 fingerprint/fonts/synthetic-bold
 fingerprint/geolocation/no-host-provider
 fingerprint/hardware/concurrency
-fingerprint/hardware/profile
 fingerprint/hardware/storage-quota
 fingerprint/input/edit-commands
 fingerprint/input/event-birth
@@ -58,7 +56,6 @@ fingerprint/input/host-pointer
 fingerprint/js-surface/branding
 fingerprint/js-surface/clipboard-html
 fingerprint/js-surface/debugger
-fingerprint/js-surface/eval-name
 fingerprint/js-surface/gzip-os-code
 fingerprint/js-surface/line-endings
 fingerprint/js-surface/opfs-names

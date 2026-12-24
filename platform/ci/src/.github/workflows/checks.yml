@@ -215,7 +215,7 @@ jobs:
         run: python3 platform/ci/src/scripts/ci/git_network.py git fetch --no-tags --depth=1 origin "+$SERIES_MAIN:refs/remotes/origin/main"
       - name: The repo's tests
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
-        run: python -m pytest -q tools/tests
+        run: python -m pytest -q -n 4 tools/tests
       - name: The series' rules (folders, manifests, hook budgets, workflow copies)
         if: ${{ !cancelled() && steps.packages.outcome == 'success' }}
         run: python tools/engine.py check

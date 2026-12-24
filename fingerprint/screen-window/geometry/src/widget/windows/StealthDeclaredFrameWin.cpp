@@ -52,8 +52,12 @@ void ReleaseToolWindowStyle(HWND aWnd) {
 // IsTrayWindow, win32kfull 0x1400688e8, stays true, so no shell message is
 // posted). Not for longer than the change of position: a tool window is not in
 // the ALT+TAB dialog (Microsoft Learn, "Extended Window Styles"). The bits come
-// off at WM_WINDOWPOSCHANGED (StealthReleaseDeclaredMaximized); a change that
-// changes nothing sends none, so a runnable takes them off too.
+// off in the next turn of the event loop, after the call that changes the
+// position has returned: the window manager still takes the rectangle after it
+// has sent WM_WINDOWPOSCHANGED. Seen on the windows-latest runner (run
+// 51537114003 of this series' probe): leaving fullscreen, the bits taken off at
+// that message left the window at the host's rectangle, (-8,-8) 1040x736, and
+// taken off after SetWindowPos returned left it at the declared one.
 void HoldToolWindowStyle(HWND aWnd) {
   const LONG_PTR style = ::GetWindowLongPtrW(aWnd, GWL_EXSTYLE);
   const LONG_PTR added = (WS_EX_TOOLWINDOW | WS_EX_APPWINDOW) & ~style;
@@ -65,7 +69,7 @@ void HoldToolWindowStyle(HWND aWnd) {
   MOZ_LOG(sStealthFrameLog, LogLevel::Debug,
           ("maximized %p: tool window for this change of position", aWnd));
   NS_DispatchToMainThread(NS_NewRunnableFunction(
-      "StealthReleaseDeclaredMaximized",
+      "StealthReleaseToolWindowStyle",
       [aWnd] { ReleaseToolWindowStyle(aWnd); }));
 }
 
@@ -253,13 +257,6 @@ void StealthHoldDeclaredMaximized(nsIWidget& aWidget, WINDOWPOS* aPos) {
                         &monitor) &&
       StealthWindowManagerTakesMaximizedRect(declared, monitor.rcWork)) {
     HoldToolWindowStyle(wnd);
-  }
-}
-
-void StealthReleaseDeclaredMaximized(nsIWidget& aWidget) {
-  if (const HWND wnd =
-          static_cast<HWND>(aWidget.GetNativeData(NS_NATIVE_WINDOW))) {
-    ReleaseToolWindowStyle(wnd);
   }
 }
 

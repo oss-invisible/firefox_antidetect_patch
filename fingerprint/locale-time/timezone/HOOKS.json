@@ -51,9 +51,9 @@
   "form": "anchor",
   "line": "  StealthAnnounceDeclaredTimezone(this, aOldValue, timezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
   "test": "wrapper:tests/test_context_locale_e2e.py::test_a_worker_with_its_own_language_ignores_the_accept_languages_pref",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075",
   "anchor": "the end of BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>), after the realm of the page has moved",
-  "why": "the sandboxes of Juggler take the zone and the languages at their birth (Sandbox.cpp:1388-1400) and DidSet does not move them; the value stays the field's. The test is the one that on the engine of the 14 read the zone of the file late in the page of a context (test_context_locale_e2e.py:424, \"never read the zone of the file\")"
+  "why": "the sandboxes of Juggler take the zone and the languages at their birth (Sandbox.cpp:1388-1400) and DidSet does not move them; the value stays the field's. The test is the one that on the engine of the 14 read the zone of the file late in the page of a context (test_context_locale_e2e.py:424, \"never read the zone of the file\")",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075"
  },
  {
   "file": "dom/base/Document.cpp",
@@ -150,9 +150,9 @@
   "form": "anchor",
   "line": "      StealthTimeDocumentScope stealthTimeDocument(sourceDoc);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
   "test": "wrapper:tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py::test_a_launch_and_a_context_timezone_reach_the_page",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075",
   "anchor": "NS_ENSURE_STATE(sourceDoc);",
-  "why": "sourceDoc is known only here."
+  "why": "sourceDoc is known only here.",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075"
  },
  {
   "file": "dom/xslt/xslt/txEXSLTFunctions.cpp",

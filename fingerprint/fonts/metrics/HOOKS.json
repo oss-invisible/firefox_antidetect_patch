@@ -119,9 +119,9 @@
   "form": "anchor",
   "line": "  StealthDesignAdvanceWrite(design, bold.x, aAdvance);  // STEALTH-HOOK(fingerprint/fonts/metrics)",
   "test": "gtest:StealthFontMetrics.DesignAdvanceAtAFractionalSize",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936",
   "anchor": "if (aAdvance) { ... *aAdvance = NS_lround(advance * extentsScale); }",
-  "why": "the hook needs bold.x, a local born after the glyph is loaded (GetEmboldenStrength is a private member function), and overwrites *aAdvance before the COLR fallback below reads it; a guard at the top or a wrap of the function do not reach that local"
+  "why": "the hook needs bold.x, a local born after the glyph is loaded (GetEmboldenStrength is a private member function), and overwrites *aAdvance before the COLR fallback below reads it; a guard at the top or a wrap of the function do not reach that local",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936"
  },
  {
   "file": "gfx/thebes/gfxFT2FontBase.cpp",

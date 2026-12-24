@@ -173,12 +173,12 @@ index df6377896eccf210e2cb67620df0b4828c62d46d..30b47a016c2566fd10ab2b7fa3d27337
    void SetBrowserBridgeParent(BrowserBridgeParent* aBrowser);
    void SetBrowserHost(BrowserHost* aBrowser);
 diff --git a/dom/ipc/gtest/moz.build b/dom/ipc/gtest/moz.build
-index 46b861158ee66f9b35471deacb3fbf1ac90e7483..89840223ad3aa12c3f46b9ec8c5207481b83a8d8 100644
+index b84b8964afcb4dc7e228f5cc462b2f791db57ce5..2695cff5b0aedc9274c1e967848aec77f729f20c 100644
 --- a/dom/ipc/gtest/moz.build
 +++ b/dom/ipc/gtest/moz.build
 @@ -9,6 +9,7 @@ UNIFIED_SOURCES += [
  ]
- UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
+ UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthLastMouseMove.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
  UNIFIED_SOURCES += ["TestStealthClickCount.cpp", "TestStealthJugglerPoint.cpp", "TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
 +include("StealthWindowGeometryIpcGtests.mozbuild")  # STEALTH-HOOK(fingerprint/screen-window/geometry)
  
@@ -591,7 +591,7 @@ index 29d86baad47d3f68d2bbcd33dd96facd8d225765..75aa1a626628579186f39942eedb143f
  # Needs winrt exceptions since we're calling into the
  # Windows App SDK.
 diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
-index e505d3ce0126aa5563b8f704ac041707706f26a8..da65b05062b794a3cd5e049fc646ead3011677b8 100644
+index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab77587f98d92f 100644
 --- a/widget/windows/nsWindow.cpp
 +++ b/widget/windows/nsWindow.cpp
 @@ -214,6 +214,8 @@
@@ -664,15 +664,7 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..da65b05062b794a3cd5e049fc646ead3
      } break;
  
      case WM_SETFOCUS: {
-@@ -5785,6 +5794,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
- 
-     case WM_WINDOWPOSCHANGED: {
-       WINDOWPOS* wp = (LPWINDOWPOS)lParam;
-+      mozilla::widget::StealthReleaseDeclaredMaximized(*this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-       OnWindowPosChanged(wp);
-       TaskbarConcealer::OnWindowPosChanged(this);
-       // We don't set result = true here so that the Windows app sdk
-@@ -6628,6 +6638,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
+@@ -6628,6 +6637,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
        }
      }
    }

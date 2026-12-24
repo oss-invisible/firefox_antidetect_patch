@@ -28,6 +28,9 @@ import vm from 'node:vm';
 import { buildWorld } from './_engine.mjs';
 
 v8.setFlagsFromString('--expose-gc');
+// The backing store of a dead ArrayBuffer is released by a sweeper that runs after the GC on another thread, and nothing
+// says when it is done: a read could count 9.7 MiB of dead chunks. With the sweep inside the GC, the GC that returns is done.
+v8.setFlagsFromString('--no-concurrent-array-buffer-sweeping');
 const gc = vm.runInNewContext('gc');
 
 const KiB = 1024;
@@ -78,7 +81,6 @@ function respond(page, name, chunk, chunks) {
 }
 
 // The JS memory of the process: the heap and the external memory (ArrayBuffers) after a full GC.
-// The backing store of an ArrayBuffer is freed by the sweeper after the GC that found it dead, whenever the sweeper gets to run:
 // GC and a turn of the event loop are repeated until two reads in a row do not go down (at most 50 turns), never a fixed time.
 const held = async () => {
   const read = () => {

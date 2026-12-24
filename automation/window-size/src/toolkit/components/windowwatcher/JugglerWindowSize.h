@@ -8,6 +8,7 @@
 #include <stdint.h>
 
 #include "mozilla/dom/WindowFeatures.h"
+#include "nsWindowWatcher.h"
 
 namespace mozilla {
 
@@ -26,8 +27,18 @@ constexpr uint32_t kJugglerWindowExplicitSize = 1u << 1;
  * the features give a size. Called by
  * nsWindowWatcher::CalculateChromeFlagsForContent only on its popup branch.
  */
-uint32_t JugglerPopupChromeFlags(const dom::WindowFeatures& aFeatures,
-                                 uint32_t aPopupFlags);
+inline uint32_t JugglerPopupChromeFlags(const dom::WindowFeatures& aFeatures,
+                                        uint32_t aPopupFlags) {
+  // Juggler reads this flag to tell a popup that asked for a size from one
+  // that did not: without it every popup got the browser context's default
+  // viewport, so window.open(url, '', 'width=500,height=400') reported the
+  // tab's 1920x947 where Firefox reports 499x400. HaveSpecifiedSize is the
+  // test nsWindowWatcher already uses to decide whether the window gets sized.
+  if (nsWindowWatcher::HaveSpecifiedSize(aFeatures)) {
+    return aPopupFlags | kJugglerWindowExplicitSize;
+  }
+  return aPopupFlags;
+}
 
 }  // namespace mozilla
 

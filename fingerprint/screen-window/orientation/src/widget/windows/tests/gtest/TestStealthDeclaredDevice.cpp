@@ -108,7 +108,10 @@ TEST(StealthOrientationLock, TheEngineOffLeavesTheHostAnswer)
 }
 
 // The paths that ask Windows, not only the functions they call: a runner is a desktop, where Windows 11 answers
-// SM_CONVERTIBLESLATEMODE 0, which reads as tablet mode to a machine taken as capable of it. A notification makes it so.
+// SM_CONVERTIBLESLATEMODE 0, which reads as tablet mode to a machine taken as capable of it. A notification makes it so, once
+// Mozilla has judged the machine: the first call of UpdateInWin11TabletMode in a process runs the capability heuristic, and
+// where that answers no (a runner) it leaves the state off; a later notification reverses the answer (WindowsUIUtils.cpp).
+// So the machine is judged first, whatever ran before in the process.
 TEST(StealthTabletMode, ANotificationOfTheHostDoesNotPutADeclaredMachineInTabletMode)
 {
   ASSERT_TRUE(IsWin11OrLater());
@@ -119,6 +122,7 @@ TEST(StealthTabletMode, ANotificationOfTheHostDoesNotPutADeclaredMachineInTablet
     Preferences::ClearUser(kSeed);
   });
   Preferences::ClearUser(kSeed);
+  WindowsUIUtils::UpdateInWin11TabletMode(WindowsUIUtils::TabletModeUpdateReason::LazyQuery);
   WindowsUIUtils::UpdateInWin11TabletMode(WindowsUIUtils::TabletModeUpdateReason::Notification);
   ASSERT_TRUE(WindowsUIUtils::GetInWin11TabletMode()) << "with the engine off the host path does not reach tablet mode";
   Preferences::SetInt(kSeed, 7);
@@ -137,6 +141,7 @@ TEST(StealthTabletMode, TheWindows10NotificationPathAnswersADeclaredMachineToo)
     Preferences::ClearUser(kSeed);
   });
   Preferences::ClearUser(kSeed);
+  WindowsUIUtils::UpdateInWin11TabletMode(WindowsUIUtils::TabletModeUpdateReason::LazyQuery);
   WindowsUIUtils::UpdateInWin11TabletMode(WindowsUIUtils::TabletModeUpdateReason::Notification);
   ASSERT_TRUE(WindowsUIUtils::GetInWin11TabletMode()) << "with the engine off the host path does not reach tablet mode";
   Preferences::SetInt(kSeed, 7);

@@ -1092,5 +1092,21 @@
   },
   "lines_at_tag": "1437-1482",
   "sha": "035630059d7d"
+ },
+ {
+  "id": "lastmousemove",
+  "folder": "automation/input",
+  "ours": {
+   "file": "dom/base/StealthLastMouseMove.h",
+   "marker": "STEALTH-MIRROR(lastmousemove)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsWindow.cpp",
+   "function": "class nsWindow::LastMouseMoveData {",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "436-456",
+  "sha": "596385b7a80b"
  }
 ]

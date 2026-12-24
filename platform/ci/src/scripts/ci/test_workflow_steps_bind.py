@@ -125,6 +125,53 @@ def red_problems(doc) -> list:
     return out
 
 
+# A step whose outcome another step's `if` asks to be 'success' GIVES that step its condition: skipped, or passed with continue-on-error, it leaves the job green with the
+# readers not run. So it is one step of its job, with no `if` and no continue-on-error, in every workflow. A read of 'failure' alone is the retry of a first try and is not
+# this. The ones that carry one of the two for a reason are named here with the exact value of both keys: {(workflow, job, id): (if, continue-on-error, why)}.
+_CACHE_LEG = ("!cancelled() && needs.plan.outputs.compile_cache == 'disk' && (steps.build.outcome == 'success' || steps.build.outcome == 'failure' || "
+              "steps.objects.outcome == 'success' || steps.objects.outcome == 'failure') && steps.cache-worth.outputs.save != 'false' && steps.cache-copy.outcome != 'failure'")
+GIVERS_WITH_A_REASON = {
+    ("checks.yml", "rules", "judge_core"): (guard_of("packages", ""), None, "itself behind `packages`: skipped only when the job is already red"),
+    ("checks.yml", "rebuilds", "core_installed"): (guard_of("materialize", ""), None, "itself behind `materialize`: skipped only when the job is already red"),
+    ("checks.yml", "tree", "wrapper_list"): (guard_of("materialize", ""), None, "itself behind `materialize`: skipped only when the job is already red"),
+    ("release.yml", "build", "build"): ("needs.plan.outputs.stop_after != 'objects'", None, "a run that stops after the objects links nothing, so nothing of the link follows"),
+    ("release.yml", "build", "objects"): (None, "${{ needs.plan.outputs.stop_after == '' }}", "in a full build `Build` compiles the same directories again and is red"),
+    ("release.yml", "build", "cache-save"): (_CACHE_LEG, True, "the compile cache is a saving of time, never a condition of the build"),
+    ("release.yml", "build", "lavapipe"): ("matrix.leg == 'linux-x86_64' && needs.plan.outputs.stop_after != 'objects'", None, "only the Linux x86_64 leg builds the driver"),
+}
+
+
+def workflows() -> dict:
+    return {path.name: load(path.name) for path in sorted(WORKFLOWS.glob("*.yml"))}
+
+
+def giver_problems(docs, listed=None) -> list:
+    """What lets a step's condition be lost in silence in `docs` ({workflow file: document}), and every entry of the list that names no such step."""
+    listed = GIVERS_WITH_A_REASON if listed is None else listed
+    out, seen = [], set()
+    for workflow, doc in docs.items():
+        for job, body in (doc.get("jobs") or {}).items():
+            steps = body.get("steps") or []
+            read = {n for s in steps for n in re.findall(r"steps\.([A-Za-z0-9_-]+)\.outcome\s*==\s*'success'", str(s.get("if", "")))}
+            for ident in sorted(read):
+                where = (workflow, job, ident)
+                found = [s for s in steps if s.get("id") == ident]
+                if len(found) != 1:
+                    out.append("%s %s/%s: %d steps have this id" % (workflow, job, ident, len(found)))
+                    continue
+                keys = (found[0].get("if"), found[0].get("continue-on-error"))
+                if where in listed:
+                    seen.add(where)
+                    if keys != listed[where][:2]:
+                        out.append("%s %s/%s: not the `if` and continue-on-error the list names: %r" % (workflow, job, ident, keys))
+                    elif keys == (None, None):
+                        out.append("%s %s/%s: listed, and has neither" % (workflow, job, ident))
+                elif keys != (None, None):
+                    out.append("%s %s/%s: a step whose outcome is read has an `if` or continue-on-error: %r" % (workflow, job, ident, keys))
+    out += ["%s %s/%s: listed, and no step reads it" % where for where in listed if where not in seen]
+    return out
+
+
 def load(name):
     import yaml
 
@@ -251,6 +298,29 @@ def _cases() -> list:
         and release["jobs"]["checks"].get("if") == red_on_old.CHECKS_IF and "continue-on-error" not in release["jobs"]["checks"])
     reuse = step_of(release, "plan", REUSE_STEP)
     add("reuse: the step binds", binding(reuse, None))
+
+    # --- every workflow: the step that gives another its condition ----------------------------------------------------------------------------------
+    docs = workflows()
+    found = giver_problems(docs)
+    add("givers: every step whose outcome a condition asks to be 'success' is one step that runs and fails its job (%s)" % ("; ".join(found) or "every workflow"), not found)
+
+    def giver(steps, ident):
+        return next(s for s in steps if s.get("id") == ident)
+
+    for what, job, ident, change in (
+            ("it has `if: false`", "rules", "packages", lambda steps, st: st.update({"if": False})),
+            ("it has continue-on-error", "rebuilds", "materialize", lambda steps, st: st.update({"continue-on-error": True})),
+            ("it is taken out", "tree", "materialize", lambda steps, st: steps.remove(st)),
+            ("its id is there twice", "churn", "tags_present", lambda steps, st: steps.append(dict(st))),
+            ("a listed one gets another `if`", "rules", "judge_core", lambda steps, st: st.update({"if": "false"})),
+            ("a listed one gets continue-on-error", "rebuilds", "core_installed", lambda steps, st: st.update({"continue-on-error": True}))):
+        doc = copy.deepcopy(docs["checks.yml"])
+        steps = doc["jobs"][job]["steps"]
+        change(steps, giver(steps, ident))
+        add("givers: red when the step %s of the job %s loses the rule: %s" % (ident, job, what),
+            any("%s/%s:" % (job, ident) in problem for problem in giver_problems(dict(docs, **{"checks.yml": doc}))))
+    stale = {**GIVERS_WITH_A_REASON, ("checks.yml", "rules", "gone"): (None, True, "no such step")}
+    add("givers: red on an entry of the list that names no step that is read", giver_problems(docs, stale) == ["checks.yml rules/gone: listed, and no step reads it"])
 
     # --- gate.yml: the GeoIP database and the protocol mirror ---------------------------------------------------------------------------------------
     for job in ("gate", "wrapper-e2e"):

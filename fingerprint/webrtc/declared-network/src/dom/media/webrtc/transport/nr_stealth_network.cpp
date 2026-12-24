@@ -372,72 +372,9 @@ int nr_socket_local_create(void* obj, nr_transport_addr* addr, nr_socket** sockp
   return internalError ? R_INTERNAL : r;
 }
 
-/* NrSocket::sendto, first statement: `to = StealthOwnPeerToKernel(&my_addr_, to);`. To another socket of this browser at our
- * declared address the datagram goes on the kernel's loopback (R3): the copy of `aTo` rewritten, in a buffer of this thread that
- * lives until the next call (sendto uses it synchronously, on the socket thread); any other destination is `aTo` itself. */
-const nr_transport_addr* mozilla::StealthOwnPeerToKernel(const nr_transport_addr* aMyAddr, const nr_transport_addr* aTo) {
-  static thread_local nr_transport_addr sOwnPeer;
-  if (!nr_transport_addr_copy(&sOwnPeer, aTo) &&
-      nr_stealth_own_peer_to_kernel(aMyAddr, StealthOwnPortsOfThisProcess(), &sOwnPeer)) {
-    return &sOwnPeer;
-  }
-  return aTo;
-}
-
-/* NrSocket::recvfrom, right after Mozilla's conversion of the sender's address into `aFrom`: a datagram that came from another
- * socket of this browser came from the kernel's loopback, the peer is our declared address (R3). */
-void mozilla::StealthOwnPeerFromKernel(const nr_transport_addr* aMyAddr, nr_transport_addr* aFrom) {
-  (void)nr_stealth_own_peer_from_kernel(aMyAddr, StealthOwnPortsOfThisProcess(), aFrom);
-}
-
 mozilla::StealthOwnPorts& mozilla::StealthOwnPortsOfThisProcess() {
   static mozilla::StealthOwnPorts sOwn;
   return sOwn;
-}
-
-bool mozilla::StealthBindAddress(const nr_transport_addr* aAddr, PRNetAddr* aNaddr) {
-  if (nr_stealth_addr_is_wildcard_ip(aAddr) || nr_transport_addr_is_loopback(aAddr)) {
-    return false;
-  }
-  uint16_t port = 0;
-  return nr_transport_addr_get_port(aAddr, &port) ||
-         PR_SetNetAddr(PR_IpAddrAny, aNaddr->raw.family, port, aNaddr) != PR_SUCCESS;
-}
-
-bool mozilla::StealthBindPortNotAvailable() {
-  return PR_GetError() == PR_ADDRESS_IN_USE_ERROR || PR_GetError() == PR_NO_ACCESS_RIGHTS_ERROR;
-}
-
-int mozilla::StealthDeclaredAddressKept(nr_transport_addr* aMyAddr, const nr_transport_addr* aAddr, int aMozillaResult) {
-  if (aMozillaResult || nr_stealth_addr_is_wildcard_ip(aAddr)) {
-    return aMozillaResult;
-  }
-  uint16_t port = 0;
-  int r = nr_transport_addr_get_port(aMyAddr, &port);
-  if (r) return r;
-  r = nr_transport_addr_copy(aMyAddr, aAddr);
-  if (r) return r;
-  return nr_transport_addr_set_port(aMyAddr, port);
-}
-
-bool mozilla::StealthSocketAttachRefusedForTests(const nr_transport_addr* aAddr) {
-  return aAddr->protocol == IPPROTO_UDP && StealthTakeFailNextSocketAttachForTests();
-}
-
-nsresult mozilla::StealthSocketAttached(const nr_transport_addr* aMyAddr, uint16_t* aOwnPort, const nr_transport_addr* aAddr,
-                                        nsresult aMozillaResult) {
-  if (NS_SUCCEEDED(aMozillaResult) && aAddr->protocol == IPPROTO_UDP && !nr_stealth_addr_is_wildcard_ip(aMyAddr) &&
-      !nr_transport_addr_is_loopback(aMyAddr) && !nr_transport_addr_get_port(aMyAddr, aOwnPort)) {
-    StealthOwnPortsOfThisProcess().Add(aMyAddr->ip_version, *aOwnPort);
-  }
-  return aMozillaResult;
-}
-
-void mozilla::StealthOwnPortReleased(const nr_transport_addr* aMyAddr, uint16_t* aOwnPort) {
-  if (*aOwnPort) {
-    StealthOwnPortsOfThisProcess().Remove(aMyAddr->ip_version, *aOwnPort);
-    *aOwnPort = 0;
-  }
 }
 
 namespace mozilla {

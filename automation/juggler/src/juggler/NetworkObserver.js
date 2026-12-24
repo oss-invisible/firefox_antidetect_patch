@@ -326,6 +326,14 @@ export class PageNetwork {
   }
 }
 
+// The identifier of the load a document request belongs to: a property the parent writes on the channel of the load
+// (StealthSetLoadIdentifier, docshell/base/StealthNavigationEvents.h) and every replacement of the channel copies.
+// A document channel that was not opened by DocumentLoadListener has none and reports 0.
+function loadIdentifierOf(httpChannel) {
+  const properties = httpChannel.QueryInterface(Ci.nsIPropertyBag2);
+  return properties.hasKey('juggler.loadIdentifier') ? properties.getPropertyAsACString('juggler.loadIdentifier') : '0';
+}
+
 class NetworkRequest {
   constructor(networkObserver, httpChannel, redirectedFrom) {
     this._networkObserver = networkObserver;
@@ -340,7 +348,7 @@ class NetworkRequest {
     this._frameId = helper.browsingContextToFrameId(browsingContext);
 
     this.requestId = httpChannel.channelId + '';
-    this.navigationId = httpChannel.isMainDocumentChannel && loadInfo ? helper.toProtocolNavigationId(loadInfo.jugglerLoadIdentifier) : undefined;
+    this.navigationId = httpChannel.isMainDocumentChannel && loadInfo ? helper.toProtocolNavigationId(loadIdentifierOf(httpChannel)) : undefined;
 
     // Stealthfox 2026-08-30: put back with the reading of the bodies. Stealthfox 2026-12-11: no chunk is kept here:
     // the bytes go to the file of the request (BodyFile, made at its first chunk), and only the length is counted.

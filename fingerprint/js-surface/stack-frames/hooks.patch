@@ -10,18 +10,6 @@ index 15bb65ac3eceedeb2b763592afefca7ef2f79f97..63914adb00c8f52a91ee0a7e07d64a7e
  
  LOCAL_INCLUDES += ["/dom/base"]
  
-diff --git a/js/src/gc/GC.cpp b/js/src/gc/GC.cpp
-index 262d4283a97abc9fc6d54b2d03eaa4d16f603dcf..563b89359c30c567740cca6bd2a1b48c41894907 100644
---- a/js/src/gc/GC.cpp
-+++ b/js/src/gc/GC.cpp
-@@ -2539,6 +2539,7 @@ void GCRuntime::queueBuffersForFreeAfterMinorGC(
- }
- 
- void Realm::destroy(JS::GCContext* gcx) {
-+  StealthDropStackPrincipal(mStealthStack, gcx);  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
-   GCRuntime* gc = gcx->gcRuntime();
-   gc->callDestroyRealmCallback(gcx, this);
-   if (principals()) {
 diff --git a/js/src/vm/ErrorObject.cpp b/js/src/vm/ErrorObject.cpp
 index 90b5f14894c7b14db190a2369f262c5d5be66355..cd76885af37d0abf9417c0714cbfdda7cb43a827 100644
 --- a/js/src/vm/ErrorObject.cpp

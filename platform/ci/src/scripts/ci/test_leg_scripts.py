@@ -54,7 +54,7 @@ def static_cases() -> list:
     out.append(("leg deps: glslang is in the list as glslang-tools at one exact version (the release pocket's 14.0.0-2: updates has 15.1.0), so it comes through the closure and the "
                 "toolchain script checks it (%s)" % glslang,
                 glslang == ["glslang-tools=14.0.0-2"] and "GLSLANG_VERSION=14.0.0" in tools
-                and 'glslangValidator --version 2>/dev/null | grep -q ":$GLSLANG_VERSION\\$"' in tools))
+                and 'version="$(/usr/bin/glslangValidator --version 2>/dev/null || true)"' in tools and 'grep -q ":$GLSLANG_VERSION\\$" <<<"$version"' in tools))
     out.append(("leg deps: no release asset of ours is downloaded for glslang: no tar, address, sha256 or asset name of it, no extraction into /usr/local",
                 not re.search(r"glslang\S*\.tar|GLSLANG_(?:URL|SHA256|WEB_URL)|^GLSLANG=|/tmp/glslang|glslang-root", tools + apt, re.M)
                 and "firefox_antidetect_patch" not in tools + apt))
@@ -585,8 +585,39 @@ def real_apt_cases() -> list:
     return out
 
 
+# Under `pipefail` a reader that leaves early (`grep -q`, `grep -m`, `head`) kills the command still writing into it with SIGPIPE: a success read as a failure, at
+# random (a real package read as none by `apt-cache show | grep -qx`). `echo` and `printf` in front are one write, and `|| true` throws the status away.
+EARLY = re.compile(r"(?<!\|)\|(?!\|)\s*(?:sudo\s+)?(?:head\b|grep\s+(?:-\S+\s+)*?(?:-[a-zA-Z]*[qm]|--quiet|--max-count))")
+
+
+def early_readers(script: str) -> list:
+    """The lines that pipe into a reader that leaves early and can fail for it."""
+    bad = []
+    for line in re.sub(r"\\\n\s*", " ", script).split("\n"):
+        code = line.strip()
+        found = EARLY.search(code)
+        if not found or code.startswith("#") or re.search(r"\|\|\s*true\s*$", code):
+            continue
+        command = re.split(r"&&|\|\||;|\$\(|\bif\b|\bwhile\b", code[:found.start()])[-1].strip().lstrip("! ")
+        if not (re.match(r"(?:echo|printf)\b", command) and "|" not in command):
+            bad.append(code)
+    return bad
+
+
+def pipefail_cases() -> list:
+    # Every shell script of scripts/ and every workflow, whole: a step with no pipefail today gets it with one line, so the form is refused everywhere.
+    files = sorted(HERE.parent.rglob("*.sh")) + sorted((HERE.parents[1] / ".github" / "workflows").glob("*.yml"))
+    bad = ["%s: %s" % (path.name, line) for path in files for line in early_readers(text(path))]
+    found = ['apt-cache show "$r" | grep -qx "Package: $r"', 'tool --version | grep -q ":1$" || missing=1', 'diff a b | head -20 >&2', 'a="$(find . | head -1)"']
+    quiet = ["printf '%s' \"$R\" | grep -Eq x || exit 1", '[ a ] && ! echo "$s" | grep -qE x', 'find /tmp | head -40 || true', 'grep -m1 x file', '# a | head -1']
+    return [("pipefail: the forms that fail at random are found", [line for line in found if early_readers(line) == [line]] == found),
+            ("pipefail: the forms that cannot fail so are let be", [line for line in quiet if early_readers(line)] == []),
+            ("pipefail: no script and no workflow pipes into a reader that leaves early (%d files read%s)" % (len(files), ": %s" % bad if bad else ""),
+             len(files) > 10 and not bad)]
+
+
 def cases() -> list:
-    out = static_cases()
+    out = static_cases() + pipefail_cases()
     if sys.platform.startswith("linux"):
         out += bash_cases() + apt_cases() + real_apt_cases()
     else:

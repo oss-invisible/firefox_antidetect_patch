@@ -7,7 +7,6 @@
 #ifndef vm_StealthStackPrincipal_h
 #define vm_StealthStackPrincipal_h
 
-#include "gc/GCContext.h"   // JS::GCContext
 #include "js/Principals.h"  // JSPrincipals, JS_DropPrincipals
 #include "vm/JSContext.h"   // JSRuntime::mainContextFromOwnThread
 
@@ -30,21 +29,27 @@
 //
 // The slot is a member of the realm (js/src/vm/Realm.h). It holds a reference,
 // as `principals_` does: StealthSetRealmStackPrincipals (vm/StealthStackFrames.h)
-// takes it, and StealthDropStackPrincipal, called first in Realm::destroy,
-// gives it back with the context that Realm::destroy gives `principals_` back
-// with.
+// takes it, with the context of the realm's runtime, and the destructor of the
+// slot gives it back with that context. The realm runs its members'
+// destructors once, on the thread that deletes it: the sweeping thread of
+// Realm::destroy (GC.cpp), which gives `principals_` back with the same
+// context, or GCRuntime::finish for a realm that is still there when the
+// runtime goes, before the context is deleted. A realm that never had a stack
+// principal has nothing to give back.
 struct StealthStackPrincipal {
   JSPrincipals* mPrincipals = nullptr;
-};
+  JSContext* mContext = nullptr;
 
-inline void StealthDropStackPrincipal(StealthStackPrincipal& aSlot,
-                                      JS::GCContext* aGcx) {
-  JSPrincipals* principals = aSlot.mPrincipals;
-  if (principals) {
-    aSlot.mPrincipals = nullptr;
-    JS_DropPrincipals(aGcx->runtime()->mainContextFromOwnThread(), principals);
+  StealthStackPrincipal() = default;
+  StealthStackPrincipal(const StealthStackPrincipal&) = delete;
+  StealthStackPrincipal& operator=(const StealthStackPrincipal&) = delete;
+
+  ~StealthStackPrincipal() {
+    if (mPrincipals) {
+      JS_DropPrincipals(mContext, mPrincipals);
+    }
   }
-}
+};
 
 // The readers of the stack principal that Mozilla's stack code calls
 // (js/src/vm/ErrorObject.cpp, FrameIter.cpp, SavedStacks.cpp) are in this

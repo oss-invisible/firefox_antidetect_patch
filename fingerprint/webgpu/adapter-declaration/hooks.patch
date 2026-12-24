@@ -1,5 +1,5 @@
 diff --git a/dom/webgpu/Adapter.cpp b/dom/webgpu/Adapter.cpp
-index 2814b6354a43690a2550e13a0bc312183609bb97..ad966a4c17e7053c1576c9a06b0cc754b1bde1cb 100644
+index 2814b6354a43690a2550e13a0bc312183609bb97..6ec82bb817a419d93ad9cbb985f6e9b8f7814e3a 100644
 --- a/dom/webgpu/Adapter.cpp
 +++ b/dom/webgpu/Adapter.cpp
 @@ -17,6 +17,8 @@
@@ -28,22 +28,22 @@ index 2814b6354a43690a2550e13a0bc312183609bb97..ad966a4c17e7053c1576c9a06b0cc754
  Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
                   const std::shared_ptr<ffi::WGPUAdapterInformation>& aInfo)
      : ObjectBase(aChild, aInfo->id, ffi::wgpu_client_drop_adapter),
-@@ -308,6 +313,7 @@ Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
+@@ -283,6 +288,7 @@ Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
+   }();
+ 
+   auto remainingFeatureBits = aInfo->features;
++  remainingFeatureBits = StealthWebGPUFeatureBits(remainingFeatureBits);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+   auto bitMask = decltype(remainingFeatureBits){0};
+   while (remainingFeatureBits) {
+     if (bitMask) {
+@@ -308,6 +314,7 @@ Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
        // feature.
      }
    }
-+  StealthWebGPUDeclareAdapter(this, aParent, aInfo->id, mFeatures, *mLimits->mFfi, StealthAdaptLimitKey<ToJsKey>);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
++  StealthWebGPUDeclareAdapter(this, aParent, aInfo->id, *mLimits->mFfi, StealthAdaptLimitKey<ToJsKey>);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
    // TODO: Once we implement compat mode (see
    // <https://bugzilla.mozilla.org/show_bug.cgi?id=1905951>), do not report this
    // unconditionally.
-@@ -611,6 +617,7 @@ already_AddRefed<dom::Promise> Adapter::RequestDevice(
-     ffiDesc.required_features = featureBits;
-     ffiDesc.required_limits = deviceLimits;
- 
-+    StealthWebGPUClampToReal(ffiDesc, *mInfoInner, StealthAdaptLimitKey<ToJsKey>);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-     ffi::WGPUDeviceQueueId ids =
-         ffi::wgpu_client_request_device(GetClient(), GetId(), &ffiDesc);
- 
 diff --git a/dom/webgpu/Instance.cpp b/dom/webgpu/Instance.cpp
 index d07fa7a9c96565a18f218be8d48438c21afe1a65..d3853b99f26e276d748de96dd81d43e64c9af1c0 100644
 --- a/dom/webgpu/Instance.cpp
@@ -138,19 +138,18 @@ index 1c41d029698aa4cba208d483fa042319712a2739..0e7c4f981d52fb0b1bdc2327208b40eb
        FeatureStatus::Blocked,
        "WebGPU external textures are not supported on this Operating System",
 diff --git a/gfx/wgpu_bindings/src/server.rs b/gfx/wgpu_bindings/src/server.rs
-index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..056b4d2ae3604b11cf764e55a71c1fb56cd57f1a 100644
+index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..820c735ab8b05fa57980b406709f6ea99b5d0863 100644
 --- a/gfx/wgpu_bindings/src/server.rs
 +++ b/gfx/wgpu_bindings/src/server.rs
-@@ -48,6 +48,8 @@ use windows::Win32::{Foundation, Graphics::Direct3D12};
+@@ -48,6 +48,7 @@ use windows::Win32::{Foundation, Graphics::Direct3D12};
  #[cfg(target_os = "linux")]
  use ash::{khr, vk};
  
 +#[path = "stealth_webgpu_adapter.rs"] mod stealth_webgpu_adapter; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-+
  // The seemingly redundant u64 suffix helps cbindgen with generating the right C++ code.
  // See https://github.com/mozilla/cbindgen/issues/849#issuecomment-4759987548.
  
-@@ -334,6 +336,7 @@ pub extern "C" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {
+@@ -334,6 +335,7 @@ pub extern "C" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {
          );
          wgt::Backends::from_comma_list(&backends_pref)
      };
@@ -158,7 +157,7 @@ index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..056b4d2ae3604b11cf764e55a71c1fb5
  
      let mut instance_flags = (wgt::InstanceFlags::from_build_config()
          | wgt::InstanceFlags::AUTOMATIC_TIMESTAMP_NORMALIZATION
-@@ -2745,6 +2748,7 @@ unsafe fn process_message(
+@@ -2745,6 +2747,7 @@ unsafe fn process_message(
                      }
                  }
              }
@@ -166,6 +165,23 @@ index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..056b4d2ae3604b11cf764e55a71c1fb5
  
              if result.is_none() {
                  let created = match global.request_adapter(
+@@ -2830,6 +2833,7 @@ unsafe fn process_message(
+             queue_id,
+             desc,
+         } => {
++            let (desc, asked) = stealth_webgpu_adapter::stealth_device_request(global, adapter_id, desc); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+             let res =
+                 adapter_request_device(global, adapter_id, desc, device_id, queue_id).map(|()| {
+                     set_uncaptured_error_handler(global, device_id);
+@@ -2837,7 +2841,7 @@ unsafe fn process_message(
+                     wgpu_parent_post_request_device(global.owner, device_id);
+                     // Not the limits we were asked for: wgpu-core adjusts them
+                     // per <https://www.w3.org/TR/webgpu/#a-new-device>.
+-                    global.device_limits(device_id)
++                    stealth_webgpu_adapter::stealth_device_answer(asked, global.device_limits(device_id)) // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
+                 });
+ 
+             *response_byte_buf = make_byte_buf(&ServerMessage::RequestDeviceResponse(
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
 index fcc11de2376e60b9f5c629e6705f948acfc04664..eedc5840446411a96e9be3a036781c839d49542f 100644
 --- a/modules/libpref/init/StaticPrefList.yaml

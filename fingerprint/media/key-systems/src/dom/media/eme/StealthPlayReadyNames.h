@@ -28,12 +28,16 @@ inline constexpr char kStealthPlayReadyHardwareName[] =
 inline constexpr char kStealthPlayReadyClearLeadName[] =
     "com.microsoft.playready.recommendation.3000.clearlead";
 #ifdef MOZ_WMF_CDM
-static_assert(std::string_view(kStealthPlayReadyName) ==
-              kPlayReadyKeySystemName);
-static_assert(std::string_view(kStealthPlayReadyHardwareName) ==
-              kPlayReadyKeySystemHardware);
-static_assert(std::string_view(kStealthPlayReadyClearLeadName) ==
-              kPlayReadyHardwareClearLeadKeySystemName);
+// <string_view> is not a wrapped header, so ours do not include it.
+constexpr bool StealthSameName(const char* aOurs, const char* aMozillas) {
+  return *aOurs == *aMozillas &&
+         (!*aOurs || StealthSameName(aOurs + 1, aMozillas + 1));
+}
+static_assert(StealthSameName(kStealthPlayReadyName, kPlayReadyKeySystemName));
+static_assert(StealthSameName(kStealthPlayReadyHardwareName,
+                              kPlayReadyKeySystemHardware));
+static_assert(StealthSameName(kStealthPlayReadyClearLeadName,
+                              kPlayReadyHardwareClearLeadKeySystemName));
 #endif
 
 // With the CDM in the build Mozilla's code answers alone.

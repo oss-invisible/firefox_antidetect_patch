@@ -15,6 +15,11 @@
 // StealthRequestResolverMode(mMode) answers MODE_TRRONLY for a request of a context
 // with a proxy. Both prefs keep Mozilla's values and Mozilla's lines.
 //
+// A request with no time of its own, on a road with a proxy, is given one by StealthTRRApplyContext: half the trronly time (two
+// rounds, the HTTPS record and the address), the time a lookup has at home. Where the connection goes by name or can fall back to
+// it, a lookup is also looked at every network.trr.request_timeout_ms (StealthLateRequest): a DoH that goes mute does not hold
+// the road. The confirmation of a road has one time, Mozilla's network.trr.confirmation_timeout_ms, and nothing looks at it.
+//
 // Run: node --test juggler/tests/*.test.mjs
 
 import { test } from 'node:test';
@@ -75,14 +80,29 @@ test('premise: GetRequestTimeout is Mozilla\'s except the mode it asks', () => {
   assert.match(declaration('network.trr.strict_native_fallback'), /value: false/);
 });
 
-test('premise: GetRequestTimeout is the only reader of network.trr.request_timeout_ms, but the confirmation of the DoH of a road', () => {
-  // The one other reader, named: StealthTRRWarm.cpp gives the confirmation of the DoH of a road the timeout of the lookups of Mozilla (not the
-  // 6000 of Mozilla's confirmation); its gtest (TestStealthTRRWarm.cpp) holds the value it passes. Any other reader is red.
+test('premise: GetRequestTimeout has no reader of network.trr.request_timeout_ms beside it but the late lookup of the session', () => {
+  // StealthTRRRequest.cpp reads it only as the step at which a late lookup of a road that can go by name is looked at: no request
+  // has it as its time, and the confirmation of the DoH of a road (StealthTRRWarm.cpp) has the time of Mozilla's confirmation and no
+  // other. Any other reader is red.
   const dir = path.join(TREE, 'netwerk', 'dns');
   const readers = fs.readdirSync(dir)
     .filter(f => /\.(cpp|h)$/.test(f))
     .filter(f => fs.readFileSync(path.join(dir, f), 'utf8').includes('network_trr_request_timeout_ms()'));
-  assert.deepEqual(readers, ['StealthTRRWarm.cpp', 'TRRService.cpp']);
+  assert.deepEqual(readers, ['StealthTRRRequest.cpp', 'TRRService.cpp']);
+  const request = read('netwerk/dns/StealthTRRRequest.cpp');
+  assert.match(request, /NS_NewTimerWithCallback\(getter_AddRefs\(late->mTimer\), late, StaticPrefs::network_trr_request_timeout_ms\(\),/);
+  // Only a road with a proxy gives a request its time, and the watch is born only on a road by name.
+  assert.match(request, /if \(!road \|\| road->mProxy == StealthRouteProxy::kNone\) \{\s*return false;/);
+  assert.match(request, /if \(byName\) \{\s*StealthLateRequest::Watch\(aChannel, contextId\);/);
+  // No branch looks at a request that has a time of its own (the confirmation).
+  assert.match(request, /if \(\*aTimeoutMs\) \{\s*return false;\s*\}/);
+  // After the notice the looks come more often, for as long as the confirmation may take.
+  assert.match(request, /SetDelay\(StaticPrefs::network_trr_request_timeout_ms\(\) \/ 6\)/);
+  assert.match(request, /network_trr_confirmation_timeout_ms\(\)/);
+  const warm = read('netwerk/dns/StealthTRRWarm.cpp');
+  assert.match(warm, /StealthRunTheDoHConfirmation\(aUserContextId, target, StaticPrefs::network_trr_confirmation_timeout_ms\(\), confirmationNS,/);
+  // The one time a request is given.
+  assert.deepEqual(request.match(/\*aTimeoutMs = [^;]+;/g), ['*aTimeoutMs = StaticPrefs::network_trr_request_timeout_mode_trronly_ms() / 2;']);
 });
 
 test('the TRR request opens the scope of the mode of its record', () => {

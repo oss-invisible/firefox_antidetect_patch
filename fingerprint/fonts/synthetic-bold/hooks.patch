@@ -27,18 +27,6 @@ index 207ce25f97401bcb87e256c3350aedc03f468938..44df51bde3469fc442c2a4229bb0b8bf
    if (mInstanceData.mFlags & InstanceData::EMBEDDED_BITMAP) {
      options.flags |= wr::FontInstanceFlags::EMBEDDED_BITMAPS;
    }
-diff --git a/gfx/2d/moz.build b/gfx/2d/moz.build
-index 2236718a4a82ab13109111223a7ae923b4ae1e1f..a9c6082e34e5b55d596c619e5cee2c683d054319 100644
---- a/gfx/2d/moz.build
-+++ b/gfx/2d/moz.build
-@@ -103,6 +103,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
-     SOURCES += [
-         "ScaledFontFontconfig.cpp",
-     ]
-+    EXPORTS.mozilla.gfx += ["StealthMultistrikeBold.h"]  # STEALTH-HOOK(fingerprint/fonts/synthetic-bold)
- 
- if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
-     SOURCES += [
 diff --git a/gfx/thebes/gfxFT2FontBase.cpp b/gfx/thebes/gfxFT2FontBase.cpp
 index 0d5efdf76a81a5b9eeaa1cb5da72314679aad48f..2cb8509719a2bd6ee478d51e057ae6528bd9e469 100644
 --- a/gfx/thebes/gfxFT2FontBase.cpp

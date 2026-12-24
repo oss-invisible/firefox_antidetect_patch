@@ -14,9 +14,9 @@
   "form": "anchor",
   "line": "  StealthSetJugglerId(mouseOrPointerEvent);  // STEALTH-HOOK(automation/input)",
   "test": "wrapper:tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py::test_the_events_of_a_click_and_of_a_drag_carry_the_pressure_of_a_real_mouse",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533890021",
   "anchor": "mouseOrPointerEvent.mButton = aMouseEventData.mButton;",
-  "why": "The id declared by the door has to be on the event Mozilla builds as a local of SynthesizeMouseEvent, before it is dispatched. No condition of Mozilla changes (not a guard), and a wrap would have to take the place of the construction of the event or of one of its field values."
+  "why": "The id declared by the door has to be on the event Mozilla builds as a local of SynthesizeMouseEvent, before it is dispatched. No condition of Mozilla changes (not a guard), and a wrap would have to take the place of the construction of the event or of one of its field values.",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533890021"
  },
  {
   "file": "dom/base/nsContentUtils.cpp",
@@ -93,7 +93,7 @@
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
-  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aLatency);  // STEALTH-HOOK(automation/input)",
+  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aLatency, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)",
   "test": "wrapper:tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py::test_the_events_of_a_click_and_of_a_drag_carry_the_pressure_of_a_real_mouse"
  },
  {
@@ -127,7 +127,7 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthDragGesture.cpp\", \"TestStealthJugglerCoalesce.cpp\", \"TestStealthMouseEventIPC.cpp\"]  # STEALTH-HOOK(automation/input)",
+  "line": "UNIFIED_SOURCES += [\"TestStealthDragGesture.cpp\", \"TestStealthJugglerCoalesce.cpp\", \"TestStealthLastMouseMove.cpp\", \"TestStealthMouseEventIPC.cpp\"]  # STEALTH-HOOK(automation/input)",
   "test": "gtest:StealthDragGesture.ThePressOfJugglerDecidesWhichMovesContinueTheGesture",
   "quiet_anchor_why": {
    "kind": "only-place",

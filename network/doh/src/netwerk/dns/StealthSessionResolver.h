@@ -293,6 +293,12 @@ Maybe<bool> StealthSessionRetryTRR(
  */
 void StealthSessionClosedObserve();
 
+/**
+ * The DoH of the road of a context did not answer a lookup: Juggler is told,
+ * and confirms the road again. Any thread.
+ */
+void TellTheDoHFailed(uint32_t aContextId);
+
 }  // namespace mozilla::net
 
 #endif  // mozilla_net_StealthSessionResolver_h

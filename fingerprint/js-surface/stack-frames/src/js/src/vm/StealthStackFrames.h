@@ -128,6 +128,8 @@ JS_PUBLIC_API void StealthSetRealmStackPrincipals(JS::Realm* aRealm,
   if (aPrincipals) {
     JS_HoldPrincipals(aPrincipals);
   }
+  aRealm->mStealthStack.mContext =
+      aRealm->runtimeFromMainThread()->mainContextFromOwnThread();
   aRealm->mStealthStack.mPrincipals = aPrincipals;
 }
 
