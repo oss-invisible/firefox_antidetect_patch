@@ -13,7 +13,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthIsPlayReadyNameWithoutCdm(aRequest.mKeySystem)) return MediaKeySystemStatus::Available;  // STEALTH-HOOK(fingerprint/media/key-systems)",
-  "test": "gtest:StealthPlayReadyNames.TheStatusKnowsTheWindowsNames"
+  "test": "gtest:StealthPlayReadyNames.TheStatusKnowsTheWindowsNames",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51524196239"
  },
  {
   "file": "dom/media/eme/MediaKeySystemAccessManager.cpp",
