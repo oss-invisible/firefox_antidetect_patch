@@ -11,6 +11,14 @@ starts; null: through the closing brace of the function), `lines_at_tag` and `sh
 later function: the region goes through its closing brace, for a copy of two neighbouring functions) and `to_close` (true: the region stops on the line
 before the closing brace of the block that the `from` line opens, `to` null).
 
+THE DATA ROW: a copy of a data file of Mozilla's (the prefs of all.js), which has no function. `mozilla` is {file, data, linux, prefs}: `data` is
+a list of regions {from, to}, each delimited by two anchors of text (comments are part of the text; never a line number) that stand once in the
+file, the region going from the line of `from` to the line before the line of `to`; `prefs` lists the name prefixes of the prefs that are copied;
+`linux` is the region of the platform whose extra names our copy sets to "" (no family, as on a system where the pref does not exist). `ours` also
+has `regenerate`, the command that writes the copy. `sha` is of the text of the `data` regions at the tag and `lines_at_tag` is "N-M,N-M". The copy
+is also compared pref by pref with the tag: the value of a name is the last one the `data` regions give it, and a name that only the `linux` region
+sets is "". Every name that differs, is missing or is new is named.
+
 A marker with no row is pinned by nothing, so `engine.py check` reads every STEALTH-MIRROR(<id>) of the series (the files under src/ and the lines the
 hooks.patch files add) and is red on an id that the ledger does not have (`unledgered`).
 
@@ -52,7 +60,9 @@ JS = {"js", "mjs", "jsm", "jsx"}
 USED = re.compile(r"STEALTH-MIRROR\(([a-z][a-z0-9-]*)\)")
 ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 SHA = re.compile(r"[0-9a-f]{12}")
-RANGE = re.compile(r"(\d+)-(\d+)")
+RANGE = re.compile(r"\d+-\d+(?:,\d+-\d+)*")
+#: One pref of a data file; the value is its source text.
+PREF = re.compile(r'^\s*pref\(\s*"([^"]+)"\s*,\s*(.*?)\s*\)\s*;\s*(?://.*)?$', re.M)
 # A citation of line numbers: `file.cpp:12`, `line 12`, `lines 12`, or a range `12-40` (a date 2026-08-09 is not one).
 CITED = re.compile(r"\.[A-Za-z]{1,4}:\d+|\blines? \d+|(?<![\d-])\d{1,6}-\d{1,6}(?![\d-])")
 COMMENT_LINE = re.compile(r"^\s*(?://|/\*|\*|#)")
@@ -211,6 +221,81 @@ def find_region(path: str, text: str, moz: dict):
     return first, last, "\n".join(lines[first - 1:last])
 
 
+def find_data(text: str, moz: dict):
+    """-> ([(first line, last line, region text) of each `data` region], text of the `linux` region); a NotFound when an anchor is gone or not unique."""
+    starts, lines = prebuild.line_starts(text), text.split("\n")
+
+    def line_of(anchor: str):
+        found = list(re.compile(flex(anchor)).finditer(text))
+        if len(found) != 1:
+            return gone("the anchor `%s` is %s; it must be once" % (anchor, "%d times in the file" % len(found) if found else "not in the file"))
+        return bisect.bisect_right(starts, found[0].start())
+
+    out = []
+    for region in moz["data"] + [moz["linux"]]:
+        first, stop = line_of(region["from"]), line_of(region["to"])
+        for found in (first, stop):
+            if isinstance(found, NotFound):
+                return found
+        last = stop - 1
+        while last >= first and not lines[last - 1].strip():
+            last -= 1
+        if last < first:
+            return gone("the region from `%s` to `%s` is empty" % (region["from"], region["to"]))
+        out.append((first, last, "\n".join(lines[first - 1:last])))
+    return out[:-1], out[-1][2]
+
+
+def prefs_of(text: str, prefixes: list) -> dict:
+    """name -> value of the prefs of `text` whose name starts with one of `prefixes`, the last line winning."""
+    return {name: value for name, value in PREF.findall(text) if name.startswith(tuple(prefixes))}
+
+
+def pref_diff(mine: str, regions: list, linux: str, prefixes: list) -> list:
+    """What our copy says otherwise than the tag: one text per kind (different, missing, new), with the names."""
+    want = prefs_of("\n".join(r[2] for r in regions), prefixes)
+    for name in prefs_of(linux, prefixes):
+        want.setdefault(name, '""')
+    have = prefs_of(mine, prefixes)
+    kinds = (("different", ["%s is %s, the tag has %s" % (n, have[n], want[n]) for n in want if n in have and have[n] != want[n]]),
+             ("missing", [n for n in want if n not in have]),
+             ("new", [n for n in have if n not in want]))
+    return ["%s: %s" % (kind, "; ".join(sorted(names))) for kind, names in kinds if names]
+
+
+def check_data(tag, head, r: dict, tag_name: str) -> list:
+    """The FAILs of one data row."""
+    moz, ours = r["mozilla"], r["ours"]
+    where_ours, again = ", ".join(ours_files(ours)), "regenerate our copy with `%s`, export, then run `python tools/mirrors.py --accept`" % ours["regenerate"]
+    row = "%s (row %s of %s)" % (moz["file"], r["id"], LEDGER_FILE)
+    source = tag.read(moz["file"])
+    if source is None:
+        return [fail(row, "the file is not in %s" % tag_name, "find where Mozilla moved the data, fix `mozilla.file` of the row, %s" % again, RULE)]
+    found = find_data(source, moz)
+    if isinstance(found, NotFound):
+        return [fail(row, "%s, so the region our copy in %s mirrors cannot be found in %s" % (found.what, where_ours, tag_name),
+                     "read the file at the tag (git show %s:%s), choose anchors of the region that stand once in it, %s" % (tag_name, moz["file"], again), RULE)]
+    regions, linux = found
+    out = []
+    now = sha_of("\n".join(region[2] for region in regions))
+    if now != r["sha"]:
+        out.append(fail(row, "the data we copy changed at %s (sha %s in the ledger, %s now)" % (tag_name, r["sha"], now),
+                        "read the regions at the tag, %s" % again, RULE))
+    for path in ours_files(ours):
+        mine = head.read(path)
+        if mine is None or ours["marker"] not in mine:
+            out.append(fail(path, "%s is missing from our file in the head (%s)" % (ours["marker"], "no such file" if mine is None else "the marker is not in it"),
+                            "write the marker in a comment of the copy, or take the row out of %s if the copy is gone" % LEDGER_FILE, RULE))
+            continue
+        cited = cited_lines(mine, ours["marker"])
+        if cited:
+            out.append(fail(path, "the comment of %s cites line numbers (%s): they drift at every port" % (ours["marker"], ", ".join(cited)),
+                            "take the numbers out of the comment; lines_at_tag of the row in %s holds them" % LEDGER_FILE, RULE))
+        for what in pref_diff(mine, regions, linux, moz["prefs"]):
+            out.append(fail(path, "our copy and %s at %s: %s" % (moz["file"], tag_name, what), again, RULE))
+    return out
+
+
 def cited_lines(text: str, marker: str) -> list:
     """The line citations in the comments of the marker: each comment from the marker's line through the comment lines that follow it."""
     found, at = [], text.find(marker)
@@ -261,7 +346,12 @@ def row_problems(rows, root: Path, strict: bool = True) -> list:
         ours, moz = r.get("ours"), r.get("mozilla")
         if not isinstance(ours, dict) or not (ours.get("file") or ours.get("files")) or ours.get("marker") != MARKER % r["id"]:
             out.append("row %s: ours needs a file (or files, when two files hold the copy) and the marker %s" % (r["id"], MARKER % r["id"]))
-        if not isinstance(moz, dict) or not all(moz.get(k) for k in ("file", "function")) or "from" not in moz or "to" not in moz:
+        if isinstance(moz, dict) and "data" in moz:
+            regions = (moz["data"] if isinstance(moz["data"], list) else []) + [moz.get("linux")]
+            if (not moz.get("file") or len(regions) < 2 or not all(isinstance(g, dict) and g.get("from") and g.get("to") for g in regions)
+                    or not moz.get("prefs") or not (isinstance(ours, dict) and ours.get("regenerate"))):
+                out.append("row %s: a data row needs mozilla.file, data (regions {from, to}), linux {from, to}, prefs, and ours.regenerate" % r["id"])
+        elif not isinstance(moz, dict) or not all(moz.get(k) for k in ("file", "function")) or "from" not in moz or "to" not in moz:
             out.append("row %s: mozilla needs file, function, from and to (null: the definition of the function, and its closing brace)" % r["id"])
         if not isinstance(r.get("folder"), str) or not (root / r["folder"]).is_dir():
             out.append("row %s: folder %r is not a folder of the series" % (r["id"], r.get("folder")))
@@ -275,6 +365,9 @@ def check(tag, head, rows: list, tag_name: str = "the tag") -> list:
     out = []
     for r in rows:
         moz, ours = r["mozilla"], r["ours"]
+        if "data" in moz:
+            out += check_data(tag, head, r, tag_name)
+            continue
         where_ours = ", ".join(ours_files(ours))
         source = tag.read(moz["file"])
         if source is None:
@@ -315,12 +408,13 @@ def accept(tag, rows: list) -> list:
         if source is None:
             raise SystemExit(str(fail("%s (row %s of %s)" % (r["mozilla"]["file"], r["id"], LEDGER_FILE), "the file is not in the tag",
                                       "fix `mozilla.file` of the row", RULE)))
-        found = find_region(r["mozilla"]["file"], source, r["mozilla"])
+        data = "data" in r["mozilla"]
+        found = find_data(source, r["mozilla"]) if data else find_region(r["mozilla"]["file"], source, r["mozilla"])
         if isinstance(found, NotFound):
             raise SystemExit(str(fail("%s (row %s of %s)" % (r["mozilla"]["file"], r["id"], LEDGER_FILE), found.what,
                                       "set `from` and `to` of the row to anchors that are unique in the function", RULE)))
-        first, last, region = found
-        out.append({**r, "lines_at_tag": "%d-%d" % (first, last), "sha": sha_of(region)})
+        regions = found[0] if data else [found]
+        out.append({**r, "lines_at_tag": ",".join("%d-%d" % g[:2] for g in regions), "sha": sha_of("\n".join(g[2] for g in regions))})
     return out
 
 

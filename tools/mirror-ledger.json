@@ -1058,5 +1058,56 @@
   },
   "lines_at_tag": "61-107",
   "sha": "221621908fb5"
+ },
+ {
+  "id": "playready-key-systems",
+  "folder": "fingerprint/media/key-systems",
+  "ours": {
+   "file": "dom/media/eme/StealthPlayReadyNames.h",
+   "marker": "STEALTH-MIRROR(playready-key-systems)"
+  },
+  "mozilla": {
+   "file": "dom/media/eme/EMEUtils.cpp",
+   "function": "bool IsPlayReadyKeySystemAndSupported(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "64-71",
+  "sha": "039fabb4f59d"
+ },
+ {
+  "id": "windows-font-prefs",
+  "folder": "fingerprint/fonts/font-list",
+  "ours": {
+   "file": "modules/libpref/init/StealthWindowsFontPrefs.js",
+   "marker": "STEALTH-MIRROR(windows-font-prefs)",
+   "regenerate": "python -I scripts/gen_windows_font_prefs.py <retail install dir> <source tree>"
+  },
+  "mozilla": {
+   "file": "modules/libpref/init/all.js",
+   "data": [
+    {
+     "from": "// All prefs of default font should be \"auto\".",
+     "to": "// Some CJK fonts have bad underline offset"
+    },
+    {
+     "from": "// Default font types and sizes by locale",
+     "to": "// ClearType tuning parameters for directwrite."
+    }
+   ],
+   "linux": {
+    "from": "#if !defined(ANDROID) && !defined(XP_MACOSX) && defined(XP_UNIX)",
+    "to": "#endif // !ANDROID && !XP_MACOSX && XP_UNIX"
+   },
+   "prefs": [
+    "font.name.",
+    "font.name-list.",
+    "font.default.",
+    "font.size.",
+    "font.minimum-size."
+   ]
+  },
+  "lines_at_tag": "1573-1721,1906-2194",
+  "sha": "5602c3d15f0c"
  }
 ]

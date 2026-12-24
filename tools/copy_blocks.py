@@ -67,9 +67,10 @@ def pinned(rows: list, ours: str, theirs: str, line: int) -> bool:
     for row in rows:
         files = row["ours"].get("files") or [row["ours"].get("file")]
         if row["mozilla"]["file"] == theirs and any(ours.endswith("/" + f) for f in files):
-            first, _, last = row["lines_at_tag"].partition("-")
-            if int(first) <= line <= int(last or first):
-                return True
+            for region in row["lines_at_tag"].split(","):       # a data row pins more than one
+                first, _, last = region.partition("-")
+                if int(first) <= line <= int(last or first):
+                    return True
     return False
 
 
