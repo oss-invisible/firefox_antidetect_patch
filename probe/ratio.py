@@ -37,12 +37,30 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+SEALS = {}
+
+
 def measure_ours(binary, url):
-    # Our builds refuse to start without a declared machine: they are launched the way the product launches them.
+    # Our builds refuse to start without a declared machine: they are launched the way the product launches them, each with a seal of
+    # its own build, in a process of its own (the seal is read once per process).
+    if binary not in SEALS:
+        seal = os.path.abspath("seal-%d.json" % len(SEALS))
+        subprocess.run([sys.executable, "-m", "invisible_core", "seal", "--binary", binary, "-o", seal], check=True)
+        SEALS[binary] = seal
+    child = subprocess.Popen([sys.executable, __file__, "open", binary, url], stdin=subprocess.PIPE,
+                             env=dict(os.environ, INVISIBLE_SEAL_FILE=SEALS[binary]))
+    try:
+        return RESULTS.get(timeout=240)
+    finally:
+        child.stdin.close()
+        child.wait(timeout=120)
+
+
+def open_page(binary, url):
     from invisible_playwright import InvisiblePlaywright
     with InvisiblePlaywright(seed=12345, binary_path=binary, headless=True, timezone="Europe/Rome", locale="en-US") as browser:
         browser.new_page().goto(url, wait_until="commit")
-        return RESULTS.get(timeout=240)
+        sys.stdin.read()
 
 
 def measure(binary, url):
