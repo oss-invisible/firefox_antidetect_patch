@@ -75,7 +75,7 @@
   "kind": "add",
   "form": "registration",
   "line": "import { StealthNoneOffered, stealthRefusesDownload } from \"resource://gre/modules/StealthUpdate.sys.mjs\"; // STEALTH-HOOK(stillborn/updater)",
-  "test": ""
+  "test": "node:juggler/tests/updater_refuses_what_follows_the_check.test.mjs#our module is imported once by each file that asks it, and moz.build registers it"
  },
  {
   "file": "toolkit/mozapps/update/UpdateService.sys.mjs",

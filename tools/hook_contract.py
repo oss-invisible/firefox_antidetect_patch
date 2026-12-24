@@ -478,7 +478,7 @@ FORWARD_DECL = re.compile(r"^(?:class|struct)\s+\w+\s*;$|^namespace\s+\w+\s*\{\s
 # G64: registrations of ours outside C++ includes. A file of ours is named stealth (a build file, a test) or STEALTH_ (a doc).
 BUILD_INCLUDE_OURS = re.compile(r"""^include\(\s*["'](?:[^"'\n]*/)?[Ss]tealth[^"'/\n]*\.(?:mozbuild|build)["']\s*\)$""")
 TEST_MANIFEST_OURS = re.compile(r"""^\[\s*["'][^"'\]\n]*stealth[^"'\]\n]*["']\s*\]$""", re.I)
-RUST_MOD_OURS = re.compile(r"^(?:#\[[^\n]*?\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+stealth_\w+\s*;$")
+RUST_MOD_OURS = re.compile(r"^(?:#\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+stealth_\w+\s*;$")
 DOC_IMPORT_OURS = re.compile(r"^(?:@STEALTH_\w+\.md|\[[^\]\n]+\]\((?:\./)?STEALTH_\w+\.md\))$")
 # G60: a local of a Stealth-named type built by its arguments; G61: a variable passed through one call of ours and assigned back;
 # G65: a data member of ours, a one-line accessor of ours, a Rust field of ours.
