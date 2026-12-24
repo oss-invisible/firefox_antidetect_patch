@@ -106,7 +106,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -136,7 +136,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -146,7 +146,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -156,7 +156,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -176,7 +176,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -196,7 +196,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -206,7 +206,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -216,7 +216,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -226,7 +226,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -236,7 +236,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -256,7 +256,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -266,7 +266,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -276,7 +276,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -286,7 +286,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -296,7 +296,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -306,7 +306,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
@@ -876,7 +876,7 @@
   "value": "",
   "os": "linux",
   "why_os": "only the Linux build had the earlier value: Windows already reads Mozilla's own",
-  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it, and the value is empty.",
+  "reason": "The 78 removes the generic-font overrides of the earlier releases: retail Firefox 159.0.1 has no default for it. Mozilla's Linux block of all.js sets one, and the empty value (it names no family, like an absent pref) replaces it without editing Mozilla's text.",
   "decided_by": "pm 24/12"
  },
  {
