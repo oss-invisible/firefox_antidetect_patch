@@ -735,7 +735,7 @@
   "kind": "add",
   "form": "scope",
   "line": "  StealthRequestTRRModeScope trrScope(this);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_does"
+  "test": "wrapper:tests/test_the_channel_of_a_proxied_request_waits_for_the_https_record_as_retail_in_trr_mode_3_e2e.py::test_the_channel_of_a_proxied_request_connects_as_retail_with_happy_eyeballs_in_trr_mode_3_does"
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
