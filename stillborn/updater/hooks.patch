@@ -55,14 +55,14 @@ index ff6c58cbe0129b75452a8a2a101c54a8264046fe..af0dc201a7502e80c4ac95eac1c4fe6c
      let args = [
        "--MOZ_LOG",
 diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/update/UpdateService.sys.mjs
-index 164381ebc1073b644ab0a95910e2aab6c397e879..f2c480f51619a49b0c634755bbd7ed3fa52f39b1 100644
+index 164381ebc1073b644ab0a95910e2aab6c397e879..59b090dc32cf25975e0f7c3a26a0323e2a91e9f3 100644
 --- a/toolkit/mozapps/update/UpdateService.sys.mjs
 +++ b/toolkit/mozapps/update/UpdateService.sys.mjs
 @@ -14,6 +14,8 @@ import {
  import { FileUtils } from "resource://gre/modules/FileUtils.sys.mjs";
  import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  
-+import { StealthNoneOffered, refusesDownload as stealthRefusesDownload } from "resource://gre/modules/StealthUpdate.sys.mjs"; // STEALTH-HOOK(stillborn/updater)
++import { StealthNoneOffered, stealthRefusesDownload } from "resource://gre/modules/StealthUpdate.sys.mjs"; // STEALTH-HOOK(stillborn/updater)
 +
  const lazy = {};
  

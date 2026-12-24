@@ -10,8 +10,8 @@
   "toolkit/mozapps/update/StealthUpdate.sys.mjs": "100644"
  },
  "sha256": {
-  "juggler/tests/updater_refuses_what_follows_the_check.test.mjs": "dedf085a56223ad2fb3e40328a604a24aa31184bb87e1a6f15af975d9c4ccda6",
-  "toolkit/mozapps/update/StealthUpdate.sys.mjs": "4c81ae0bb8b2f44d9016b1a60d643c5a09edd6544e86e1e82234373c64e2f7b1"
+  "juggler/tests/updater_refuses_what_follows_the_check.test.mjs": "e452e941982538bf5e3e82581ca412119453d30436a2f0357ca28031d748947d",
+  "toolkit/mozapps/update/StealthUpdate.sys.mjs": "96589ebd684db972b81708858f54853187369ba4feb4a30a0ce4b89828d2e80c"
  },
  "inventory": [
   {

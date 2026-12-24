@@ -8,6 +8,11 @@ language font package is refused, because a page there sees more fonts than on
 a plain install. The FontSubstitutes of the registry are written next to the
 files. Only names, sizes, sha256 and component names are written.
 
+For every file it also writes the weight DirectWrite gives each face, by face
+index (IDWriteFont::GetWeight, what Firefox reads), with the sha256 of
+the DWrite.dll that said it. It is not always the OS/2 usWeightClass of the file
+(candaral.ttf: DirectWrite 300, OS/2 400).
+
 On a new retail, put_windows_fonts.py then puts the listed files into
 browser/fonts, and gen_windows_font_prefs.py writes the font prefs.
 
@@ -21,6 +26,7 @@ import hashlib
 import json
 import os
 import re
+import uuid
 import winreg
 from ctypes import wintypes
 
@@ -64,6 +70,60 @@ def _components(path):
     return sorted(out)
 
 
+_IID_FACTORY3 = "9A1B41C3-D3BB-466A-87FC-FE67556A3B65"
+
+
+def _method(obj, slot, restype, argtypes, *args):
+    """Calls the method at `slot` of the vtable of a COM object."""
+    table = ctypes.cast(obj, ctypes.POINTER(ctypes.POINTER(ctypes.c_void_p))).contents
+    proto = ctypes.WINFUNCTYPE(restype, ctypes.c_void_p, *argtypes)
+    return proto(table[slot])(obj, *args)
+
+
+def _hr(obj, slot, argtypes, *args):
+    result = _method(obj, slot, ctypes.c_long, argtypes, *args)
+    if result < 0:
+        raise OSError("DirectWrite %#x" % (result & 0xffffffff))
+
+
+def _directwrite():
+    factory = ctypes.c_void_p()
+    iid = (ctypes.c_ubyte * 16)(*uuid.UUID(_IID_FACTORY3).bytes_le)
+    create = ctypes.windll.dwrite.DWriteCreateFactory
+    create.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p)]
+    create.restype = ctypes.c_long
+    if create(1, ctypes.cast(iid, ctypes.c_void_p), ctypes.byref(factory)) < 0:
+        raise OSError("no DirectWrite factory")
+    return factory
+
+
+def _weights(factory, path):
+    """Face index -> DirectWrite weight, for the faces of one file."""
+    ptr = ctypes.POINTER(ctypes.c_void_p)
+    reference, builder, font_set, collection = (ctypes.c_void_p() for _ in range(4))
+    # IDWriteFactory3: CreateFontFileReference 7, CreateFontCollectionFromFontSet 37,
+    # CreateFontSetBuilder 43. IDWriteFontSetBuilder: AddFontFile is 7, CreateFontSet 6.
+    _hr(factory, 7, [wintypes.LPCWSTR, ctypes.c_void_p, ptr], path, None, ctypes.byref(reference))
+    _hr(factory, 43, [ptr], ctypes.byref(builder))
+    _hr(builder, 7, [ctypes.c_void_p], reference)
+    _hr(builder, 6, [ptr], ctypes.byref(font_set))
+    _hr(factory, 37, [ctypes.c_void_p, ptr], font_set, ctypes.byref(collection))
+    out = {}
+    for i in range(_method(collection, 3, ctypes.c_uint32, [])):
+        family = ctypes.c_void_p()
+        _hr(collection, 4, [ctypes.c_uint32, ptr], i, ctypes.byref(family))
+        for j in range(_method(family, 4, ctypes.c_uint32, [])):
+            font, face = ctypes.c_void_p(), ctypes.c_void_p()
+            _hr(family, 5, [ctypes.c_uint32, ptr], j, ctypes.byref(font))
+            if _method(font, 10, ctypes.c_int, []):  # a simulated bold or oblique
+                continue
+            # IDWriteFont::CreateFontFace 13, IDWriteFontFace::GetIndex 5.
+            _hr(font, 13, [ptr], ctypes.byref(face))
+            index = _method(face, 5, ctypes.c_uint32, [])
+            out[str(index)] = _method(font, 4, ctypes.c_int, [])
+    return dict(sorted(out.items()))
+
+
 def _registry_values(key_path):
     with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key_path) as key:
         return [winreg.EnumValue(key, i)[:2]
@@ -80,6 +140,7 @@ def main():
     version = dict(_registry_values(_CURRENT_VERSION))
     folder = os.path.join(windows, "Fonts")
     files = []
+    factory = _directwrite()
     for name in sorted(os.listdir(folder), key=str.lower):
         if not name.lower().endswith((".ttf", ".ttc", ".otf")):
             continue
@@ -92,13 +153,16 @@ def main():
             data = fh.read()
         files.append({"file": name, "size": len(data),
                       "sha256": hashlib.sha256(data).hexdigest(),
-                      "component": components})
+                      "component": components,
+                      "weights": _weights(factory, path)})
     substitutes = sorted(
         [list(pair) for pair in _registry_values(_CURRENT_VERSION + r"\FontSubstitutes")],
         key=lambda p: p[0].lower())
     out = {"windows": {"build": "%s.%s" % (version["CurrentBuild"], version["UBR"]),
                        "lab": version["BuildLabEx"]},
            "files": files, "substitutes": substitutes}
+    with open(os.path.join(windows, "System32", "DWrite.dll"), "rb") as fh:
+        out["dwrite_sha256"] = hashlib.sha256(fh.read()).hexdigest()
     target = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                           "windows-font-source.json")
     with open(target, "w", encoding="utf-8", newline="\n") as fh:

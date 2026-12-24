@@ -35,6 +35,7 @@ struct FeatureName {
 // Every live feature, by the id the core writes. Built from the same .inc as
 // nsIGfxInfo, so it cannot drift from the feature ids.
 constexpr FeatureName kFeatures[] = {
+// STEALTH-MIRROR(gfx-feature-table) GetPrefNameForFeature, GfxInfoBase.cpp at FIREFOX_159_0_RELEASE
 #define GFXINFO_FEATURE(id, pref) {#id, nsIGfxInfo::FEATURE_##id},
 #define GFXINFO_FEATURE_RETIRED(id, pref)
 #define GFXINFO_FEATURE_ALLOWLIST(id, pref) GFXINFO_FEATURE(id, pref)

@@ -212,12 +212,14 @@ def _face_style(os2, head):
     return "italic" if italic else "normal"
 
 
-def _weight_range(tt, os2):
+def _weight_range(tt, os2, index, directwrite):
+    """The axis of a variable face; of a static one, the weight DirectWrite
+    gives it (the source records it; OS/2 only for the fonts a test builds)."""
     if "fvar" in tt:
         for axis in tt["fvar"].axes:
             if axis.axisTag == "wght":
                 return [int(round(axis.minValue)), int(round(axis.maxValue))]
-    w = int(os2.usWeightClass)
+    w = int(os2.usWeightClass) if directwrite is None else directwrite[str(index)]
     return [w, w]
 
 
@@ -616,6 +618,7 @@ def build_manifest(fonts_dir: str, gfx_dir: str | None = None,
     with open(source_path, encoding="utf-8") as fh:
         source = json.load(fh)
     _check_files(fonts_dir, source)
+    weights = {row["file"]: row.get("weights") for row in source["files"]}
     families: dict[str, list[dict]] = {}
     # nameID 1 -> the faces that carry it and are filed under another family.
     legacy: dict[str, list[dict]] = {}
@@ -642,7 +645,7 @@ def build_manifest(fonts_dir: str, gfx_dir: str | None = None,
         face = {
             "file": file_name,
             "index": index,
-            "weight": _weight_range(tt, os2),
+            "weight": _weight_range(tt, os2, index, weights.get(file_name)),
             "stretch": _stretch_range(tt, os2),
             "style": _face_style(os2, head),
             "psname": psname,

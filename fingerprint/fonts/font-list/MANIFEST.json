@@ -49,8 +49,8 @@
   "gfx/thebes/StealthFontListHooks.cpp": "854527c1e0ba46c8fbdb629f6f09cae4f87398302b4566ca1d2af0e4e2d2494e",
   "gfx/thebes/StealthFontListHooks.h": "50d98adb355ceed1b348b4eeeaf6492289531b7bfbd35ec7cad0db4b0aee6c91",
   "gfx/thebes/StealthPasswordCharacter.h": "57b15ce3035c315a9f03d9c078ad552042d99c07402bad4d6a4ec6631da6d496",
-  "modules/libpref/init/StealthWindowsFontPrefs.js": "53859868983aded427196716bae85a35829b7e729d8272874e3d192bc8a3ac1c",
-  "scripts/gen_windows_font_prefs.py": "c7a759bd3a529e201901fd28f19724a9d1d42943d172350751ff2e817b0fb5f0"
+  "modules/libpref/init/StealthWindowsFontPrefs.js": "2367a07178bae9a222b1a05db63ccd3864e60b766e96cc5713b3622d84eefd45",
+  "scripts/gen_windows_font_prefs.py": "558de91eacf8940dc40735f48f1eb4aa99ebe2af7b391cf1a9230c83a549ccf0"
  },
  "inventory": [
   {

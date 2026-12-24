@@ -14,6 +14,7 @@ documented invocation exited 0 having checked nothing, which is the
 indistinguishable-from-passing shape this project keeps finding. There is a
 runner at the bottom now, and it prints what it checked.
 """
+import json
 import os
 import re
 import sys
@@ -92,6 +93,21 @@ def test_checked_in_manifest_matches_the_generator():
     assert on_disk == regenerated, (
         "browser/fonts/bundle-fonts.list is not what the generator emits - "
         "re-run scripts/gen_bundle_font_manifest.py (never hand-edit it)")
+
+
+def test_a_static_face_has_the_weight_directwrite_gives_it():
+    """Firefox on Windows reads IDWriteFont::GetWeight, which is not always
+    OS/2 usWeightClass: DirectWrite says 300 for Candara Light, OS/2 says 400,
+    and "Candara Light" text then measured other than on a retail."""
+    with open(os.path.join(os.path.dirname(__file__),
+                           "windows-font-source.json"), encoding="utf-8") as f:
+        weights = {r["file"]: r["weights"] for r in json.load(f)["files"]}
+    with open(MANIFEST, "r", encoding="ascii") as f:
+        faces = [line.split("|")[1:5] for line in f if line.startswith("f|")]
+    static = [(name, index, int(w)) for name, index, w, top in faces
+              if w == top and name in weights]
+    assert [(n, i, w) for n, i, w in static if weights[n][i] != w] == []
+    assert ("Candaral.ttf", "0", 300) in static
 
 
 def test_names_are_read_by_the_generators_rule_not_the_librarys():
