@@ -1623,11 +1623,11 @@ def test_every_declared_row_of_scripts_ci_ab_intended_imports_json_finds_its_cal
     rows = ab_package.load_intended()
     failing = ["%s %s %s (%s): %s" % (r["os"], r["library"] or "(unversioned)", r["symbol"], r["source"], ab_package.check_row(r)) for r in rows if ab_package.check_row(r)]
     assert not failing, "; ".join(failing)
-    # The exact set the file declares today: the class of the old C++ ABI (our Linux build links like the retail's) and the one font call of the empty fontconfig.
+    # The exact set the file declares today: the class of the old C++ ABI (our Linux build links like the retail's) and the one font call of the empty fontconfig and the one window call of the declared frame.
     # Before them: none. The 72's four (FcConfigCreate, FcConfigSetRescanInterval, FcConfigSetCurrent on Linux, IsZoomed on
     # Windows) are imported by the published firefox-72, so their rows are stale (series run 47691111689); a release that adds a host import adds its row here.
     assert {(r["os"], r["library"], r["symbol"]) for r in rows} == {("linux", "libstdc++.so.6", "*"), ("linux", "", "FcConfigAppFontAddFile"),
-        ("linux", "libc.so.6", "__isoc99_sscanf@GLIBC_2.7"), ("linux", "libc.so.6", "strncmp@GLIBC_2.2.5"), ("linux", "libm.so.6", "scalbnf@GLIBC_2.2.5")}, rows
+        ("linux", "libc.so.6", "__isoc99_sscanf@GLIBC_2.7"), ("linux", "libc.so.6", "strncmp@GLIBC_2.2.5"), ("linux", "libm.so.6", "scalbnf@GLIBC_2.2.5"), ("linux", "", "gtk_window_set_gravity")}, rows
     # no symbol of the three asks for a glibc above what the package already asks for (GLIBC_2.18, in the published package and in the candidate alike)
     assert all(tuple(map(int, r["symbol"].rsplit("GLIBC_", 1)[1].split("."))) <= (2, 18) for r in rows if "@GLIBC_" in r["symbol"]), rows
     abi = next(r for r in rows if "runtime" in r)
