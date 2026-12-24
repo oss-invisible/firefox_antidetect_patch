@@ -2386,7 +2386,7 @@
   "added": "2026-12-24"
  },
  {
-  "test": "gtest:StealthConnectTarget.TheDnsPhaseEndsWhereTheFirstConnectionThatWaitedForTheLookupStarts",
+  "test": "gtest:StealthConnectTarget.AConnectionOpenedForOneWhoWaitedForTheLookupStartsWhereTheLookupEnds",
   "os": [
    "linux",
    "windows"
@@ -2396,6 +2396,11 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51648555784",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
-  "added": "2026-12-24"
+  "added": "2026-12-24",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.TheDnsPhaseEndsWhereTheFirstConnectionThatWaitedForTheLookupStarts",
+   "why": "the connection is born when it is decided, so the test asks where it starts instead of where the lookup ends",
+   "pr": "oss-invisible/firefox_antidetect_patch#161"
+  }
  }
 ]

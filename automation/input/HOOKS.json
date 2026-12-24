@@ -85,16 +85,16 @@
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
-  "line": "  boolean jugglerSendWheelEvent(in Element aBrowser, in float aX, in float aY, in double aDeltaX, in double aDeltaY, in double aDeltaZ, in unsigned long aDeltaMode, in long aModifiers, in long aLineOrPageDeltaX, in long aLineOrPageDeltaY, in unsigned long aOptions, [optional] in nsISynthesizedEventCallback aCallback, [optional] in double aLatency);  // STEALTH-HOOK(automation/input)",
-  "test": "node:juggler/tests/the_point_of_an_input_event_is_made_by_the_door_from_the_parents_matrix.test.mjs#a wheel is given the page's point times the zoom and the browser element, and answers when the page has it"
+  "line": "  boolean jugglerSendWheelEvent(in Element aBrowser, in float aX, in float aY, in double aDeltaX, in double aDeltaY, in double aDeltaZ, in unsigned long aDeltaMode, in long aModifiers, in long aLineOrPageDeltaX, in long aLineOrPageDeltaY, in unsigned long aOptions, [optional] in nsISynthesizedEventCallback aCallback, [optional] in double aBirthMs);  // STEALTH-HOOK(automation/input)",
+  "test": ""
  },
  {
   "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
-  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aLatency, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)",
-  "test": "wrapper:tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py::test_the_events_of_a_click_and_of_a_drag_carry_the_pressure_of_a_real_mouse"
+  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aBirthMs, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)",
+  "test": ""
  },
  {
   "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",

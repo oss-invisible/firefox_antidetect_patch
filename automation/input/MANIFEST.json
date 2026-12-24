@@ -41,7 +41,7 @@
  "sha256": {
   "dom/base/StealthClickCount.h": "b31acba20dfea915f0b66a0092994cfd50af7ab302c8eeab8af6dcd6536ad5ce",
   "dom/base/StealthJugglerEventId.h": "29da196cf36ef97678ad6fe3e102efd4ca553679f9d8e7b4d21c9d5a7aaf05cb",
-  "dom/base/StealthJugglerInput.h": "f23dc1fb917e03c7bff1c3da0c4f71486dfd03051ef17301781fa4d25f517102",
+  "dom/base/StealthJugglerInput.h": "5124eaf19b0a2b50cfddb32941cf725b2a341dc572c9a22789141024ffc6056c",
   "dom/base/StealthJugglerPoint.h": "28b391b4a98093094bb30dd33cc2ac3add83900773847ca27e74e27de7b750f0",
   "dom/base/StealthJugglerRollup.h": "a5eef830dd3ce52e1eefcf333d38049981e05951855cc3d2a64a2bf514b096a7",
   "dom/base/StealthLastMouseMove.h": "cc5b47524c3fc920e39789c89456fc53a0517e8a745155a90326b5363c61ec85",
@@ -85,7 +85,7 @@
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "nsDOMWindowUtils::JugglerSendMouseEvent (new); nsDOMWindowUtils::JugglerSendDragEvent (new); nsDOMWindowUtils::SendWheelEvent",
-   "notes": "Three pieces in one file. (1) juggler: JugglerSendMouseEvent (new, about 45 lines) with a plain static counter sJugglerEventId. (2) juggler: JugglerSendDragEvent (new, about 60 lines) dispatches WidgetDragEvent directly and sets the drag session action from the modifier keys (B212). (3) spoof, input-event-birth: SendWheelEvent gets aLatency and sets mTimeStamp (same hunk as the signature change). The two new methods can move wholesale to our file, leaving one-line XPCOM methods. JugglerSendMouseEvent's last input (aLatency) replaced aDisablePointerEvent, per the comment in the diff.",
+   "notes": "Three pieces in one file. (1) juggler: JugglerSendMouseEvent (new, about 45 lines) with a plain static counter sJugglerEventId. (2) juggler: JugglerSendDragEvent (new, about 60 lines) dispatches WidgetDragEvent directly and sets the drag session action from the modifier keys (B212). (3) spoof, input-event-birth: SendWheelEvent gets aBirthMs and sets mTimeStamp (same hunk as the signature change). The two new methods can move wholesale to our file, leaving one-line XPCOM methods. JugglerSendMouseEvent's last input (aBirthMs) replaced aDisablePointerEvent, per the comment in the diff.",
    "verifier": {
     "changed": [
      "notes"
@@ -140,7 +140,7 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "nsIDOMWindowUtils: sendWheelEvent, jugglerSendMouseEvent (new), jugglerSendDragEvent (new)",
-   "notes": "Declarations only; parameter lines only, so inline logic is 0. Adds an optional aLatency to sendWheelEvent, a new jugglerSendMouseEvent (14 inputs, returns the event id) and a new jugglerSendDragEvent. The jugglerSendMouseEvent doc comment names 'Playwright' and an issue number; the repo rule forbids third-party or test names in comments, so reword it before commit. The comment also says 'restored from the FF146 Juggler patch'. One line removed (the old sendWheelEvent callback signature). VERIFIED: the doc comment says 'Playwright:' and 'issue #9' at dom/interfaces/base/nsIDOMWindowUtils.idl:460 (confirmed, conflicts with the no-vendor-names rule).",
+   "notes": "Declarations only; parameter lines only, so inline logic is 0. Adds an optional aBirthMs to sendWheelEvent, a new jugglerSendMouseEvent (14 inputs, returns the event id) and a new jugglerSendDragEvent. The jugglerSendMouseEvent doc comment names 'Playwright' and an issue number; the repo rule forbids third-party or test names in comments, so reword it before commit. The comment also says 'restored from the FF146 Juggler patch'. One line removed (the old sendWheelEvent callback signature). VERIFIED: the doc comment says 'Playwright:' and 'issue #9' at dom/interfaces/base/nsIDOMWindowUtils.idl:460 (confirmed, conflicts with the no-vendor-names rule).",
    "verifier": {
     "changed": [
      "notes"
