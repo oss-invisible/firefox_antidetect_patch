@@ -142,6 +142,25 @@ def test_c10_the_called_function_is_named_stealth_what():
         assert rules(top("  " + snake + MARK, file="dom/foo.c")) == [], snake
 
 
+def test_c10_a_rust_let_and_its_pattern_are_no_call():
+    ours = "let (desc, asked) = stealth_webgpu_adapter::stealth_device_request(global, adapter_id, desc);"
+    struct = "let Request { desc, asked } = stealth_webgpu_adapter::stealth_device_request(global, adapter_id, desc);"
+    for line in (ours, struct):
+        assert rules(top("  " + line + MARK, file="gfx/x/server.rs")) == [], line
+    # the same shape with a call of Mozilla's behind the pattern stays red: a tuple is judged by that call, a struct takes no form (C21)
+    mozillas = ours.replace("stealth_webgpu_adapter::stealth_device_request", "global.device_request")
+    assert "C10" in rules(top("  " + mozillas + MARK, file="gfx/x/server.rs"))
+    # only one whole call of ours takes the pattern out: a literal, a second call or a method on the answer read as before
+    for value in ("(1920, 1080)", "(stealth_f(x), global.device_request())", "stealth_f(x).map_or(global.device_request(), id)",
+                  "stealth_f(x).unwrap()"):
+        line = "let (a, b) = " + value + ";"
+        assert "C10" in rules(top("  " + line + MARK, file="gfx/x/server.rs")), line
+    mozillas = struct.replace("stealth_webgpu_adapter::stealth_device_request", "global.device_request")
+    for placement in ("function_top", "in_function"):
+        assert hc.line_form("rs", "server.rs", mozillas, "", "add", placement, False)[0] == "unknown", placement
+        assert hc.line_form("rs", "server.rs", struct, "", "add", placement, False)[0] != "unknown", placement
+
+
 def test_c10_a_preference_declaration_is_mozillas_own_call():
     pref = '  pref("network.process.enabled", false);' + MARK
     assert "C10" not in rules(top(pref, file="toolkit/x/backgroundtasks.js"))
