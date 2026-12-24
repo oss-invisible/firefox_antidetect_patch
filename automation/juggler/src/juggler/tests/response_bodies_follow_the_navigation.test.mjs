@@ -227,6 +227,8 @@ function handler() {
   pageHandler._liveFrameIds = new Set();
   pageHandler._parentOfFrame = new Map();
   pageHandler._heldBackFrames = new Map();
+  // A page with no change of process in flight: it has no gate to tell.
+  pageHandler._pageTarget = {};
   return { pageHandler, emitted, committed };
 }
 

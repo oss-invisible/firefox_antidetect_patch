@@ -8,16 +8,18 @@
 //
 // The measure: 12 responses of 7.5 MiB each (each under the 10 MiB of one response) = 90 MiB in one page (under its 100 MiB),
 // every one in chunks of 32 KiB, as the network delivers them. After the last stop, the queued writes done and a full GC,
-// what the JS of the process holds more than before the first response is the heap plus the external memory (the ArrayBuffers
-// of the chunks are there, not in the heap).
+// what the JS of the process holds more than before them (and after a warm-up response of the same 7.5 MiB) is the heap plus
+// the external memory (the ArrayBuffers of the chunks are there, not in the heap).
 //   Old code: every body is a string of the heap: +90 MiB. Red there, by assertion.
 //   Now: only the entries. The threshold is a formula:
 //     held < ENTRIES * ENTRY_BYTES + SLACK
 //   ENTRIES is the number of responses (12). ENTRY_BYTES is the size of one entry with its BodyFile, its path and its
 //   chain of promises: 1050 bytes measured on 1,000 responses of one byte (heap + external, after a full GC), 2 KiB stated
 //   (the paths of this test are longer); a chunk kept per entry (32 KiB) or a body kept (7.5 MiB) is far over it.
-//   SLACK is what the heap does between two measures that is not an entry: the measure of this test reads -0.76 MiB on every
-//   run (the garbage of the warm-up that the first GC leaves), so 256 KiB covers the other side.
+//   SLACK is what the heap does between two measures that is not an entry. The warm-up takes the path of the measure, so V8
+//   has compiled it at its last tier before the first read; with a warm-up of two chunks the compilation fell inside the
+//   measure (+1.11 MiB on the node of the CI, 22.23.5), hidden on some runs by the bytecode the same GC freed. After it
+//   one response of two chunks: code that kept only the last body would otherwise swap 7.5 MiB for 7.5 MiB and not grow.
 //
 // Run: node --test juggler/tests/*.test.mjs
 
@@ -113,8 +115,10 @@ const SLACK = 256 * KiB;
 
 test('90 MiB of bodies in one page: the JS memory holds the entries, not the bytes', async () => {
   const page = await newPage('bodies');
-  // One response before the measure: the code it runs is compiled and the folders are made.
-  respond(page, 'warm-up', Buffer.alloc(CHUNK, 1).toString('latin1'), 2);
+  // One response of the same size before the measure: the code it runs is compiled and the folders are made.
+  respond(page, 'warm-up', Buffer.alloc(CHUNK, 1).toString('latin1'), CHUNKS_PER_BODY);
+  await io.whenIdle();
+  respond(page, 'last-of-the-warm-up', Buffer.alloc(CHUNK, 1).toString('latin1'), 2);
   await io.whenIdle();
   const before = await held();
 
@@ -127,7 +131,7 @@ test('90 MiB of bodies in one page: the JS memory holds the entries, not the byt
   const growth = await held() - before;
 
   const storage = page.pageNetwork._responseStorage;
-  assert.equal(storage._totalSize, 2 * CHUNK + BODIES * CHUNKS_PER_BODY * CHUNK, 'every body is stored: none is over a cap');
+  assert.equal(storage._totalSize, 2 * CHUNK + (1 + BODIES) * CHUNKS_PER_BODY * CHUNK, 'every body is stored: none is over a cap');
   const limit = BODIES * ENTRY_BYTES + SLACK;
   assert.ok(growth < limit,
     `${(growth / MiB).toFixed(2)} MiB held by JS after ${BODIES * CHUNKS_PER_BODY * CHUNK / MiB} MiB of bodies (the formula allows ${BODIES} entries x ${ENTRY_BYTES / KiB} KiB + ${SLACK / KiB} KiB = ${(limit / MiB).toFixed(2)} MiB)`);

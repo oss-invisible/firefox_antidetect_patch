@@ -18,6 +18,6 @@
   "form": "wrap-expression",
   "line": "      StealthAcceptLanguageOfALoad(mLoadInfo, languageOverride));  // STEALTH-HOOK(fingerprint/locale-time/accept-language)",
   "removed": "      languageOverride);",
-  "test": ""
+  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt"
  }
 ]
