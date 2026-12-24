@@ -24,6 +24,7 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/Atomics.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/RecursiveMutex.h"
 #include "nsTArray.h"
 #include "nsThreadUtils.h"
 
@@ -34,6 +35,7 @@
 // The member is a StealthDesignFont (StealthDesignFontAccess.h): it releases
 // the font when the shaper dies.
 hb_font_t* StealthDesignFontAccess::GetFont(const gfxHarfBuzzShaper& aShaper) {
+  mozilla::RecursiveMutexAutoLock lock(aShaper.mMutex);
   // NOT under mMutex: this runs under gfxFont::mLock too (glyph metrics), and
   // Mozilla takes gfxFont::mLock while it holds mMutex (ShapeText ->
   // GetGlyphHAdvance -> GetGlyphWidth), so mMutex here would close a cycle.

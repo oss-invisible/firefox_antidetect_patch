@@ -45,7 +45,7 @@ index ed81b052e28a78315dfc21115e2f794e11c5b146..47461bf28529609f80c0788fa317a97a
    friend class TLSServerSocket;
  
 diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
-index db77675dde60519f368e358f524da8fa0344d666..a2629a93c489c91868a87a9380ae19e8598270f5 100644
+index db77675dde60519f368e358f524da8fa0344d666..fcdca35d5913029424d9de82fdbb2bb9022a8a3f 100644
 --- a/netwerk/protocol/http/HttpConnectionUDP.cpp
 +++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
 @@ -34,6 +34,7 @@
@@ -56,15 +56,7 @@ index db77675dde60519f368e358f524da8fa0344d666..a2629a93c489c91868a87a9380ae19e8
  namespace mozilla {
  namespace net {
  
-@@ -303,6 +304,7 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
-                                        const NetAddr& aPeerAddr,
-                                        nsIInterfaceRequestor* callbacks,
-                                        uint32_t caps, bool isInTunnel) {
-+  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_CONNECTION_REFUSED, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/ipv6-literal)
-   mSocket = aSocket;
- 
-   if (mConnInfo && mConnInfo->GetIsTrrServiceChannel()) {
-@@ -404,6 +406,7 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
+@@ -404,6 +405,7 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
  // called on the socket thread
  nsresult HttpConnectionUDP::Activate(nsAHttpTransaction* trans, uint32_t caps,
                                       int32_t pri) {

@@ -58,20 +58,6 @@
   "test": "gtest:StealthInterpolatorNoise.AVaryingIsReadAPartOfAPixelAway"
  },
  {
-  "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
-  "function": "bool TCompiler::checkAndSimplifyAST(TIntermBlock *root,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "    if (!StealthInterpolatorNoise(this, root, &mExtensionBehavior)) return false;  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
-  "test": "gtest:StealthInterpolatorNoise.AVaryingIsReadAPartOfAPixelAway",
-  "anchor": "Mozilla's `if (compileOptions.clampFragDepth) { ... }` block in checkAndSimplifyAST",
-  "why": "the step rewrites the validated tree `root`, after Mozilla's clamps and before the rewrites made for the output: no statement of Mozilla's there can be guarded or wrapped, the step is one more pass of the list",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "checkAndSimplifyAST is the one function that holds the validated tree for every output language, and the pass must run among its passes"
-  }
- },
- {
   "file": "third_party/angle/translator_gn/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",

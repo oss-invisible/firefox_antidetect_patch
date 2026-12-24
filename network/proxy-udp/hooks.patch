@@ -543,7 +543,7 @@ index 2d53f5deee9d2dbaf55f6e4fbf4ba4ff2f97f1b8..d59eb3c5cfeecf0e515737bdaa79d825
    // TODO: When mUpgradeProtocolCallback is not null, we should allow HTTP/3 for
    // connect-udp.
 diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
-index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e8fce50e4 100644
+index fcdca35d5913029424d9de82fdbb2bb9022a8a3f..3df4a776342719285672c44feb02fc833da0b600 100644
 --- a/netwerk/protocol/http/HttpConnectionUDP.cpp
 +++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
 @@ -34,6 +34,7 @@
@@ -554,15 +554,6 @@ index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e
  #include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
  namespace mozilla {
  namespace net {
-@@ -311,6 +312,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
-     mSocket->MarkAsTRRServiceChannel();
-   }
- 
-+  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_FAILURE, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/proxy-udp)
-+
-   NetAddr local;
-   local.raw.family = aPeerAddr.raw.family;
-   nsresult rv = mSocket->InitWithAddress(&local, nullptr, false, 1);
 diff --git a/netwerk/protocol/http/TRRServiceChannel.cpp b/netwerk/protocol/http/TRRServiceChannel.cpp
 index ae3ebf2988ef986371df30782ddeca5884e9ce6a..80513e0b01276e0aef53697e167bf54b583a91a3 100644
 --- a/netwerk/protocol/http/TRRServiceChannel.cpp

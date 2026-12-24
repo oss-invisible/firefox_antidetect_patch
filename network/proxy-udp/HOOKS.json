@@ -501,16 +501,6 @@
   }
  },
  {
-  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
-  "function": "nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_FAILURE, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
-  "anchor": "mSocket->MarkAsTRRServiceChannel();",
-  "why": "the proxy is set on the socket after InitCommon creates it and before it is bound: InitCommon has no function of Mozilla between the two to guard or wrap"
- },
- {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
   "function": "",
   "kind": "add",

@@ -8,14 +8,6 @@
   "test": "gtest:StealthPlayReadyNames.TheStatusKnowsTheWindowsNames"
  },
  {
-  "file": "dom/media/eme/MediaKeySystemAccess.cpp",
-  "function": "MediaKeySystemStatus MediaKeySystemAccess::GetKeySystemStatus(",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthIsPlayReadyNameWithoutCdm(aRequest.mKeySystem)) return MediaKeySystemStatus::Available;  // STEALTH-HOOK(fingerprint/media/key-systems)",
-  "test": "gtest:StealthPlayReadyNames.TheStatusKnowsTheWindowsNames"
- },
- {
   "file": "dom/media/eme/MediaKeySystemAccessManager.cpp",
   "function": "",
   "kind": "add",

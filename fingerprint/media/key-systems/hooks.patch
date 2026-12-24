@@ -1,5 +1,5 @@
 diff --git a/dom/media/eme/MediaKeySystemAccess.cpp b/dom/media/eme/MediaKeySystemAccess.cpp
-index e77fb05131cef6724939a7eead195c0035016598..b2d0eaf9f2600bc5ef438982cf28fd8c5660b4cb 100644
+index e77fb05131cef6724939a7eead195c0035016598..6e3e661fb1643a6d7c7859f90d7e044e52413381 100644
 --- a/dom/media/eme/MediaKeySystemAccess.cpp
 +++ b/dom/media/eme/MediaKeySystemAccess.cpp
 @@ -36,6 +36,8 @@
@@ -11,14 +11,6 @@ index e77fb05131cef6724939a7eead195c0035016598..b2d0eaf9f2600bc5ef438982cf28fd8c
  namespace mozilla::dom {
  
  #ifdef MOZ_WMF_CDM
-@@ -129,6 +131,7 @@ static MediaKeySystemStatus EnsureCDMInstalled(const nsAString& aKeySystem,
- /* static */
- MediaKeySystemStatus MediaKeySystemAccess::GetKeySystemStatus(
-     const MediaKeySystemAccessRequest& aRequest, nsACString& aOutMessage) {
-+  if (StealthIsPlayReadyNameWithoutCdm(aRequest.mKeySystem)) return MediaKeySystemStatus::Available;  // STEALTH-HOOK(fingerprint/media/key-systems)
-   const nsString& keySystem = aRequest.mKeySystem;
- 
-   MOZ_ASSERT(StaticPrefs::media_eme_enabled() ||
 diff --git a/dom/media/eme/MediaKeySystemAccessManager.cpp b/dom/media/eme/MediaKeySystemAccessManager.cpp
 index aaa3ff25b64f1f51f8f70f980f30d8b649f9cdc1..bf981d63b2c8a6130e46d60e4339f44c747e2655 100644
 --- a/dom/media/eme/MediaKeySystemAccessManager.cpp

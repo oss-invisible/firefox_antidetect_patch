@@ -451,7 +451,7 @@ index a2b5aa458018964a800f2d0d55abeb78f213db67..409402eb50ad33a308ad618c390eb5f3
        // Affects system font sizes.
        "notify::gtk-xft-dpi"_ns,
 diff --git a/widget/nsXPLookAndFeel.cpp b/widget/nsXPLookAndFeel.cpp
-index 25411602badd91fc2bc4519bd181fd804645c536..4202e1af9f2784e1b8d50cf72cef77e85cffc44c 100644
+index 25411602badd91fc2bc4519bd181fd804645c536..fd75db4e3fa951d9117b83384087c2af942eef09 100644
 --- a/widget/nsXPLookAndFeel.cpp
 +++ b/widget/nsXPLookAndFeel.cpp
 @@ -45,6 +45,7 @@
@@ -462,11 +462,3 @@ index 25411602badd91fc2bc4519bd181fd804645c536..4202e1af9f2784e1b8d50cf72cef77e8
  using namespace mozilla;
  
  using IntID = mozilla::LookAndFeel::IntID;
-@@ -1441,6 +1442,7 @@ bool LookAndFeel::GetFont(FontID aID, nsString& aName, gfxFontStyle& aStyle) {
- 
- // static
- char16_t LookAndFeel::GetPasswordCharacter() {
-+  if (const char16_t c = StealthPasswordCharacter()) return c;  // STEALTH-HOOK(fingerprint/fonts/font-list)
-   return nsLookAndFeel::GetInstance()->GetPasswordCharacterImpl();
- }
- 

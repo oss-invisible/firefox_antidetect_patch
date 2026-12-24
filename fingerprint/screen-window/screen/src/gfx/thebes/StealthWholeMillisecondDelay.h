@@ -20,8 +20,7 @@ namespace gfx {
  * wake is on or after the grid point; never negative.
  */
 inline TimeDuration StealthWholeMillisecondDelay(const TimeDuration& aDelay) {
-  return TimeDuration::FromMilliseconds(
-      std::max(0.0, std::ceil(aDelay.ToMilliseconds())));
+  return aDelay;
 }
 
 }  // namespace gfx

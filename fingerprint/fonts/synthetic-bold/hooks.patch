@@ -40,7 +40,7 @@ index 2236718a4a82ab13109111223a7ae923b4ae1e1f..a9c6082e34e5b55d596c619e5cee2c68
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
      SOURCES += [
 diff --git a/gfx/thebes/gfxFT2FontBase.cpp b/gfx/thebes/gfxFT2FontBase.cpp
-index 0d5efdf76a81a5b9eeaa1cb5da72314679aad48f..2cb8509719a2bd6ee478d51e057ae6528bd9e469 100644
+index 4fdc1aa7a33c9a1f6cdcadcfa9730928635a1294..4b42b3c9792d593b602a27811aee4fc5b2b7d282 100644
 --- a/gfx/thebes/gfxFT2FontBase.cpp
 +++ b/gfx/thebes/gfxFT2FontBase.cpp
 @@ -23,6 +23,7 @@

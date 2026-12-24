@@ -268,14 +268,6 @@
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
-  "function": "void nsHostResolver::DetachCallback(",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  flags = StealthFlagsFollowSession(host, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionResolver.ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce"
- },
- {
-  "file": "netwerk/dns/nsHostResolver.cpp",
   "function": "bool nsHostResolver::MaybeRetryTRRLookup(",
   "kind": "add",
   "form": "guard",

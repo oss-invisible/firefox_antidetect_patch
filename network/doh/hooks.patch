@@ -274,7 +274,7 @@ index b3d05f1bb29708f3d3b5b69c9f7a5e61c421a14b..2774c7b3557244313e1e5776b25224f5
    if (mTrrService) {
      *aMode = mTrrService->Mode();
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index bebd64f2de3af64cd42eb0007d58efe6006ceeff..b7c8508ff9d450f873a72fe227d6a9fdfc1000f0 100644
+index bebd64f2de3af64cd42eb0007d58efe6006ceeff..16e92d03fbfabecee6290f264ce73e89a31bf70d 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -302,15 +302,7 @@ index bebd64f2de3af64cd42eb0007d58efe6006ceeff..b7c8508ff9d450f873a72fe227d6a9fd
    nsAutoCString host(aHost);
    NS_ENSURE_TRUE(!host.IsEmpty(), NS_ERROR_UNEXPECTED);
  
-@@ -888,6 +892,7 @@ void nsHostResolver::DetachCallback(
-     const nsACString& host, const nsACString& aTrrServer, uint16_t aType,
-     const OriginAttributes& aOriginAttributes, nsIDNSService::DNSFlags flags,
-     uint16_t af, nsResolveHostCallback* aCallback, nsresult status) {
-+  flags = StealthFlagsFollowSession(host, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)
-   RefPtr<nsHostRecord> rec;
-   RefPtr<nsResolveHostCallback> callback(aCallback);
- 
-@@ -1404,6 +1409,7 @@ void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {
+@@ -1404,6 +1408,7 @@ void nsHostResolver::AddToEvictionQ(nsHostRecord* rec) {
  bool nsHostResolver::MaybeRetryTRRLookup(
      AddrHostRecord* aAddrRec, nsresult aFirstAttemptStatus,
      TRRSkippedReason aFirstAttemptSkipReason, nsresult aChannelStatus) {
@@ -318,7 +310,7 @@ index bebd64f2de3af64cd42eb0007d58efe6006ceeff..b7c8508ff9d450f873a72fe227d6a9fd
    if (NS_FAILED(aFirstAttemptStatus) &&
        (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
         aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) &&
-@@ -1512,6 +1518,7 @@ nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(
+@@ -1512,6 +1517,7 @@ nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(
    MOZ_ASSERT(addrRec);
  
    RefPtr<AddrInfo> newRRSet(aNewRRSet);
