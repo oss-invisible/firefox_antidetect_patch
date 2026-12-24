@@ -26,11 +26,11 @@
  },
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [\"TestStealthBundledCodecs.cpp\"]  # STEALTH-HOOK(fingerprint/",
+  "function": "SOURCES += [\"TestStealthBundledCodecs.cpp\"]  # STEALTH-HOOK(fingerprint/media/bu",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthMediaEnumeration.cpp\"]  # STEALTH-HOOK(fingerprint/media/enumeration)",
-  "test": "gtest:StealthMediaEnumeration.WithADeclarationTheCallbackRunsLaterWithTheSameValue"
+  "line": "SOURCES += [\"TestStealthMediaEnumeration.cpp\"]  # STEALTH-HOOK(fingerprint/media/enumeration)",
+  "test": ""
  },
  {
   "file": "dom/media/webrtc/MediaEngineWebRTC.cpp",

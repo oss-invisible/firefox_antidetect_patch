@@ -1,14 +1,14 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 23b8d200d4955c4839dca809d151012300f9a9e9..a69e1b965d2931b4e1ae15853ab15363a301e010 100644
+index c93a9176d02019c1eeb86d12523de9fab6369aef..9ab363759bae41279df62e3505d775fb4b3c3ec2 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -106,6 +106,7 @@ UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerp
- UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
- UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
- UNIFIED_SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
-+UNIFIED_SOURCES += ["TestStealthPresentationTimes.cpp"]  # STEALTH-HOOK(fingerprint/media/presentation-times)
- UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
- UNIFIED_SOURCES += ["TestStealthPlayReadyNames.cpp"]  # STEALTH-HOOK(fingerprint/media/key-systems)
+@@ -106,6 +106,7 @@ SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/aud
+ SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
+ SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
++SOURCES += ["TestStealthPresentationTimes.cpp"]  # STEALTH-HOOK(fingerprint/media/presentation-times)
+ SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
+ SOURCES += ["TestStealthPlayReadyNames.cpp"]  # STEALTH-HOOK(fingerprint/media/key-systems)
  
 diff --git a/dom/media/moz.build b/dom/media/moz.build
 index b16f687be27375d3981dd4435f3f7bae9bb74a7c..ba4044920fcb5ad5ddadec5a209f339ea9d41e7c 100644

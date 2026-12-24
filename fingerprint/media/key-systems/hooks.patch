@@ -42,14 +42,14 @@ index aaa3ff25b64f1f51f8f70f980f30d8b649f9cdc1..bf981d63b2c8a6130e46d60e4339f44c
      // supported.
      aRequest->RejectPromiseWithNotSupportedError(
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index e1f0b78a86822841a6de53df87fc6917fcfd89a4..23b8d200d4955c4839dca809d151012300f9a9e9 100644
+index 33ea9f52e5a4930140aa10317bbc228193b7ff2c..c93a9176d02019c1eeb86d12523de9fab6369aef 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -107,6 +107,7 @@ UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerp
- UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
- UNIFIED_SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
- UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
-+UNIFIED_SOURCES += ["TestStealthPlayReadyNames.cpp"]  # STEALTH-HOOK(fingerprint/media/key-systems)
+@@ -107,6 +107,7 @@ SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/aud
+ SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
+ SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
+ SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
++SOURCES += ["TestStealthPlayReadyNames.cpp"]  # STEALTH-HOOK(fingerprint/media/key-systems)
  
  if CONFIG["MOZ_WEBRTC"]:
      LOCAL_INCLUDES += [
