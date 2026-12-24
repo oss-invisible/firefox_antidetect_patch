@@ -2213,5 +2213,19 @@
   "error": "ld.lld: error: relocation R_X86_64_32S cannot be used against symbol 'ff_h264_cabac_tables'; recompile with -fPIC",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "compile:cbrt_tablegen_common.c:media/ffvpx/libavcodec",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the H.264 and AAC decoders of ffvpx are built only on Linux x86_64",
+  "defect": "libmozavcodec.so did not link on Linux: cbrt_tablegen_common.c, which FFmpeg compiles for the AAC decoder without hardcoded tables, was not in our list of sources (found by run 51473879899)",
+  "fix": "oss-invisible/firefox_antidetect_patch@2b75a984f4c90c7e7a7018f1f5ae977aa850df27",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51473879899/job/159072266622",
+  "red_kind": "compile-on-base",
+  "error": "ld.lld: error: undefined symbol: ff_cbrt_dbl_tableinit",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
  }
 ]
