@@ -102,6 +102,8 @@ export function makePage() {
       loadURI: uri => loads.push(['loadURI', bc.id, uri.spec]),
       goBack: () => loads.push(['goBack', bc.id]),
       goForward: () => loads.push(['goForward', bc.id]),
+      stop: () => {},
+      getAllBrowsingContextsInSubtree: () => [bc],
     };
     if (parent) parent.children.push(bc);
     return bc;

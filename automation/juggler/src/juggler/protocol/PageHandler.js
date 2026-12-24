@@ -307,6 +307,8 @@ export class PageHandler {
     this._landingVerdicts = new Map();   // rootId + ':' + rootToken -> {id, perType}
     this._eventListeners = [
       helper.on(this._pageTarget, PageTarget.Events.DialogOpened, this._onDialogOpened.bind(this)),
+      helper.on(this._pageTarget, PageTarget.Events.DownloadStarted,
+          ({frameId}) => this._leaveNavigation(this._frameNavigations.pendingNavigationId(frameId))),
       helper.on(this._pageTarget, PageTarget.Events.ContentDetached,
                 this._onContentDetached.bind(this)),
       contentChannel.register('frames', {
@@ -537,8 +539,10 @@ export class PageHandler {
     if (navigation) {
       const client = this._clientNavigates === frameId ||
           (this._clientNavigates === '*' && String(frameId).startsWith('mainframe-'));
-      if (client)
+      if (client) {
         this._clientNavigates = undefined;
+        this._leaveNavigation(eventDetails.navigationId);
+      }
       if (!client && this._clientNavigates !== '*' && !eventDetails.isIntercepted) {
         if (held)
           return this._holdRequest(held, protocolEventName, eventDetails);
@@ -1575,6 +1579,30 @@ export class PageHandler {
     return top && helper.browsingContextToFrameId(top);
   }
 
+  // A navigation that is not the page's to lose: one of the client, or one handed to the download handler.
+  _leaveNavigation(navigationId) {
+    if (!navigationId)
+      return;
+    const left = this._navigationsToLeave || (this._navigationsToLeave = new Set());
+    left.add(navigationId);
+    if (left.size > 16)
+      left.delete(left.values().next().value);
+  }
+
+  // The page's own navigation in flight is stopped before ours is loaded. Left alone, the parent cancels it only when
+  // the content process gets our load; answered before that, it changes the process of the tab under our load, which
+  // dies (NS_BINDING_ABORTED, DocumentLoadListener::MaybeTriggerProcessSwitch). Not when a document of the page listens
+  // to beforeunload: the content process asks it inside our load, after this stop, and a page that says no must keep
+  // its navigation. For those the race stays.
+  _stopThePagesNavigation(frameId, browsingContext) {
+    const pending = this._frameNavigations.pendingNavigationId(frameId);
+    if (pending === undefined || this._navigationsToLeave?.has(pending))
+      return;
+    if (browsingContext.getAllBrowsingContextsInSubtree().some(context => context.currentWindowGlobal?.hasBeforeUnload))
+      return;
+    browsingContext.stop(Ci.nsIWebNavigation.STOP_NETWORK);
+  }
+
   async ['Page.navigate']({frameId, url, referer}) {
     let browsingContext = this._pageTarget.frameIdToBrowsingContext(frameId);
     // A load of the top waits for the change of process in flight, then goes to the context that replaced it.
@@ -1619,6 +1647,8 @@ export class PageHandler {
       this._clientNavigates = frameId;
     let navigationId;
     const load = () => {
+      if (!sameDocumentNavigation && !browsingContext.parent)
+        this._stopThePagesNavigation(frameId, browsingContext);
       const unsubscribe = helper.addObserver((started, topic, loadIdentifier) => {
         // Only the load of the context being navigated: another frame may begin one while this call runs.
         if (started.id !== browsingContext.id)
@@ -1635,6 +1665,7 @@ export class PageHandler {
         hasValidUserGestureActivation: true,
       });
       unsubscribe();
+      this._leaveNavigation(navigationId);
     };
     if (sameDocumentNavigation)
       load();

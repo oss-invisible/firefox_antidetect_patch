@@ -291,6 +291,12 @@ class DownloadInterceptor {
     if (!pageTarget)
       return false;
 
+    // The frame whose document this channel was loading. For the load of a frame `loadInfo.browsingContext` is the
+    // embedder's and `targetBrowsingContext` the frame's own (nsILoadInfo.idl, targetBrowsingContext).
+    pageTarget.emit(PageTarget.Events.DownloadStarted, {
+      frameId: helper.browsingContextToFrameId(channel.loadInfo.targetBrowsingContext),
+    });
+
     const browserContext = pageTarget.browserContext();
     const options = browserContext.downloadOptions;
     if (!options)
@@ -1849,6 +1855,7 @@ export class PageTarget {
 }
 
 PageTarget.Events = {
+  DownloadStarted: Symbol('PageTarget.DownloadStarted'),
   ContentDetached: Symbol('PageTarget.ContentDetached'),
   Crashed: Symbol('PageTarget.Crashed'),
   DialogOpened: Symbol('PageTarget.DialogOpened'),
