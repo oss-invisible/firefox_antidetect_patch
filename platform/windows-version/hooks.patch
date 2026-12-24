@@ -47,15 +47,14 @@ index 9385c82abed17b64c4dd7a45f15d1d0a26cc791c..80029336589bb0a71f1edbcac2cebd0d
    ) {
      gfxVars::SetAllowWebGPUPresentWithoutReadback(true);
 diff --git a/mfbt/WindowsVersion.h b/mfbt/WindowsVersion.h
-index 28c5e782c4b6bc0cbe8686e5da84c7e81ddfdde6..a21520e3d9d3b06553482a95538e6457092d91e6 100644
+index 28c5e782c4b6bc0cbe8686e5da84c7e81ddfdde6..bfda56b69b3246f0f67a5cfae8f3bacc666473fd 100644
 --- a/mfbt/WindowsVersion.h
 +++ b/mfbt/WindowsVersion.h
-@@ -11,6 +11,8 @@
+@@ -11,6 +11,7 @@
  #include "mozilla/Atomics.h"
  #include "mozilla/Attributes.h"
  
 +#include "mozilla/StealthWindowsVersion.h"  // STEALTH-HOOK(platform/windows-version)
-+
  namespace mozilla {
  
  inline bool IsWindows10BuildOrLater(uint32_t aBuild) {
