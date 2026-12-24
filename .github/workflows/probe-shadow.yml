@@ -1,0 +1,44 @@
+# A probe, never merged: the time of el.shadowRoot on a closed root over an element with no root, stock against two built candidates.
+name: probe-shadow
+on:
+  push:
+    branches: ['probe/78-shadow-ratio']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    name: measure ${{ matrix.system }} ${{ matrix.job }}
+    runs-on: ${{ matrix.system == 'windows' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [linux, windows]
+        job: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { sparse-checkout: probe }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: 'asset-${{ matrix.system == ''windows'' && ''win'' || ''linux'' }}-x86_64', path: asset-candidate2, run-id: 51608221270, github-token: '${{ github.token }}' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: 'asset-${{ matrix.system == ''windows'' && ''win'' || ''linux'' }}-x86_64', path: asset-shape, run-id: 51620802360, github-token: '${{ github.token }}' }
+      - shell: bash
+        run: |
+          python probe/fetch.py
+          mapfile -t arms < <(tr -d '\r' < arms.txt; echo)
+          python probe/ratio.py run ${{ matrix.job }} ${{ matrix.system }}-${{ matrix.job }}.json "${arms[@]}"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: 'ratio-${{ matrix.system }}-${{ matrix.job }}', path: '${{ matrix.system }}-${{ matrix.job }}.json', retention-days: 30 }
+  summary:
+    name: summary
+    needs: measure
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { sparse-checkout: probe }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: 'ratio-*', path: got, merge-multiple: true }
+      - run: python3 probe/ratio.py summary got | tee -a "$GITHUB_STEP_SUMMARY"

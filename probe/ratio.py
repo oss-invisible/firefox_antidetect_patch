@@ -1,0 +1,91 @@
+"""The time of el.shadowRoot on a closed root over an element with no root, in three browsers, in one job.
+
+Usage: ratio.py run <job index> <out.json> <name>=<firefox binary> ...   |   ratio.py summary <folder of out.json>
+"""
+import http.server
+import json
+import os
+import pathlib
+import queue
+import statistics
+import subprocess
+import sys
+import tempfile
+import threading
+
+PREFS = {"browser.shell.checkDefaultBrowser": False, "browser.startup.homepage_override.mstone": "ignore",
+         "browser.aboutwelcome.enabled": False, "datareporting.policy.dataSubmissionEnabled": False,
+         "app.update.disabledForTesting": True, "zoom.stealth.fpp.hw_seed": 12345}
+PASSES = 4
+PAGE = (pathlib.Path(__file__).parent / "ratio.html").read_bytes()
+RESULTS = queue.Queue()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html")
+        self.end_headers()
+        self.wfile.write(PAGE)
+
+    def do_POST(self):
+        RESULTS.put(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.send_response(204)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def measure(binary, url):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+        pathlib.Path(profile, "user.js").write_text(
+            "".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in PREFS.items()))
+        proc = subprocess.Popen([binary, "-headless", "-no-remote", "-wait-for-browser", "-profile", profile, url])
+        try:
+            return RESULTS.get(timeout=240)
+        finally:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+            else:
+                proc.terminate()
+            proc.wait(timeout=60)
+
+
+def run(job, out, arms):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/" % server.server_address[1]
+    names = list(arms)
+    got = {n: [] for n in names}
+    for p in range(PASSES):
+        order = names[(job + p) % len(names):] + names[:(job + p) % len(names)]
+        if (job + p // len(names)) % 2:
+            order.reverse()
+        for name in order:
+            r = measure(arms[name], url)
+            assert r["seen"]["none"] == 0 and r["seen"]["closed"] == 0 and r["seen"]["open"] > 0, r
+            got[name].append(r)
+            print(p, name, json.dumps(r), flush=True)
+    pathlib.Path(out).write_text(json.dumps(got))
+
+
+def summary(folder):
+    rows = {}
+    for path in sorted(pathlib.Path(folder).rglob("*.json")):
+        system = path.stem.split("-")[0]
+        for arm, results in json.loads(path.read_text()).items():
+            for key in ("closed", "open", "ns_none"):
+                rows.setdefault((system, arm, key), []).append(statistics.median(r[key] for r in results))
+    print("| system | arm | reading | jobs | median | min | max |")
+    print("|---|---|---|---|---|---|---|")
+    for (system, arm, key), values in sorted(rows.items(), key=lambda kv: (kv[0][0], kv[0][2], kv[0][1])):
+        print("| %s | %s | %s | %d | %.3f | %.3f | %.3f |" % (
+            system, arm, key, len(values), statistics.median(values), min(values), max(values)))
+
+
+if __name__ == "__main__":
+    if sys.argv[1] == "summary":
+        summary(sys.argv[2])
+    else:
+        run(int(sys.argv[2]), sys.argv[3], dict(a.split("=", 1) for a in sys.argv[4:]))
