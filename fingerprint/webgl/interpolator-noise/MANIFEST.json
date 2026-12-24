@@ -85,8 +85,8 @@
    "hunks": 1,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "",
-   "notes": ""
+   "anchor": "one line in the UNIFIED_SOURCES list of dom/canvas",
+   "notes": "Adds StealthInterpolatorNoiseSeed.cpp, the file of ours that reads the pref and the seed, to the build of dom/canvas."
   },
   {
    "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
