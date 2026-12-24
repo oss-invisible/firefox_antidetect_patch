@@ -159,6 +159,7 @@ import hook_contract  # noqa: E402
 import hooks_list  # noqa: E402
 import layout  # noqa: E402
 import mirrors  # noqa: E402
+import shape  # noqa: E402
 import split  # noqa: E402
 from failure import fail  # noqa: E402
 
@@ -2174,6 +2175,7 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
         main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
         found += hook_contract.new_deferred_problems(ROOT, main_hook_entries())      # port-07: `deferred` only shrinks
         found += folders.main_problems(ROOT)               # port-08: what is new against main (a backport's purpose, a defect's cost)
+        found += shape.problems(ROOT, series_folders(), compare_ref())      # port-10: a changed folder says which other shape was counted
         main_raises = load_main_raises()
         raises = json.loads(RAISES.read_text(encoding="utf-8")) if RAISES.is_file() else []
         found += raises_list_problems(raises, main_raises)
