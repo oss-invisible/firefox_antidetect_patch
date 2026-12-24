@@ -254,6 +254,10 @@ export class PageHandler {
     this._droppedFrameIds = new Set();
     // The navigations of the page's frames: ids, started, committed, aborted, from the parent's own view of them.
     this._frameNavigations = new FrameNavigations(this._onFrameNavigationEvent.bind(this));
+    this._pageTarget.switchGate?.waitsFor(navigationId => {
+      const top = this._pageTarget.linkedBrowser()?.browsingContext;
+      return !!top && this._frameNavigations.isToBeEnded(helper.browsingContextToFrameId(top), navigationId);
+    });
     // Announced and not detached yet: a frame is announced once, whoever tells (the parent's FrameLifecycle,
     // or the content process, which still does).
     this._liveFrameIds = new Set();
@@ -895,11 +899,13 @@ export class PageHandler {
         break;
       case 'navigationcommitted':
         this._onNavigationCommitted(payload);
+        this._pageTarget.switchGate?.said();
         break;
       case 'navigationaborted':
         // A change of process that failed ends its navigation and says nothing else.
         this._pageTarget.switchGate?.aborted(payload.navigationId);
         this._emitFrameKeyed('Page.navigationAborted', payload, frameId);
+        this._pageTarget.switchGate?.said();
         // The navigation was cut and the document stays: the frames that attached meanwhile are its own, and no commit
         // will tell them. (Not while a newer navigation of the frame is in flight: that one will.)
         if (this._frameNavigations.pendingNavigationId(frameId) === undefined) {
@@ -2767,7 +2773,7 @@ export class PageHandler {
             const point = page.inBrowser(px, py);
             try {
               lastEventId = this._sendMouseEvent(win, 'mousemove', page.browser,
-                  point.x, point.y, button, clickCount, modifiers, buttons, latency || 0);
+                  point.x, point.y, button, clickCount, modifiers, buttons, latency || 0, false);
             } catch (e) { /* ignore per-step errors */ }
             // Jittered inter-sample delay: a real human's pointer dt is non-uniform;
             // a fixed stepMs was a behavioral tell. Gaussian around stepMs.

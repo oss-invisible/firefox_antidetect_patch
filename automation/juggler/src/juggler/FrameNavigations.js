@@ -109,6 +109,12 @@ export class FrameNavigations {
     return pending ? pending.navigationId : undefined;
   }
 
+  // Whether the end of the navigation, commit or abort, is still to be told: it is the one in flight, or a newer one
+  // replaced it before it was heard from.
+  isToBeEnded(frameId, navigationId) {
+    return this._inFlight(frameId, navigationId);
+  }
+
   lastCommittedNavigationId(frameId) {
     return this._committed.has(frameId) ? this._committed.get(frameId) : null;
   }
