@@ -19,10 +19,10 @@
    "added": 2,
    "removed": 0,
    "hunks": 1,
+   "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "the last line of the module, after export class BreachAlertsData",
-   "notes": "Hands the class to juggler/StealthBreachList.sys.mjs so that its instances answer from one shared instance. It breaks if upstream renames the class, getAllBreaches or subscribe.",
-   "inline_logic_lines": 0
+   "notes": "Hands the class to juggler/StealthBreachList.sys.mjs so that its instances answer from one shared instance. It breaks if upstream renames the class, getAllBreaches or subscribe."
   }
  ]
 }
