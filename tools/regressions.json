@@ -2301,8 +2301,6 @@
   ],
   "defect": "Page.getContentSecurityPolicy had no route in Juggler's content mux, so set_content under bypass_csp failed with 'ContentMux: no route' instead of refusing with its own error (gate 51558327726 job 159347823310)",
   "fix": "oss-invisible/firefox_antidetect_patch@c46e2ad445376ad06c351a6299ddb023571287fe",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51558327726",
-  "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-24"
  }
