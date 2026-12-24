@@ -212,6 +212,7 @@ const { PageHandler } = load('protocol/PageHandler.js', {
 
 function describingHandler(answer) {
   const handler = Object.create(PageHandler.prototype);
+  handler._repliesHeld = new Set();
   handler._workersNotToldYet = new Map();
   handler._restoreBeingSaid = false;
   const sent = [];

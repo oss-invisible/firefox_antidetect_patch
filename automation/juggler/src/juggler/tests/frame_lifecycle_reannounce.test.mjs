@@ -79,6 +79,7 @@ function page() {
   const lifecycle = new FrameLifecycle({ browsingContext: top });
   const sent = [];
   const handler = Object.create(PageHandler.prototype);
+  handler._repliesHeld = new Set();
   handler._workersNotToldYet = new Map();
   handler._restoreBeingSaid = false;
   handler._session = { emitEvent: (name, payload) => sent.push([name, JSON.parse(JSON.stringify(payload))]) };

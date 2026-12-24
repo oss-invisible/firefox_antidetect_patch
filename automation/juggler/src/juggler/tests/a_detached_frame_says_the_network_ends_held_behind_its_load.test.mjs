@@ -39,6 +39,7 @@ const { PageHandler } = load('protocol/PageHandler.js', {
 function pageHandler({ announce = true } = {}) {
   const events = [];
   const handler = Object.create(PageHandler.prototype);
+  handler._repliesHeld = new Set();
   handler._workersNotToldYet = new Map();
   handler._restoreBeingSaid = false;
   handler._session = { emitEvent: (name, payload) => events.push([name, JSON.parse(JSON.stringify(payload ?? null))]) };
