@@ -13,7 +13,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthColorProfile.h\"  // STEALTH-HOOK(fingerprint/canvas/color-profile)",
-  "test": ""
+  "test": "gtest:StealthColorProfile.TheEngineIgnoresTheDisplayProfilePref"
  },
  {
   "file": "gfx/thebes/gfxPlatform.cpp",
@@ -21,7 +21,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract();  // STEALTH-HOOK(fingerprint/canvas/color-profile)",
-  "test": ""
+  "test": "gtest:StealthColorProfile.TheEngineIgnoresTheDisplayProfilePref"
  },
  {
   "file": "gfx/thebes/moz.build",
