@@ -3197,37 +3197,50 @@ TEST(StealthConnectTarget, AFallbackConnectionOnARoadThatSendsTheNameIsHeldBesid
 // B. A speculative connection that is held for a lookup and whose lookup fails: an ordinary one drops (as one that fails does), and a fallback
 // connection is given its callback, as Mozilla's own code gives it when the connection cannot be made (nsHttpConnectionMgr.cpp,
 // DoSpeculativeConnectionInternal: InvokeCallback), because a real transaction waits on it to move off HTTP/3 and would stall until the
-// timeout of HTTP/3. The road sends an address: there a lookup that fails answers with its error.
+// timeout of HTTP/3. A failed lookup answers with its error where StealthConnectFinish does not give the proxy the name
+// (StealthConnectTarget.cpp): on a road with no name form, and, on an HTTP road that also sends the name, for a name the server answered for as
+// not existing (NS_ERROR_DEFINITIVE_UNKNOWN_HOST). A lookup with no answer (NS_ERROR_UNKNOWN_HOST) on that second road goes on by name instead.
 // Red on the old code: the function the guard registers does nothing when the lookup fails, so the callback of the fallback connection is
 // never run and the first EXPECT_EQ on its count fails (0 where 1 is expected).
 TEST(StealthConnectTarget, AFallbackConnectionWhoseLookupFailsIsGivenItsCallbackAndAnOrdinaryOneDrops)
 {
-  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,v4"_ns);
-  Kit k;
-  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
-  RunOnSts([&] {
-    ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
-    int fallbackCalls = 0;
-    int plainCalls = 0;
-    nsresult fallbackStatus = NS_ERROR_FAILURE;
-    RefPtr<SpeculativeTransaction> fallback = new FallbackTransaction(ci, nullptr, 0, [&](nsresult aStatus) {
-      ++fallbackCalls;
-      fallbackStatus = aStatus;
+  const struct {
+    const char* mWhat;
+    const char* mRoads;
+    nsresult mError;
+  } cases[] = {
+      {"no such name, on a road that also sends the name", "0=http,name,address,v4", NS_ERROR_DEFINITIVE_UNKNOWN_HOST},
+      {"no answer, on a road with no name form", "0=http,address,v4", NS_ERROR_UNKNOWN_HOST},
+  };
+  for (const auto& c : cases) {
+    SCOPED_TRACE(c.mWhat);
+    PrefGuard roads("network.trr.stealth.roads", nsDependentCString(c.mRoads));
+    Kit k;
+    nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+    RunOnSts([&] {
+      ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
+      int fallbackCalls = 0;
+      int plainCalls = 0;
+      nsresult fallbackStatus = NS_ERROR_FAILURE;
+      RefPtr<SpeculativeTransaction> fallback = new FallbackTransaction(ci, nullptr, 0, [&](nsresult aStatus) {
+        ++fallbackCalls;
+        fallbackStatus = aStatus;
+      });
+      RefPtr<SpeculativeTransaction> plain = new SpeculativeTransaction(ci, nullptr, 0, [&](nsresult) { ++plainCalls; }, false);
+
+      ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, nullptr, fallback.get(), false)) << "held for the lookup that is on its way";
+      ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, nullptr, plain.get(), false));
+      EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 2u);
+      EXPECT_EQ(fallbackCalls, 0) << "nothing is answered before the lookup is over";
+
+      FinishWith(ci, c.mError);
+
+      EXPECT_EQ(fallbackCalls, 1) << "the transaction that waits on the fallback connection is let go";
+      EXPECT_EQ(fallbackStatus, NS_OK) << "the form Mozilla's InvokeCallback gives, the one the transaction acts on";
+      EXPECT_EQ(plainCalls, 0) << "an ordinary speculative connection drops, as in Mozilla's code";
+      EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
     });
-    RefPtr<SpeculativeTransaction> plain = new SpeculativeTransaction(ci, nullptr, 0, [&](nsresult) { ++plainCalls; }, false);
-
-    ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, nullptr, fallback.get(), false)) << "held for the lookup that is on its way";
-    ASSERT_TRUE(StealthConnectSpeculationPending(nullptr, nullptr, plain.get(), false));
-    EXPECT_EQ(ci->StealthConnectLiteralOf().mHeld.Length(), 2u);
-    EXPECT_EQ(fallbackCalls, 0) << "nothing is answered before the lookup is over";
-
-    FinishWith(ci, NS_ERROR_UNKNOWN_HOST);
-
-    EXPECT_EQ(fallbackCalls, 1) << "the transaction that waits on the fallback connection is let go";
-    EXPECT_EQ(fallbackStatus, NS_OK) << "the form Mozilla's InvokeCallback gives, the one the transaction acts on";
-    EXPECT_EQ(plainCalls, 0) << "an ordinary speculative connection drops, as in Mozilla's code";
-    EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
-  });
+  }
 }
 
 // G4. The CONNECT to the DoH server is settled without a lookup (StealthConnectSettleTrrServer), and the road decides what it names. The

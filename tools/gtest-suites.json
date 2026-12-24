@@ -358,6 +358,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthLastMouseMove",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthMediaDeclaration",
   "windows_only": false,
   "linux_only": false
@@ -630,6 +635,11 @@
  },
  {
   "suite": "TestStealthFileDriveURL",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "TestStealthLateRequest",
   "windows_only": false,
   "linux_only": false
  },

@@ -323,6 +323,10 @@ function errorDetails(thrown) {
 // installed AFTER does not intercept them. Declared residue: a page that
 // hooks `Object.defineProperty` BEFORE would still see us - it is a much
 // more invasive hook, which breaks real sites, and it has not been measured.
+// Every script Juggler runs through the debugger is named as ordinary eval code. Without a url of its own Mozilla names it
+// "debugger eval code", and a page reads that name through Error.stack. A sourceURL the script carries still wins.
+const _STEALTH_EVAL_OPTIONS = {url: 'eval code'};
+
 const _STEALTH_JSON_STRINGIFY_SRC = `((stringify, getDesc, defProp, object) => {
   const EMPTY_DESC = {value: undefined, writable: true, enumerable: false, configurable: true};
   const dDate = getDesc(Date.prototype, 'toJSON');
@@ -793,7 +797,7 @@ class ExecutionContext {
     if (!this._serializationGlobalFactory)
       throw new Error('a worker does not serialize in the page');
     if (!this._jsonStringifyObject)
-      this._jsonStringifyObject = this._serializer().executeInGlobal(_STEALTH_JSON_STRINGIFY_SRC).return;
+      this._jsonStringifyObject = this._serializer().executeInGlobal(_STEALTH_JSON_STRINGIFY_SRC, _STEALTH_EVAL_OPTIONS).return;
     return this._jsonStringifyObject;
   }
 
@@ -845,7 +849,7 @@ class ExecutionContext {
     if (allowUserGesture && this._domWindow && this._domWindow.document)
       this._domWindow.document.notifyUserGestureActivation();
 
-    let {success, obj} = this._getResult(this._debuggee.executeInGlobal(script), exceptionDetails);
+    let {success, obj} = this._getResult(this._debuggee.executeInGlobal(script, _STEALTH_EVAL_OPTIONS), exceptionDetails);
     userInputHelper && userInputHelper.destruct();
     if (!success)
       return null;
@@ -861,7 +865,7 @@ class ExecutionContext {
   evaluateScriptSafely(script) {
 
     try {
-      this._debuggee.executeInGlobal(script);
+      this._debuggee.executeInGlobal(script, _STEALTH_EVAL_OPTIONS);
     } catch (e) {
       dump(`WARNING: ${e.message}\n${e.stack}\n`);
     }
@@ -869,7 +873,7 @@ class ExecutionContext {
 
   async evaluateFunction(functionText, args, exceptionDetails = {}) {
 
-    const funEvaluation = this._getResult(this._debuggee.executeInGlobal('(' + functionText + ')'), exceptionDetails);
+    const funEvaluation = this._getResult(this._debuggee.executeInGlobal('(' + functionText + ')', _STEALTH_EVAL_OPTIONS), exceptionDetails);
     if (!funEvaluation.success)
       return null;
     if (!funEvaluation.obj.callable)
@@ -1024,7 +1028,7 @@ class ExecutionContext {
       };
     }
     const baseObject = Array.isArray(obj) ? '([])' : '({})';
-    const debuggerObj = this._debuggee.executeInGlobal(baseObject).return;
+    const debuggerObj = this._debuggee.executeInGlobal(baseObject, _STEALTH_EVAL_OPTIONS).return;
     debuggerObj.defineProperties(properties);
     return debuggerObj;
   }
@@ -1033,7 +1037,7 @@ class ExecutionContext {
     // A worker: no JSON.stringify on the live object, no evaluation in the page worker; see describeDebuggerValue.
     if (!this._serializationGlobalFactory)
       return describeDebuggerValue(obj);
-    const result = this._serializer().executeInGlobalWithBindings('stringify(e)', {e: obj, stringify: this._ensureJsonStringify()}, {useInnerBindings: true});
+    const result = this._serializer().executeInGlobalWithBindings('stringify(e)', {e: obj, stringify: this._ensureJsonStringify()}, {..._STEALTH_EVAL_OPTIONS, useInnerBindings: true});
     if (result.throw)
       throw new Error('Object is not serializable');
     return result.return === undefined ? undefined : JSON.parse(result.return);

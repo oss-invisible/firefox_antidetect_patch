@@ -76,7 +76,7 @@ struct StealthWindowOrigin {
     state.mPopup = topContext && topContext->GetIsPopupRequested();
     if (state.mPopup) {
       const gfx::StealthDeclaredPopup popup =
-          topContext->Canonical()->StealthPopup();
+          gfx::StealthPopupOfContext(topContext->Id());
       state.mPopupPosition = popup.mPosition;
       // The outer size a page reads. A headless window is sized by Mozilla's
       // own arithmetic on the declared screen and frame, so its real outer
@@ -87,8 +87,8 @@ struct StealthWindowOrigin {
           gfxPlatform::IsHeadless() ? Some(top->mRect.Size()) : popup.mOuterSize;
     }
     if (topContext) {
-      const gfx::StealthDeclaredPopup& window =
-          topContext->Canonical()->TopCrossChromeBoundary()->StealthPopup();
+      const gfx::StealthDeclaredPopup window = gfx::StealthPopupOfContext(
+          topContext->Canonical()->TopCrossChromeBoundary()->Id());
       state.mRestored = window.mRestored;
       state.mWasCompact = window.mWasCompact;
     }
@@ -227,9 +227,10 @@ struct StealthWindowOrigin {
         const LayoutDeviceIntSize resized = gfx::StealthOuterSizeAfterInnerRequest(
             innerAsked, declaredNow->mRect.Size(), state.mTopInner);
         if (resized != declaredNow->mRect.Size()) {
-          gfx::StealthDeclaredPopup popup = top->mBrowsingContext->StealthPopup();
+          gfx::StealthDeclaredPopup popup =
+              gfx::StealthPopupOfContext(top->mBrowsingContext->Id());
           popup.mOuterSize = Some(resized);
-          top->mBrowsingContext->StealthPopup() = popup;
+          gfx::StealthKeepPopup(top->mBrowsingContext->Id(), popup);
           TellResizedByPage(top);
           Resend(top);
         }
@@ -249,7 +250,8 @@ struct StealthWindowOrigin {
       const Maybe<LayoutDeviceIntPoint> moved =
           gfx::StealthRequestedPosition(asked, current);
       bool changed = false;
-      gfx::StealthDeclaredPopup popup = top->mBrowsingContext->StealthPopup();
+      gfx::StealthDeclaredPopup popup =
+          gfx::StealthPopupOfContext(top->mBrowsingContext->Id());
       if (moved && *moved != current) {
         popup.mPosition = moved;
         changed = true;
@@ -263,7 +265,7 @@ struct StealthWindowOrigin {
         changed = true;
       }
       if (changed) {
-        top->mBrowsingContext->StealthPopup() = popup;
+        gfx::StealthKeepPopup(top->mBrowsingContext->Id(), popup);
         Resend(top);
       }
     }

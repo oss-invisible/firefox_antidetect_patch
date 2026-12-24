@@ -834,7 +834,7 @@
  {
   "file": "widget/windows/nsWindow.cpp",
   "from": 12,
-  "to": 14,
+  "to": 13,
   "folder": "fingerprint/screen-window/geometry",
   "reason": "one line after Mozilla's two std::max in SetSizeConstraints and one in WM_GETMINMAXINFO: the declared minimum track size takes the place of the host's, which no common path of the widgets can do; the logic is in widget/windows/StealthDeclaredFrameWin.cpp",
   "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 2ad7fbc89e9)",

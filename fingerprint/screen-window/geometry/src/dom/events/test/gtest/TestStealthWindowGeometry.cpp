@@ -12,9 +12,9 @@
 
 #include <cmath>
 #include <iterator>
-#include <string>
 
 #include "StealthDeclarationGate.h"
+#include "StealthTestWholeDeclaration.h"
 #include "Units.h"
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
@@ -22,12 +22,7 @@
 #include "mozilla/widget/InitData.h"
 #include "nsCOMPtr.h"
 #include "nsTArray.h"
-#include "nsDirectoryServiceDefs.h"
-#include "nsDirectoryServiceUtils.h"
-#include "nsIFile.h"
 #include "nsIWidget.h"
-#include "nsNetUtil.h"
-#include "prio.h"
 
 using namespace mozilla;
 
@@ -1484,180 +1479,6 @@ auto StealthTestDeclaredNowOf(float aNominalScale, const State& aState, long)
       CSSToLayoutDeviceScale(aNominalScale), aState);
 }
 
-// A zip with one empty file at its root: what the gate's branding declaration
-// asks of the archive (StealthBrandingDeclaredArchive): a regular file, a zip,
-// and only names without a slash.
-nsCString StealthTestWriteBrandingZip(nsCOMPtr<nsIFile>& aFile) {
-  std::string zip;
-  const auto u16 = [&zip](uint16_t aValue) {
-    zip += char(aValue & 0xFF);
-    zip += char(aValue >> 8);
-  };
-  const auto u32 = [&u16](uint32_t aValue) {
-    u16(uint16_t(aValue & 0xFFFF));
-    u16(uint16_t(aValue >> 16));
-  };
-  // The local header of "a": version 10, no flags, stored, no time, no date,
-  // no crc, empty (31 bytes with the name).
-  u32(0x04034B50);
-  u16(10), u16(0), u16(0), u16(0), u16(0);
-  u32(0), u32(0), u32(0);
-  u16(1), u16(0);
-  zip += 'a';
-  const uint32_t centralOffset = uint32_t(zip.size());
-  // The central directory entry of "a" (47 bytes with the name).
-  u32(0x02014B50);
-  u16(10), u16(10), u16(0), u16(0), u16(0), u16(0);
-  u32(0), u32(0), u32(0);
-  u16(1), u16(0), u16(0), u16(0), u16(0);
-  u32(0), u32(0);
-  zip += 'a';
-  const uint32_t centralSize = uint32_t(zip.size()) - centralOffset;
-  // The end of the central directory: one entry.
-  u32(0x06054B50);
-  u16(0), u16(0), u16(1), u16(1);
-  u32(centralSize), u32(centralOffset);
-  u16(0);
-  nsresult rv = NS_GetSpecialDirectory(NS_OS_TEMP_DIR, getter_AddRefs(aFile));
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
-  rv = aFile->AppendNative("stealth-gtest-window-geometry-brand.zip"_ns);
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
-  PRFileDesc* fd = nullptr;
-  rv = aFile->OpenNSPRFileDesc(PR_WRONLY | PR_CREATE_FILE | PR_TRUNCATE, 0600,
-                               &fd);
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv) && fd);
-  const int32_t written = PR_Write(fd, zip.data(), int32_t(zip.size()));
-  PR_Close(fd);
-  MOZ_RELEASE_ASSERT(written == int32_t(zip.size()));
-  nsAutoCString spec;
-  rv = NS_GetURLSpecFromFile(aFile, spec);
-  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
-  return nsCString(spec);
-}
-
-// The engine on with every declaration the gate reads, for the life of the
-// object; nothing declared after it, whatever the test did.
-class StealthTestWholeDeclaration {
- public:
-  // The screen in CSS pixels and in device pixels, the work area in device
-  // pixels, the scale the declaration was made at, and the frame of the cell
-  // of capture r14 (12, 128, 124, 52).
-  StealthTestWholeDeclaration(float aScale, int32_t aCssWidth,
-                              int32_t aCssHeight, int32_t aDeviceWidth,
-                              int32_t aDeviceHeight, int32_t aAvailWidth,
-                              int32_t aAvailHeight) {
-    const nsCString archive = StealthTestWriteBrandingZip(mArchive);
-    for (const char* name : kStrings) {
-      Preferences::SetCString(name, "x"_ns);
-    }
-    Preferences::SetCString("zoom.stealth.webgl.persona",
-                            "renderer=ANGLE (Intel, Intel(R) UHD Graphics "
-                            "Direct3D11 vs_5_0 ps_5_0, D3D11-27.20.100.9168)\n"
-                            "vendor=Google Inc. (Intel)\n"
-                            "int_params=3379|16384"_ns);
-    Preferences::SetCString("zoom.stealth.branding.archive", archive);
-    for (const char* name : kRaster) {
-      Preferences::SetInt(name, 1);
-    }
-    for (const char* name : kZeros) {
-      Preferences::SetInt(name, 0);
-    }
-    const struct {
-      const char* mName;
-      int32_t mValue;
-    } ints[] = {
-        {"zoom.stealth.fpp.hw_seed", 7},
-        {"zoom.stealth.screen.taskbar_px", 40},
-        {"zoom.stealth.screen.color_depth", 24},
-        {"zoom.stealth.screen.frame_border", 12},
-        {"zoom.stealth.screen.maximized_ui", 128},
-        {"zoom.stealth.screen.popup_ui", 124},
-        {"zoom.stealth.screen.normal_ui", 149},
-        {"zoom.stealth.screen.compact_ui", 128},
-        {"zoom.stealth.screen.popup_client_top", 52},
-        {"zoom.stealth.screen.min_track_width", 232},
-        {"zoom.stealth.screen.min_track_height", 64},
-        {"zoom.stealth.screen.avail_device_width", aAvailWidth},
-        {"zoom.stealth.screen.avail_device_height", aAvailHeight},
-        {"zoom.stealth.screen.device_width", aDeviceWidth},
-        {"zoom.stealth.screen.device_height", aDeviceHeight},
-        {"zoom.stealth.screen.width", aCssWidth},
-        {"zoom.stealth.screen.height", aCssHeight},
-        {"ui.primaryPointerCapabilities", 1},
-        {"ui.allPointerCapabilities", 1},
-        {"zoom.stealth.hw_concurrency", 8},
-        {"zoom.stealth.audio.sample_rate", 48000},
-        {"zoom.stealth.audio.max_channel_count", 2},
-        {"zoom.stealth.audio.output_latency_ms", 10},
-    };
-    for (const auto& i : ints) {
-      Preferences::SetInt(i.mName, i.mValue);
-    }
-    Preferences::SetFloat("layout.css.devPixelsPerPx", aScale);
-  }
-
-  ~StealthTestWholeDeclaration() {
-    for (const char* name : kStrings) {
-      Preferences::ClearUser(name);
-    }
-    for (const char* name : kRaster) {
-      Preferences::ClearUser(name);
-    }
-    for (const char* name : kZeros) {
-      Preferences::ClearUser(name);
-    }
-    for (const char* name :
-         {"zoom.stealth.webgl.persona", "zoom.stealth.branding.archive",
-          "zoom.stealth.fpp.hw_seed", "zoom.stealth.screen.taskbar_px",
-          "zoom.stealth.screen.color_depth", "zoom.stealth.screen.frame_border",
-          "zoom.stealth.screen.maximized_ui", "zoom.stealth.screen.popup_ui",
-          "zoom.stealth.screen.normal_ui", "zoom.stealth.screen.compact_ui",
-          "zoom.stealth.screen.popup_client_top",
-          "zoom.stealth.screen.min_track_width", "zoom.stealth.screen.min_track_height",
-          "zoom.stealth.screen.avail_device_width",
-          "zoom.stealth.screen.avail_device_height",
-          "zoom.stealth.screen.device_width", "zoom.stealth.screen.device_height",
-          "zoom.stealth.screen.width", "zoom.stealth.screen.height",
-          "ui.primaryPointerCapabilities", "ui.allPointerCapabilities",
-          "zoom.stealth.hw_concurrency", "zoom.stealth.audio.sample_rate",
-          "zoom.stealth.audio.max_channel_count",
-          "zoom.stealth.audio.output_latency_ms", "layout.css.devPixelsPerPx"}) {
-      Preferences::ClearUser(name);
-    }
-    if (mArchive) {
-      mArchive->Remove(false);
-    }
-  }
-
- private:
-  static constexpr const char* kStrings[] = {
-      "zoom.stealth.fonts.manifest",
-      "zoom.stealth.media.decode_support",
-      "zoom.stealth.media.decoding_info",
-      "zoom.stealth.media.encode_support",
-      "zoom.stealth.webgpu.adapter",
-      "zoom.stealth.gfx.feature_status",
-      "zoom.stealth.webgpu.features",
-      "zoom.stealth.webgpu.limits",
-      "zoom.stealth.text.coverage_ladder",
-      "zoom.stealth.voices.list"};
-  static constexpr const char* kRaster[] = {
-      "gfx.font_rendering.cleartype_params.gamma",
-      "gfx.font_rendering.cleartype_params.enhanced_contrast",
-      "gfx.font_rendering.cleartype_params.cleartype_level",
-      "gfx.font_rendering.cleartype_params.pixel_structure",
-      "gfx.font_rendering.cleartype_params.rendering_mode",
-      "gfx.font_rendering.freetype.gamma",
-      "gfx.font_rendering.freetype.enhanced_contrast"};
-  // Declared with a value of 0: legal, and not the undeclared -1.
-  static constexpr const char* kZeros[] = {
-      "zoom.stealth.max_touch_points", "zoom.stealth.text.system_quality",
-      "zoom.stealth.text.freetype_hintstyle",
-      "zoom.stealth.text.freetype_antialias"};
-
-  nsCOMPtr<nsIFile> mArchive;
-};
-
 }  // namespace
 
 // Fullscreen at 175% on a 1600x1200 screen (capture r14 dpr1.75/1600x1200/a,
@@ -1671,7 +1492,8 @@ class StealthTestWholeDeclaration {
 // test stops at the gate and the red of the value is the one at 150%.
 TEST(StealthWindowGeometry, TheFullscreenWindowAt175IsTheDeclaredDeviceScreenNowHandsOver)
 {
-  StealthTestWholeDeclaration declared(1.75f, 907, 680, 1600, 1200, 1600, 1116);
+  gfx::StealthTestWholeDeclaration declared(1.75f, 907, 680, 1600,
+                                           1200, 1600, 1116);
   gfx::StealthDeclaredWindowState state;
   state.mFullscreen = true;
   state.mTopInner = LayoutDeviceIntSize(1600, 1200);
@@ -1688,7 +1510,8 @@ TEST(StealthWindowGeometry, TheFullscreenWindowAt175IsTheDeclaredDeviceScreenNow
 // RoundedToInt makes 2561: a window one pixel wider than the screen.
 TEST(StealthWindowGeometry, TheFullscreenWindowAt150IsTheDeclaredDeviceScreenNowHandsOver)
 {
-  StealthTestWholeDeclaration declared(1.5f, 1707, 960, 2560, 1440, 2560, 1368);
+  gfx::StealthTestWholeDeclaration declared(1.5f, 1707, 960, 2560,
+                                           1440, 2560, 1368);
   gfx::StealthDeclaredWindowState state;
   state.mFullscreen = true;
   state.mTopInner = LayoutDeviceIntSize(2560, 1440);

@@ -15,7 +15,6 @@
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/StaticPrefs_network.h"
-#include "mozilla/TimeStamp.h"
 #include "mozilla/net/StealthTRRContext.h"
 #include "nsCOMPtr.h"
 #include "nsHttp.h"
@@ -237,18 +236,14 @@ static bool StealthTheDoHAnswered(TRRSkippedReason aReason) {
 }
 
 StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult aChannelStatus, TRRSkippedReason aReason,
-                                                     uint32_t aUserContextId, uint32_t aAttempt, bool aOnTheOpenConnection,
-                                                     bool aLate) {
+                                                     uint32_t aUserContextId, uint32_t aAttempt) {
   if (NS_SUCCEEDED(aStatus) || StealthTheDoHAnswered(aReason)) {
-    if (aOnTheOpenConnection || !aLate) {
-      return StealthConfirmationStep::kConfirmed;
-    }
-    return StealthContextIsClosed(aUserContextId) ? StealthConfirmationStep::kNotConfirmed : StealthConfirmationStep::kAskOnTheOpenConnection;
+    return StealthConfirmationStep::kConfirmed;
   }
   // The one new attempt is the rule of every lookup of the session (StealthSessionRetryTRR): the lookup is the session's (TRR-only, no server
   // of its own, a context that has a proxy: all three are what the confirmation is), the first attempt failed to connect or to shake hands and
   // the time did not run out. The A family is the one whose reason is read; the NS request has one reason only.
-  if (!aOnTheOpenConnection && aAttempt == 1 && !StealthContextIsClosed(aUserContextId) &&
+  if (aAttempt == 1 && !StealthContextIsClosed(aUserContextId) &&
       StealthSessionShouldRetryTRR(nsIRequest::TRR_ONLY_MODE, true, true, int32_t(aAttempt), aStatus, aChannelStatus, PR_AF_INET, aReason,
                                    TRRSkippedReason::TRR_UNSET)) {
     return StealthConfirmationStep::kTryAgain;
@@ -267,27 +262,23 @@ class StealthDoHConfirmation final : public AHostResolver {
 
  public:
   StealthDoHConfirmation(uint32_t aUserContextId, const nsACString& aOriginSuffix, const nsACString& aConfirmationNS,
-                         uint32_t aOpeningTimeoutMs, uint32_t aTimeoutMs, nsIEventTarget* aTarget, std::function<void(bool)>&& aDone)
+                         uint32_t aTimeoutMs, nsIEventTarget* aTarget, std::function<void(bool)>&& aDone)
       : mUserContextId(aUserContextId),
         mOriginSuffix(aOriginSuffix),
         mConfirmationNS(aConfirmationNS),
-        mOpeningTimeoutMs(aOpeningTimeoutMs),
         mTimeoutMs(aTimeoutMs),
         mTarget(aTarget),
         mDone(std::move(aDone)) {}
 
-  // The request of attempt aAttempt, given to the thread of the lookups; aOnTheOpenConnection for the one asked after a late answer. The
-  // timeout is the one of the request (TRR::SendHTTPRequest takes
+  // The request of attempt aAttempt, given to the thread of the lookups. The timeout is the one of the request (TRR::SendHTTPRequest takes
   // it from the request when it has one, and asks the service for none), the purpose the one of Mozilla's confirmation, the connection the
   // one every lookup of the context uses (no fresh connection: the first attempt claims the one the warm opened, and the second the one the
   // proxy or the server left).
-  nsresult StartAttempt(uint32_t aAttempt, bool aOnTheOpenConnection) {
+  nsresult StartAttempt(uint32_t aAttempt) {
     mAttempt = aAttempt;
-    mOnTheOpenConnection = aOnTheOpenConnection;
-    mStart = TimeStamp::Now();
     nsAutoCString host(mConfirmationNS);
     RefPtr<TRR> request = new TRR(this, host, TRRTYPE_NS, mOriginSuffix, false, false, mTarget.get());
-    request->SetTimeout(aOnTheOpenConnection ? mTimeoutMs : mOpeningTimeoutMs);
+    request->SetTimeout(mTimeoutMs);
     request->SetPurpose(TRR::Confirmation);
     return mTarget->Dispatch(request.forget());
   }
@@ -308,19 +299,12 @@ class StealthDoHConfirmation final : public AHostResolver {
                               TRR* aRequest) override {
     const nsresult channelStatus = aRequest ? aRequest->ChannelStatus() : NS_OK;
     const uint32_t attempt = mAttempt;
-    const bool open = mOnTheOpenConnection;
-    const bool late = (TimeStamp::Now() - mStart) > TimeDuration::FromMilliseconds(mTimeoutMs);
-    switch (StealthConfirmationStepAfter(aStatus, channelStatus, aReason, mUserContextId, attempt, open, late)) {
+    switch (StealthConfirmationStepAfter(aStatus, channelStatus, aReason, mUserContextId, attempt)) {
       case StealthConfirmationStep::kConfirmed:
         Deliver(true);
         break;
       case StealthConfirmationStep::kTryAgain:
-        if (NS_FAILED(StartAttempt(attempt + 1, false))) {
-          Deliver(false);
-        }
-        break;
-      case StealthConfirmationStep::kAskOnTheOpenConnection:
-        if (NS_FAILED(StartAttempt(attempt + 1, true))) {
+        if (NS_FAILED(StartAttempt(attempt + 1))) {
           Deliver(false);
         }
         break;
@@ -349,20 +333,16 @@ class StealthDoHConfirmation final : public AHostResolver {
   const uint32_t mUserContextId;
   const nsCString mOriginSuffix;
   const nsCString mConfirmationNS;
-  const uint32_t mOpeningTimeoutMs;
   const uint32_t mTimeoutMs;
   nsCOMPtr<nsIEventTarget> mTarget;
   Atomic<uint32_t> mAttempt{0};
-  // Written before an attempt is dispatched and read in its completion: the dispatch orders the two.
-  bool mOnTheOpenConnection = false;
-  TimeStamp mStart;
   // Set on the main thread, given back on the main thread.
   std::function<void(bool)> mDone;
 };
 
 }  // namespace
 
-void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aOpeningTimeoutMs, uint32_t aTimeoutMs,
+void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aTimeoutMs,
                                   const nsACString& aConfirmationNS, std::function<void(bool)>&& aDone) {
   MOZ_ASSERT(NS_IsMainThread());
   TRRService* service = TRRService::Get();
@@ -382,8 +362,8 @@ void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarg
   nsAutoCString suffix;
   attributes.CreateSuffix(suffix);
   RefPtr<StealthDoHConfirmation> confirmation =
-      new StealthDoHConfirmation(aUserContextId, suffix, aConfirmationNS, aOpeningTimeoutMs, aTimeoutMs, target, std::move(aDone));
-  if (NS_FAILED(confirmation->StartAttempt(1, false))) {
+      new StealthDoHConfirmation(aUserContextId, suffix, aConfirmationNS, aTimeoutMs, target, std::move(aDone));
+  if (NS_FAILED(confirmation->StartAttempt(1))) {
     // No request left: nothing is known of the server.
     confirmation->Deliver(true);
   }
@@ -422,8 +402,8 @@ void StealthConfirmTheDoHOfAContext(uint32_t aUserContextId, std::function<void(
   // The TLS of the connection needs the security service, as for the warm: the connection manager initialises it for a speculative connection
   // asked on the main thread, and the request goes to the thread of the lookups.
   net_EnsurePSMInit();
-  StealthRunTheDoHConfirmation(aUserContextId, target, StaticPrefs::network_trr_confirmation_timeout_ms(),
-                               StaticPrefs::network_trr_request_timeout_ms(), confirmationNS, std::move(aDone));
+  StealthRunTheDoHConfirmation(aUserContextId, target, StaticPrefs::network_trr_confirmation_timeout_ms(), confirmationNS,
+                               std::move(aDone));
 }
 
 bool StealthTRRWarmConnect(nsIChannel* aChannel, nsHttpConnectionInfo* aConnInfo, uint32_t aCaps) {

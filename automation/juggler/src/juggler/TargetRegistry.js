@@ -259,11 +259,25 @@ function onWindowActivate(event) {
 let didCreateFirstPage = false;
 let globalNewPageChain = Promise.resolve();
 
+// The contract id StealthDownloadIntercept (uriloader/exthandler) asks for.
+const DOWNLOAD_INTERCEPTOR_CONTRACT_ID = '@mozilla.org/juggler/download-interceptor;1';
+
+function registerDownloadInterceptor(interceptor) {
+  const factory = {
+    createInstance: iid => interceptor.QueryInterface(iid),
+    QueryInterface: ChromeUtils.generateQI([Ci.nsIFactory]),
+  };
+  const cid = Cc['@mozilla.org/uuid-generator;1'].getService(Ci.nsIUUIDGenerator).generateUUID();
+  Components.manager.QueryInterface(Ci.nsIComponentRegistrar)
+      .registerFactory(cid, 'Juggler download interceptor', DOWNLOAD_INTERCEPTOR_CONTRACT_ID, factory);
+}
+
 class DownloadInterceptor {
   constructor(registry) {
     this._registry = registry
     this._handlerToUuid = new Map();
     this._uuidToHandler = new Map();
+    this.QueryInterface = ChromeUtils.generateQI([Ci.nsIDownloadInterceptor]);
   }
 
   //
@@ -612,9 +626,8 @@ export class TargetRegistry {
         onTabCloseListener({ target: tab });
     };
 
-    const extHelperAppSvc = Cc["@mozilla.org/uriloader/external-helper-app-service;1"].getService(Ci.nsIExternalHelperAppService);
     this._downloadInterceptor = new DownloadInterceptor(this);
-    extHelperAppSvc.setDownloadInterceptor(this._downloadInterceptor);
+    registerDownloadInterceptor(this._downloadInterceptor);
 
     Services.wm.addListener({ onOpenWindow, onCloseWindow });
     for (const win of Services.wm.getEnumerator(null))

@@ -82,7 +82,7 @@ index 24bd0f5c5a37d74c6199fea58c0d6f537813d90e..e25176704061718872a14a4ddc7f7097
    LastMouseButtonPressInfo mLastPrimaryButtonPressInfo;
    LastMouseButtonPressInfo mLastMiddleButtonPressInfo;
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..cb89244a777057d1b54663b4fd5d519c78a36d91 100644
+index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..dbd419824fff11ab6e9925b16e9315bd220e8e72 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
 @@ -119,6 +119,8 @@ interface nsIDOMWindowUtils : nsISupports {
@@ -98,7 +98,7 @@ index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..cb89244a777057d1b54663b4fd5d519c
                              in Element aElementOnWidget,
                              [optional] in nsISynthesizedEventCallback aCallback);
  
-+  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aLatency);  // STEALTH-HOOK(automation/input)
++  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aLatency, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)
 +
    /**
     * Suppress animations that are applied to a window by OS when
@@ -131,14 +131,14 @@ index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..f884d73917e038cfb86123f1c2e1907a
      // Accumulate motion across coalesced events. Without this,
      // the dispatched event would report only the first motion,
 diff --git a/dom/ipc/gtest/moz.build b/dom/ipc/gtest/moz.build
-index da147bc747b8672d8af11e8b5881f24e798eb819..46b861158ee66f9b35471deacb3fbf1ac90e7483 100644
+index da147bc747b8672d8af11e8b5881f24e798eb819..b84b8964afcb4dc7e228f5cc462b2f791db57ce5 100644
 --- a/dom/ipc/gtest/moz.build
 +++ b/dom/ipc/gtest/moz.build
 @@ -7,6 +7,8 @@ UNIFIED_SOURCES += [
      "ProcessIsolationTest.cpp",
      "RemoteTypeTest.cpp",
  ]
-+UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
++UNIFIED_SOURCES += ["TestStealthDragGesture.cpp", "TestStealthJugglerCoalesce.cpp", "TestStealthLastMouseMove.cpp", "TestStealthMouseEventIPC.cpp"]  # STEALTH-HOOK(automation/input)
 +UNIFIED_SOURCES += ["TestStealthClickCount.cpp", "TestStealthJugglerPoint.cpp", "TestStealthJugglerRollup.cpp"]  # STEALTH-HOOK(automation/input)
  
  include("/ipc/chromium/chromium-config.mozbuild")

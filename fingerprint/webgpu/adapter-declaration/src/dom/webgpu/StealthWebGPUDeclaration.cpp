@@ -24,7 +24,6 @@
 #include "nsCharSeparatedTokenizer.h"
 #include "nsReadableUtils.h"
 #include "nsString.h"
-#include "SupportedFeatures.h"
 #include "SupportedLimits.h"
 #include "mozilla/gfx/gfxVars.h"
 
@@ -268,20 +267,27 @@ bool StealthParseWebGPULimits(const nsACString& aSpec, StealthLimitKey aKey,
   return seen > 0 && undeclared.IsEmpty();
 }
 
+void StealthRefuseWebGPUFeature() {
+  StealthRefuse(
+      "stealth: zoom.stealth.webgpu.features names a feature this Firefox "
+      "does not have. Engine rule 7: refused rather than answered from the "
+      "host's adapter.");
+}
+
+nsTArray<dom::GPUFeatureName> StealthDeclaredWebGPUFeatures() {
+  const nsAutoCString featureSpec = DeclaredFeatures();
+  auto features = StealthParseWebGPUFeatures(featureSpec);
+  if (!features) {
+    StealthRefuseWebGPUFeature();
+  }
+  return features.extract();
+}
+
 bool StealthWebGPUDeclareAdapter(Adapter* aAdapter, const Instance* aInstance,
-                                 RawId aId, RefPtr<SupportedFeatures>& aFeatures,
-                                 ffi::WGPULimits& aLimits,
+                                 RawId aId, ffi::WGPULimits& aLimits,
                                  StealthLimitKey aKey) {
   if (!StealthEngineActive()) {
     return false;
-  }
-  const nsAutoCString featureSpec = DeclaredFeatures();
-  const auto features = StealthParseWebGPUFeatures(featureSpec);
-  if (!features) {
-    StealthRefuse(
-        "stealth: zoom.stealth.webgpu.features names a feature this Firefox "
-        "does not have. Engine rule 7: refused rather than answered from the "
-        "host's adapter.");
   }
   ffi::WGPULimits limits = aLimits;
   const nsAutoCString limitSpec = DeclaredLimits();
@@ -292,12 +298,6 @@ bool StealthWebGPUDeclareAdapter(Adapter* aAdapter, const Instance* aInstance,
         "answered from the host's adapter.");
   }
 
-  RefPtr<SupportedFeatures> declared = new SupportedFeatures(aAdapter);
-  IgnoredErrorResult ignored;
-  for (const auto feature : *features) {
-    declared->Add(feature, ignored);
-  }
-  aFeatures = std::move(declared);
   aLimits = limits;
 
   StaticMutexAutoLock lock(sFallbackLock);
@@ -309,22 +309,6 @@ bool StealthWebGPUDeclareAdapter(Adapter* aAdapter, const Instance* aInstance,
   }
   AdapterAnswers()[aAdapter] = fallback;
   return true;
-}
-
-void StealthWebGPUClampToReal(ffi::WGPUFfiDeviceDescriptor& aDesc,
-                              const ffi::WGPUAdapterInformation& aReal,
-                              StealthLimitKey aKey) {
-  if (!StealthEngineActive()) {
-    return;
-  }
-  aDesc.required_features &= aReal.features;
-  for (const auto limit : MakeInclusiveEnumeratedRange(Limit::_LAST)) {
-    const uint64_t asked = GetLimit(aDesc.required_limits, limit);
-    const uint64_t real = GetLimit(aReal.limits, limit);
-    const bool isMax = StringBeginsWith(aKey(limit), "max"_ns);
-    SetLimit(&aDesc.required_limits, limit,
-             isMax ? std::min(asked, real) : std::max(asked, real));
-  }
 }
 
 }  // namespace mozilla::webgpu

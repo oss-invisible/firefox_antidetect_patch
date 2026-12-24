@@ -7,10 +7,10 @@ const uuidGen = Cc["@mozilla.org/uuid-generator;1"].getService(Ci.nsIUUIDGenerat
 const {setTimeout, clearTimeout} = ChromeUtils.importESModule('resource://gre/modules/Timer.sys.mjs');
 
 export class Helper {
-  // The touch screen is the declared machine's (zoom.stealth.max_touch_points), which Firefox itself reads for everything a
+  // The touch screen is the declared machine's (dom.maxtouchpoints.testing.value), which Firefox itself reads for everything a
   // page asks about touch. No command turns it on: a page with touch events and no touch points is a PC nobody has.
   requireTouchScreen() {
-    if (Services.prefs.getIntPref('zoom.stealth.max_touch_points', 0) <= 0) {
+    if (Services.prefs.getIntPref('dom.maxtouchpoints.testing.value', 0) <= 0) {
       throw new Error('This browser declares a PC without a touch screen: use click(), or declare a touch screen ' +
           'in the persona (hardware.max_touch_points).');
     }

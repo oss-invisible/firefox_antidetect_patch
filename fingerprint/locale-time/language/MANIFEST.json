@@ -12,7 +12,7 @@
  },
  "sha256": {
   "intl/locale/tests/gtest/TestStealthRegionalLocales.cpp": "4d46932b9a231cac4880ed078d9fe349b77a8b9fab8d69bd816d5ec9ee1b8570",
-  "juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs": "9cff4b6556b01c71e074e9ae09b5ebd93bcb3fe25d7bb06bffff8e230636184d"
+  "juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs": "a68e8e7ae71418987073d861e3599e28c5d6156247a30e468b3c51665959180f"
  },
  "inventory": [
   {
@@ -20,7 +20,7 @@
    "category": "spoof",
    "feature": "session-language-declared",
    "prefs": [],
-   "added": 2,
+   "added": 1,
    "removed": 0,
    "hunks": 1,
    "inline_logic_lines": 0,

@@ -341,9 +341,9 @@
   "form": "anchor",
   "line": "  StealthGtkWindow::StealthDeferredSizeMode(this, false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075",
   "anchor": "mIsShown = aState",
-  "why": "a maximize asked before the window was shown is applied once mIsShown says the window is shown, so it runs after that assignment; a guard at the top of Show would still read the old value"
+  "why": "a maximize asked before the window was shown is applied once mIsShown says the window is shown, so it runs after that assignment; a guard at the top of Show would still read the old value",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -634,16 +634,6 @@
   "test": "gtest:StealthDeclaredFrameWin.AMaximizedWindowIsTheDeclaredWorkAreaInflated",
   "anchor": "the clamp of mmi->ptMaxTrackSize in the WM_GETMINMAXINFO case of nsWindow::ProcessMessageInternal (the statements just before), after the fullscreen hook",
   "why": "the maximized size and position must be set after Mozilla has clamped the track size to its own constraints, on the same MINMAXINFO; a guard would skip Mozilla's clamp and a wrap has no call to wrap"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "      mozilla::widget::StealthReleaseDeclaredMaximized(*this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.TheWindowPositionOfAZoomedWindowIsTheDeclaredMaximizedWindow",
-  "anchor": "OnWindowPosChanged(wp);",
-  "why": "the two tool window bits come off when Windows has applied the change of position and before OnWindowPosChanged reads the window; the site is a case of the message dispatcher, with no function head to guard and Mozilla's call left as it is"
  },
  {
   "file": "widget/windows/nsWindow.cpp",

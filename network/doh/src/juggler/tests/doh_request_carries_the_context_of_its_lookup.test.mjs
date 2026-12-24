@@ -78,11 +78,13 @@ test('the TRR request takes the context of its lookup, right after its channel i
   const text = read('netwerk/dns/TRR.cpp');
   const made = text.indexOf('rv = DNSUtils::CreateChannelHelper(dnsURI, getter_AddRefs(channel));');
   // The hook sits right after the check of the channel Mozilla makes, which stays as Mozilla wrote it.
-  const apply = text.indexOf('if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)');
+  const apply = text.indexOf('if (StealthTRRApplyContext(mOriginSuffix, channel, &rv, &mTimeoutMs)) return rv;  // STEALTH-HOOK(network/doh)');
   const open = text.indexOf('rv = httpChannel->AsyncOpen(this);');
   assert.ok(made > 0 && apply > made, 'the context is not applied after the channel is made');
   assert.ok(open > apply, 'the channel is opened before it has its context');
   assert.equal(text.split('StealthApplyTRRContextToChannel(').length - 1, 0, 'the context is given by the one function of ours');
+  // The time the function gave the request is the one the request runs with.
+  assert.match(text, /mTimeoutMs \? mTimeoutMs : TRRService::Get\(\)->GetRequestTimeout\(\),/);
 });
 
 test('the cached connection info of the default context never serves another context', () => {
@@ -99,7 +101,7 @@ test('the file of the two TRR.cpp functions is registered next to the resolver\'
   // The channel gets the context of the suffix of its lookup, and nothing else is decided here: a container that was removed gets its
   // request as any other does (the request of a page that closes goes to its end once, as in the retail browser), and no mark of a
   // removed container is read by this function.
-  assert.match(code, /StealthApplyTRRContextToChannel\(\s*aChannel, StealthTRRContextOfSuffix\(aOriginSuffix\)\)/);
+  assert.match(code, /context =\s+StealthTRRContextOfSuffix\(aOriginSuffix\);\s+\*aRv = StealthApplyTRRContextToChannel\(aChannel, context\);\s+NS_ENSURE_SUCCESS\(\*aRv, true\);/);
   assert.doesNotMatch(code, /StealthContextIsClosed/);
   assert.match(code, /return aPrefValue && StealthTRRContextOfSuffix\(aOriginSuffix\)\.isNothing\(\);/);
 });

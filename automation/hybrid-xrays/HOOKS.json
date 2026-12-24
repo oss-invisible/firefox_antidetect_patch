@@ -147,8 +147,8 @@
   "form": "rewire",
   "line": "  wrapper = mozilla::StealthPageViewOfCaller(origin, target, targetIsChrome, targetSubsumesOrigin, wrapper);  // STEALTH-HOOK(automation/hybrid-xrays)",
   "test": "wrapper:tests/test_the_callers_code_is_not_counted_e2e.py::test_what_the_caller_hands_the_page_has_the_pages_own_prototypes",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144",
-  "why": "anchor after the chain of Rewrap: replaces only the plain transparent wrapper"
+  "why": "anchor after the chain of Rewrap: replaces only the plain transparent wrapper",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144"
  },
  {
   "file": "js/xpconnect/wrappers/XrayWrapper.h",

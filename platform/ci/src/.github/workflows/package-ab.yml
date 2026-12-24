@@ -175,7 +175,7 @@ jobs:
         run: |
           mkdir -p ../junit-py/package-ab
           python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
-          python -m pytest tools/tests -q -p no:cacheprovider -o addopts='' -o junit_family=xunit2 --rootdir=. --junitxml=../junit-py/package-ab/tools-tests.xml
+          python -m pytest tools/tests -q -n 4 -p no:cacheprovider -o addopts='' -o junit_family=xunit2 --rootdir=. --junitxml=../junit-py/package-ab/tools-tests.xml
       - name: Keep the junit (the part of this job, junitpart-py-package-ab)
         if: always() && matrix.mode == 'ab'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

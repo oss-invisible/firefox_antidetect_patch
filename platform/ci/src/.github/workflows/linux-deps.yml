@@ -179,7 +179,9 @@ jobs:
           # --recurse` does not walk from a virtual root (wrapper PR #585: the closure of libgtk-3-0 came without libgtk-3-0t64, 92 packages of 230).
           ROOTS=""
           for r in $NAMED; do
-            if apt-cache show --no-all-versions "$r" 2>/dev/null | grep -qx "Package: $r"; then ROOTS="$ROOTS $r"; continue; fi
+            # Read whole, then searched: `| grep -q` leaves at the first line, apt-cache gets SIGPIPE and `pipefail` reads a real package as none.
+            record="$(apt-cache show --no-all-versions "$r" 2>/dev/null || true)"
+            if grep -qx "Package: $r" <<<"$record"; then ROOTS="$ROOTS $r"; continue; fi
             p="$(apt-cache showpkg "$r" | sed -n '/^Reverse Provides:/,$p' | sed '1d' | awk 'NF {sub(/:.*/, "", $1); print $1}' | sort -u)"
             [ "$(echo "$p" | wc -w)" = 1 ] || { echo "ERROR: the root $r is not a package and is provided by [$p], not by one package"; exit 1; }
             echo "the root $r is provided by $p"

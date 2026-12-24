@@ -29,8 +29,11 @@ WHICH NAMES. Every name comes from a rule, never from a list written here:
   * a family per nameID 1 that differs from it, with only its own faces, which
     is what a page gets for "Segoe UI Semibold" or "Calibri Light";
   * an alias per FontSubstitutes entry and per Mozilla's sDirectWriteSubs;
-  * an alias per optical size of a variable font (STAT axis `opsz`):
-    "<family> <optical size name>" resolves to the family.
+  * an alias for the default optical size of a variable font (the STAT value
+    of axis `opsz` at the fvar default): "<family> <its name>" resolves to the
+    family. Retail Firefox resolves only that one of the two such families
+    Windows installs ("Segoe UI Variable Text", "Sitka Text"), not the other
+    sizes (159.0 on Windows 11 26200 and Windows Server 26100).
 
 Usage: python gen_bundle_font_manifest.py
 Writes: browser/fonts/bundle-fonts.list
@@ -437,11 +440,12 @@ def build_aliases(substitutes, gfx_dir: str, opsz=(), families=()):
 
 
 def _optical_size_aliases(tt, family):
-    """("<family> <value name>", family) for every value of the STAT axis
-    `opsz` of a variable font with that axis."""
+    """("<family> <value name>", family) for the value of the STAT axis `opsz`
+    at the fvar default of that axis, of a variable font with one."""
     if "fvar" not in tt or "STAT" not in tt:
         return []
-    if "opsz" not in [a.axisTag for a in tt["fvar"].axes]:
+    default = {a.axisTag: a.defaultValue for a in tt["fvar"].axes}.get("opsz")
+    if default is None:
         return []
     stat = tt["STAT"].table
     if not stat.AxisValueArray:
@@ -450,6 +454,9 @@ def _optical_size_aliases(tt, family):
     out = []
     for value in stat.AxisValueArray.AxisValue:
         if value.Format == 4 or tags[value.AxisIndex] != "opsz":
+            continue
+        at = value.NominalValue if value.Format == 2 else value.Value
+        if at != default:
             continue
         name = _windows_name(tt["name"], value.ValueNameID)
         if name:

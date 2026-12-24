@@ -56,7 +56,7 @@ test('on a machine without a touch screen the option hasTouch and a tap are refu
     const { handlers, reads, sent } = machine(points);
     for (const command of [() => option(handlers, true), () => tap(handlers)])
       await assert.rejects(command(), /declares a PC without a touch screen: use click\(\)/);
-    assert.ok(reads.every(name => name === 'zoom.stealth.max_touch_points'), 'the declared machine decides');
+    assert.ok(reads.every(name => name === 'dom.maxtouchpoints.testing.value'), 'the declared machine decides');
     assert.deepEqual(sent, []);
   }
 });

@@ -182,54 +182,9 @@ class StealthOwnPorts final {
  * parse as an address. `aNicerPort` is the port nICEr proposed, only logged (WebrtcTCPSocket log module). */
 bool StealthTcpBindAddress(const char* aDeclaredAddress, uint16_t aNicerPort, union PRNetAddr* aOut);
 
-/* R3, NrSocket (nr_socket_prsock.cpp): the hooks of NrSocket::create, ::sendto, ::recvfrom and ::close call these. The private state of the socket (its address, the port registered as one of ours) is
- * passed as those fields, never by a friend of ours: the hook line names the field. */
-
 /* The declared host sockets of this process: the ports their datagrams to our own declared address must reach on the
  * loopback. Every NrSocket lives on the socket transport thread, so no lock. A function-local static, as it was inline. */
 StealthOwnPorts& StealthOwnPortsOfThisProcess();
-
-/* NrSocket::create, right after Mozilla's nr_transport_addr_to_praddr(addr, &naddr): the address of a candidate is declared,
- * not the host's, so unless it is the wildcard or the loopback the kernel socket is bound to the wildcard of the candidate's
- * family on the candidate's port: `aNaddr` becomes that. True on failure (the port cannot be read or the address set): the
- * caller aborts with R_INTERNAL. */
-bool StealthBindAddress(const struct nr_transport_addr_* aAddr, union PRNetAddr* aNaddr);
-
-/* NrSocket::create, first line inside the failed bind: the port is not available (another socket holds it, or the system
- * keeps it: Windows reserves ranges of the dynamic range and answers "access denied"), by the NSPR error of the bind. The
- * caller aborts with R_ALREADY and nr_socket_local_create takes the next port, as the kernel would. */
-bool StealthBindPortNotAvailable();
-
-/* NrSocket::create, around Mozilla's nr_praddr_to_transport_addr(..., &my_addr_, ...) of the wildcard-port block: `aMozillaResult`
- * is its answer, returned unchanged when it failed or when the candidate is the wildcard (the kernel's address is then the
- * socket's). For a declared address the kernel's port is taken, and the socket reports the declared address with it: `aMyAddr`
- * (the socket's my_addr_) is the declared address `aAddr` with the port it now holds. */
-int StealthDeclaredAddressKept(struct nr_transport_addr_* aMyAddr, const struct nr_transport_addr_* aAddr, int aMozillaResult);
-
-/* NrSocket::create, before Mozilla's AttachSocket: tests only, the next UDP create (once) finds the socket transport service
- * refusing the socket (StealthFailNextSocketAttachForTests). True = abort with R_INTERNAL. */
-bool StealthSocketAttachRefusedForTests(const struct nr_transport_addr_* aAddr);
-
-/* NrSocket::create, around Mozilla's `stservice->AttachSocket(fd_, this)`: `aMozillaResult` is its answer, returned unchanged. A
- * declared UDP host socket is one of ours once the socket transport service took it, as the LAST step of create: when the answer
- * succeeded and `aAddr` is UDP and the socket's address `aMyAddr` is neither wildcard nor loopback and has a port, the port is
- * registered (StealthOwnPortsOfThisProcess) and kept in `aOwnPort` (the socket's stealth_own_port_). A create that aborts before
- * leaves nothing in the set. */
-nsresult StealthSocketAttached(const struct nr_transport_addr_* aMyAddr, uint16_t* aOwnPort,
-                               const struct nr_transport_addr_* aAddr, nsresult aMozillaResult);
-
-/* NrSocket::sendto, first statement: `to = StealthOwnPeerToKernel(&my_addr_, to);`. The destination as the kernel needs it: to
- * another socket of this browser at our declared address (`aMyAddr` is the socket's my_addr_) it is the loopback, same port, in a
- * buffer of this thread valid until the next call; else `aTo` itself. */
-const struct nr_transport_addr_* StealthOwnPeerToKernel(const struct nr_transport_addr_* aMyAddr,
-                                                        const struct nr_transport_addr_* aTo);
-
-/* NrSocket::recvfrom, after Mozilla's conversion of the sender into `aFrom`: from the loopback and one of our ports, the peer is
- * our declared address. */
-void StealthOwnPeerFromKernel(const struct nr_transport_addr_* aMyAddr, struct nr_transport_addr_* aFrom);
-
-/* NrSocket::close: the port registered by StealthSocketAttached is removed and `aOwnPort` is zeroed. */
-void StealthOwnPortReleased(const struct nr_transport_addr_* aMyAddr, uint16_t* aOwnPort);
 
 namespace net {
 class WebrtcProxyConfig;
@@ -255,7 +210,7 @@ bool StealthTcpDirectRefused(bool aHasProxyConfig, bool aLookupFailed, nsIProxyI
 bool StealthTcpSocketBorn(nsISocketTransport* aTransport, const net::WebrtcProxyConfig* aConfig, const char* aDeclaredAddress,
                           uint16_t aNicerPort, union PRNetAddr* aOut);
 
-/* Tests only: the next NrSocket::create (once) finds the socket transport service refusing the socket, at the step just before a declared
+/* Tests only: the next create of a UDP StealthNrSocket (once) fails at its last step, just before a declared
  * host socket is registered as one of ours (R3). A create that fails there must leave nothing in the set of our ports. */
 void StealthFailNextSocketAttachForTests(bool aFail);
 bool StealthTakeFailNextSocketAttachForTests();

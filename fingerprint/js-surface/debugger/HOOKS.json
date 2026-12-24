@@ -30,9 +30,9 @@
   "form": "anchor",
   "line": "  if (mozilla::StealthDebuggerReadMode(cx, object)) return mozilla::StealthDebuggerTrack(cx, debuggees, debuggeeZones, global);  // STEALTH-HOOK(fingerprint/js-surface/debugger)",
   "test": "gtest:StealthDebugger.ARealmEntersDebugModeOnlyWithoutStealthMode",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936",
   "anchor": "if (!Debugger::checkCanAddAllocationsTracking(cx, global)) { return false; }",
-  "why": "After the last of Mozilla's checks and outside AutoRealm, before the first step of the attach: for a stealth debuggee the return takes the place of steps 1-5 of the rest of the function."
+  "why": "After the last of Mozilla's checks and outside AutoRealm, before the first step of the attach: for a stealth debuggee the return takes the place of steps 1-5 of the rest of the function.",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936"
  },
  {
   "file": "js/src/debugger/Debugger.cpp",

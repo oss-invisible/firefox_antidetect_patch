@@ -25,9 +25,9 @@
   "form": "anchor",
   "line": "    stealthAttachRoute(request, endpoint); // STEALTH-HOOK(stillborn/telemetry)",
   "test": "node:juggler/tests/pingsender_route_reaches_the_channel.test.mjs#a ping to a host the proxy governs carries the answer to its 407",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51528939831",
   "anchor": "request.open(\"POST\", endpoint, true);",
-  "why": "the callbacks go on the request after it is opened, when its channel exists, and before it is sent: there is no function of Mozilla between the two to guard or wrap"
+  "why": "the callbacks go on the request after it is opened, when its channel exists, and before it is sent: there is no function of Mozilla between the two to guard or wrap",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51528939831"
  },
  {
   "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",

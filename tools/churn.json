@@ -411,7 +411,7 @@
    "which": []
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|6e9d38684d10",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|355d48d7920d",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 2,
@@ -439,7 +439,7 @@
    ]
   },
   {
-   "key": "H|automation/input|dom/ipc/gtest/moz.build|UNIFIED_SOURCES += [|f85c4ffcb215",
+   "key": "H|automation/input|dom/ipc/gtest/moz.build|UNIFIED_SOURCES += [|864256b0f871",
    "folder": "automation/input",
    "file": "dom/ipc/gtest/moz.build",
    "hunk": 1,
@@ -4213,18 +4213,10 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|5f2c20db7633",
-   "folder": "fingerprint/screen-window/geometry",
-   "file": "widget/windows/nsWindow.cpp",
-   "hunk": 9,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
-   "hunk": 10,
+   "hunk": 9,
    "churn": 0,
    "which": []
   },

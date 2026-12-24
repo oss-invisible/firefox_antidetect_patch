@@ -200,11 +200,6 @@
   value: -1
   mirror: always
 
-- name: zoom.stealth.max_touch_points
-  type: RelaxedAtomicInt32
-  value: -1
-  mirror: always
-
 # B149, rule 7-ter. Whether a toplevel X11 window that another window FULLY
 # covers is treated as occluded, which makes its pages `hidden` and inactive
 # (rAF and timers throttled, enumerateDevices waiting). Windows has the same

@@ -18,28 +18,26 @@ index 4f78010cb3f229e3063fcc9a432b900a0303e875..3445b7e0c6d9bd87e28be901cf287354
    mVsyncThread->message_loop()->PostDelayedTask(addrefedTask.forget(),
                                                  delay.ToMilliseconds());
  }
-diff --git a/widget/gtk/ScreenHelperGTK.cpp b/widget/gtk/ScreenHelperGTK.cpp
-index 7139efb9eda8707054be751e5e6b92dae0d494b6..28abbb9ae40ffeabe5eea7697812825232f07903 100644
---- a/widget/gtk/ScreenHelperGTK.cpp
-+++ b/widget/gtk/ScreenHelperGTK.cpp
-@@ -28,6 +28,8 @@
- #include "nsTArray.h"
- #include "nsWindow.h"
- 
-+#include "mozilla/widget/StealthDeclaredScreen.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
-+
- struct wl_registry;
- 
+diff --git a/widget/ScreenManager.cpp b/widget/ScreenManager.cpp
+index 5d7c034fe533d3177779e55f78e01541af706b01..d36214b1d6638f4f4969972e514624354e15e989 100644
+--- a/widget/ScreenManager.cpp
++++ b/widget/ScreenManager.cpp
+@@ -12,6 +12,7 @@
  #ifdef MOZ_WAYLAND
-@@ -692,7 +694,7 @@ void ScreenGetterGtk::AddScreen(RefPtr<Screen> aScreen) {
-       "ScreenGetterGtk::AddScreen() [%p]: Set screens, serial %d HDR only %d",
-       this, mSerial, mHDRInfoOnly);
+ #  include "mozilla/WidgetUtilsGtk.h"
+ #endif /* MOZ_WAYLAND */
++#include "mozilla/widget/StealthDeclaredScreen.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
  
--  ScreenManager::Refresh(std::move(mScreenList));
-+  ScreenManager::Refresh(StealthDeclaredScreens(std::move(mScreenList)));  // STEALTH-HOOK(fingerprint/screen-window/screen)
+ static mozilla::LazyLogModule sScreenLog("WidgetScreen");
+ 
+@@ -49,6 +50,7 @@ void ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&& aScreens) {
+     // GetSingleton returns invalid data since it is freed.
+     return;
+   }
++  aScreens = StealthDeclaredScreens(std::move(aScreens));  // STEALTH-HOOK(fingerprint/screen-window/screen)
+   MOZ_LOG(sScreenLog, LogLevel::Debug, ("Refresh screens"));
+   GetSingleton().RefreshInternal(std::move(aScreens));
  }
- 
- ScreenGetterGtk::ScreenGetterGtk(int aSerial, bool aHDRInfoOnly)
 diff --git a/widget/moz.build b/widget/moz.build
 index 41d6fba602e3ffe8a5e0c253c7a5bbe28efb76c0..a752b7cf205f1be053515fc4d9249b93206b51da 100644
 --- a/widget/moz.build
@@ -65,25 +63,3 @@ index f1f1485274e88c8b6d6d4ff3053798c7c49837db..3573466b7b0f58fd42f1b9bbd97430a7
  
  LOCAL_INCLUDES += [
      "/widget",
-diff --git a/widget/windows/ScreenHelperWin.cpp b/widget/windows/ScreenHelperWin.cpp
-index 26fa2d07f2f1ae5ea973df6d2412d3611590e226..e9c27a29bb229c6b9180662b432656bce8114301 100644
---- a/widget/windows/ScreenHelperWin.cpp
-+++ b/widget/windows/ScreenHelperWin.cpp
-@@ -13,6 +13,8 @@
- #include "mozilla/gfx/DisplayConfigWindows.h"
- #include "nsTArray.h"
- 
-+#include "mozilla/widget/StealthDeclaredScreen.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
-+
- static mozilla::LazyLogModule sScreenLog("WidgetScreen");
- 
- namespace mozilla {
-@@ -203,7 +205,7 @@ void ScreenHelperWin::RefreshScreens() {
-   if (!result) {
-     NS_WARNING("Unable to EnumDisplayMonitors");
-   }
--  ScreenManager::Refresh(std::move(cmParam.screens));
-+  ScreenManager::Refresh(StealthDeclaredScreens(std::move(cmParam.screens)));  // STEALTH-HOOK(fingerprint/screen-window/screen)
- }
- 
- }  // namespace widget

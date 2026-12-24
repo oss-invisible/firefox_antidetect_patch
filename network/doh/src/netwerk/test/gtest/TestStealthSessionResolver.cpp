@@ -36,6 +36,7 @@
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
 #include "nsNetCID.h"
+#include "nsQueryObject.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -380,6 +381,7 @@ class RecordingResolveCallback final : public nsResolveHostCallback {
 
   void OnResolveHostComplete(nsHostResolver* aResolver, nsHostRecord* aRecord, nsresult aStatus, bool aFromStaleCache) override {
     MonitorAutoLock lock(mMonitor);
+    mRecord = aRecord;
     mStatuses.AppendElement(aStatus);
     mMonitor.NotifyAll();
     // The main thread of the test spins in WaitForTheFirstAnswer and re-reads the statuses only after an event of its own: this wakes
@@ -412,6 +414,12 @@ class RecordingResolveCallback final : public nsResolveHostCallback {
     mMonitor.NotifyAll();
   }
 
+  // The record of the last answer.
+  RefPtr<nsHostRecord> Record() {
+    MonitorAutoLock lock(mMonitor);
+    return mRecord;
+  }
+
   nsTArray<nsresult> Statuses() {
     MonitorAutoLock lock(mMonitor);
     return mStatuses.Clone();
@@ -424,6 +432,7 @@ class RecordingResolveCallback final : public nsResolveHostCallback {
   const bool mHoldsTheThread;
   nsTArray<nsresult> mStatuses MOZ_GUARDED_BY(mMonitor);
   bool mReleased MOZ_GUARDED_BY(mMonitor) = false;
+  RefPtr<nsHostRecord> mRecord MOZ_GUARDED_BY(mMonitor);
 };
 
 NS_IMPL_ISUPPORTS0(RecordingResolveCallback)
@@ -1110,4 +1119,154 @@ TEST(TestStealthSessionResolver, TheHookReadsTheContextOfTheLookupFromItsSuffixA
   } else {
     Preferences::ClearUser("network.trr.stealth.roads");
   }
+}
+
+// The calls the resolver of Mozilla makes of the session's functions: each test below enters a method of nsHostResolver itself and
+// fails when the call inside that method is gone, whatever the calls of the other methods do (network/doh).
+namespace {
+
+// An explicit instantiation may name a private or protected member: the friend it defines hands the pointer to the test, and
+// nothing is added to Mozilla's classes for it.
+template <class Tag, typename Tag::Type aMember>
+struct StealthMemberOfMozilla {
+  friend typename Tag::Type MemberPointer(Tag) { return aMember; }
+};
+
+struct RetryOfMozilla {
+  using Type = bool (nsHostResolver::*)(AddrHostRecord*, nsresult, TRRSkippedReason, nsresult);
+  friend Type MemberPointer(RetryOfMozilla);
+};
+struct EffectiveModeOfARecord {
+  using Type = mozilla::Atomic<nsIRequest::TRRMode> nsHostRecord::*;
+  friend Type MemberPointer(EffectiveModeOfARecord);
+};
+struct QueryOfARecord {
+  using Type = mozilla::DataMutex<RefPtr<TRRQuery>> nsHostRecord::*;
+  friend Type MemberPointer(QueryOfARecord);
+};
+struct AttemptsOfARecord {
+  using Type = mozilla::Atomic<int32_t> nsHostRecord::*;
+  friend Type MemberPointer(AttemptsOfARecord);
+};
+template struct StealthMemberOfMozilla<RetryOfMozilla, &nsHostResolver::MaybeRetryTRRLookup>;
+template struct StealthMemberOfMozilla<EffectiveModeOfARecord, &nsHostRecord::mEffectiveTRRMode>;
+template struct StealthMemberOfMozilla<QueryOfARecord, &nsHostRecord::mTRRQuery>;
+template struct StealthMemberOfMozilla<AttemptsOfARecord, &nsHostRecord::mTrrAttempts>;
+
+// The context 7 behind a proxy, the lookups native (trr.mode off: no DoH request leaves), one resolver thread and names that
+// the override answers.
+struct ResolverOfAProxiedContext {
+  CStringPrefRestorer mRoads{"network.trr.stealth.roads"};
+  PrefRestorer mAnyPriorityThreads{"network.dns.max_any_priority_threads"};
+  PrefRestorer mHighPriorityThreads{"network.dns.max_high_priority_threads"};
+  PrefRestorer mTrrMode{"network.trr.mode"};
+  nsCOMPtr<nsINativeDNSResolverOverride> mOverride = do_GetService("@mozilla.org/network/native-dns-override;1");
+  OriginAttributes mContext;
+  ResolverWithItsThreadHeld mFixture;
+
+  void Start(const nsACString& aHost) {
+    mContext.mUserContextId = 7;
+    ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
+    ASSERT_EQ(Preferences::SetUint("network.dns.max_any_priority_threads", 1), NS_OK);
+    ASSERT_EQ(Preferences::SetUint("network.dns.max_high_priority_threads", 0), NS_OK);
+    ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRROFF)), NS_OK);
+    nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
+    ASSERT_TRUE(dns);
+    ASSERT_TRUE(mOverride);
+    ASSERT_NS_SUCCEEDED(mOverride->AddIPOverride(aHost, "127.0.0.1"_ns));
+    ASSERT_NS_SUCCEEDED(nsHostResolver::Create(getter_AddRefs(mFixture.mResolver)));
+  }
+};
+
+}  // namespace
+
+// The call in nsHostResolver::ResolveHost: the record of a lookup of a proxied context that names no mode carries the session's,
+// DoH only.
+TEST(TestStealthSessionResolver, ResolveHostGivesTheRecordOfAProxiedContextTheModeOfTheSession)
+{
+  constexpr auto kHost = "resolved.stealth-resolve.example"_ns;
+  ResolverOfAProxiedContext proxied;
+  proxied.Start(kHost);
+  ASSERT_FALSE(::testing::Test::HasFailure());
+
+  RefPtr<RecordingResolveCallback> answered = new RecordingResolveCallback(false);
+  ASSERT_NS_SUCCEEDED(proxied.mFixture.mResolver->ResolveHost(kHost, ""_ns, -1, nsIDNSService::RESOLVE_TYPE_DEFAULT,
+                                                              proxied.mContext, nsIDNSService::RESOLVE_DEFAULT_FLAGS,
+                                                              PR_AF_INET, answered));
+  ASSERT_TRUE(answered->WaitForTheFirstAnswer());
+  RefPtr<nsHostRecord> record = answered->Record();
+  ASSERT_TRUE(record);
+  EXPECT_EQ(static_cast<uint32_t>(record->flags) & static_cast<uint32_t>(nsIDNSService::RESOLVE_TRR_MODE_MASK),
+            static_cast<uint32_t>(nsIDNSService::GetFlagsFromTRRMode(nsIRequest::TRR_ONLY_MODE)))
+      << "ResolveHost did not give the lookup the mode of the session";
+  proxied.mOverride->ClearHostOverride(kHost);
+}
+
+// The call in nsHostResolver::DetachCallback: a cancellation that names another mode than the session's still finds its record.
+// The lookup names DoH only, the session's own mode, so its key does not depend on the call in ResolveHost.
+TEST(TestStealthSessionResolver, DetachCallbackFindsTheRecordByTheModeOfTheSession)
+{
+  constexpr auto kHeldHost = "held.stealth-cancel.example"_ns;
+  constexpr auto kHost = "cancelled.stealth-cancel.example"_ns;
+  ResolverOfAProxiedContext proxied;
+  proxied.Start(kHeldHost);
+  ASSERT_FALSE(::testing::Test::HasFailure());
+  ASSERT_NS_SUCCEEDED(proxied.mOverride->AddIPOverride(kHost, "127.0.0.1"_ns));
+  nsHostResolver* resolver = proxied.mFixture.mResolver;
+  RecordingResolveCallback* held = proxied.mFixture.mHeld;
+  RefPtr<RecordingResolveCallback> cancelled = new RecordingResolveCallback(false);
+  const uint16_t type = nsIDNSService::RESOLVE_TYPE_DEFAULT;
+  const nsIDNSService::DNSFlags only = WithMode(nsIRequest::TRR_ONLY_MODE);
+
+  ASSERT_NS_SUCCEEDED(resolver->ResolveHost(kHeldHost, ""_ns, -1, type, proxied.mContext, only, PR_AF_INET, held));
+  ASSERT_TRUE(held->WaitForTheFirstAnswer());
+  ASSERT_NS_SUCCEEDED(resolver->ResolveHost(kHost, ""_ns, -1, type, proxied.mContext, only, PR_AF_INET, cancelled));
+  ASSERT_TRUE(cancelled->Statuses().IsEmpty()) << "answered before it was cancelled";
+
+  resolver->DetachCallback(kHost, ""_ns, type, proxied.mContext, nsIDNSService::RESOLVE_DEFAULT_FLAGS, PR_AF_INET, cancelled,
+                           NS_ERROR_ABORT);
+  EXPECT_TRUE(IsTheCancellationOnly(cancelled->Statuses()))
+      << "DetachCallback did not give the key of the cancellation the mode of the session";
+  proxied.mFixture.Finish();
+  proxied.mOverride->ClearHostOverride(kHeldHost);
+  proxied.mOverride->ClearHostOverride(kHost);
+}
+
+// The call in nsHostResolver::MaybeRetryTRRLookup: a lookup of the session whose DoH request failed to connect is tried again,
+// which first drops the query of the failed attempt (DoRetryTRR); with the DoH off the new attempt ends there. Mozilla's own
+// code leaves a DoH only lookup with a channel in order as it is. The control is a query that was answered with no address.
+TEST(TestStealthSessionResolver, MaybeRetryTRRLookupTriesAgainALookupOfTheSessionThatFailedToConnect)
+{
+  constexpr auto kHost = "retried.stealth-retry.example"_ns;
+  ResolverOfAProxiedContext proxied;
+  proxied.Start(kHost);
+  ASSERT_FALSE(::testing::Test::HasFailure());
+  nsHostResolver* resolver = proxied.mFixture.mResolver;
+
+  RefPtr<RecordingResolveCallback> answered = new RecordingResolveCallback(false);
+  ASSERT_NS_SUCCEEDED(resolver->ResolveHost(kHost, ""_ns, -1, nsIDNSService::RESOLVE_TYPE_DEFAULT, proxied.mContext,
+                                            nsIDNSService::RESOLVE_DEFAULT_FLAGS, PR_AF_INET, answered));
+  ASSERT_TRUE(answered->WaitForTheFirstAnswer());
+  RefPtr<nsHostRecord> record = answered->Record();
+  RefPtr<AddrHostRecord> address = do_QueryObject(record);
+  ASSERT_TRUE(address);
+  nsHostRecord* base = address;
+  mozilla::DataMutex<RefPtr<TRRQuery>>& query = base->*MemberPointer(QueryOfARecord());
+  base->*MemberPointer(EffectiveModeOfARecord()) = nsIRequest::TRR_ONLY_MODE;
+
+  const auto queryIsKeptAfterTheRetryRule = [&](TRRSkippedReason aReason) {
+    base->*MemberPointer(AttemptsOfARecord()) = 1;
+    WithQuery(aReason, TRRSkippedReason::TRR_NO_ANSWERS, query);
+    (resolver->*MemberPointer(RetryOfMozilla()))(address, NS_ERROR_UNKNOWN_HOST, aReason, NS_OK);
+    auto lock = query.Lock();
+    return !!lock.ref();
+  };
+  EXPECT_TRUE(queryIsKeptAfterTheRetryRule(TRRSkippedReason::TRR_NO_ANSWERS)) << "an answered lookup was tried again";
+  EXPECT_FALSE(queryIsKeptAfterTheRetryRule(TRRSkippedReason::TRR_UNKNOWN_CHANNEL_FAILURE))
+      << "MaybeRetryTRRLookup did not try again a lookup of the session whose DoH request failed to connect";
+  {
+    auto lock = query.Lock();
+    lock.ref() = nullptr;
+  }
+  proxied.mOverride->ClearHostOverride(kHost);
 }

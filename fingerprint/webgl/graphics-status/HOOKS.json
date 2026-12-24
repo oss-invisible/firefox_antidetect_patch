@@ -14,9 +14,9 @@
   "form": "anchor",
   "line": "  if (mozilla::gfx::StealthGfxDeclaredStatus(this, aFeature, aFailureId, aStatus)) return NS_OK;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
   "test": "gtest:StealthGfxFeatureStatus.EveryLiveFeatureAnswersFromTheDeclaration",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936",
   "anchor": "Mozilla's `if (IsFeatureRetired(aFeature)) { ... return NS_ERROR_INVALID_ARG; }`, the first statement of GetFeatureStatus",
-  "why": "a guard at the top would answer for a retired feature, which Mozilla's own check must still refuse; a wrapper would run after Mozilla has read the blocklist and the driver data, which the declared machine must not read"
+  "why": "a guard at the top would answer for a retired feature, which Mozilla's own check must still refuse; a wrapper would run after Mozilla has read the blocklist and the driver data, which the declared machine must not read",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936"
  },
  {
   "file": "widget/GfxInfoBase.cpp",
@@ -55,9 +55,9 @@
   "form": "anchor",
   "line": "  if (gfx::StealthFillGtkGfxInfoWithoutHost(mTestType, mGlxTestError, mAdapterRAM, mIsWayland, mIsXWayland)) return;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
   "test": "gtest:StealthGfxFeatureStatus.TheHostIsNotProbedWhileDeclared",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51524196239",
   "anchor": "`GfxInfoBase::GetData();` in GfxInfo::GetData",
-  "why": "Mozilla's FireGLXTestProcess and GfxInfoBase::GetData run in both cases, so it cannot be the first statement; everything after it reads the glxtest result of the host, so a wrapper of the function would let the host be read first"
+  "why": "Mozilla's FireGLXTestProcess and GfxInfoBase::GetData run in both cases, so it cannot be the first statement; everything after it reads the glxtest result of the host, so a wrapper of the function would let the host be read first",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51524196239"
  },
  {
   "file": "widget/gtk/GfxInfo.cpp",

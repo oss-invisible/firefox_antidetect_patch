@@ -202,19 +202,26 @@ def test_alias_table_is_present_and_canonical():
     there: they are why this exists (raw_fonts_n was 8 on Windows and 6 on
     Linux, measured 2026-08-07 on the shipped firefox-18).
 
-    38 rows: the FontSubstitutes of the reference registry, sDirectWriteSubs and
-    the optical sizes, the set the retail comparison of 2026-12-22 ran on. The
-    22 rows written by hand are gone: a name that is now a family of its own
-    ("Sitka Text") is not an alias.
+    31 rows: the FontSubstitutes of the reference registry, sDirectWriteSubs and
+    the one default optical size that is not a family ("Segoe UI Variable
+    Text"). Retail Firefox 159.0 (BuildID 20261022150525) resolves that name and
+    not the other sizes: the 7 rows for Segoe UI Variable Display and Small and
+    Sitka Banner, Display, Heading, Small and Subheading measured there as the
+    fallback font, on Windows 11 26200 and Windows Server 26100. A name that is
+    a family of its own ("Sitka Text") is not an alias.
     """
     manifest = build_manifest(FONTS)
     aliases = dict((a.lower(), t) for a, t in manifest["aliases"])
     families = {f["name"].lower() for f in manifest["families"]}
-    assert len(aliases) == 38, f"{len(aliases)} aliases"
+    assert len(aliases) == 31, f"{len(aliases)} aliases"
     assert aliases.get("helv") == "Microsoft Sans Serif"
     assert aliases.get("tms rmn") == "Times New Roman"
     assert aliases.get("small fonts") == "Arial"
-    assert aliases.get("sitka banner") == "Sitka"
+    assert aliases.get("segoe ui variable text") == "Segoe UI Variable"
+    for name in ("segoe ui variable display", "segoe ui variable small",
+                 "sitka banner", "sitka display", "sitka heading",
+                 "sitka small", "sitka subheading"):
+        assert name not in aliases, f"retail does not resolve: {name}"
     for a, t in aliases.items():
         # Never at itself, never a declared family, never a chain.
         assert a != t.lower(), f"self-referencing alias: {a}"
@@ -306,8 +313,9 @@ def test_families_and_aliases_come_from_the_files_and_the_registry():
                         "Probe Flow": ["var.ttf"]}, families
     aliases = dict(manifest["aliases"])
     assert aliases["Probe Old"] == "Probe Sans", "the chain is not followed"
-    assert aliases["Probe Flow Small"] == "Probe Flow"
-    assert aliases["Probe Flow Banner"] == "Probe Flow"
+    assert aliases["Probe Flow Text"] == "Probe Flow"    # the axis default
+    assert "Probe Flow Small" not in aliases
+    assert "Probe Flow Banner" not in aliases
     assert "Probe Sans" not in aliases, "a declared family was aliased"
     assert "@Probe Vertical" not in aliases
 

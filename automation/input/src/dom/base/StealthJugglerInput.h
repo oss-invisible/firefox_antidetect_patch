@@ -32,6 +32,7 @@
 #include "StealthJugglerEventId.h"
 #include "StealthJugglerPoint.h"
 #include "StealthJugglerRollup.h"
+#include "StealthLastMouseMove.h"
 #include "Units.h"
 #include "mozilla/EventForwards.h"
 #include "mozilla/Logging.h"
@@ -50,6 +51,7 @@
 #include "mozilla/dom/WindowBinding.h"
 #include "mozilla/widget/InitData.h"
 #include "mozilla/widget/nsAutoRollup.h"
+#include "nsAtom.h"
 #include "nsCOMPtr.h"
 #include "nsContentUtils.h"
 #include "nsDOMWindowUtils.h"
@@ -253,7 +255,8 @@ NS_IMETHODIMP
 nsDOMWindowUtils::JugglerSendMouseEvent(
     const nsAString& aType, mozilla::dom::Element* aBrowser, float aX,
     float aY, int32_t aButton, int32_t aClickCount, int32_t aModifiers,
-    int32_t aButtons, double aLatency, uint32_t* aJugglerEventId) {
+    int32_t aButtons, double aLatency, bool aBeginsDrag,
+    uint32_t* aJugglerEventId) {
   *aJugglerEventId = StealthNextJugglerEventId();
 
   RefPtr<mozilla::PresShell> presShell = GetPresShell();
@@ -295,6 +298,36 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   const mozilla::TimeStamp when =
       mozilla::TimeStamp::Now() -
       mozilla::TimeDuration::FromMilliseconds(aLatency);
+  // A move that stays on its pixel of the screen does not reach the page. The
+  // move a release sends to begin the parent's drag session is not the
+  // pointer's: the drag loop of Windows needs none, so it is always sent.
+  // The last point is kept with the page's <browser>: each page has its own
+  // pointer, and pages driven side by side stand on the same pixels. A move
+  // with no <browser> to keep it on is sent.
+  if (aType.EqualsLiteral("mousemove") && aBrowser) {
+    RefPtr<nsAtom> key = NS_Atomize(u"stealthLastMouseMove"_ns);
+    auto* lastMove = static_cast<mozilla::StealthLastMouseMove*>(
+        aBrowser->GetProperty(key));
+    if (!lastMove) {
+      lastMove = new mozilla::StealthLastMouseMove();
+      if (NS_FAILED(aBrowser->SetProperty(
+              key, lastMove, [](void*, nsAtom*, void* aValue, void*) {
+                delete static_cast<mozilla::StealthLastMouseMove*>(aValue);
+              }))) {
+        delete lastMove;
+        return NS_ERROR_FAILURE;
+      }
+    }
+    const mozilla::LayoutDeviceIntPoint screenPoint =
+        refPoint + widget->WidgetToScreenOffset();
+    const bool fullscreen = widget->SizeMode() == nsSizeMode_Fullscreen;
+    if (!aBeginsDrag && lastMove->ShouldIgnore(screenPoint, fullscreen)) {
+      *aJugglerEventId = 0;
+      return NS_OK;
+    }
+    lastMove->WillDispatch(screenPoint, fullscreen);
+  }
+
   const int32_t rollupCount =
       isPress &&
               sClicks.IsDoubleClickPress(widget.get(), refPoint, aButton, when)

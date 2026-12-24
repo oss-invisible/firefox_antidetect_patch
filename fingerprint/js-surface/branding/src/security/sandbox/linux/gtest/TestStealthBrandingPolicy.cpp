@@ -17,6 +17,7 @@
 #include "broker/StealthLinuxSandboxBranding.h"
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/ScopeExit.h"
 #include "nsCOMPtr.h"
 #include "nsDirectoryServiceDefs.h"
 #include "nsDirectoryServiceUtils.h"
@@ -127,6 +128,12 @@ TEST(StealthBranding, TheContentPolicyOfTheFactoryAllowsTheDeclaredArchive)
 {
   StealthDeclaredFile declared("stealth-branding-gtest-factory.zip",
                                kStealthBrandingZip, sizeof(kStealthBrandingZip));
+  // The product's content sandbox level (browser/app/profile/firefox.js,
+  // XP_LINUX). The gtest binary does not load those prefs, so it sits at the
+  // StaticPrefList default of 0, where the factory builds no content policy.
+  Preferences::SetInt("security.sandbox.content.level", 6);
+  auto restore = MakeScopeExit(
+      [] { Preferences::ClearUser("security.sandbox.content.level"); });
   {
     SandboxBrokerPolicyFactory factory;
     UniquePtr<SandboxBroker::Policy> policy =

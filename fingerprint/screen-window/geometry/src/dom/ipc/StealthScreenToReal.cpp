@@ -103,15 +103,19 @@ void CanonicalBrowsingContext::StealthWindowFollowsViewport(bool aClientChose,
   // StealthDeclaredWindowDimensions answers with no size of its own. Called
   // before the resize: the client is still the old one, and a page reads the
   // same window until the new client arrives.
-  Top()->Canonical()->StealthPopup().mOuterSize = Nothing();
+  gfx::StealthDeclaredPopup popup = gfx::StealthPopupOfContext(Top()->Id());
+  popup.mOuterSize = Nothing();
+  gfx::StealthKeepPopup(Top()->Id(), popup);
   // A browser window a client gave a viewport is a restored one, as a user's
   // window is once it is no longer maximized. The default viewport the core
   // declares is the maximized content itself and restores nothing.
   if (aClientChose) {
-    gfx::StealthDeclaredPopup& window =
-        Top()->Canonical()->TopCrossChromeBoundary()->StealthPopup();
+    const uint64_t chrome =
+        Top()->Canonical()->TopCrossChromeBoundary()->Id();
+    gfx::StealthDeclaredPopup window = gfx::StealthPopupOfContext(chrome);
     window.mRestored = true;
     window.mWasCompact = aCompact;
+    gfx::StealthKeepPopup(chrome, window);
   }
 }
 

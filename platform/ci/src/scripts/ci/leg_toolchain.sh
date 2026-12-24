@@ -147,7 +147,9 @@ check_all() { # extra tools
     if [ -f "$cache/x64.complete" ] && [ "$("$cache/x64/bin/python" --version 2>&1)" = "Python $version" ] \
        && "$cache/x64/bin/python" -c 'import ssl, zlib, venv, ensurepip' 2>/dev/null; then :; else missing+=("CPython $version in the tool cache"); fi
   done
-  /usr/bin/glslangValidator --version 2>/dev/null | grep -q ":$GLSLANG_VERSION\$" || missing+=("glslang $GLSLANG_VERSION")
+  # Read whole first: `| grep -q` under pipefail kills the writer with SIGPIPE, at random, and a toolchain that is there reads as missing.
+  version="$(/usr/bin/glslangValidator --version 2>/dev/null || true)"
+  grep -q ":$GLSLANG_VERSION\$" <<<"$version" || missing+=("glslang $GLSLANG_VERSION")
   [ "${#missing[@]}" = 0 ] || die "missing: ${missing[*]}"
   echo "leg_toolchain: ready"
 }

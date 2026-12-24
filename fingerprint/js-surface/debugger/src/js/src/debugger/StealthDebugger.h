@@ -14,9 +14,9 @@
 // executeInGlobal and GC teardown use debuggees and debuggeeZones, not
 // debuggers_, so Juggler keeps working.
 //
-// Debugger::invisibleDebuggee_ keeps the mode read at addDebuggee time:
 // removeDebuggeeGlobal can run during a GC sweep, where no JS property can be
-// read, and must not erase from debuggers_ an entry that was never pushed.
+// read, so it does not ask the mode again: it erases from the realm's
+// debuggers_ only the entry that is there (StealthDebuggerListed).
 
 #ifndef debugger_StealthDebugger_h
 #define debugger_StealthDebugger_h
@@ -29,18 +29,27 @@
 
 namespace mozilla {
 
-// Reads the stealthMode property of the Debugger object into aInvisibleDebuggee
-// and returns it. Called in the debugger's realm, where the object lives, and
-// outside any no-GC region (JS_GetProperty can run JS). A failed read counts as
-// not stealth.
-inline bool StealthDebuggerReadMode(JSContext* cx, JSObject* debuggerObject,
-                                    bool* aInvisibleDebuggee) {
+// Reads the stealthMode property of the Debugger object. Called in the
+// debugger's realm, where the object lives, and outside any no-GC region
+// (JS_GetProperty can run JS). A failed read counts as not stealth.
+inline bool StealthDebuggerReadMode(JSContext* cx, JSObject* debuggerObject) {
   JS::Rooted<JSObject*> dbgObj(cx, debuggerObject);
   JS::Rooted<JS::Value> stealthVal(cx);
-  *aInvisibleDebuggee =
-      JS_GetProperty(cx, dbgObj, "stealthMode", &stealthVal) &&
-      stealthVal.isTrue();
-  return *aInvisibleDebuggee;
+  return JS_GetProperty(cx, dbgObj, "stealthMode", &stealthVal) &&
+         stealthVal.isTrue();
+}
+
+// Whether the realm's debugger vector has an entry for aDebugger. A debuggee
+// added in stealth mode has none. Reads the vector only, so it can run during a
+// GC sweep.
+template <typename Entries, typename Dbg>
+inline bool StealthDebuggerListed(const Entries& entries, const Dbg* aDebugger) {
+  for (const auto& entry : entries) {
+    if (entry.dbg.unbarrieredGet() == aDebugger) {
+      return true;
+    }
+  }
+  return false;
 }
 
 // STEALTH-MIRROR(debugger-track-debuggee) Debugger::addDebuggeeGlobal, steps (2) and (3)

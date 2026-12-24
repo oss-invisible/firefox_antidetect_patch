@@ -20,6 +20,9 @@
 #include "StealthDeclarationGate.h"
 #include "Units.h"
 #include "gtest/gtest.h"
+#include "mozilla/Services.h"
+#include "nsCOMPtr.h"
+#include "nsIObserverService.h"
 
 using namespace mozilla;
 
@@ -528,4 +531,25 @@ TEST(StealthPopupSizing, TheStoredWindowAtScale225IsTheFormulasValue)
                 2.25f),
             CSSIntSize(1181, 639));
   EXPECT_EQ(StoredSpecOf(scale), CSSIntSize(1181, 639));
+}
+
+// What is declared about a window lasts as long as its browsing context. No
+// context has the id used here, so the sweep that follows a discarded context
+// drops it.
+TEST(StealthPopupSizing, WhatIsKeptForAContextEndsWithTheContext)
+{
+  const uint64_t id = uint64_t(1) << 52;
+  gfx::StealthDeclaredPopup popup;
+  popup.mPosition = Some(LayoutDeviceIntPoint(30, 40));
+  popup.mRestored = true;
+  gfx::StealthKeepPopup(id, popup);
+  EXPECT_EQ(gfx::StealthPopupOfContext(id).mPosition,
+            Some(LayoutDeviceIntPoint(30, 40)));
+  EXPECT_TRUE(gfx::StealthPopupOfContext(id).mRestored);
+
+  nsCOMPtr<nsIObserverService> observers = services::GetObserverService();
+  ASSERT_TRUE(observers);
+  observers->NotifyObservers(nullptr, "browsing-context-discarded", nullptr);
+  EXPECT_TRUE(gfx::StealthPopupOfContext(id).mPosition.isNothing());
+  EXPECT_FALSE(gfx::StealthPopupOfContext(id).mRestored);
 }
