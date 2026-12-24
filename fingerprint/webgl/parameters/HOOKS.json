@@ -280,9 +280,9 @@
   "form": "anchor",
   "line": "  if (StealthWebGLSamplerLimitExceeded(*mContext, *mVertShader, *mFragShader, mLinkLog, SamplerBaseType)) return false;  // STEALTH-HOOK(fingerprint/webgl/parameters)",
   "test": "wrapper:tests/test_webgl_declared_limits_e2e.py::test_the_declared_webgl_limits_are_the_ones_the_context_enforces",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144",
   "anchor": "the Mesa attribute-count block `if (gl->WorkAroundDriverBugs() && mContext->mIsMesa)`, the last check before `return true;` of ValidateForLink",
-  "why": "it runs only after Mozilla's own link checks, so their messages come first as in stock; a guard at the top would answer before them, a wrapper would have to tell their failure from success, and SamplerBaseType is static in this file"
+  "why": "it runs only after Mozilla's own link checks, so their messages come first as in stock; a guard at the top would answer before them, a wrapper would have to tell their failure from success, and SamplerBaseType is static in this file",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144"
  },
  {
   "file": "dom/canvas/WebGLProgram.cpp",

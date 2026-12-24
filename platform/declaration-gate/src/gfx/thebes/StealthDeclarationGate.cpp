@@ -16,6 +16,7 @@
 #include "mozilla/gfx/StealthRefuse.h"
 #include "mozilla/Preferences.h"
 #include "nsXULAppAPI.h"
+#include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPrefs_layout.h"
 #include "mozilla/StaticPrefs_media.h"
 #include "mozilla/StaticPrefs_zoom.h"
@@ -186,8 +187,10 @@ void StealthAssertDeclarationsComplete() {
        []() { return StaticPrefs::zoom_stealth_screen_taskbar_px(); }, 0},
       {"zoom.stealth.screen.color_depth",
        []() { return StaticPrefs::zoom_stealth_screen_color_depth(); }, 1},
-      {"zoom.stealth.max_touch_points",
-       []() { return StaticPrefs::zoom_stealth_max_touch_points(); }, 0},
+      // Firefox's own pref, which the core declares: BrowserParent hands its
+      // value to every content process (-1, Mozilla's default, asks the host).
+      {"dom.maxtouchpoints.testing.value",
+       []() { return StaticPrefs::dom_maxtouchpoints_testing_value(); }, 0},
       // The FreeType hinting style and antialias, added 2026-08-16. Without
       // them `PrepareFontOptions` goes back to asking the fontconfig pattern,
       // that is, the machine: same binary, same page, different pixel hash as

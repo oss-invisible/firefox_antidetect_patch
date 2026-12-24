@@ -31,6 +31,8 @@
 #include "mozilla/widget/InitData.h"
 #include "nsCOMPtr.h"
 #include "nsIWidget.h"
+#include "nsPrintfCString.h"
+#include "nsString.h"
 #include "nsThreadUtils.h"
 #include "windows/StealthDeclaredFrameWin.h"
 
@@ -476,6 +478,31 @@ TEST(StealthDeclaredFrameWin, TheWindowPositionOfAZoomedWindowIsTheDeclaredMaxim
   NS_ProcessPendingEvents(nullptr);
 }
 
+// The same through the window procedure (nsWindow::ProcessMessageInternal): the
+// bits the hold added come off while WM_WINDOWPOSCHANGED is handled, not only
+// later from the event queue.
+TEST(StealthDeclaredFrameWin, TheChangedPositionMessageGivesTheWindowItsStyleBack)
+{
+  // A declared screen larger than any monitor of a runner: its maximized window
+  // reaches the work area of the host, so the hold always adds the bits.
+  const Declared declared(9, 38, DeclaredScreen{7680, 4320, 7680, 4320, 1.25f});
+  nsCOMPtr<nsIWidget> window = StealthHoldMaxZoomedWindow();
+  ASSERT_TRUE(window);
+  ASSERT_TRUE(::IsZoomed(NativeWindow(window)));
+
+  NS_ProcessPendingEvents(nullptr);
+  const LONG_PTR style = ExStyle(window);
+
+  WINDOWPOS pos = StealthHoldMaxHostPos(SWP_NOZORDER | SWP_NOACTIVATE);
+  widget::StealthHoldDeclaredMaximized(*window, &pos);
+  // Without the bits there is nothing to give back.
+  ASSERT_EQ(ExStyle(window), style | kToolWindowBits);
+  ::SendMessageW(NativeWindow(window), WM_WINDOWPOSCHANGED, 0,
+                 reinterpret_cast<LPARAM>(&pos));
+  EXPECT_EQ(ExStyle(window), style);
+  window->Destroy();
+}
+
 // The rule by which Windows takes the rectangle of a maximized window, on
 // rectangles and work areas of the test's own, so no host decides the result:
 // the product's function gives what win32kfull CheckFullScreen gives (position
@@ -520,6 +547,65 @@ TEST(StealthDeclaredFrameWin, TheWindowManagerTakesAMaximizedRectByPositionAndSi
               c.mTaken);
   }
 }
+
+// The messages a window receives while recorded, each with the window as it
+// is when the message arrives: what a failure of the rectangle prints, so that
+// it names the change of position that took it.
+struct Recorder {
+  Recorder(HWND aWnd, nsIWidget* aWidget) : mWnd(aWnd), mWidget(aWidget) {
+    sActive = this;
+    mOriginal = reinterpret_cast<WNDPROC>(::SetWindowLongPtrW(
+        mWnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(&Recorder::Proc)));
+  }
+  ~Recorder() {
+    ::SetWindowLongPtrW(mWnd, GWLP_WNDPROC,
+                        reinterpret_cast<LONG_PTR>(mOriginal));
+    sActive = nullptr;
+  }
+
+  void Note(const char* aWhat) {
+    RECT r = {};
+    ::GetWindowRect(mWnd, &r);
+    mTrace.Append(nsPrintfCString(
+        "%s | rect %ld,%ld %ldx%ld style %08lx ex %08lx zoomed %d mode %d\n",
+        aWhat, r.left, r.top, r.right - r.left, r.bottom - r.top,
+        static_cast<unsigned long>(::GetWindowLongPtrW(mWnd, GWL_STYLE)),
+        static_cast<unsigned long>(::GetWindowLongPtrW(mWnd, GWL_EXSTYLE)),
+        ::IsZoomed(mWnd) ? 1 : 0, static_cast<int>(mWidget->SizeMode())));
+  }
+
+  static LRESULT CALLBACK Proc(HWND aWnd, UINT aMsg, WPARAM aWParam,
+                               LPARAM aLParam) {
+    Recorder* self = sActive;
+    const bool changing = aMsg == WM_WINDOWPOSCHANGING;
+    if (changing || aMsg == WM_WINDOWPOSCHANGED) {
+      const WINDOWPOS* pos = reinterpret_cast<const WINDOWPOS*>(aLParam);
+      self->Note(nsPrintfCString("%s flags %04x pos %d,%d %dx%d",
+                                 changing ? "changing" : "changed", pos->flags,
+                                 pos->x, pos->y, pos->cx, pos->cy)
+                     .get());
+    } else if (aMsg == WM_STYLECHANGED || aMsg == WM_SHOWWINDOW ||
+               aMsg == WM_SIZE || aMsg == WM_NCCALCSIZE ||
+               aMsg == WM_SETTINGCHANGE || aMsg == WM_DISPLAYCHANGE) {
+      self->Note(nsPrintfCString("message %04x", aMsg).get());
+    }
+    const LRESULT result =
+        ::CallWindowProcW(self->mOriginal, aWnd, aMsg, aWParam, aLParam);
+    if (changing) {
+      const WINDOWPOS* pos = reinterpret_cast<const WINDOWPOS*>(aLParam);
+      self->Note(nsPrintfCString("answered pos %d,%d %dx%d", pos->x, pos->y,
+                                 pos->cx, pos->cy)
+                     .get());
+    }
+    return result;
+  }
+
+  static inline Recorder* sActive = nullptr;
+  HWND mWnd;
+  nsIWidget* mWidget;
+  WNDPROC mOriginal = nullptr;
+  nsCString mTrace;
+};
 
 // The real window: a maximized window whose declared rectangle reaches the
 // work area of the host's monitor by SIZE and not by edge stays the declared
@@ -580,10 +666,17 @@ TEST(StealthDeclaredFrameWin, ARealMaximizedWindowThatReachesTheWorkAreaBySizeIs
     expectStyle("minimized");
     window->SetSizeMode(nsSizeMode_Maximized);
     expectDeclared("maximized again");
-    window->MakeFullScreen(true);
-    expectStyle("fullscreen");
-    window->MakeFullScreen(false);
-    expectDeclared("out of fullscreen");
+    {
+      Recorder recorder(wnd, window);
+      window->MakeFullScreen(true);
+      recorder.Note("entered");
+      expectStyle("fullscreen");
+      recorder.Note("fullscreen, events run");
+      window->MakeFullScreen(false);
+      recorder.Note("left");
+      SCOPED_TRACE(recorder.mTrace.get());
+      expectDeclared("out of fullscreen");
+    }
     window->SetSizeMode(nsSizeMode_Normal);
     expectStyle("restored");
 

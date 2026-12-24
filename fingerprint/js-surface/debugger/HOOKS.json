@@ -30,20 +30,8 @@
   "form": "anchor",
   "line": "  if (mozilla::StealthDebuggerReadMode(cx, object)) return mozilla::StealthDebuggerTrack(cx, debuggees, debuggeeZones, global);  // STEALTH-HOOK(fingerprint/js-surface/debugger)",
   "test": "gtest:StealthDebugger.ARealmEntersDebugModeOnlyWithoutStealthMode",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936",
   "anchor": "if (!Debugger::checkCanAddAllocationsTracking(cx, global)) { return false; }",
-  "why": "After the last of Mozilla's checks and outside AutoRealm, before the first step of the attach: for a stealth debuggee the return takes the place of steps 1-5 of the rest of the function."
- },
- {
-  "file": "js/src/debugger/Debugger.cpp",
-  "function": "void Debugger::removeDebuggeeGlobal(JS::GCContext* gcx, GlobalObject* global,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (mozilla::StealthDebuggerListed(globalDebuggersVector, this))  // STEALTH-HOOK(fingerprint/js-surface/debugger)",
-  "test": "gtest:StealthDebugger.RemovingTheDebuggeeLeavesNothingInEitherMode",
-  "anchor": "globalDebuggersVector.erase(",
-  "why": "an unbraced prefix skips Mozilla's two erase lines when the realm's vector holds no entry of this Debugger and leaves them as Mozilla wrote them: there is no function to guard or wrap",
-  "exception": "removeDebuggeeGlobal: the erase of a Mozilla statement is skipped when the realm's vector holds no entry of this Debugger (a stealth Debugger never kept one; findDebuggerInVector asserts p != end); the unbraced prefix keeps Mozilla's two erase lines intact",
-  "pm": "approvato"
+  "why": "After the last of Mozilla's checks and outside AutoRealm, before the first step of the attach: for a stealth debuggee the return takes the place of steps 1-5 of the rest of the function.",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936"
  }
 ]

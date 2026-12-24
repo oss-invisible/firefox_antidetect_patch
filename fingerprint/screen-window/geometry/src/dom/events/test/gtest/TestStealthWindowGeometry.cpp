@@ -1651,7 +1651,7 @@ class StealthTestWholeDeclaration {
       "gfx.font_rendering.freetype.enhanced_contrast"};
   // Declared with a value of 0: legal, and not the undeclared -1.
   static constexpr const char* kZeros[] = {
-      "zoom.stealth.max_touch_points", "zoom.stealth.text.system_quality",
+      "dom.maxtouchpoints.testing.value", "zoom.stealth.text.system_quality",
       "zoom.stealth.text.freetype_hintstyle",
       "zoom.stealth.text.freetype_antialias"};
 

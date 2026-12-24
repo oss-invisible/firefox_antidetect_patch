@@ -489,4 +489,11 @@ void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
   NotifyDeclaredValue(aTop, "stealth-declared-language", tag);
 }
 
+void StealthAnnounceLanguageOfTheContext(BrowsingContext* aTop,
+                                         const nsCString& aOldValue,
+                                         const nsCString& aResolved) {
+  StealthAnnounceDeclaredLanguage(aTop, aOldValue, aResolved);
+  StealthAnnounceLanguageChange(aTop, aOldValue, aResolved);
+}
+
 }  // namespace mozilla::dom

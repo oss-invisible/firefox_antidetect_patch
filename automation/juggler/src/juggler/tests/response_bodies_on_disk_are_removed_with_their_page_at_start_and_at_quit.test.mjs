@@ -77,7 +77,7 @@ function open(page, name, { navigation } = {}) {
   });
   if (navigation !== undefined) {
     channel.isMainDocumentChannel = true;
-    channel.loadInfo.jugglerLoadIdentifier = navigation;
+    channel.properties.set('juggler.loadIdentifier', String(navigation));
   }
   Services.obs.notifyObservers(channel, 'http-on-modify-request');
   engine.offerToInterceptController(channel);

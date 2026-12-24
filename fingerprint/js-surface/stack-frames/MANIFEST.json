@@ -1,7 +1,6 @@
 {
  "modified": [
   "dom/base/test/gtest/moz.build",
-  "js/src/gc/GC.cpp",
   "js/src/vm/ErrorObject.cpp",
   "js/src/vm/FrameIter.cpp",
   "js/src/vm/JSFunction.cpp",
@@ -16,9 +15,9 @@
  },
  "sha256": {
   "dom/base/test/gtest/TestStealthStackFrames.cpp": "23ca3a0d1ce28c2c1347ff9f7f42fb5456298e763b72df841516f1e7752e0c3e",
-  "js/src/vm/StealthStackFrames.h": "5a82f8445334a8b0c4ff10f9eae4d2a36f8b7140dfe1cda1740e5fe053ef0451",
+  "js/src/vm/StealthStackFrames.h": "3ca8a1f6ca549b1c528fd39ea1d3a59cc19799db6c083049e97fe7df19d67531",
   "js/src/vm/StealthStackObserver.h": "7605f8c4db1e0377ce7a0fe24814899e24b608f4a72e5544f48837d1415a0633",
-  "js/src/vm/StealthStackPrincipal.h": "691d72a02b1033a32d2d935de71bf5ba5b81b2849732a51cd86ab0d0a6e077dd"
+  "js/src/vm/StealthStackPrincipal.h": "e7a780beffe2e7df7cb2263a1a983c4d834fa8896ffa0008b5a78f55942ec29f"
  },
  "inventory": [
   {
@@ -33,19 +32,6 @@
    "hookable": "already-hook",
    "anchor": "UNIFIED_SOURCES of dom/base/test/gtest (TestStealthStackFrames.cpp, after the lines of the other folders)",
    "notes": "Registers the gtest TestStealthStackFrames.cpp: a stack string a page reads has no frame of Juggler's scripts."
-  },
-  {
-   "file": "js/src/gc/GC.cpp",
-   "category": "spoof",
-   "feature": "stack-hide-juggler-frames",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "Realm::destroy (first line)",
-   "notes": "Calls StealthDropStackPrincipal(mStealthStack, gcx): the stack principal of a realm (vm/StealthStackPrincipal.h) is released with the realm, before Mozilla's own destruction runs."
   },
   {
    "file": "js/src/vm/ErrorObject.cpp",

@@ -89,7 +89,10 @@ test('the decision reads the SOCKS5 type, the flag that leaves the name to the p
   // The decision is written once, with the proxy, the attributes, the name and the TRR mode; the form of a connection info gives it its own.
   const core = body(impl, 'static bool HappyEyeballsThroughTheSessionProxy(');
   assert.match(core, /^static bool HappyEyeballsThroughTheSessionProxy\(nsProxyInfo\* aProxy, const OriginAttributes& aAttrs, const nsACString& aOrigin,\n +nsIRequest::TRRMode aMode\) \{\n/);
-  assert.match(core, /IsSOCKS5\(\)/);
+  assert.match(core, /StealthIsSocks5\(aProxy\)/);
+  // SOCKS5 and nothing else: the two type strings of SOCKS5, never SOCKS4 or HTTP.
+  assert.match(body(read('netwerk/socket/StealthPcUdpProxy.cpp'), 'bool StealthIsSocks5('),
+      /\{\n  return aProxyInfo->Type\(\) == kProxyType_SOCKS \|\| aProxyInfo->Type\(\) == kProxyType_SOCKS5;\n\}/);
   assert.match(core, /nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST/);
   assert.match(core, /SessionDoHResolves\(aOrigin, aAttrs, aMode\)/);
   const decision = body(impl, 'bool StealthHappyEyeballsThroughTheSessionProxy(');

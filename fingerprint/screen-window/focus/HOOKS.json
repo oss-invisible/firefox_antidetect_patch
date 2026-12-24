@@ -24,9 +24,9 @@
   "form": "anchor",
   "line": "    StealthFocusAccess::ActivateAtRaise(toplevelWindow);  // STEALTH-HOOK(fingerprint/screen-window/focus)",
   "test": "wrapper:tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py::test_every_change_of_window_is_one_blur_and_one_focus_and_the_key_finds_the_focus",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144",
   "anchor": "gtk_window_present_with_time(GTK_WINDOW(toplevelWindow->mShell), timestamp)",
-  "why": "last statement of the Raise::Yes branch of nsWindow::SetFocus, where Windows has activated the window"
+  "why": "last statement of the Raise::Yes branch of nsWindow::SetFocus, where Windows has activated the window",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",

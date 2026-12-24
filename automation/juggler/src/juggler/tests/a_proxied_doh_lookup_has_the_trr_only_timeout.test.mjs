@@ -15,6 +15,10 @@
 // StealthRequestResolverMode(mMode) answers MODE_TRRONLY for a request of a context
 // with a proxy. Both prefs keep Mozilla's values and Mozilla's lines.
 //
+// A request with no time of its own, on a road with a proxy, is given one by StealthTRRApplyContext: the time of a lookup of the
+// mode 2 where the connection goes by name or can fall back to it (a DoH that goes mute does not hold the road), half the trronly
+// time where it needs the address (two rounds, the HTTPS record and the address).
+//
 // Run: node --test juggler/tests/*.test.mjs
 
 import { test } from 'node:test';
@@ -75,14 +79,18 @@ test('premise: GetRequestTimeout is Mozilla\'s except the mode it asks', () => {
   assert.match(declaration('network.trr.strict_native_fallback'), /value: false/);
 });
 
-test('premise: GetRequestTimeout is the only reader of network.trr.request_timeout_ms, but the confirmation of the DoH of a road', () => {
-  // The one other reader, named: StealthTRRWarm.cpp gives the confirmation of the DoH of a road the timeout of the lookups of Mozilla (not the
+test('premise: GetRequestTimeout has no reader of network.trr.request_timeout_ms beside it but the two of the session, each on its own condition', () => {
+  // StealthTRRRequest.cpp gives that short time only to a request whose road goes by name or can fall back to it: a proxied lookup
+  // that needs the address is never cut at 1.5 s. StealthTRRWarm.cpp gives the confirmation of the DoH of a road the timeout of the lookups of Mozilla (not the
   // 6000 of Mozilla's confirmation); its gtest (TestStealthTRRWarm.cpp) holds the value it passes. Any other reader is red.
   const dir = path.join(TREE, 'netwerk', 'dns');
   const readers = fs.readdirSync(dir)
     .filter(f => /\.(cpp|h)$/.test(f))
     .filter(f => fs.readFileSync(path.join(dir, f), 'utf8').includes('network_trr_request_timeout_ms()'));
-  assert.deepEqual(readers, ['StealthTRRWarm.cpp', 'TRRService.cpp']);
+  assert.deepEqual(readers, ['StealthTRRRequest.cpp', 'StealthTRRWarm.cpp', 'TRRService.cpp']);
+  const request = read('netwerk/dns/StealthTRRRequest.cpp');
+  assert.equal(request.split('network_trr_request_timeout_ms()').length - 1, 1);
+  assert.match(request, /if \(aTimeoutMs && !\*aTimeoutMs\) \{[\s\S]*?if \(road && road->mProxy != StealthRouteProxy::kNone\) \{[\s\S]*?\*aTimeoutMs =\s+route\.mNameFallback \|\| route\.mNameToProxy\s+\? StaticPrefs::network_trr_request_timeout_ms\(\)\s+: StaticPrefs::network_trr_request_timeout_mode_trronly_ms\(\) \/ 2;/);
 });
 
 test('the TRR request opens the scope of the mode of its record', () => {

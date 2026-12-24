@@ -122,7 +122,7 @@ index 47332372f34482172ce0801dd8e16520d365e64d..279ca62ee88a7f145ac48bc81e864e2e
   private:
    // dom::ProxyConfig includes stuff that conflicts with nICEr includes.
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index f15df437c8b6bbe76fb701ad62dbb6308b07456a..c8fbcc1071931912bbf41d10698566aceaa70b28 100644
+index f15df437c8b6bbe76fb701ad62dbb6308b07456a..7063da907c2caf1fe2f7a1b35d1cd490bd3f00ac 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
 @@ -159,6 +159,8 @@ nrappkit copyright:
@@ -156,13 +156,13 @@ index f15df437c8b6bbe76fb701ad62dbb6308b07456a..c8fbcc1071931912bbf41d10698566ac
    if (XRE_IsParentProcess()) {
      // TODO: Make NrTcpSocket work on the parent process
 -    *sock = new NrSocket();
-+    *sock = StealthNrSocketOf(config, new NrSocket());  // STEALTH-HOOK(network/proxy-udp)
++    *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
    } else if (XRE_IsSocketProcess()) {
      if (addr->protocol == IPPROTO_TCP) {
        *sock = new NrTcpSocket(config);
      } else {
 -      *sock = new NrSocket();
-+      *sock = StealthNrSocketOf(config, new NrSocket());  // STEALTH-HOOK(network/proxy-udp)
++      *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
      }
    } else {
      if (addr->protocol == IPPROTO_TCP) {
@@ -173,15 +173,14 @@ index f15df437c8b6bbe76fb701ad62dbb6308b07456a..c8fbcc1071931912bbf41d10698566ac
      }
    }
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.h b/dom/media/webrtc/transport/nr_socket_prsock.h
-index 929c68ce81478894578ad2dca1fb2e7b73ca19af..e595622ceac8364eb8c6bbc9c1ec36422e2c0dd7 100644
+index 929c68ce81478894578ad2dca1fb2e7b73ca19af..835c28cae6cd5764442c4465caa82c46e019aafb 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.h
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.h
-@@ -188,6 +188,8 @@ class NrSocket : public NrSocketBase, public nsASocketHandler {
+@@ -188,6 +188,7 @@ class NrSocket : public NrSocketBase, public nsASocketHandler {
    DISALLOW_COPY_ASSIGN(NrSocket);
  
    PRFileDesc* fd_;
 +  std::shared_ptr<NrSocketProxyConfig> mProxyConfig;  // STEALTH-HOOK(network/proxy-udp)
-+  friend struct StealthNrSocketAccess;  // STEALTH-HOOK(network/proxy-udp)
    nsCOMPtr<nsIEventTarget> ststhread_;
  };
  

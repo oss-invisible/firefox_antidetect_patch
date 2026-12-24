@@ -9,6 +9,7 @@
 
 transport_lcppsrcs += [
     "nr_stealth_network.cpp",
+    "nr_stealth_socket.cpp",
     "StealthExitReflex.cpp",
 ]
 

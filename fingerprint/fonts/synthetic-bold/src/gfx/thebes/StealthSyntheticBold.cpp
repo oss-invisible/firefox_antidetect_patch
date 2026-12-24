@@ -11,7 +11,7 @@
 #include "gfxFont.h"
 #include "gfxFontEntry.h"
 #include "gfxFontUtils.h"
-#include "mozilla/gfx/StealthMultistrikeBold.h"
+#include "StealthMultistrikeBold.h"
 
 namespace mozilla {
 namespace gfx {

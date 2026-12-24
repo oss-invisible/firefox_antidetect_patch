@@ -1,10 +1,9 @@
 {
  "modified": [
   "gfx/thebes/SoftwareVsyncSource.cpp",
-  "widget/gtk/ScreenHelperGTK.cpp",
+  "widget/ScreenManager.cpp",
   "widget/moz.build",
-  "widget/tests/gtest/moz.build",
-  "widget/windows/ScreenHelperWin.cpp"
+  "widget/tests/gtest/moz.build"
  ],
  "added": {
   "gfx/thebes/StealthDeclaredScreenValues.cpp": "100644",
@@ -21,10 +20,10 @@
   "gfx/thebes/StealthDeclaredScreenValues.h": "a48b47d6587c1a24a1ad4015fad889d97b184f6371a779ee7f8db2b185371555",
   "gfx/thebes/StealthWholeMillisecondDelay.h": "ebdf78efc26b826d8719aa689f35be065b12b8063f500a9a4fe87a8f71cd7db8",
   "widget/StealthDeclaredScreen.cpp": "a6f32ed598987842a050ac1f48161b74ba7b684fd3207239bb284c1150440159",
-  "widget/StealthDeclaredScreen.h": "8d25e053e6f8ebe23ded660154b42fddc07d37c64110d912ba7565b65f6e578a",
+  "widget/StealthDeclaredScreen.h": "4067ab908ef9459c59cd6484ad79cbdbad80946b737ffb2c90b74dc0387daac6",
   "widget/tests/gtest/StealthScreenGtests.mozbuild": "2f5df144fa9d81e172a49ae15f80a8978fc79ab1c179492757766fe13b4fe1dd",
-  "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "6b556df7f2035e5908c5b410d38e31c9b328b32ead473fef3e79619436b284b5",
-  "widget/tests/gtest/TestStealthWholeMillisecondDelay.cpp": "ac81164c43839abb6d006ab85ab76b1270999633eb77a09f472d29b3dd82b0e8"
+  "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "b7312128d2b44241611b11045da31716e5b2d043c66db4b048c1948f7abdf587",
+  "widget/tests/gtest/TestStealthWholeMillisecondDelay.cpp": "29b357fcdd06d7b07b61e29c27ccbd4d521ba9bc1a822b5df3294172bc264947"
  },
  "inventory": [
   {
@@ -45,26 +44,17 @@
    }
   },
   {
-   "file": "widget/gtk/ScreenHelperGTK.cpp",
+   "file": "widget/ScreenManager.cpp",
    "category": "spoof",
    "feature": "screen-metrics",
-   "prefs": [
-    "zoom.stealth.screen.device_width",
-    "zoom.stealth.screen.device_height",
-    "zoom.stealth.screen.color_depth",
-    "layout.css.devPixelsPerPx"
-   ],
-   "added": 3,
-   "removed": 1,
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
    "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "ScreenGetterGtk refresh (async finish) and the constructor, the ScreenManager::Refresh calls",
-   "notes": "The screens Mozilla builds from the GDK monitors are the declared screen (StealthDeclaredScreens); Mozilla's own list when the engine is off.",
-   "verifier": {
-    "changed": [],
-    "why": "Written with the hook, 2026-12-01."
-   }
+   "anchor": "ScreenManager::Refresh",
+   "notes": "red-on-old branch only, never merged: the record of the real export comes with the final series."
   },
   {
    "file": "widget/moz.build",
@@ -103,28 +93,6 @@
      "notes"
     ],
     "why": "Written from the diff against the tag."
-   }
-  },
-  {
-   "file": "widget/windows/ScreenHelperWin.cpp",
-   "category": "spoof",
-   "feature": "screen-metrics",
-   "prefs": [
-    "zoom.stealth.screen.device_width",
-    "zoom.stealth.screen.device_height",
-    "zoom.stealth.screen.color_depth",
-    "layout.css.devPixelsPerPx"
-   ],
-   "added": 3,
-   "removed": 1,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "ScreenHelperWin::RefreshScreens, the ScreenManager::Refresh call",
-   "notes": "The screens Mozilla builds from the host monitors are the declared screen (StealthDeclaredScreens): rect, work area, CSS scale and depth from the declaration; Mozilla's own list when the engine is off.",
-   "verifier": {
-    "changed": [],
-    "why": "Written with the hook, 2026-12-01."
    }
   }
  ]

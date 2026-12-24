@@ -1144,13 +1144,8 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.orb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.translations, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.translations, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          - { suite: wrapper.e2e.stock_twin.popup_blocker, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.stock_twin.popup_blocker, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          # load on one served browser with many clients, and no first click lost among them (400 clicks in each of three arms: about 16 minutes)
-          - { suite: wrapper.e2e.load, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35 }
-          - { suite: wrapper.e2e.load, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 35 }
-          - { suite: wrapper.e2e.first_click, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
-          - { suite: wrapper.e2e.first_click, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 40 }
+          - { suite: wrapper.e2e.stock_twin.ice, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.ice, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # EVERY e2e TEST OF THE WRAPPER on the candidate's binary (the wrapper's e2e.yml runs them on the published engine; these rows are the same tests
           # on the engine under test, so that the candidate is judged by what the published one is). The files of a row are the wrapper's list
           # (ci/required-suites.json, rows wrapper.e2e.suite.*), run by scripts/ci_suite_run.py in the two passes of scripts/run_e2e.py. Six parts on each

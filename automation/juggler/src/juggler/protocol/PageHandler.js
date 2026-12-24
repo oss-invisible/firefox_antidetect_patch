@@ -309,8 +309,8 @@ export class PageHandler {
                 this._onContentDetached.bind(this)),
       contentChannel.register('frames', {
         frameNavigationStarted: p => this._unlessDropped(p.frameId, () => this._frameNavigations.onContentNavigationStarted(p.frameId, p.navigationId), 'frameNavigationStarted', p),
-        frameDocumentInserted: p => this._unlessDropped(p.frameId, () => this._frameNavigations.onDocumentInserted(p.frameId, p.url, p.name, p.navigationId), 'frameDocumentInserted', p),
-        frameDocumentRestored: p => this._unlessDropped(p.frameId, () => this._frameNavigations.onDocumentRestored(p.frameId, p.url, p.name), 'frameDocumentRestored', p),
+        frameDocumentInserted: p => this._unlessDropped(p.frameId, () => this._onDocumentInserted(p), 'frameDocumentInserted', p),
+        frameDocumentRestored: p => this._unlessDropped(p.frameId, () => this._onDocumentRestored(p), 'frameDocumentRestored', p),
         frameKnown: p => this._unlessDropped(p.frameId, () => this._frameNavigations.onFrameKnown(p.frameId, p), 'frameKnown', p),
         frameNavigationAborted: p => this._unlessDropped(p.frameId, () => this._frameNavigations.onNavigationAborted(p.frameId, p.navigationId, p.errorText, p.reporter), 'frameNavigationAborted', p),
       }),
@@ -520,7 +520,98 @@ export class PageHandler {
     this._session.emitEvent('Page.workerDestroyed', {workerId});
   }
 
+  // The parent says a request, the process of the document that issued it says that document's commit, and nothing orders
+  // the two: a process new to the page keeps what it says until its channel is ready, and by then the document may have
+  // loaded and navigated. A navigation the page starts from a document the client was not told of waits for a barrier to
+  // that frame, answered after the commit, with what follows of its requests. Never one the client has to decide
+  // (`isIntercepted`) or asked for (`_clientNavigates`): a page busy in a script answers no barrier, and those must go on.
   _handleNetworkEvent(protocolEventName, eventDetails, frameId) {
+    if (this._isDropped(frameId))
+      return this._tellNetworkEvent(protocolEventName, eventDetails, frameId);
+    const held = this._heldRequests().get(frameId);
+    const navigation = protocolEventName === 'Network.requestWillBeSent' && !!eventDetails.navigationId;
+    if (navigation) {
+      const client = this._clientNavigates === frameId ||
+          (this._clientNavigates === '*' && String(frameId).startsWith('mainframe-'));
+      if (client)
+        this._clientNavigates = undefined;
+      if (!client && this._clientNavigates !== '*' && !eventDetails.isIntercepted) {
+        if (held)
+          return this._holdRequest(held, protocolEventName, eventDetails);
+        const document = this._pageTarget?.frameIdToBrowsingContext?.(frameId)?.currentWindowGlobal;
+        if (document && !document.isInitialDocument && this._toldDocuments().get(frameId) !== document.innerWindowId)
+          return this._holdRequestsBehindCommit(frameId, document.innerWindowId, protocolEventName, eventDetails);
+      }
+      // Told at once: what was held of an older navigation of the frame leaves first, or it would replace this one.
+      this._releaseHeldRequests(frameId);
+    } else if (held && held.requests.has(eventDetails.requestId)) {
+      return this._holdRequest(held, protocolEventName, eventDetails);
+    }
+    this._tellNetworkEvent(protocolEventName, eventDetails, frameId);
+  }
+
+  _heldRequests() {
+    if (!this._heldRequestsOfFrame)
+      this._heldRequestsOfFrame = new Map();
+    return this._heldRequestsOfFrame;
+  }
+
+  _holdRequest(held, protocolEventName, eventDetails) {
+    held.requests.add(eventDetails.requestId);
+    held.events.push([protocolEventName, eventDetails]);
+  }
+
+  _holdRequestsBehindCommit(frameId, innerWindowId, protocolEventName, eventDetails) {
+    const held = {innerWindowId, requests: new Set(), events: []};
+    this._heldRequests().set(frameId, held);
+    this._holdRequest(held, protocolEventName, eventDetails);
+    const release = barrier => {
+      if (this._disposed || this._heldRequests().get(frameId) !== held)
+        return;
+      // All the process had to say of the document has arrived (as in _afterTheCommitsBelow).
+      if (barrier && barrier.documentInserted !== false)
+        this._toldDocuments().set(frameId, innerWindowId);
+      this._releaseHeldRequests(frameId);
+    };
+    // Refused (the process is gone), nothing of the document is on its way either.
+    this._contentPage.send('barrier', {frameId}).then(release, () => release());
+  }
+
+  _releaseHeldRequests(frameId) {
+    const held = this._heldRequests().get(frameId);
+    if (!held)
+      return;
+    this._heldRequests().delete(frameId);
+    for (const [protocolEventName, eventDetails] of held.events)
+      this._tellNetworkEvent(protocolEventName, eventDetails, frameId);
+  }
+
+  _onDocumentInserted({frameId, url, name, navigationId}) {
+    this._aroundCommit(frameId, navigationId,
+        () => this._frameNavigations.onDocumentInserted(frameId, url, name, navigationId));
+  }
+
+  _onDocumentRestored({frameId, url, name}) {
+    this._aroundCommit(frameId, undefined, () => this._frameNavigations.onDocumentRestored(frameId, url, name));
+  }
+
+  // A commit ends the wait for it too. The document that was waited for is told before what is held; another one comes
+  // from a navigation whose request is held (it went to another process, and the barrier follows the new root), so what
+  // is held leaves first, or that commit would find no navigation and the request would open one already over. A process
+  // that changed does not know the navigation it commits: its document is told apart by the window global.
+  _aroundCommit(frameId, navigationId, tell) {
+    const held = this._heldRequests().get(frameId);
+    if (!held)
+      return tell();
+    const another = navigationId ? held.events.some(([, details]) => details.navigationId === navigationId)
+        : this._pageTarget.frameIdToBrowsingContext(frameId)?.currentWindowGlobal?.innerWindowId !== held.innerWindowId;
+    if (another)
+      this._releaseHeldRequests(frameId);
+    tell();
+    this._releaseHeldRequests(frameId);
+  }
+
+  _tellNetworkEvent(protocolEventName, eventDetails, frameId) {
     if (protocolEventName === 'Network.requestWillBeSent' && eventDetails.navigationId)
       tracePageHandler('page-handler', 'Network.requestWillBeSent of a document', {frameId, navigationId: eventDetails.navigationId, url: eventDetails.url, dropped: this._isDropped(frameId)});
     if (protocolEventName === 'Network.requestFailed')
@@ -1080,6 +1171,8 @@ export class PageHandler {
   }
 
   _onFrameDetached(frameId) {
+    // Requests held for the commit of a frame that ends are told before it does.
+    this._releaseHeldRequests(frameId);
     // A frame takes the frames below it along: the client drops the subtree at the detach of the frame, so each frame
     // below that it knows is told first, the deepest first (the order of a crash), and the ones held back are
     // never announced. The detach the engine says of each of them later finds them gone: said once.
@@ -1458,6 +1551,8 @@ export class PageHandler {
       }
     }
 
+    if (!sameDocumentNavigation)
+      this._clientNavigates = frameId;
     let navigationId;
     const unsubscribe = helper.addObserver((started, topic, loadIdentifier) => {
       // Only the load of the context being navigated: another frame may begin one while this call runs.
@@ -1494,6 +1589,7 @@ export class PageHandler {
     // WebDriver Back uses the same getter.
     if (!browsingContext.embedderElement?.canGoBackIgnoringUserInteraction)
       return { success: false };
+    this._clientNavigates = '*';
     browsingContext.goBack();
     return { success: true };
   }
@@ -1505,6 +1601,7 @@ export class PageHandler {
     const browsingContext = this._pageTarget.linkedBrowser().browsingContext;
     if (!browsingContext.embedderElement?.canGoForward)
       return { success: false };
+    this._clientNavigates = '*';
     browsingContext.goForward();
     return { success: true };
   }
@@ -1513,6 +1610,7 @@ export class PageHandler {
     const change = this._pageTarget.switchGate?.pending();
     if (change)
       await change;
+    this._clientNavigates = '*';
     await this._pageTarget.activateAndRun(() => {
       const doc = this._pageTarget._tab.linkedBrowser.ownerDocument;
       doc.getElementById('Browser:Reload').doCommand();

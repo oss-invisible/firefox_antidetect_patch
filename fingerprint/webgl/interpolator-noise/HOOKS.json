@@ -14,9 +14,9 @@
   "form": "anchor",
   "line": "    const StealthInterpolatorNoiseScope stealthNoise(StealthInterpolatorNoiseSeed(*gl));  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
   "test": "wrapper:tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py::test_the_scenes_computed_from_a_varying_carry_the_noise_and_by_one_level_at_most",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51520729287",
   "anchor": "Mozilla's `MOZ_ASSERT(validator);`, before `mCompileResults = validator->ValidateAndTranslate(mSource.c_str());`",
-  "why": "a scope object that must live over Mozilla's call of ValidateAndTranslate and over nothing else: a guard cannot hold state across the next statement, and a wrap-function or a wrap-expression would rewrite Mozilla's line"
+  "why": "a scope object that must live over Mozilla's call of ValidateAndTranslate and over nothing else: a guard cannot hold state across the next statement, and a wrap-function or a wrap-expression would rewrite Mozilla's line",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51520729287"
  },
  {
   "file": "dom/canvas/WebGLShader.h",

@@ -87,65 +87,8 @@ index aedd997bccbb025c0cb24e201c307058b7935a6d..8614ee3d2989b30617b4bc71eda82cb6
 +include("stealth.build")  # STEALTH-HOOK(automation/navigation)
  
  FINAL_LIBRARY = "xul-gtest"
-diff --git a/netwerk/base/LoadInfo.cpp b/netwerk/base/LoadInfo.cpp
-index 9d64a00363fcfcdd6f2d99c40b085b0651f7b0b7..d388062891c25c59593b899d36094011d8a298f8 100644
---- a/netwerk/base/LoadInfo.cpp
-+++ b/netwerk/base/LoadInfo.cpp
-@@ -53,6 +53,8 @@
- #include "nsRedirectHistoryEntry.h"
- #include "nsSandboxFlags.h"
- 
-+#include "StealthLoadInfo.h"  // STEALTH-HOOK(automation/navigation)
-+
- using namespace mozilla::dom;
- 
- namespace mozilla::net {
-@@ -760,6 +762,7 @@ LoadInfo::LoadInfo(const LoadInfo& rhs)
-       mSchemelessInput(rhs.mSchemelessInput),
-       mUserNavigationInvolvement(rhs.mUserNavigationInvolvement),
-       mSkipHTTPSUpgrade(rhs.mSkipHTTPSUpgrade) {
-+  StealthLoadInfoCopied(this, rhs.mJugglerLoadIdentifier);  // STEALTH-HOOK(automation/navigation)
- }
- 
- LoadInfo::LoadInfo(
-diff --git a/netwerk/base/LoadInfo.h b/netwerk/base/LoadInfo.h
-index a6a44ac715a637ddf1cc5c23ff0dd8440dd45eaf..c484cfb3a4ac79deac613c8c711b8b716ba33f91 100644
---- a/netwerk/base/LoadInfo.h
-+++ b/netwerk/base/LoadInfo.h
-@@ -517,6 +517,7 @@ class LoadInfo final : public nsILoadInfo {
- 
-   dom::UserNavigationInvolvement mUserNavigationInvolvement =
-       dom::UserNavigationInvolvement::None;
-+  uint64_t mJugglerLoadIdentifier = 0;  // STEALTH-HOOK(automation/navigation)
- 
-   bool mSkipHTTPSUpgrade = false;
- };
-diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
-index 5a37880838ae3e4cdd658ca18743c733204013e3..872ee7d0c0b1b5cfd2d3ad895533e42e9798a3b5 100644
---- a/netwerk/base/moz.build
-+++ b/netwerk/base/moz.build
-@@ -258,6 +258,7 @@ UNIFIED_SOURCES += [
-     "TRRLoadInfo.cpp",
- ]
- UNIFIED_SOURCES += ["StealthExitFamily.cpp", "StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
-+UNIFIED_SOURCES += ["StealthLoadInfo.cpp"]  # STEALTH-HOOK(automation/navigation)
- UNIFIED_SOURCES += ["StealthRoute.cpp"]  # STEALTH-HOOK(network/route)
- EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
- 
-diff --git a/netwerk/base/nsILoadInfo.idl b/netwerk/base/nsILoadInfo.idl
-index a3e7384515b976681d9e12318cbc1156415a9a50..58ff528d032b9da7fd40c0031e06a306b3786f87 100644
---- a/netwerk/base/nsILoadInfo.idl
-+++ b/netwerk/base/nsILoadInfo.idl
-@@ -1734,6 +1734,7 @@ interface nsILoadInfo : nsISupports
-    * When true, this load will never be upgraded to HTTPS.
-    */
-   [infallible] attribute boolean skipHTTPSUpgrade;
-+  [infallible] attribute unsigned long long jugglerLoadIdentifier;  // STEALTH-HOOK(automation/navigation)
- 
-   /**
-    * see https://html.spec.whatwg.org/#user-navigation-involvement
 diff --git a/netwerk/ipc/DocumentLoadListener.cpp b/netwerk/ipc/DocumentLoadListener.cpp
-index 10b16322a4a55f7c5d4459489a70347ee1debc4f..96f8e3008614c671f5782042d5f2a8a9e0d6352a 100644
+index 10b16322a4a55f7c5d4459489a70347ee1debc4f..eb17439f19bfb219daafacc4f317ca3b578c7965 100644
 --- a/netwerk/ipc/DocumentLoadListener.cpp
 +++ b/netwerk/ipc/DocumentLoadListener.cpp
 @@ -88,6 +88,8 @@
@@ -157,14 +100,14 @@ index 10b16322a4a55f7c5d4459489a70347ee1debc4f..96f8e3008614c671f5782042d5f2a8a9
  mozilla::LazyLogModule gDocumentChannelLog("DocumentChannel");
  #define LOG(fmt) MOZ_LOG(gDocumentChannelLog, mozilla::LogLevel::Verbose, fmt)
  
-@@ -206,6 +208,7 @@ static auto CreateDocumentLoadInfo(CanonicalBrowsingContext* aBrowsingContext,
-       aLoadState->HasLoadFlags(nsIWebNavigation::LOAD_FLAGS_FROM_EXTERNAL));
-   loadInfo->SetIsMetaRefresh(aLoadState->IsMetaRefresh());
+@@ -965,6 +967,7 @@ auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,
+     mParentChannelListener = nullptr;
+     return nullptr;
+   }
++  StealthSetLoadIdentifier(mChannel, mIsDocumentLoad, mLoadIdentifier);  // STEALTH-HOOK(automation/navigation)
  
-+  loadInfo->SetJugglerLoadIdentifier(aLoadState->GetLoadIdentifier());  // STEALTH-HOOK(automation/navigation)
-   return loadInfo.forget();
- }
- 
+   if (nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(mChannel)) {
+     // We need to set the partitioned principal to the load state so that we can
 @@ -2375,6 +2378,7 @@ bool DocumentLoadListener::MaybeTriggerProcessSwitch(
  void DocumentLoadListener::TriggerProcessSwitch(
      CanonicalBrowsingContext* aContext,

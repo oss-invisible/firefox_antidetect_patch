@@ -22,7 +22,7 @@ index c02913fac9def98eb43df329bd7d5d62c2597ea8..a8622e914d52866787c30cefaaa895d4
 +
  FINAL_LIBRARY = "xul-gtest"
 diff --git a/js/src/debugger/Debugger.cpp b/js/src/debugger/Debugger.cpp
-index 734904920529c1a426772aae5513b37c7d5b76e7..337af33d18f4533cac8d8ebc31e80ce7d4b33347 100644
+index 734904920529c1a426772aae5513b37c7d5b76e7..481219bc48505f603fbe0a6e7983c0a0491043f6 100644
 --- a/js/src/debugger/Debugger.cpp
 +++ b/js/src/debugger/Debugger.cpp
 @@ -134,6 +134,8 @@
@@ -38,27 +38,7 @@ index 734904920529c1a426772aae5513b37c7d5b76e7..337af33d18f4533cac8d8ebc31e80ce7
    //
    // All five indications must be kept consistent.
  
-+  if (mozilla::StealthDebuggerReadMode(cx, object, &invisibleDebuggee_)) return mozilla::StealthDebuggerTrack(cx, debuggees, debuggeeZones, global);  // STEALTH-HOOK(fingerprint/js-surface/debugger)
++  if (mozilla::StealthDebuggerReadMode(cx, object)) return mozilla::StealthDebuggerTrack(cx, debuggees, debuggeeZones, global);  // STEALTH-HOOK(fingerprint/js-surface/debugger)
    AutoRealm ar(cx, global);
    Zone* zone = global->zone();
  
-@@ -5226,6 +5229,7 @@ void Debugger::removeDebuggeeGlobal(JS::GCContext* gcx, GlobalObject* global,
-   // the same zone. If after recomputing the debuggee zone set, this global's
-   // zone is not in the set, then we must remove ourselves from the zone's
-   // vector of observing debuggers.
-+  if (!invisibleDebuggee_)  // STEALTH-HOOK(fingerprint/js-surface/debugger)
-   globalDebuggersVector.erase(
-       findDebuggerInVector(this, &globalDebuggersVector));
- 
-diff --git a/js/src/debugger/Debugger.h b/js/src/debugger/Debugger.h
-index 50438c8f63bbb278d665ad9d4c9975486a537b05..f1f2d12e55bfbd3c0518502c0852e577f8b2ec31 100644
---- a/js/src/debugger/Debugger.h
-+++ b/js/src/debugger/Debugger.h
-@@ -691,6 +691,7 @@ class Debugger : private mozilla::LinkedListElement<Debugger> {
-   using AllocationsLog = js::TraceableFifo<AllocationsLogEntry>;
- 
-   AllocationsLog allocationsLog;
-+  bool invisibleDebuggee_ = false;  // STEALTH-HOOK(fingerprint/js-surface/debugger)
-   bool trackingAllocationSites;
-   double allocationSamplingProbability;
-   size_t maxAllocationsLogLength;

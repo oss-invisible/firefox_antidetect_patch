@@ -25,7 +25,7 @@
 #include "mozilla/FontPropertyTypes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/gfx/2D.h"
-#include "mozilla/gfx/StealthMultistrikeBold.h"
+#include "StealthMultistrikeBold.h"
 #include "mozilla/gfx/UnscaledFontFreeType.h"
 #include "mozilla/webrender/WebRenderTypes.h"
 #include "nsFontMetrics.h"
