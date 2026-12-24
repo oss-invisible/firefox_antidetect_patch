@@ -341,8 +341,8 @@
   "form": "anchor",
   "line": "  StealthGtkWindow::StealthDeferredSizeMode(this, false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window",
-  "anchor": "",
-  "why": ""
+  "anchor": "mIsShown = aState",
+  "why": "a maximize asked before the window was shown is applied once mIsShown says the window is shown, so it runs after that assignment; a guard at the top of Show would still read the old value"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",

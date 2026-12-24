@@ -30,7 +30,7 @@
   "form": "anchor",
   "line": "    mozilla::gfx::StealthOnUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)",
   "test": "wrapper:tests/test_fingerprint_surface.py::test_a_declared_screen_that_no_runner_has_is_what_the_page_reads",
-  "anchor": "",
+  "anchor": "mDirProvider.InitializeUserPrefs()",
   "why": "the one call right after InitializeUserPrefs, the first point where the declaration is known, before anything reads GfxInfo or the screen list"
  }
 ]
