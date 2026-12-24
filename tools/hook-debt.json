@@ -217,13 +217,6 @@
   "text": "StealthNotifyHttpsFirstFallback(bc, mLoadIdentifier, loadState->GetLoadIdentifier()); // STEALTH-HOOK(automation/navigat"
  },
  {
-  "key": "C22|automation/navigation|netwerk/ipc/DocumentLoadListener.cpp|static auto CreateDocumentLoadInfo(CanonicalBrowsingContext* aBrowsingContext,|8a7e54e84fc3",
-  "rule": "C22",
-  "folder": "automation/navigation",
-  "file": "netwerk/ipc/DocumentLoadListener.cpp",
-  "text": "loadInfo->SetJugglerLoadIdentifier(aLoadState->GetLoadIdentifier()); // STEALTH-HOOK(automation/navigation)"
- },
- {
   "key": "C22|automation/network-interception|netwerk/protocol/http/InterceptedHttpChannel.cpp|InterceptedHttpChannel::ResetInterception(bool aBypass) {|9b5597e9cf8d",
   "rule": "C22",
   "folder": "automation/network-interception",

@@ -1,13 +1,5 @@
 [
  {
-  "file": "toolkit/components/windowwatcher/moz.build",
-  "function": "UNIFIED_SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"JugglerWindowSize.cpp\"]  # STEALTH-HOOK(automation/window-size)",
-  "test": "node:juggler/tests/explicit_size_flag_is_free.test.mjs#the C++ and the JS side use the same bit"
- },
- {
   "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
   "function": "",
   "kind": "add",

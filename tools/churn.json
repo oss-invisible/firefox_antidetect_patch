@@ -115,34 +115,10 @@
    "which": []
   },
   {
-   "key": "H|automation/downloads|uriloader/exthandler/nsExternalHelperAppService.h|class nsExternalHelperAppService : public nsIExternalHelperAppService,|1b3dd276e1b0",
-   "folder": "automation/downloads",
-   "file": "uriloader/exthandler/nsExternalHelperAppService.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|automation/downloads|uriloader/exthandler/nsExternalHelperAppService.h|class nsExternalAppHandler final : public nsIStreamListener,|d64fa52875a4",
    "folder": "automation/downloads",
    "file": "uriloader/exthandler/nsExternalHelperAppService.h",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/downloads|uriloader/exthandler/nsIExternalHelperAppService.idl||1ff5bb898562",
-   "folder": "automation/downloads",
-   "file": "uriloader/exthandler/nsIExternalHelperAppService.idl",
    "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/downloads|uriloader/exthandler/nsIExternalHelperAppService.idl|interface nsIExternalHelperAppService : nsISupports|451ba3342db7",
-   "folder": "automation/downloads",
-   "file": "uriloader/exthandler/nsIExternalHelperAppService.idl",
-   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -700,48 +676,6 @@
    ]
   },
   {
-   "key": "H|automation/navigation|netwerk/base/LoadInfo.cpp||0328e5bed069",
-   "folder": "automation/navigation",
-   "file": "netwerk/base/LoadInfo.cpp",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|automation/navigation|netwerk/base/LoadInfo.cpp|LoadInfo::LoadInfo(const LoadInfo& rhs)|fcdc7728ec63",
-   "folder": "automation/navigation",
-   "file": "netwerk/base/LoadInfo.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/navigation|netwerk/base/LoadInfo.h|class LoadInfo final : public nsILoadInfo {|4155771c4137",
-   "folder": "automation/navigation",
-   "file": "netwerk/base/LoadInfo.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/navigation|netwerk/base/moz.build|UNIFIED_SOURCES += [|c7fdb70ba2de",
-   "folder": "automation/navigation",
-   "file": "netwerk/base/moz.build",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/navigation|netwerk/base/nsILoadInfo.idl|interface nsILoadInfo : nsISupports|919bd10c22d0",
-   "folder": "automation/navigation",
-   "file": "netwerk/base/nsILoadInfo.idl",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|automation/navigation|netwerk/ipc/DocumentLoadListener.cpp||a2be47f47455",
    "folder": "automation/navigation",
    "file": "netwerk/ipc/DocumentLoadListener.cpp",
@@ -750,7 +684,7 @@
    "which": []
   },
   {
-   "key": "H|automation/navigation|netwerk/ipc/DocumentLoadListener.cpp|static auto CreateDocumentLoadInfo(CanonicalBrowsingContext* aBrowsingContext,|dece75ff2eea",
+   "key": "H|automation/navigation|netwerk/ipc/DocumentLoadListener.cpp|auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,|3b15e69082f7",
    "folder": "automation/navigation",
    "file": "netwerk/ipc/DocumentLoadListener.cpp",
    "hunk": 2,
@@ -877,14 +811,6 @@
    "key": "H|automation/shadow-root|dom/webidl/Element.webidl|partial interface Element {|6f883f55bb7f",
    "folder": "automation/shadow-root",
    "file": "dom/webidl/Element.webidl",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/window-size|toolkit/components/windowwatcher/moz.build|UNIFIED_SOURCES += [|d0e0206d9795",
-   "folder": "automation/window-size",
-   "file": "toolkit/components/windowwatcher/moz.build",
    "hunk": 1,
    "churn": 0,
    "which": []
