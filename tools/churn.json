@@ -1851,10 +1851,20 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|widget/gtk/nsLookAndFeel.cpp|void nsLookAndFeel::PerThemeData::Init() {|b4c154bd1a7e",
+   "key": "H|fingerprint/fonts/font-list|widget/nsXPLookAndFeel.cpp||acfc67ab1c0a",
    "folder": "fingerprint/fonts/font-list",
-   "file": "widget/gtk/nsLookAndFeel.cpp",
-   "hunk": 3,
+   "file": "widget/nsXPLookAndFeel.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|widget/nsXPLookAndFeel.cpp|bool LookAndFeel::GetFont(FontID aID, nsString& aName, gfxFontStyle& aStyle) {|3fdbbee7c2bd",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "widget/nsXPLookAndFeel.cpp",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -3055,7 +3065,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|9097a53beb9e",
+   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|68ca9a58e26f",
    "folder": "fingerprint/locale-time/language",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 1,
@@ -3255,7 +3265,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,|30aa4bb6a67b",
+   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,|3a7cdf3f3b39",
    "folder": "fingerprint/locale-time/timezone",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 6,
@@ -3838,6 +3848,48 @@
    ]
   },
   {
+   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccess.cpp||60a807c3eb1c",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/eme/MediaKeySystemAccess.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "159"
+   ]
+  },
+  {
+   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccess.cpp|static MediaKeySystemStatus EnsureCDMInstalled(const nsAString& aKeySystem,|df7fff906e8c",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/eme/MediaKeySystemAccess.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccessManager.cpp||60a807c3eb1c",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/eme/MediaKeySystemAccessManager.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccessManager.cpp|void MediaKeySystemAccessManager::RequestMediaKeySystemAccess(|b40407c2771d",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/eme/MediaKeySystemAccessManager.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/key-systems|dom/media/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthAudioOutputLatency.cpp\"] # STEALTH-HOOK(fingerp|6fbcaaaac3b4",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/gtest/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/media/presentation-times|dom/media/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthAudioContextValues.cpp\"] # STEALTH-HOOK(fingerp|fdae07038d4a",
    "folder": "fingerprint/media/presentation-times",
    "file": "dom/media/gtest/moz.build",
@@ -4382,10 +4434,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|static bool IsFullscreenSupported(GtkWidget* aShell) {|5cde4092e83b",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {|ab437bca79f9",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 9,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|static bool IsFullscreenSupported(GtkWidget* aShell) {|5cde4092e83b",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 10,
    "churn": 0,
    "which": []
   },
@@ -6882,7 +6942,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/TRR.cpp|nsresult TRR::SendHTTPRequest() {|71da30b1de57",
+   "key": "H|network/doh|netwerk/dns/TRR.cpp|nsresult TRR::SendHTTPRequest() {|eee13b33bbee",
    "folder": "network/doh",
    "file": "netwerk/dns/TRR.cpp",
    "hunk": 3,
@@ -9202,7 +9262,7 @@
    "which": []
   },
   {
-   "key": "H|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|import { ServiceRequest } from \"resource://gre/modules/ServiceRequest.sys.mjs\";|532d3c644940",
+   "key": "H|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|import { ServiceRequest } from \"resource://gre/modules/ServiceRequest.sys.mjs\";|061d56df5ede",
    "folder": "stillborn/telemetry",
    "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
    "hunk": 1,
@@ -9268,7 +9328,7 @@
    "which": []
   },
   {
-   "key": "H|stillborn/updater|toolkit/mozapps/update/UpdateService.sys.mjs|import {|108ebf9d2462",
+   "key": "H|stillborn/updater|toolkit/mozapps/update/UpdateService.sys.mjs|import {|88b161074842",
    "folder": "stillborn/updater",
    "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
    "hunk": 1,
