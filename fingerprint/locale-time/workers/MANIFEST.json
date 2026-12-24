@@ -24,7 +24,7 @@
   "dom/serviceworkers/StealthServiceWorkerDeclaration.h": "669f02f298720dc9ca8f0425d9728c2bd317411c9aa6d5e3649d67100e646787",
   "dom/workers/StealthContainerTimezone.cpp": "64b2ea6fc844d971fcd2d68778236d58f0c93f08e84d0b525155acf8481564a4",
   "dom/workers/StealthContainerTimezone.h": "9317a92d88a2a0a234e126c1a41235c040d4751d55b83f2455356767c166eb6f",
-  "dom/workers/StealthWorkerDeclaration.h": "8cb38a2615bdd91ce3f2635a50b599d59fa3eec340348b069e2620cd0bb494f6",
+  "dom/workers/StealthWorkerDeclaration.h": "efa9126b91211fa8542a3fc237c492fd7814d7410d6509e6d24bbba12b2ec677",
   "dom/worklet/StealthWorkletDeclaration.h": "a1f209d915ea1e6b2cebd8c4f334e34fb69ea479acdf4b18abf6ee1edb856aa1"
  },
  "inventory": [

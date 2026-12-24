@@ -261,6 +261,8 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
     return NS_ERROR_FAILURE;
   }
 
+  // STEALTH-MIRROR(juggler-input-widget) nsDOMWindowUtils::SendWheelEvent, nsDOMWindowUtils.cpp at FIREFOX_159_0_RELEASE
+  // The three senders below open as it does: presShell, then the widget.
   nsPoint offset;
   nsCOMPtr<nsIWidget> widget = GetWidget(&offset);
   if (!widget) {

@@ -118,6 +118,7 @@ hb_blob_t* StealthGetTableFromFontData(const void* aFontData,
   const mozilla::TableDirEntry* dir =
       StealthFindTableDirEntry(aFontData, aTableTag, aFaceIndex);
   if (dir) {
+    // STEALTH-MIRROR(bundle-table-blob) gfxFontUtils::GetTableFromFontData, gfxFontUtils.cpp at FIREFOX_159_0_RELEASE
     return hb_blob_create(
         reinterpret_cast<const char*>(aFontData) + dir->offset, dir->length,
         HB_MEMORY_MODE_READONLY, nullptr, nullptr);
@@ -973,6 +974,7 @@ void gfxPlatformFontList::ReadFaceNamesForFamily(
   if (!aFamily->IsInitialized() && !InitializeFamily(aFamily)) {
     return;
   }
+  // STEALTH-MIRROR(bundle-face-names) gfxDWriteFontList::ReadFaceNamesForFamily, gfxDWriteFontList.cpp at FIREFOX_159_0_RELEASE
   fontlist::FontList* list = SharedFontList();
   const fontlist::Pointer* facePtrs = aFamily->Faces(list);
   nsAutoCString familyName(aFamily->DisplayName().AsString(list));

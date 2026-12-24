@@ -19,8 +19,8 @@
   "dom/base/test/gtest/TestStealthCallerObject.cpp": "8fa5604daf1fb43fe770b52cb04f3310bb98d0ed56688a1cdf6515c6f5774880",
   "js/xpconnect/src/StealthSandbox.h": "26b462a5880036d262e99fd4cf72a64e0762808255fffcf3dd79f3c78a04311a",
   "js/xpconnect/tests/unit/test_stealth_hybrid_xrays_options.js": "e4983bf5bd588f4475b1a3d5af520d3f7c30c020d692087e793da701f6d8d7f4",
-  "js/xpconnect/wrappers/StealthHybridXray.cpp": "5d84ccdf0c657bc97e8750ef312350fe259f1f1f2a44b37c3400583fb51b97be",
-  "js/xpconnect/wrappers/StealthHybridXray.h": "5f65b65eda25bf559a73393b5170eeed544d0be356b8e0eb0eb326b2a0ed05de"
+  "js/xpconnect/wrappers/StealthHybridXray.cpp": "ff6b5332755c4074949f47ea49c61da3368d1388835c5f0bd91e290ac30422dd",
+  "js/xpconnect/wrappers/StealthHybridXray.h": "27a18f34f163fe2f5fe9d0f8134b819bea8f473d803e9a69d0fe0e0cb991d22b"
  },
  "inventory": [
   {

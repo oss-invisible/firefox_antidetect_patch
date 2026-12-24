@@ -88,23 +88,23 @@ TEST(StealthContainerTimezone, OnlyAChangeOfADeclaredValueWalksTheKeptWindows)
 {
   SessionZonePref session("Europe/Rome");
   ContainerZonesPref containers("7=Asia/Tokyo");
-  const uint32_t before = StealthKeptWindowWalks();
+  const uint32_t before = StealthKeptWindowWalksForTests();
   RefPtr<BrowsingContext> top = CreateTop(7);
   ASSERT_TRUE(top->GetTimezoneOverride().EqualsLiteral("Asia/Tokyo"));
-  EXPECT_EQ(StealthKeptWindowWalks(), before);
+  EXPECT_EQ(StealthKeptWindowWalksForTests(), before);
   nsString tokyo(u"Asia/Tokyo"_ns);
   ASSERT_EQ(top->SetTimezoneOverride(tokyo), NS_OK);
-  EXPECT_EQ(StealthKeptWindowWalks(), before);
+  EXPECT_EQ(StealthKeptWindowWalksForTests(), before);
   nsString phoenix(u"America/Phoenix"_ns);
   ASSERT_EQ(top->SetTimezoneOverride(phoenix), NS_OK);
-  EXPECT_EQ(StealthKeptWindowWalks(), before + 1);
+  EXPECT_EQ(StealthKeptWindowWalksForTests(), before + 1);
   // The language the same way. The first write may or may not be a change.
   ASSERT_EQ(top->SetLanguageOverride(nsCString("it-IT"_ns)), NS_OK);
-  const uint32_t declared = StealthKeptWindowWalks();
+  const uint32_t declared = StealthKeptWindowWalksForTests();
   ASSERT_EQ(top->SetLanguageOverride(nsCString("it-IT"_ns)), NS_OK);
-  EXPECT_EQ(StealthKeptWindowWalks(), declared);
+  EXPECT_EQ(StealthKeptWindowWalksForTests(), declared);
   ASSERT_EQ(top->SetLanguageOverride(nsCString("fr-FR"_ns)), NS_OK);
-  EXPECT_EQ(StealthKeptWindowWalks(), declared + 1);
+  EXPECT_EQ(StealthKeptWindowWalksForTests(), declared + 1);
 }
 
 // T1: a worker born with no zone from its owner takes its container's.

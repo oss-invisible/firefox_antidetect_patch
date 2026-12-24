@@ -89,6 +89,9 @@ class HybridXrayWrapper
   constexpr explicit HybridXrayWrapper(unsigned flags)
       : Base(flags, /* aHasPrototype = */ false) {}
 
+  // Every trap of Mozilla's XrayWrapper is overridden again, so its
+  // declarations are repeated here: C++ has no other way to override them.
+  // STEALTH-MIRROR(hybrid-xray-overrides) class XrayWrapper, XrayWrapper.h at FIREFOX_159_0_RELEASE
   virtual bool getOwnPropertyDescriptor(
       JSContext* cx, JS::Handle<JSObject*> wrapper, JS::Handle<jsid> id,
       JS::MutableHandle<mozilla::Maybe<JS::PropertyDescriptor>> desc)

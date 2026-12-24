@@ -192,6 +192,7 @@ static bool ContentLookup(JSContext* cx, HandleObject wrapper, HandleId id,
                           MutableHandle<Maybe<PropertyDescriptor>> desc) {
   RootedObject target(cx, HybridTarget(wrapper));
   {
+    // STEALTH-MIRROR(hybrid-content-lookup) JSXrayTraits::getOwnPropertyFromWrapperIfSafe, XrayWrapper.cpp at FIREFOX_159_0_RELEASE
     JSAutoRealm ar(cx, target);
     RootedId wrappedId(cx, id);
     if (!JS_WrapId(cx, &wrappedId)) {
@@ -247,27 +248,9 @@ bool HybridXrayGetBareName(JSContext* cx, HandleObject wrapper, HandleId id,
   return ContentLookup(cx, wrapper, id, desc);
 }
 
-// [[Get]] of a name the standard does not define, on the page's object. The
-// receiver crosses as any value does: the wrapper itself becomes the page's
-// object again.
-static bool ContentGet(JSContext* cx, HandleObject wrapper,
-                       HandleValue receiver, HandleId id,
-                       MutableHandleValue vp) {
-  RootedObject target(cx, HybridTarget(wrapper));
-  {
-    JSAutoRealm ar(cx, target);
-    RootedId wrappedId(cx, id);
-    if (!JS_WrapId(cx, &wrappedId)) {
-      return false;
-    }
-    RootedValue contentReceiver(cx, receiver);
-    if (!JS_WrapValue(cx, &contentReceiver) ||
-        !JS_ForwardGetPropertyTo(cx, target, wrappedId, contentReceiver, vp)) {
-      return false;
-    }
-  }
-  return JS_WrapValue(cx, vp);
-}
+// Where a trap below answers with the page's object, it is Mozilla's own
+// cross-compartment trap (the class XrayWrapper derives from) that enters the
+// page's realm, wraps the arguments and forwards.
 
 template <typename Traits>
 bool HybridXrayWrapper<Traits>::getOwnPropertyDescriptor(
@@ -279,18 +262,8 @@ bool HybridXrayWrapper<Traits>::getOwnPropertyDescriptor(
   if (desc.isSome()) {
     return true;
   }
-  RootedObject target(cx, HybridTarget(wrapper));
-  {
-    JSAutoRealm ar(cx, target);
-    RootedId wrappedId(cx, id);
-    if (!JS_WrapId(cx, &wrappedId)) {
-      return false;
-    }
-    if (!JS_GetOwnPropertyDescriptorById(cx, target, wrappedId, desc)) {
-      return false;
-    }
-  }
-  return JS_WrapPropertyDescriptor(cx, desc);
+  return this->js::CrossCompartmentWrapper::getOwnPropertyDescriptor(
+      cx, wrapper, id, desc);
 }
 
 template <typename Traits>
@@ -304,13 +277,7 @@ bool HybridXrayWrapper<Traits>::hasOwn(JSContext* cx, HandleObject wrapper,
     *bp = true;
     return true;
   }
-  RootedObject target(cx, HybridTarget(wrapper));
-  JSAutoRealm ar(cx, target);
-  RootedId wrappedId(cx, id);
-  if (!JS_WrapId(cx, &wrappedId)) {
-    return false;
-  }
-  return JS_HasOwnPropertyById(cx, target, wrappedId, bp);
+  return this->js::CrossCompartmentWrapper::hasOwn(cx, wrapper, id, bp);
 }
 
 template <typename Traits>
@@ -324,13 +291,7 @@ bool HybridXrayWrapper<Traits>::has(JSContext* cx, HandleObject wrapper,
     *bp = true;
     return true;
   }
-  RootedObject target(cx, HybridTarget(wrapper));
-  JSAutoRealm ar(cx, target);
-  RootedId wrappedId(cx, id);
-  if (!JS_WrapId(cx, &wrappedId)) {
-    return false;
-  }
-  return JS_HasPropertyById(cx, target, wrappedId, bp);
+  return this->js::CrossCompartmentWrapper::has(cx, wrapper, id, bp);
 }
 
 template <typename Traits>
@@ -342,7 +303,8 @@ bool HybridXrayWrapper<Traits>::get(JSContext* cx, HandleObject wrapper,
     return false;
   }
   if (desc.isNothing()) {
-    return ContentGet(cx, wrapper, receiver, id, vp);
+    return this->js::CrossCompartmentWrapper::get(cx, wrapper, receiver, id,
+                                                  vp);
   }
 
   // Everything after here follows [[Get]] for ordinary objects, on the
@@ -387,49 +349,23 @@ bool HybridXrayWrapper<Traits>::set(JSContext* cx, HandleObject wrapper,
 
   // Everything else is a write the page must see: `window.x = 1`, an expando
   // on a node, an element of the page's array.
-  RootedObject target(cx, HybridTarget(wrapper));
-  JSAutoRealm ar(cx, target);
-  RootedId wrappedId(cx, id);
-  if (!JS_WrapId(cx, &wrappedId)) {
-    return false;
-  }
-  RootedValue value(cx, v);
-  RootedValue contentReceiver(cx, receiver);
-  if (!JS_WrapValue(cx, &value) || !JS_WrapValue(cx, &contentReceiver)) {
-    return false;
-  }
-  return JS_ForwardSetPropertyTo(cx, target, wrappedId, value, contentReceiver,
-                                 result);
+  return this->js::CrossCompartmentWrapper::set(cx, wrapper, id, v, receiver,
+                                                result);
 }
 
 template <typename Traits>
 bool HybridXrayWrapper<Traits>::defineProperty(
     JSContext* cx, HandleObject wrapper, HandleId id,
     Handle<PropertyDescriptor> desc, ObjectOpResult& result) const {
-  RootedObject target(cx, HybridTarget(wrapper));
-  JSAutoRealm ar(cx, target);
-  RootedId wrappedId(cx, id);
-  if (!JS_WrapId(cx, &wrappedId)) {
-    return false;
-  }
-  Rooted<PropertyDescriptor> wrappedDesc(cx, desc);
-  if (!JS_WrapPropertyDescriptor(cx, &wrappedDesc)) {
-    return false;
-  }
-  return JS_DefinePropertyById(cx, target, wrappedId, wrappedDesc, result);
+  return this->js::CrossCompartmentWrapper::defineProperty(cx, wrapper, id,
+                                                           desc, result);
 }
 
 template <typename Traits>
 bool HybridXrayWrapper<Traits>::delete_(JSContext* cx, HandleObject wrapper,
                                         HandleId id,
                                         ObjectOpResult& result) const {
-  RootedObject target(cx, HybridTarget(wrapper));
-  JSAutoRealm ar(cx, target);
-  RootedId wrappedId(cx, id);
-  if (!JS_WrapId(cx, &wrappedId)) {
-    return false;
-  }
-  return JS_DeletePropertyById(cx, target, wrappedId, result);
+  return this->js::CrossCompartmentWrapper::delete_(cx, wrapper, id, result);
 }
 
 template <typename Traits>
@@ -437,19 +373,9 @@ bool HybridXrayWrapper<Traits>::ownPropertyKeys(
     JSContext* cx, HandleObject wrapper, MutableHandleIdVector props) const {
   // The page's own keys, in the page's order, then the standard own keys the
   // page's object does not list.
-  RootedObject target(cx, HybridTarget(wrapper));
-  {
-    JSAutoRealm ar(cx, target);
-    if (!js::GetPropertyKeys(cx, target,
-                             JSITER_OWNONLY | JSITER_HIDDEN | JSITER_SYMBOLS,
-                             props)) {
-      return false;
-    }
-  }
-  for (size_t i = 0; i < props.length(); ++i) {
-    if (!JS_WrapId(cx, props[i])) {
-      return false;
-    }
+  if (!this->js::CrossCompartmentWrapper::ownPropertyKeys(cx, wrapper,
+                                                          props)) {
+    return false;
   }
 
   RootedIdVector native(cx);

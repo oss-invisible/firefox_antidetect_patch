@@ -25,7 +25,7 @@ test('TelemetrySend imports our module once, and moz.build registers both of our
   const send = fs.readFileSync(path.join(APP, 'TelemetrySend.sys.mjs'), 'utf8');
   const imports = send.split('\n').filter(l => /^import .*StealthPingsender\.sys\.mjs/.test(l));
   assert.deepEqual(imports,
-    [`import { attachRoute as stealthAttachRoute, StealthRoutedProcess } from "resource://gre/modules/StealthPingsender.sys.mjs"; // ${HOOK}`]);
+    [`import { stealthAttachRoute, StealthRoutedProcess } from "resource://gre/modules/StealthPingsender.sys.mjs"; // ${HOOK}`]);
   const build = fs.readFileSync(path.join(APP, '..', 'moz.build'), 'utf8');
   assert.match(build, /^EXTRA_JS_MODULES \+= \["app\/StealthPingsender\.sys\.mjs"\]/m);
   assert.match(build, /^EXTRA_JS_MODULES\.backgroundtasks \+= \["pings\/StealthPingsenderRoute\.sys\.mjs"\]/m);

@@ -399,7 +399,7 @@
   "function": "auto nsWindow::Bounds::ComputeX11(const nsWindow* aWindow) -> Bounds {",
   "kind": "add",
   "form": "guard",
-  "line": "  if (Bounds b; StealthGtkWindow::StealthFrameBounds(aWindow, &b.mClientArea)) return b;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "line": "  if (Bounds framed; StealthGtkWindow::StealthFrameBounds(aWindow, &framed.mClientArea)) return framed;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": ""
  },
  {
