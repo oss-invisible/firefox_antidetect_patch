@@ -92,6 +92,24 @@ def _runs(job):
     return "\n".join(str(s.get("run", "")) for s in job.get("steps") or [])
 
 
+# The command of the WHOLE suite of the series' tools is read by what it runs, not by how it is spelled: options may sit anywhere (-n 4, -rs),
+# the folder must be a word of its own, and an option that picks or drops tests makes it another command.
+WHOLE_SUITE = "pytest -q tools/tests"
+SELECTS = ("-k", "-m", "--deselect", "--ignore", "--co", "--lf", "--last-failed")
+
+
+def _has(command, text):
+    if command != WHOLE_SUITE:
+        return command in text
+    for line in text.replace("\\\n", " ").splitlines():
+        words = line.split()
+        if "pytest" in words:
+            args = words[words.index("pytest") + 1:]
+            if "tools/tests" in args and not any(a.startswith(SELECTS) for a in args):
+                return True
+    return False
+
+
 def problems(series, release, checks):
     """What is wrong with the three workflows (parsed documents), as a list of sentences; [] when every check runs in both rounds."""
     out = []
@@ -101,10 +119,10 @@ def problems(series, release, checks):
     for name, doc in (("series.yml", series), ("release.yml", release)):
         for job_name, job in doc["jobs"].items():
             text = _runs(job)
-            for command in sorted(c for c in check_commands if c in text):
+            for command in sorted(c for c in check_commands if _has(c, text)):
                 out.append("%s: job %s runs %r itself: a check goes in checks.yml, called by both rounds" % (name, job_name, command))
             for hit in SHAPE.findall(text):
-                if not any(c in text for c in check_commands):
+                if not any(_has(c, text) for c in check_commands):
                     out.append("%s: job %s runs %r, a check by its shape: it goes in checks.yml" % (name, job_name, hit.strip().lstrip("/")))
     if set(series["jobs"]) != {"checks", "gate"}:
         out.append("series.yml has the jobs %s; it is the call of checks.yml and the gate, nothing else" % sorted(series["jobs"]))
@@ -152,7 +170,7 @@ def problems(series, release, checks):
     for job_name, commands in CHECK_COMMANDS.items():
         text = _runs(checks["jobs"].get(job_name) or {})
         for command in commands:
-            if command not in text:
+            if not _has(command, text):
                 out.append("checks.yml, job %s: the command %r is missing" % (job_name, command))
     return out
 
@@ -165,6 +183,14 @@ def _real():
 def test_every_check_runs_in_the_round_before_the_merge_and_in_the_candidate():
     series, release, checks = _real()
     assert problems(series, release, checks) == []
+
+
+def test_the_whole_suite_is_recognised_with_options_and_nothing_less_is():
+    for run in ("python -m pytest -q tools/tests", "python -m pytest -q -n 4 tools/tests", "pytest -rs tools/tests -n 4"):
+        assert _has(WHOLE_SUITE, run), run
+    for run in ("", "python -m pytest -q tools/tests/test_churn.py", "python -m pytest -q -k churn tools/tests",
+                "python -m pytest -q --deselect=tools/tests/test_churn.py tools/tests", "python -m pytest -q --ignore tools/x tools/tests"):
+        assert not _has(WHOLE_SUITE, run), run
 
 
 def test_the_candidate_s_plan_and_checks_jobs_hold_no_test_script():
