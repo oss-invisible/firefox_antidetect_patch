@@ -137,7 +137,7 @@ index 784cb675a30d1552276f5f2f7a9aae0cd2cc36b3..8c9e4d5ea658bf564fe3412c3a410a03
  include("/ipc/chromium/chromium-config.mozbuild")
  
 diff --git a/dom/xslt/xslt/txEXSLTFunctions.cpp b/dom/xslt/xslt/txEXSLTFunctions.cpp
-index ba2f3c2e6022c7dc4c15b331a3f0ee5eadc6b550..2979289176a064412b9d94615122b526f990d2bb 100644
+index ba2f3c2e6022c7dc4c15b331a3f0ee5eadc6b550..1b3aa9ce1557f3d2812a50e6167589818dff08a7 100644
 --- a/dom/xslt/xslt/txEXSLTFunctions.cpp
 +++ b/dom/xslt/xslt/txEXSLTFunctions.cpp
 @@ -28,6 +28,8 @@
@@ -149,15 +149,7 @@ index ba2f3c2e6022c7dc4c15b331a3f0ee5eadc6b550..2979289176a064412b9d94615122b526
  using namespace mozilla;
  using namespace mozilla::dom;
  
-@@ -583,6 +585,7 @@ nsresult txEXSLTFunctionCall::evaluate(txIEvalContext* aContext,
-       PRExplodedTime prtime;
-       Document* sourceDoc = getSourceDocument(aContext);
-       NS_ENSURE_STATE(sourceDoc);
-+      StealthTimeDocumentScope stealthTimeDocument(sourceDoc);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
- 
-       PRTimeParamFn timezone =
-           sourceDoc->ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC)
-@@ -596,7 +599,7 @@ nsresult txEXSLTFunctionCall::evaluate(txIEvalContext* aContext,
+@@ -596,7 +598,7 @@ nsresult txEXSLTFunctionCall::evaluate(txIEvalContext* aContext,
                      RTPCallerType::ResistFingerprinting) *
                      PR_USEC_PER_SEC
                : PR_Now();

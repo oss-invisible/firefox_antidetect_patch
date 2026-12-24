@@ -543,7 +543,7 @@ index 2d53f5deee9d2dbaf55f6e4fbf4ba4ff2f97f1b8..d59eb3c5cfeecf0e515737bdaa79d825
    // TODO: When mUpgradeProtocolCallback is not null, we should allow HTTP/3 for
    // connect-udp.
 diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
-index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e8fce50e4 100644
+index fcdca35d5913029424d9de82fdbb2bb9022a8a3f..765359e3f04a8efb331a6c2ec7e0fbea5ea9d2e9 100644
 --- a/netwerk/protocol/http/HttpConnectionUDP.cpp
 +++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
 @@ -34,6 +34,7 @@
@@ -554,7 +554,7 @@ index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e
  #include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
  namespace mozilla {
  namespace net {
-@@ -311,6 +312,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
+@@ -310,6 +311,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
      mSocket->MarkAsTRRServiceChannel();
    }
  

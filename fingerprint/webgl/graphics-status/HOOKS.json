@@ -47,16 +47,6 @@
  },
  {
   "file": "widget/gtk/GfxInfo.cpp",
-  "function": "void GfxInfo::GetData() {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (gfx::StealthFillGtkGfxInfoWithoutHost(mTestType, mGlxTestError, mAdapterRAM, mIsWayland, mIsXWayland)) return;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
-  "test": "gtest:StealthGfxFeatureStatus.TheHostIsNotProbedWhileDeclared",
-  "anchor": "`GfxInfoBase::GetData();` in GfxInfo::GetData",
-  "why": "Mozilla's FireGLXTestProcess and GfxInfoBase::GetData run in both cases, so it cannot be the first statement; everything after it reads the glxtest result of the host, so a wrapper of the function would let the host be read first"
- },
- {
-  "file": "widget/gtk/GfxInfo.cpp",
   "function": "bool GfxInfo::FireGLXTestProcess() {",
   "kind": "add",
   "form": "guard",
