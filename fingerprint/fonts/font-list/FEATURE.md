@@ -31,6 +31,20 @@ applies; `FC_EMBEDDED_BITMAP` and `FC_AUTOHINT` are what `FcDefaultSubstitute` g
 manifest's own file and face index: `StealthIsBundleFontFile` accepts only a path the manifest lists, at an index it lists for
 it, the font is made from that path with no fontconfig lookup, and any other path never becomes a host font.
 
+## Names in other languages and the weight of a face
+
+The manifest declares each family by its English name. The names a face has in other languages are read from its name
+table by Mozilla's `InitOtherFamilyNames`, which Firefox starts `gfx.font_loader.delay` after startup: a retail that has
+been running answers to them at the first read. The core sets that delay to 0, so they are there when the list is built,
+with no line of ours in the engine. The manifest therefore carries no name record of its own and the generator takes no
+family and no name from DirectWrite: with the delay at 0 the names and faces a retail resolves resolve here. A retail
+with the same pref loses some of its own `Sitka` and `Segoe UI Variable` names, so the reference of a test is a retail
+that has been running, waited for on a condition and never on a time.
+
+One value of a face does come from DirectWrite, through `scripts/windows-font-source.json`: the weight of a static face
+is `IDWriteFont::GetWeight`, which Firefox on Windows reads, not `OS/2.usWeightClass` (Candara Light is 300 to
+DirectWrite and 400 in its OS/2 table).
+
 ## The font prefs of Windows
 
 The per language-group font prefs a Linux build reads are those of the Windows retail build: `all.js` includes, at the end of
