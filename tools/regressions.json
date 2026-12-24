@@ -2296,5 +2296,38 @@
   "fix": "oss-invisible/firefox_antidetect_patch@03e0a0702684c522963631a8acdb834fb376621d",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
+ },
+ {
+  "test": "node:juggler/tests/a_closed_window_leaves_no_breach_list_behind.test.mjs#twenty windows that closed left one listener, one reading of the list and no instance",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in the engine's JavaScript and the same on both systems",
+  "defect": "every window that closed left its own copy of the breach list, about 0.4 MB, in the parent process, so the memory of a session grew with every page opened and closed",
+  "fix": "oss-invisible/firefox_antidetect_patch@a9b69fca08df304042d20c5e30f82c0a14b35757",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "node:juggler/tests/a_page_that_answers_late_is_not_a_lost_input.test.mjs#a mouse event the page answers late is handled: nothing ends its wait before 30 s",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in the engine's JavaScript and the same on both systems",
+  "defect": "a mouse event that a busy page answered after 5 seconds was reported to the client as lost, although the page had received it",
+  "fix": "oss-invisible/firefox_antidetect_patch@a9b69fca08df304042d20c5e30f82c0a14b35757",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "node:juggler/tests/a_client_navigation_stops_the_pages_navigation_in_flight.test.mjs#1 the navigation of the page is stopped, and then the client loads",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in the engine's JavaScript and the same on both systems",
+  "defect": "a navigation asked by the client while the page's own navigation was in flight failed with NS_BINDING_ABORTED: the tab changed process under the client's load, which died",
+  "fix": "oss-invisible/firefox_antidetect_patch@fb97e4f85d1c43a9baf695aa70dcf1fbdb1ed50e",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
+  "added": "2026-12-24"
  }
 ]
