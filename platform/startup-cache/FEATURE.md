@@ -2,7 +2,7 @@
 
 Category: other
 Prefs: none read directly
-Test: node:juggler/tests/startup_cache_write_keeps_its_priority.test.mjs
+Test: static:build/stealth_check_sources.py
 
 ## What it does
 
@@ -25,6 +25,6 @@ than 4.5 s and the writes take 0.7-2 s. Mozilla has the same change in Firefox
 
 ## Test
 
-`node:juggler/tests/startup_cache_write_keeps_its_priority.test.mjs`: the
-default in the header is `false` (red with the tag's `true`), and no call in
-`StartupCache.cpp` asks for `true`.
+`static:build/stealth_check_sources.py`, rule 6 (run by checks.yml, with
+`--self-test`): the default in the header is `false` (red with the tag's
+`true`), and no call in `StartupCache.cpp` asks for `true`.
