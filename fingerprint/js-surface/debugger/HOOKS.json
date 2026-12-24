@@ -40,8 +40,8 @@
   "form": "anchor",
   "line": "  if (!invisibleDebuggee_)  // STEALTH-HOOK(fingerprint/js-surface/debugger)",
   "test": "gtest:StealthDebugger.RemovingTheDebuggeeLeavesNothingInEitherMode",
-  "anchor": "",
-  "why": "",
+  "anchor": "globalDebuggersVector.erase(",
+  "why": "an unbraced prefix skips Mozilla's two erase lines for a stealth debuggee and leaves them as Mozilla wrote them: there is no function to guard or wrap",
   "exception": "removeDebuggeeGlobal: the erase of a Mozilla statement is skipped for a stealth debuggee (it never kept an entry; findDebuggerInVector asserts p != end); the unbraced prefix keeps Mozilla's two erase lines intact",
   "pm": "approvato"
  },
