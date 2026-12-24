@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthMediaDeclaration.cpp\"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)",
-  "test": ""
+  "test": "gtest:StealthMediaDeclaration.SupportsAsyncAnswersFromTheDeclaration"
  },
  {
   "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",

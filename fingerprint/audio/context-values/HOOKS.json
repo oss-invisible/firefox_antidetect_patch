@@ -39,7 +39,7 @@
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthAudioContextValues.cpp\"]  # STEALTH-HOOK(fingerprint/audio/context-values)",
-  "test": ""
+  "test": "gtest:StealthAudioOutput.TheOutputDeviceHasTheDeclaredChannels"
  },
  {
   "file": "dom/media/gtest/moz.build",
@@ -47,6 +47,6 @@
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthAudioOutputLatency.cpp\"]  # STEALTH-HOOK(fingerprint/audio/context-values)",
-  "test": ""
+  "test": "gtest:StealthAudioOutput.AStartedStreamHasTheDeclaredLatency"
  }
 ]

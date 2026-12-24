@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthBundledCodecs.cpp\"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
-  "test": ""
+  "test": "gtest:StealthBundledCodecs.FfvpxDecodesH264AndAac"
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
