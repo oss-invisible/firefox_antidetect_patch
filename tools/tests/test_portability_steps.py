@@ -9,10 +9,12 @@ import engine
 from engine import ROOT
 
 WORKFLOW = ROOT / ".github" / "workflows" / "checks.yml"
-CANDIDATE = "contains(github.workflow_ref, '/release.yml@')"
+# Every check of its job runs after a red one (scripts/ci/test_workflow_steps_bind.py): the `if` asks only for what the step reads.
+AFTER_A_RED = "!cancelled() && steps.packages.outcome == 'success'"
+CANDIDATE = "${{ %s && contains(github.workflow_ref, '/release.yml@') }}" % AFTER_A_RED
 # (job, command, the condition the step has)
 STEPS = [("rules", "python tools/engine.py deferred", CANDIDATE),
-         ("rules", "python tools/engine.py check", None),
+         ("rules", "python tools/engine.py check", "${{ %s }}" % AFTER_A_RED),
          ("port-dry", 'python tools/engine.py port-dry --source "$RUNNER_TEMP/port-dry.git"', None)]
 
 
