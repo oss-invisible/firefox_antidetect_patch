@@ -21,7 +21,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract();  // STEALTH-HOOK(fingerprint/canvas/color-profile)",
-  "test": "gtest:StealthColorProfile.TheEngineIgnoresTheDisplayProfilePref"
+  "test": "gtest:StealthColorProfile.TheEngineIgnoresTheDisplayProfilePref",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51178205972"
  },
  {
   "file": "gfx/thebes/moz.build",

@@ -14,6 +14,7 @@
   "form": "anchor",
   "line": "  if (mozilla::gfx::StealthGfxDeclaredStatus(this, aFeature, aFailureId, aStatus)) return NS_OK;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
   "test": "gtest:StealthGfxFeatureStatus.EveryLiveFeatureAnswersFromTheDeclaration",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936",
   "anchor": "Mozilla's `if (IsFeatureRetired(aFeature)) { ... return NS_ERROR_INVALID_ARG; }`, the first statement of GetFeatureStatus",
   "why": "a guard at the top would answer for a retired feature, which Mozilla's own check must still refuse; a wrapper would run after Mozilla has read the blocklist and the driver data, which the declared machine must not read"
  },
@@ -23,7 +24,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (mozilla::gfx::StealthGfxSuggestedDriverVersion(aVersion)) return NS_OK;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
-  "test": "gtest:StealthGfxFeatureStatus.NoSuggestedDriverVersionWhileDeclared"
+  "test": "gtest:StealthGfxFeatureStatus.NoSuggestedDriverVersionWhileDeclared",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936"
  },
  {
   "file": "widget/GfxInfoBase.cpp",
@@ -31,7 +33,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (mozilla::gfx::StealthGfxDeclarationActive()) return;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
-  "test": "gtest:StealthGfxFeatureStatus.TheDownloadedBlocklistLeavesTheProfileAlone"
+  "test": "gtest:StealthGfxFeatureStatus.TheDownloadedBlocklistLeavesTheProfileAlone",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936"
  },
  {
   "file": "widget/gtk/GfxInfo.cpp",
@@ -61,7 +64,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (gfx::StealthNoHostGLProbe()) return false;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
-  "test": "gtest:StealthGfxFeatureStatus.TheHostIsNotProbedWhileDeclared"
+  "test": "gtest:StealthGfxFeatureStatus.TheHostIsNotProbedWhileDeclared",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936"
  },
  {
   "file": "widget/gtk/moz.build",
