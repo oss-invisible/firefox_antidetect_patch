@@ -2292,5 +2292,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@c46e2ad445376ad06c351a6299ddb023571287fe",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-24"
+ },
+ {
+  "test": "tools/tests/test_xpcshell_manifest_of_ours_in_another_feature.py::test_a_manifest_of_ours_is_read_from_another_feature",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the xpcshell runner read a manifest of ours only beside its test: a folder of the tree spread over two features ran with Mozilla's manifest, without our preferences and head",
+  "fix": "oss-invisible/firefox_antidetect_patch@eac1282978deac596dbcb247e11f27d4760d0f07",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
  }
 ]
