@@ -2,12 +2,8 @@
  "modified": [
   "modules/libpref/init/StaticPrefList.yaml"
  ],
- "added": {
-  "netwerk/test/unit/test_stealth_system_proxy_is_off.js": "100644"
- },
- "sha256": {
-  "netwerk/test/unit/test_stealth_system_proxy_is_off.js": "b28663828a3e190f2a62816f2728d4ca78d9a8817efaca550a6e5d5bf53d8a54"
- },
+ "added": {},
+ "sha256": {},
  "inventory": [
   {
    "file": "modules/libpref/init/StaticPrefList.yaml",

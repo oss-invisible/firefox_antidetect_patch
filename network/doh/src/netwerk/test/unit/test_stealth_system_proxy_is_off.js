@@ -7,6 +7,9 @@
 // With 5 the proxy service creates the system settings object (on Windows: the WinINet Internet Settings key and its watcher) and asks
 // it for every channel. Here the object is a mock that counts: at the default, the service neither creates it nor asks it.
 
+const { NetUtil } = ChromeUtils.importESModule(
+  "resource://gre/modules/NetUtil.sys.mjs"
+);
 const { MockRegistrar } = ChromeUtils.importESModule(
   "resource://testing-common/MockRegistrar.sys.mjs"
 );

@@ -212,6 +212,17 @@ APT_INSTALL = re.compile(r"\bapt(-get)?\b[^\n|;&]*\binstall\b")
 APT_UPDATE = re.compile(r"\bapt(-get)?\b[^\n|;&]*\bupdate\b")
 
 
+_NETWORK = re.compile(r"\bapt(-get)?\b[^|;&]*\b(update|install|download)\b|\bpip\b[^|;&]*\b(download|install)\b|\bcurl\b|\bwget\b")
+_LIMITED = re.compile(r"(^|\|\| )(limited [0-9]+ |timeout )|--max-time|--print-uris")
+
+
+def unlimited_fetches(run: str) -> list:
+    """The lines of a step that read the network with no time limit of their own. e78 lettura 6: `apt-get download`, under apt's own timeouts only,
+    printed nothing for 19 minutes and the job died at its limit with no package and no address in the log."""
+    lines = [line.strip() for line in run.replace("\\\n", " ").splitlines()]
+    return [s for s in lines if not s.startswith(("#", "echo ")) and _NETWORK.search(s) and not _LIMITED.search(s)]
+
+
 def ci03_problems(docs: dict, scope: dict = CI03_SCOPE) -> list:
     """Every place in the jobs of `scope` where a leg reads a mirror, as "<file> / <job>: <what>": a `pip install` (or download, wheel, uv pip) without --no-index
     and --find-links, a pip job that does not need a call of py-deps.yml and download its wheelhouse, an `apt-get install` without --no-download, an `apt-get update`
@@ -962,8 +973,13 @@ def _cases() -> list:
     out.append(("linux-deps.yml: a root may be a name a package of the repository provides, the entry is per release of the image (not per build), "
                 "the closure is downloaded 8 at a time and every package of it is checked",
                 "Provides: (.*, )?$e" in deps_run and 'RELEASE="${ImageVersion%%.*}"' in deps_run and "$ImageVersion-$SHA" not in deps_run
-                and "Reverse Provides:" in deps_run and "not by one package" in deps_run and "xargs -n 20 -P 8 apt-get download -qq -o Acquire::Retries=5" in deps_run and "of the closure was not downloaded" in deps_run and "MB in $((T1 - T0)) s" in deps_run
+                and "Reverse Provides:" in deps_run and "not by one package" in deps_run and 'xargs -n 4 -P 8 bash "$RUNNER_TEMP/linux-deps-fetch.sh"' in deps_run and "of the closure was not downloaded" in deps_run and "MB in $((T1 - T0)) s" in deps_run
                 and load("linux-deps.yml")["jobs"]["debs"]["timeout-minutes"] == 20))
+    mute = unlimited_fetches(deps_run)
+    out.append(("linux-deps.yml: every command of it that reads the network has a time limit (%s)" % ("; ".join(mute) or "all of them"),
+                not mute and "--speed-time" in deps_run and "--max-time" in deps_run and "Not downloaded, package and address" in deps_run))
+    old_fetch = '( cd /tmp/linux-deps && echo "$REAL" | xargs -n 20 -P 8 apt-get download -qq -o Acquire::Retries=5 )\nsudo apt-get update -qq'
+    out.append(("linux-deps.yml: red on the download and the update with no time limit", len(unlimited_fetches(old_fetch)) == 2))
     out.append(("linux-deps.yml: the archive is read only when the entry of this image and list is missing",
                 all(st.get("if") == "steps.restore.outputs.cache-hit != 'true'" for st in deps_steps
                     if "apt-get" in str(st.get("run", "")) or str(st.get("uses", "")).startswith("actions/cache/save"))))

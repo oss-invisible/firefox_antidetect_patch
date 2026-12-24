@@ -516,10 +516,11 @@ TEST(StealthConnectTarget, ASpeculativeTunnelToANameIsHeldForTheLookupAndRepeate
   EXPECT_STREQ(ci->Origin(), "origin.test");
 }
 
-// A lookup that fails answers the speculative connection with the error (the guard lets it drop) and settles nothing.
+// A lookup that fails on a road with no name form answers the speculative connection with the error (the guard lets it drop) and settles
+// nothing.
 TEST(StealthConnectTarget, ASpeculativeTunnelWhoseLookupFailsIsAnsweredWithTheError)
 {
-  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "0=http,address,v4"_ns);
   Kit k;
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("http"), "hidden.onion");
   int resumed = 0;
@@ -750,13 +751,13 @@ TEST(StealthConnectTarget, ATransactionTheManagerRefusesIsClosedAndTheOthersAreN
 // connections after, so S1, T, S2 came back as T, S1, S2, and the first assertion fails there with "T,S1,S2" where "S1,T,S2" is expected;
 // the socket thread of Mozilla runs the events in the order they came, and a speculative connection that reached the guard first made its
 // connection first. The state is set to "resolving" as the guard does when the lookup runs, with no lookup and no network. The controls: a
-// failed lookup answers all three, in the same order, with its error (the transaction is closed, the speculative connections are given
-// it), and the list is empty after. Context 0 has an HTTP road in network.trr.stealth.roads: a connection with no road is the direct line,
+// failed lookup on a road with no name form answers all three, in the same order, with its error (the transaction is closed, the
+// speculative connections are given it), and the list is empty after. Context 0 has an HTTP road in network.trr.stealth.roads: a connection with no road is the direct line,
 // which holds nothing.
 TEST(StealthConnectTarget, TheEndOfTheLookupResumesWhatWaitsInTheOrderItReachedTheGuard)
 {
   Kit k;
-  PrefGuard roads("network.trr.stealth.roads", "0=http,name,address,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "0=http,address,v4"_ns);
   for (nsresult lookup : {NS_OK, NS_ERROR_UNKNOWN_HOST}) {
     nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
     ci->StealthConnectLiteralOf().mState = StealthConnectState::kResolving;
@@ -3064,11 +3065,12 @@ TEST(StealthConnectTarget, AResumedTransactionOfAFailedLookupIsNotHeldAgainAndNo
   });
 }
 
-// The control: a road that sends an address has nothing to send when the lookup has no answer, so it closes what waits, with the error of
-// the lookup, and settles nothing. Green on the old code and on the new: it keeps the limit of the road that sends an address.
+// The control: a road that sends only an address has nothing to send when the lookup has no answer, so it closes what waits, with the error
+// of the lookup, and settles nothing. An HTTP road that also sends the name goes on by name instead (StealthConnectFinish): what waits is
+// resumed and the connection info is settled with no literal.
 TEST(StealthConnectTarget, ALookupThatFailsOnARoadThatSendsAnAddressStillClosesWhatWaits)
 {
-  for (const char* roads : {"0=http,name,address,v4", "0=http,name,address,v4,v6:2001:db8::1"}) {
+  for (const char* roads : {"0=http,address,v4", "0=http,address,v4,v6:2001:db8::1"}) {
     PrefGuard guard("network.trr.stealth.roads", nsDependentCString(roads));
     Kit k;
     nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
@@ -3088,6 +3090,19 @@ TEST(StealthConnectTarget, ALookupThatFailsOnARoadThatSendsAnAddressStillClosesW
     EXPECT_TRUE(ci->StealthConnectLiteralOf().mHost.IsEmpty()) << roads;
     EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty()) << roads;
   }
+  PrefGuard guard("network.trr.stealth.roads", "0=http,name,address,v4"_ns);
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RefPtr<Waiter> waiter = new Waiter();
+  StealthConnectHold(ci->StealthConnectLiteralOf(), waiter);
+
+  FinishWith(ci, NS_ERROR_UNKNOWN_HOST);
+
+  EXPECT_EQ(waiter->mResumed, 1);
+  EXPECT_EQ(waiter->mClosed, 0);
+  EXPECT_EQ(ci->StealthConnectLiteralOf().mState, StealthConnectState::kDone);
+  EXPECT_TRUE(ci->StealthConnectLiteralOf().mHost.IsEmpty());
+  EXPECT_TRUE(ci->StealthConnectLiteralOf().mHeld.IsEmpty());
 }
 
 // A speculative connection on a road that sends the name is held for the lookup as a transaction is: behind such a proxy every connection,
