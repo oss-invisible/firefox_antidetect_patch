@@ -155,7 +155,7 @@ test('the connect wrapper takes the fact of the exit, fails without touching the
   assert.match(fn, /StealthConnectError\(aAddr, aTarget, !aExitHasIPv6\)/);
   // A destination behind a SOCKS proxy gets the error as the SOCKS layer of Mozilla sets a rejection by its proxy
   // (PR_UNKNOWN_ERROR, the real error in the OS error); any other target gets it as the code of the call.
-  assert.match(fn, /if \(aTarget == StealthConnectTarget::kBehindSocksProxy\) \{(?:\s*\/\/[^\n]*)*\s+PR_SetError\(PR_UNKNOWN_ERROR, error\);\s+\} else \{\s+PR_SetError\(error, 0\);\s+\}\s+return PR_FAILURE;/);
+  assert.match(fn, /if \(aTarget == StealthConnectTarget::kBehindSocksProxy\) \{(?:\s*\/\/[^\n]*\n)*\s+PR_SetError\(PR_UNKNOWN_ERROR, error\);\s+\} else \{\s+PR_SetError\(error, 0\);\s+\}\s+return PR_FAILURE;/);
   const socks = read('netwerk/socket/nsSOCKSIOLayer.cpp');
   assert.match(body(socks, 'void nsSOCKSSocketInfo::HandshakeFinished(PRErrorCode err) {'), /PR_SetError\(PR_UNKNOWN_ERROR, err\);/);
   // The transport reads it from the OS error, on the very condition that makes the target kBehindSocksProxy.

@@ -197,7 +197,7 @@
   ".github/workflows/py-deps.yml": "51fd57186315747ab6a362cd033497a4dd58a076151e68d4c97d8c2e0f7967db",
   ".github/workflows/release-closed.yml": "6525d92031c43e236d98a0578ecb20ce3f8250c89b09afae7ac2b6baea4bbbfa",
   ".github/workflows/release.yml": "006f273827e871deeb9a545ec82e2507dc94571c0b78de459fc9035bad8d09d8",
-  ".github/workflows/republish.yml": "36cc4b69af566f819a1c407e3077c173d95c7191b0cf1891232b6cd943920212",
+  ".github/workflows/republish.yml": "ac1dc1cf2f9ff644987d44c433c0ea47409e23026409e846dcbaddece3317c99",
   ".github/workflows/verify-assets.yml": "e5ebfbc20425834417b61b4c5930042d7bee17e0be5e024c63ebf444b90d1c2a",
   ".github/workflows/xpcshell.yml": "bad2d33d8119966b07415ddf112da0b25171054a6affe9da0566d3e85074066d",
   "scripts/check_release_naming.py": "8a96f150d10f2ddf91030f431791c40a2f7106e3417ecc3eb4c9c912cf8ed15e",

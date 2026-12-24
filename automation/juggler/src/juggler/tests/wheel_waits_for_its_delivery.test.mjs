@@ -19,7 +19,7 @@ const source = fs.readFileSync(path.join(JUGGLER, 'protocol/PageHandler.js'), 'u
 const strip = text => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
 function methodText(name) {
-  const at = source.search(new RegExp('^  ' + name.replace(/[[\]'.]/g, '\\$&') + '\\(', 'm'));
+  const at = source.search(new RegExp('^  ' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\(', 'm'));
   assert.ok(at >= 0, name + ' is a method of PageHandler');
   const open = source.indexOf('{', source.indexOf(')', at));
   let depth = 0;

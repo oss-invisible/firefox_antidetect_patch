@@ -64,7 +64,7 @@ test('a lookup and its cancellation resolve with the same flags', () => {
 
 test(`${PREF} is declared once, as a thread-safe static string`, () => {
   const yaml = read('modules/libpref/init/StealthPrefList.yaml');
-  assert.match(yaml, new RegExp(`- name: ${PREF.replace(/\./g, '\\.')}\\n  type: DataMutexString\\n  value: ""\\n  mirror: always\\n`));
+  assert.match(yaml, new RegExp(`- name: ${PREF.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n  type: DataMutexString\\n  value: ""\\n  mirror: always\\n`));
   for (const file of [
     'modules/libpref/init/StealthPrefs.js',
     'modules/libpref/init/StaticPrefList.yaml',
