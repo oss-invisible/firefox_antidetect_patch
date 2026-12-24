@@ -1,0 +1,86 @@
+# A probe, never merged: the engine's Linux gtests on the binary a release run already built (run 51549227523), whose own gtest job was
+# skipped because its packages job died on a mirror. The same steps as release.yml's gtest-linux; the Ubuntu packages are the repository an
+# earlier run of the same list made (no mirror is read).
+name: probe-gtest-linux
+on:
+  push:
+    branches: ['probe/gtest-linux-l6']
+permissions:
+  contents: read
+  actions: read
+env:
+  BUILD_RUN: '51549227523'
+  DEPS_RUN: '51547633250'
+jobs:
+  gtest-linux:
+    name: gtest-linux-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: The series (this repository, this commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: .series, fetch-depth: 1 }
+      - name: The Linux packages (an earlier run's linux-deps-gtest, no mirror)
+        timeout-minutes: 10
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: linux-deps-gtest, path: /tmp/linux-deps, run-id: '${{ env.DEPS_RUN }}', github-token: '${{ github.token }}' }
+      - name: A display
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          set -euo pipefail
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The leg's dist/bin with its gtest libxul
+        timeout-minutes: 20
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: gtest-bin-linux-x86_64, path: gtest-run, run-id: '${{ env.BUILD_RUN }}', github-token: '${{ github.token }}' }
+      - name: Core's main (the matcher of the known Mozilla defects)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: .core-main
+          fetch-depth: 1
+          sparse-checkout: |
+            scripts/ci_mozilla_defects.py
+            scripts/ci_crash_record.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: The series' list of known Mozilla defects, on main
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: main
+          path: .defects-main
+          fetch-depth: 1
+          sparse-checkout: /tools/mozilla-defects.json
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Engine gtests
+        timeout-minutes: 90
+        env:
+          GTEST_FILTER_INPUT: 'Idwr.*:IdwrLibm.*:IdwrLibmXul.*:Intl_Locale_StealthSystemLocales.*:StealthAcceptLanguageOfALoadWithNoContext.*:StealthAudioOutput.*:StealthBirthOrder.*:StealthBranding.*:StealthBundleDWrite.*:StealthBundleFTFace.*:StealthBundleFileCache.*:StealthBundleHooks.*:StealthBundledCodecs.*:StealthBundledCollection.*:StealthCallerObject.*:StealthChromeOffset.*:StealthClickCount.*:StealthClientToWindowMargin.*:StealthColorProfile.*:StealthConnectTarget.*:StealthContainerLanguage.*:StealthContainerTimezone.*:StealthCoreOwnedDisplay.*:StealthDWriteVerticalRule.*:StealthDebugger.*:StealthDeclaredFrameWin.*:StealthDeclaredNetwork.*:StealthDeclaredScreen.*:StealthDesignFont.*:StealthDiskCapacity.*:StealthDocumentLanguage.*:StealthDragGesture.*:StealthExclusivePort.*:StealthExitReflex.*:StealthFallbackNames.*:StealthFcBundleFonts.*:StealthFcDeclaredFamilies.*:StealthFcDeclaredOptions.*:StealthFcDescriptor.*:StealthFcEmptyConfig.*:StealthFcFontList.*:StealthFontList.*:StealthFontListHooks.*:StealthFontMetrics.*:StealthFullscreen.*:StealthGLMultisample.*:StealthGLSampleCounts.*:StealthGfxFeatureStatus.*:StealthGlyphCoverage.*:StealthGzipHeader.*:StealthHandshakeDonePriority.*:StealthHardwareConcurrency.*:StealthHtmlClipboard.*:StealthHttp3Socks.*:StealthIceResolverContext.*:StealthInputEventBirth.*:StealthInterpolatorNoise.*:StealthJugglerBodyTee.*:StealthJugglerCoalesce.*:StealthJugglerEventId.*:StealthJugglerFrameName.*:StealthJugglerMouseAck.*:StealthJugglerPoint.*:StealthJugglerRollup.*:StealthKeyBirthScope.*:StealthLanguageChange.*:StealthLastMouseMove.*:StealthMediaDeclaration.*:StealthMediaEnumeration.*:StealthMouseEventCopy.*:StealthMouseEventIPC.*:StealthNrSocketBirth.*:StealthNsProxyInfoKinds.*:StealthOrientationLock.*:StealthOwnBinaries.*:StealthPasswordCharacter.*:StealthPcProxyConfig.*:StealthPcUdpProxyKinds.*:StealthPcUdpRoadDeclared.*:StealthPlayReadyNames.*:StealthPopupSizing.*:StealthPrefSanitize.*:StealthPresentationTimes.*:StealthProxyAuthRetry.*:StealthProxyName.*:StealthRoute.*:StealthScaleDeclaration.*:StealthScreenToReal.*:StealthScriptCache.*:StealthSessionUdpProxy.*:StealthSilentCubeb.*:StealthSocksUdpLayer.*:StealthSocksUdpPool.*:StealthSoftwareVsync.*:StealthSpeechVoices.*:StealthStackFrames.*:StealthSyntheticBoldFont.*:StealthSyntheticBoldRule.*:StealthTRRWarm.*:StealthTabletMode.*:StealthTcpProxyRoad.*:StealthTextQuality.*:StealthTimezone.*:StealthTtcFace.*:StealthTunnelCost.*:StealthTunnelSpeculation.*:StealthUdpProxyBirth.*:StealthWebGLLimits.*:StealthWebGLParams.*:StealthWebGLPersona.*:StealthWebGPUAdapter.*:StealthWebGPUBundledVulkan.*:StealthWebGPUDeclaration.*:StealthWebGPUExternalTexture.*:StealthWholeMillisecondDelay.*:StealthWindowGeometry.*:StealthWindowInputDesktop.*:StealthWindowsVersion.*:StealthWindowsVersionGrammar.*:TestStealthDocShellDefaults.*:TestStealthFileDriveURL.*:TestStealthLateRequest.*:TestStealthLinkClickAfter.*:TestStealthLoadIdentifier.*:TestStealthLookupLoadInfo.*:TestStealthRequestTRRMode.*:TestStealthSessionClosed.*:TestStealthSessionResolver.*:TestStealthTRRContext.*'
+        run: |
+          tar -C gtest-run -xf gtest-run/gtest-bin.tar
+          if [ ! -f .defects-main/tools/mozilla-defects.json ]; then
+            mkdir -p .defects-main/tools
+            echo '[]' > .defects-main/tools/mozilla-defects.json
+          fi
+          mkdir -p gtest-cores
+          sudo sysctl -q -w kernel.core_pattern="$PWD/gtest-cores/core.%e.%p.%t"
+          xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python3 .series/platform/ci/src/scripts/ci/gtest_run.py --root gtest-run --reports gtest-reports --cores gtest-cores --upstream .series/UPSTREAM.json --defects-checker .core-main/scripts/ci_mozilla_defects.py --defects .defects-main/tools/mozilla-defects.json --crash-record .core-main/scripts/ci_crash_record.py --gtest-suites .series/tools/gtest-suites.json
+      - name: What each suite did
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: gtest-reports-linux-x86_64
+          path: gtest-reports/
+          if-no-files-found: error
+          retention-days: 14
