@@ -6,3 +6,5 @@
 
 SOURCES += ["StealthFullscreenGtk.cpp"]
 SOURCES += ["StealthFrameGtk.cpp"]
+# nsWindow.h includes it.
+EXPORTS += ["StealthGtkWindow.h"]

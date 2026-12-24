@@ -53,7 +53,7 @@ function sendStandalonePingText({ dropHooks = false } = {}) {
   const end = text.indexOf('\n}\n', start);
   let fn = text.slice(start, end + 3);
   if (dropHooks) {
-    fn = fn.split('\n').filter(l => !/StealthPingsender\.attach/.test(l)).join('\n');
+    fn = fn.split('\n').filter(l => !/^\s*stealthAttachRoute\(/.test(l)).join('\n');
   }
   return fn;
 }
@@ -121,7 +121,7 @@ function world({ env, dropHooks } = {}) {
   modules.appConstants = { AppConstants: { MOZ_APP_NAME: 'firefox', platform: 'win' } };
   modules.pingsender = moduleFunction(read(OWN_FILE), ctx)(resolve);
   // Mozilla's function, with our module where TelemetrySend imports it.
-  globals.StealthPingsender = modules.pingsender;
+  globals.stealthAttachRoute = modules.pingsender.attachRoute;
   const standalone = vm.runInContext(
     `(function () {\n${sendStandalonePingText({ dropHooks }).replace(/^export /, '')}\nreturn sendStandalonePing;\n})`, ctx)();
   // The module that the task imports sendStandalonePing from (and, before the

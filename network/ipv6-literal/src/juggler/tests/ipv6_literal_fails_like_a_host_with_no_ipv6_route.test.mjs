@@ -283,7 +283,7 @@ test('the fact of the exit is read by one file, from the roads of the registry a
   assert.match(impl, /getenv\("STEALTHFOX_WEBRTC_NETWORK"\)/);
   assert.match(impl, /#ifdef MOZ_WEBRTC\n#  include "transport\/nr_stealth_network\.h"\n#endif/);
   // A context with an entry of its own with a proxy type in the roads (the "*" entry is not its own) takes the families of that entry, any other the launch.
-  const fact = body(impl, 'bool StealthExitHasIPv6(uint32_t aUserContextId,');
+  const fact = body(impl, 'bool StealthExitHasIPv6ForTests(uint32_t aUserContextId,');
   // The "*" entry and an entry with no kind of proxy are not a context's own road: one helper answers only for an own entry with a kind.
   const own = body(impl, 'Maybe<StealthRoad> StealthOwnProxyRoad(const Maybe<StealthRoad>& aRoad,');
   assert.match(own, /if \(aRoad && aOwnEntry && aRoad->mProxy != StealthRouteProxy::kNone\) \{\s+return aRoad;\s+\}\s+return Nothing\(\);/);
@@ -295,10 +295,11 @@ test('the fact of the exit is read by one file, from the roads of the registry a
   assert.equal((impl.match(/StealthRoad(From|Of)\(/g) || []).length, 2);
   assert.doesNotMatch(impl, /StealthOwnProxyRoad\(\s*StealthRoad(From|Of)\(/);
   // The facts of the families call it: the value of the roads and the launch's answer, or the declared roads and the launch's own fact.
-  assert.match(fact, /StealthOwnProxyRoadOf\(aUserContextId, &aRoads\);\s+return road \? road->mV6 : aLaunchHasIPv6;/);
-  assert.match(body(impl, 'bool StealthContextHasIPv6(uint32_t aUserContextId) {'), /StealthOwnProxyRoadOf\(aUserContextId, nullptr\);\s+return road \? road->mV6 : StealthLaunchExitHasIPv6\(\);/);
-  assert.match(body(impl, 'bool StealthExitHasIPv4(uint32_t aUserContextId,'), /StealthOwnProxyRoadOf\(aUserContextId, &aRoads\);\s+return road \? road->mV4 : aLaunchHasIPv4;/);
-  assert.match(body(impl, 'bool StealthContextHasIPv4(uint32_t aUserContextId) {'), /StealthOwnProxyRoadOf\(aUserContextId, nullptr\);\s+return road \? road->mV4 : StealthLaunchExitHasIPv4\(\);/);
+  assert.match(body(impl, 'bool StealthFamilyOfContext(const Maybe<StealthRoad>& aRoad,'), /return aRoad \? \(\*aRoad\)\.\*aFamily : aLaunchHas;/);
+  assert.match(fact, /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, &aRoads\),\s+&StealthRoad::mV6, aLaunchHasIPv6\);/);
+  assert.match(body(impl, 'bool StealthContextHasIPv6(uint32_t aUserContextId) {'), /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, nullptr\),\s+&StealthRoad::mV6, StealthLaunchExitHasIPv6\(\)\);/);
+  assert.match(body(impl, 'bool StealthExitHasIPv4ForTests(uint32_t aUserContextId,'), /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, &aRoads\),\s+&StealthRoad::mV4, aLaunchHasIPv4\);/);
+  assert.match(body(impl, 'bool StealthContextHasIPv4(uint32_t aUserContextId) {'), /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, nullptr\),\s+&StealthRoad::mV4, StealthLaunchExitHasIPv4\(\)\);/);
   // The pref: the one registry of the roads, in the file of ours, with the prefix the socket process follows.
   const yaml = read('modules/libpref/init/StealthPrefList.yaml');
   assert.match(yaml, /- name: network\.trr\.stealth\.roads\n  type: DataMutexString\n  value: ""\n  mirror: always\n/);

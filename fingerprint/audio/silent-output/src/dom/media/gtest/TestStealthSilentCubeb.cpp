@@ -213,7 +213,7 @@ TEST(StealthSilentCubeb, OnlyTheFirstStreamStartsLate)
   cubeb* context = StealthSilentCubebContext();
   Preferences::SetInt(kLow, 200);
   Preferences::SetInt(kHigh, 200);
-  StealthSilentCubebResetStartDelay();
+  StealthSilentCubebResetStartDelayForTests();
   Heard heard;
   cubeb_stream* stream = Open(context, &heard);
   ASSERT_TRUE(stream);
@@ -246,7 +246,7 @@ TEST(StealthSilentCubeb, AStopDuringTheFirstStartDoesNotWaitForIt)
   // Longer than any run of the test: only the stop can end the wait.
   Preferences::SetInt(kLow, 600000);
   Preferences::SetInt(kHigh, 600000);
-  StealthSilentCubebResetStartDelay();
+  StealthSilentCubebResetStartDelayForTests();
   Heard heard;
   cubeb_stream* stream = Open(context, &heard);
   ASSERT_TRUE(stream);

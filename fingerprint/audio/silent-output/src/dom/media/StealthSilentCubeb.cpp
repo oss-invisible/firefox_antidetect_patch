@@ -318,7 +318,7 @@ cubeb_ops const kSilentOps = {
 
 }  // namespace
 
-void StealthSilentCubebResetStartDelay() { sStarted = false; }
+void StealthSilentCubebResetStartDelayForTests() { sStarted = false; }
 
 cubeb* StealthSilentCubebContext() {
   cubeb* context = nullptr;

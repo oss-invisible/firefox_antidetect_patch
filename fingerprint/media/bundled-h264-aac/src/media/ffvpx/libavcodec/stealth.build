@@ -20,6 +20,7 @@ if (CONFIG['OS_TARGET'] == 'Linux' and CONFIG['TARGET_CPU'] == 'x86_64'
         'aactab.c',
         'cabac.c',
         'cbrt_data.c',
+        'cbrt_tablegen_common.c',
         'h2645_parse.c',
         'h2645_sei.c',
         'h2645_vui.c',

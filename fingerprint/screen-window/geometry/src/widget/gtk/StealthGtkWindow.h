@@ -32,7 +32,8 @@ struct StealthGtkWindow {
   static void StealthUnmaximize(nsWindow* aSelf, GtkWindow* aWindow);
   static bool StealthMaximizeWithoutWM(nsWindow* aSelf, bool aMaximize);
   static void StealthDeferredSizeMode(nsWindow* aSelf, bool aMove);
-  static bool StealthPersistClientBounds(const nsWindow* aSelf);
+  static bool StealthPersistClientBounds(const nsWindow* aSelf,
+                                         bool aMozillaAnswer);
   static bool StealthMakeFullScreenWithoutWM(nsWindow* aSelf, bool aFullScreen);
 };
 

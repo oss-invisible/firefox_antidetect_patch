@@ -218,6 +218,28 @@ index 64522b8f7027475bb60db72be7fa35570dc3cab6..9a2c768d589b8969e03076c8ef96fe5d
  
    /**
     * When set, force all requests to use an HTTP CONNECT tunnel
+diff --git a/netwerk/base/nsIUDPSocket.idl b/netwerk/base/nsIUDPSocket.idl
+index 72270777e8eb7f2089a17d49bf0d285747f48518..2f470eb522978781ccef8686e14f7bfd16822385 100644
+--- a/netwerk/base/nsIUDPSocket.idl
++++ b/netwerk/base/nsIUDPSocket.idl
+@@ -27,6 +27,8 @@ native NetAddr(mozilla::net::NetAddr);
+ [ref] native Uint8TArrayRef(FallibleTArray<uint8_t>);
+ [ref] native const_OriginAttributesRef(const mozilla::OriginAttributes);
+ 
++interface nsIProxyInfo;  // STEALTH-HOOK(network/proxy-udp)
++
+ /**
+  * nsIUDPSocket
+  *
+@@ -129,6 +131,8 @@ interface nsIUDPSocket : nsISupports
+      */
+     [noscript] void connect([const] in NetAddrPtr aAddr);
+ 
++    [noscript] void setSocksProxy(in nsIProxyInfo aProxyInfo);  // STEALTH-HOOK(network/proxy-udp)
++
+     /**
+      * Returns the local address of this UDP socket
+      */
 diff --git a/netwerk/base/nsUDPSocket.cpp b/netwerk/base/nsUDPSocket.cpp
 index f052d8afa22e136bb85ce10d02de6c732dd26cc8..4ad868a3b76f46c41bc0d624c82de118b631e74a 100644
 --- a/netwerk/base/nsUDPSocket.cpp
@@ -257,27 +279,19 @@ index f052d8afa22e136bb85ce10d02de6c732dd26cc8..4ad868a3b76f46c41bc0d624c82de118
  }
  
 diff --git a/netwerk/base/nsUDPSocket.h b/netwerk/base/nsUDPSocket.h
-index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..8f865d50e4df0da02c19d0dfeaff0461c0a93789 100644
+index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..f4bd8c57d4de939a36db4fff5b2c292d3235c0ca 100644
 --- a/netwerk/base/nsUDPSocket.h
 +++ b/netwerk/base/nsUDPSocket.h
-@@ -11,6 +11,7 @@
- #include "nsASocketHandler.h"
- #include "nsCycleCollectionParticipant.h"
- #include "nsIOutputStream.h"
-+#include "nsIProxyInfo.h"  // STEALTH-HOOK(network/proxy-udp)
+@@ -14,6 +14,8 @@
  #include "nsIUDPSocket.h"
  #include "nsSocketTransportService2.h"
  
-@@ -26,6 +27,8 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
-   NS_DECL_THREADSAFE_ISUPPORTS
-   NS_DECL_NSIUDPSOCKET
- 
-+  nsresult SetSocksProxy(nsIProxyInfo* aProxyInfo);  // STEALTH-HOOK(network/proxy-udp)
++#include "nsIProxyInfo.h"  // STEALTH-HOOK(network/proxy-udp)
 +
-   // nsASocketHandler methods:
-   virtual void OnSocketReady(PRFileDesc* fd, int16_t outFlags) override;
-   virtual void OnSocketDetached(PRFileDesc* fd) override;
-@@ -80,6 +83,7 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
+ //-----------------------------------------------------------------------------
+ 
+ namespace mozilla {
+@@ -80,6 +82,7 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
    RefPtr<nsSocketTransportService> mSts;
  
    uint64_t mByteReadCount{0};
@@ -308,7 +322,7 @@ index 1be5e5cd6d0a090463cd1788a5997011e81dabe5..52fc0b10b0458256ea4c9c120d1c67d2
    RefPtr<AltSvcMapping> mapping;
    if ((http2Allowed || http3Allowed) &&
 diff --git a/netwerk/ipc/PSocketProcess.ipdl b/netwerk/ipc/PSocketProcess.ipdl
-index 6ac1b2cde50a3482216b9130872c4186cbff27e9..ae8adb71d2b587e08de6d1cf0d673b31f9c18581 100644
+index 6ac1b2cde50a3482216b9130872c4186cbff27e9..1c755121e0e39cc742c8589f9c856100118fae78 100644
 --- a/netwerk/ipc/PSocketProcess.ipdl
 +++ b/netwerk/ipc/PSocketProcess.ipdl
 @@ -129,6 +129,7 @@ parent:
@@ -319,13 +333,12 @@ index 6ac1b2cde50a3482216b9130872c4186cbff27e9..ae8adb71d2b587e08de6d1cf0d673b31
    async StealthProxyLookupOrigin(OriginAttributes? aOriginAttributes);  // STEALTH-HOOK(network/doh)
  
    async ExcludeHttp2OrHttp3(HttpConnectionInfoCloneArgs aArgs);
-@@ -192,6 +193,9 @@ child:
+@@ -192,6 +193,8 @@ child:
    async PNativeDNSResolverOverride();
    async NotifyObserver(nsCString aTopic, nsString aData);
  
 +  async StealthWarmSocksUdp(nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass);  // STEALTH-HOOK(network/proxy-udp)
 +  async StealthDeclareUdpRoad(bool aForContext, uint32_t aUserContextId, uint8_t aState, uint8_t aKind, nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass) returns (bool aKept);  // STEALTH-HOOK(network/proxy-udp)
-+
    async GetSocketData()
      returns (SocketDataArgs data);
    async GetDNSCacheEntries()
@@ -378,16 +391,15 @@ index 58dd366d0a053cb451a58713ba2f1c8fca440eca..d13c075443faeca4c8f868b1af658c90
    return socketChild->SendPProxyConfigLookupConstructor(
        child, aURI, aProxyResolveFlags, aIsTRRServiceChannel);
 diff --git a/netwerk/ipc/SocketProcessChild.h b/netwerk/ipc/SocketProcessChild.h
-index 026db9b3016a0eb0f8fbbd6298ad6dc88156eaa5..7ead8f481931267e9f45fa01ea2420c947ce70fb 100644
+index 026db9b3016a0eb0f8fbbd6298ad6dc88156eaa5..92b3afaf1807d6e472d776747a3143ee0d203f84 100644
 --- a/netwerk/ipc/SocketProcessChild.h
 +++ b/netwerk/ipc/SocketProcessChild.h
-@@ -128,6 +128,9 @@ class SocketProcessChild final : public PSocketProcessChild {
+@@ -128,6 +128,8 @@ class SocketProcessChild final : public PSocketProcessChild {
    mozilla::ipc::IPCResult RecvNotifyObserver(const nsACString& aTopic,
                                               const nsAString& aData);
  
 +  mozilla::ipc::IPCResult RecvStealthWarmSocksUdp(const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass);  // STEALTH-HOOK(network/proxy-udp)
 +  mozilla::ipc::IPCResult RecvStealthDeclareUdpRoad(const bool& aForContext, const uint32_t& aUserContextId, const uint8_t& aState, const uint8_t& aKind, const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass, StealthDeclareUdpRoadResolver&& aResolve);  // STEALTH-HOOK(network/proxy-udp)
-+
    mozilla::ipc::IPCResult RecvGetSocketData(GetSocketDataResolver&& aResolve);
    mozilla::ipc::IPCResult RecvGetDNSCacheEntries(
        GetDNSCacheEntriesResolver&& aResolve);
@@ -660,7 +672,7 @@ index e5ed9ceac0e287d3dfc33b2bf4eb4f48a75c0b04..ff7704be29dcc23b8c4ca94585e9b6ca
  # nsAppRunner.cpp and ProfileReset.cpp cannot be built in unified mode because
  # they pull in OS X system headers.
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 2f36edbe3c9a6dc02e5f2c91306e34d0f60ea621..2077c74a6fb0941b699a0d6c5591469af8443fda 100644
+index 7fd72b3fc8597edefb500616f46a227ab807d32a..24acd5b67be1ac6290c8d6781eb9bd51be6e861e 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
 @@ -359,6 +359,7 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
@@ -677,5 +689,5 @@ index 2f36edbe3c9a6dc02e5f2c91306e34d0f60ea621..2077c74a6fb0941b699a0d6c5591469a
  
 +    StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
      mozilla::gfx::StealthOnUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
- 
      // Now that preferences are loaded the profile service may be able to
+     // determine the correct startup profile.

@@ -189,6 +189,8 @@ void StealthGtkWindow::StealthDeferredSizeMode(nsWindow* aSelf, bool aMove) {
 // and not zero: ConvertWindowSize and SavePersistentAttributes then run as
 // they do on Windows, and SizeShell no longer adds the margin to a size that
 // already has it.
-bool StealthGtkWindow::StealthPersistClientBounds(const nsWindow* aSelf) {
-  return !widget::StealthGtkHasDeclaredFrame(const_cast<nsWindow*>(aSelf));
+bool StealthGtkWindow::StealthPersistClientBounds(const nsWindow* aSelf,
+                                                  bool aMozillaAnswer) {
+  return aMozillaAnswer &&
+         !widget::StealthGtkHasDeclaredFrame(const_cast<nsWindow*>(aSelf));
 }

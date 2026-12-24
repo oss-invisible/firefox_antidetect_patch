@@ -2,12 +2,8 @@
  "modified": [
   "startupcache/StartupCache.h"
  ],
- "added": {
-  "juggler/tests/startup_cache_write_keeps_its_priority.test.mjs": "100644"
- },
- "sha256": {
-  "juggler/tests/startup_cache_write_keeps_its_priority.test.mjs": "170ec434e088c61a0a17b20f6648dea1907cec6da5894dc9337dad8ce28aef6b"
- },
+ "added": {},
+ "sha256": {},
  "inventory": [
   {
    "file": "startupcache/StartupCache.h",

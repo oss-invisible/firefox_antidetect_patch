@@ -60,7 +60,7 @@ bool StealthUseNsprForSocksUdp(nsHttpConnectionInfo* aConnInfo, bool aMozilla);
 bool StealthSocksProxyIsHttp3Capable(nsIProxyInfo* aProxyInfo, bool aMozilla);
 
 // HttpConnectionUDP::InitCommon: a connection that is not inside a tunnel and goes by a SOCKS5 proxy gives its UDP socket that proxy
-// (nsUDPSocket::SetSocksProxy: the layer is put on the socket when it is opened). True = the socket refused it: the connection fails.
+// (nsIUDPSocket.setSocksProxy: the layer is put on the socket when it is opened). True = the socket refused it: the connection fails.
 bool StealthSocksProxyOfUdpSocketFailed(nsHttpConnectionInfo* aConnInfo, nsIUDPSocket* aSocket, bool aIsInTunnel);
 
 }  // namespace mozilla::net

@@ -19,7 +19,7 @@
 // between the two declared ends (zoom.stealth.audio.start_delay_{min,max}_ms).
 
 // Makes the next stream to start the first of the process again. For tests.
-void StealthSilentCubebResetStartDelay();
+void StealthSilentCubebResetStartDelayForTests();
 
 // A context of the silent backend; cubeb_destroy frees it.
 cubeb* StealthSilentCubebContext();

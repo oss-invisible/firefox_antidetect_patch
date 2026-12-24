@@ -74,25 +74,25 @@
   "function": "import {",
   "kind": "add",
   "form": "registration",
-  "line": "import * as StealthUpdate from \"resource://gre/modules/StealthUpdate.sys.mjs\"; // STEALTH-HOOK(stillborn/updater)",
-  "test": "node:juggler/tests/updater_refuses_what_follows_the_check.test.mjs#a download of an update is refused after Mozilla's null check, no update still throws"
+  "line": "import { StealthNoneOffered, refusesDownload as stealthRefusesDownload } from \"resource://gre/modules/StealthUpdate.sys.mjs\"; // STEALTH-HOOK(stillborn/updater)",
+  "test": ""
  },
  {
   "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
   "function": "export class UpdateService {",
   "kind": "add",
   "form": "anchor",
-  "line": "    if (StealthUpdate.refusesDownload()) return Ci.nsIApplicationUpdateService.DOWNLOAD_FAILURE_GENERIC;  // STEALTH-HOOK(stillborn/updater)",
-  "test": "node:juggler/tests/updater_refuses_what_follows_the_check.test.mjs#a download of an update is refused after Mozilla's null check, no update still throws",
-  "anchor": "if (!update) { throw Components.Exception(\"\", Cr.NS_ERROR_NULL_POINTER); } (at the top of #downloadUpdate)",
-  "why": "the only statement between the head of the function and the hook reads the parameter and returns nothing the hook sets (G10, verified in the design); for a null update refusesDownload is false and the throw happens as before"
+  "line": "    if (stealthRefusesDownload()) return Ci.nsIApplicationUpdateService.DOWNLOAD_FAILURE_GENERIC;  // STEALTH-HOOK(stillborn/updater)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
   "function": "export class CheckerService {",
   "kind": "rewrite",
-  "form": "unknown",
-  "line": "      updates = StealthUpdate.StealthNoneOffered(this.#parseUpdates(request)); // STEALTH-HOOK(stillborn/updater)",
+  "form": "wrap-expression",
+  "line": "      updates = StealthNoneOffered(this.#parseUpdates(request)); // STEALTH-HOOK(stillborn/updater)",
   "removed": "      updates = this.#parseUpdates(request);",
   "test": ""
  },

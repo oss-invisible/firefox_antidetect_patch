@@ -38,13 +38,17 @@
 #include "gfxFT2FontBase.h"
 #include "gfxFont.h"
 #include "gfxFontEntry.h"
+#include "gfxHarfBuzzShaper.h"
 #include "gfxPlatform.h"
 #include "gfxPlatformFontList.h"
 #include "gfxRect.h"
 #include "harfbuzz/hb-ot.h"
 #include "harfbuzz/hb.h"
+#include "mozilla/Atomics.h"
 #include "mozilla/FontPropertyTypes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/RWLock.h"
+#include "mozilla/RecursiveMutex.h"
 #include "mozilla/ScopeExit.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/StealthGlyphCoverage.h"
@@ -56,6 +60,8 @@
 #include "nsIInputStream.h"
 #include "nsMathUtils.h"
 #include "nsNetUtil.h"
+#include "prinrval.h"
+#include "prthread.h"
 #include "nsStreamUtils.h"
 #include "nsString.h"
 #include "nsThreadUtils.h"
@@ -156,6 +162,32 @@ class StealthFontMetrics : public ::testing::Test {
   RestoreStealthFontMetricsStock mRestore;
   RefPtr<FontData> mData;
 };
+
+// The two members the lock order tests need, reached by member pointer so that
+// no line of Mozilla's headers changes.
+struct StealthEntryPeek : gfxFontEntry {
+  static uint16_t& Upem(gfxFontEntry& aEntry) {
+    return aEntry.*(&StealthEntryPeek::mUnitsPerEm);
+  }
+};
+struct StealthShaperPeek : gfxHarfBuzzShaper {
+  static mozilla::RecursiveMutex& Mutex(gfxHarfBuzzShaper& aShaper) {
+    return aShaper.*(&StealthShaperPeek::mMutex);
+  }
+};
+
+// Waits for aDone. The deadline only turns a deadlock into a failure: on a
+// correct engine the condition always comes true, on a wrong lock order never.
+template <typename F>
+bool StealthWaitFor(F&& aDone) {
+  for (int i = 0; i < 3000; ++i) {
+    if (aDone()) {
+      return true;
+    }
+    PR_Sleep(PR_MillisecondsToInterval(10));
+  }
+  return false;
+}
 
 }  // namespace
 
@@ -573,4 +605,92 @@ TEST_F(StealthFontMetrics, ManifestVerticalMetricsAreTheFaceTables)
     }
   }
   EXPECT_GT(compared, 0u);
+}
+
+// F298, first inversion. Mozilla's order is font entry mLock, then the FreeType
+// face (gfxFT2FontEntryBase::GetGlyph); our design advance was read with the
+// face held. This thread holds the face and asks another one for an advance:
+// the other must have finished what takes mLock (seen on unitsPerEm, reset here
+// so that the read has to write it again) BEFORE it asks for the face, and then
+// finish with the face while this thread holds mLock. On the old order it asks
+// for the face first and unitsPerEm stays unread.
+TEST_F(StealthFontMetrics, AnAdvanceTakesTheEntryLockBeforeTheFace)
+{
+  DeclareEngine(5, 0);
+  RefPtr<gfxFont> font = StealthMakeConsolasFont(mData, kStealthConsolasSize);
+  ASSERT_TRUE(font);
+  auto* ft = static_cast<gfxFT2FontBase*>(font.get());
+  gfxFontEntry* entry = font->GetFontEntry();
+  // Builds the design font and loads its advances.
+  ASSERT_GT(ft->GetGlyphWidth(499), 0);
+
+  // Declared before the thread: it is joined first.
+  mozilla::Atomic<bool> done(false);
+  int32_t width = 0;
+  nsCOMPtr<nsIThread> thread;
+  ASSERT_TRUE(NS_SUCCEEDED(
+      NS_NewNamedThread("StealthFontLk", getter_AddRefs(thread))));
+  auto shutdown = mozilla::MakeScopeExit([&] { thread->Shutdown(); });
+
+  ASSERT_TRUE(ft->LockFTFace());
+  {
+    mozilla::AutoWriteLock lock(entry->mLock);
+    StealthEntryPeek::Upem(*entry) = 0;
+  }
+  ASSERT_TRUE(NS_SUCCEEDED(thread->Dispatch(
+      NS_NewRunnableFunction("StealthFontAdvance", [&] {
+        width = ft->GetGlyphWidth(500);
+        done = true;
+      }))));
+  const bool readFirst = StealthWaitFor([&] {
+    mozilla::AutoReadLock lock(entry->mLock);
+    return StealthEntryPeek::Upem(*entry) != 0;
+  });
+  if (!readFirst) {
+    ft->UnlockFTFace();
+    FAIL() << "the advance waits for the face before it has read the font";
+  }
+  {
+    mozilla::AutoWriteLock lock(entry->mLock);
+    ft->UnlockFTFace();
+    EXPECT_TRUE(StealthWaitFor([&] { return bool(done); }))
+        << "the advance takes the entry's mLock with the face held";
+  }
+  ASSERT_TRUE(StealthWaitFor([&] { return bool(done); }));
+  EXPECT_GT(width, 0);
+}
+
+// F298, second inversion. gfxHarfBuzzShaper::ShapeText holds mMutex while it
+// asks for glyph widths, which take gfxFont::mLock; our design advance runs
+// under gfxFont::mLock and must therefore never take mMutex.
+TEST_F(StealthFontMetrics, AnAdvanceDoesNotTakeTheShaperMutex)
+{
+  DeclareEngine(5, 0);
+  RefPtr<gfxFont> font = StealthMakeConsolasFont(mData, kStealthConsolasSize);
+  ASSERT_TRUE(font);
+  auto* ft = static_cast<gfxFT2FontBase*>(font.get());
+  ASSERT_GT(ft->GetGlyphWidth(499), 0);
+  gfxHarfBuzzShaper* shaper = font->GetHarfBuzzShaper();
+  ASSERT_TRUE(shaper);
+
+  // Declared before the thread: it is joined first.
+  mozilla::Atomic<bool> done(false);
+  int32_t width = 0;
+  nsCOMPtr<nsIThread> thread;
+  ASSERT_TRUE(NS_SUCCEEDED(
+      NS_NewNamedThread("StealthFontLk", getter_AddRefs(thread))));
+  auto shutdown = mozilla::MakeScopeExit([&] { thread->Shutdown(); });
+
+  {
+    mozilla::RecursiveMutexAutoLock lock(StealthShaperPeek::Mutex(*shaper));
+    ASSERT_TRUE(NS_SUCCEEDED(thread->Dispatch(
+        NS_NewRunnableFunction("StealthFontAdvance", [&] {
+          width = ft->GetGlyphWidth(500);
+          done = true;
+        }))));
+    EXPECT_TRUE(StealthWaitFor([&] { return bool(done); }))
+        << "the advance takes the shaper's mutex under gfxFont::mLock";
+  }
+  ASSERT_TRUE(StealthWaitFor([&] { return bool(done); }));
+  EXPECT_GT(width, 0);
 }

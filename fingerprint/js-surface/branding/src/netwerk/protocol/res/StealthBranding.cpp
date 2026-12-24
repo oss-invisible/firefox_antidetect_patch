@@ -103,7 +103,7 @@ void StealthBrandingRegisterPackage(const nsACString& aPackage, nsIURI* aBase) {
   sBrandingDir = new nsCString(branding);
 }
 
-bool StealthBrandingRecordedDirectory(nsACString& aDirectory) {
+bool StealthBrandingRecordedDirectoryForTests(nsACString& aDirectory) {
   StaticMutexAutoLock lock(sMutex);
   if (!sBrandingDir) {
     return false;

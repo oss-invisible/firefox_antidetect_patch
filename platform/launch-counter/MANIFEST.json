@@ -5,15 +5,17 @@
  ],
  "added": {
   "browser/components/StealthLaunchCounter.manifest": "100644",
+  "browser/components/StealthLaunchCounter.mozbuild": "100644",
   "browser/components/StealthLaunchCounter.sys.mjs": "100644",
   "browser/components/tests/unit/test_stealth_launch_counter.js": "100644",
   "juggler/tests/the_launch_counter_starts_from_one_category_entry_at_final_ui_startup.test.mjs": "100644"
  },
  "sha256": {
   "browser/components/StealthLaunchCounter.manifest": "57ddfb4567b8ee12ceee987676f467a29909d7ec28c81b22d988fb331e9397e5",
+  "browser/components/StealthLaunchCounter.mozbuild": "b5852bcd15510bbf28422373d6ede1270964e24fbd2965eebb0f3bf8cfbd4f33",
   "browser/components/StealthLaunchCounter.sys.mjs": "d3cf1633440b2e3d695bf5d8f74da9e2f21c35f69f9a591b81cffb5d3d77331e",
   "browser/components/tests/unit/test_stealth_launch_counter.js": "020a039a1f959ef04129944fff7baf2172f85f608d5f86b7268038f2c228f6dd",
-  "juggler/tests/the_launch_counter_starts_from_one_category_entry_at_final_ui_startup.test.mjs": "456d7499d953fcfe2bbaceb3669f9e9965022516862ad6696f1de0e194fab389"
+  "juggler/tests/the_launch_counter_starts_from_one_category_entry_at_final_ui_startup.test.mjs": "38d4e44da026da012000878db91862c9a0fb2651d02b42fa49da8902a7096ffc"
  },
  "inventory": [
   {
@@ -21,7 +23,7 @@
    "category": "build",
    "feature": "anonymous-launch-counter",
    "prefs": [],
-   "added": 2,
+   "added": 1,
    "removed": 0,
    "hunks": 1,
    "inline_logic_lines": 0,
