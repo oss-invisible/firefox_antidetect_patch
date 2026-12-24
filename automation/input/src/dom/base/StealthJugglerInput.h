@@ -255,7 +255,7 @@ NS_IMETHODIMP
 nsDOMWindowUtils::JugglerSendMouseEvent(
     const nsAString& aType, mozilla::dom::Element* aBrowser, float aX,
     float aY, int32_t aButton, int32_t aClickCount, int32_t aModifiers,
-    int32_t aButtons, double aLatency, bool aBeginsDrag,
+    int32_t aButtons, double aBirthMs, bool aBeginsDrag,
     uint32_t* aJugglerEventId) {
   *aJugglerEventId = StealthNextJugglerEventId();
 
@@ -295,9 +295,7 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // (StealthClickCount.h).
   static mozilla::StealthClickCounter sClicks;
   const bool isPress = aType.EqualsLiteral("mousedown");
-  const mozilla::TimeStamp when =
-      mozilla::TimeStamp::Now() -
-      mozilla::TimeDuration::FromMilliseconds(aLatency);
+  const mozilla::TimeStamp when = mozilla::StealthBirthInstant(aBirthMs);
   // A move that stays on its pixel of the screen does not reach the page. The
   // move a release sends to begin the parent's drag session is not the
   // pointer's: the drag loop of Windows needs none, so it is always sent.
@@ -387,10 +385,10 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // Without the hit test a click on such an iframe never reaches it.
   options.mIsAsyncEnabled = true;
 
-  // The id of the event and its birth, aLatency milliseconds before the
-  // dispatch (Stealthfox [B299]): the hooks of SynthesizeMouseEvent take them.
+  // The id of the event and its birth, the instant aBirthMs (Stealthfox
+  // [B299]): the hooks of SynthesizeMouseEvent take them.
   const mozilla::StealthJugglerIdScope idScope(*aJugglerEventId);
-  const mozilla::StealthDeclaredLatencyScope latencyScope(aLatency);
+  const mozilla::StealthDeclaredBirthScope birthScope(aBirthMs);
   auto result = nsContentUtils::SynthesizeMouseEvent(
       presShell, target, aType, refPoint, mouseEventData, options,
       mozilla::dom::Optional<
@@ -419,7 +417,7 @@ nsDOMWindowUtils::JugglerSendWheelEvent(
     mozilla::dom::Element* aBrowser, float aX, float aY, double aDeltaX,
     double aDeltaY, double aDeltaZ, uint32_t aDeltaMode, int32_t aModifiers,
     int32_t aLineOrPageDeltaX, int32_t aLineOrPageDeltaY, uint32_t aOptions,
-    nsISynthesizedEventCallback* aCallback, double aLatency,
+    nsISynthesizedEventCallback* aCallback, double aBirthMs,
     bool* aConsumed) {
   *aConsumed = false;
   RefPtr<mozilla::PresShell> presShell = GetPresShell();
@@ -450,9 +448,9 @@ nsDOMWindowUtils::JugglerSendWheelEvent(
       mozilla::ViewportUtils::VisualToLayout(visualPoint,
                                              presContext->PresShell()),
       offset);
-  // Born aLatency milliseconds before its dispatch (Stealthfox [B299]): the
-  // hook of SendWheelEvent takes it.
-  const mozilla::StealthDeclaredLatencyScope latencyScope(aLatency);
+  // Born at the instant aBirthMs (Stealthfox [B299]): the hook of
+  // SendWheelEvent takes it.
+  const mozilla::StealthDeclaredBirthScope birthScope(aBirthMs);
   return SendWheelEvent(cssPoint.x, cssPoint.y, aDeltaX, aDeltaY, aDeltaZ,
                         aDeltaMode, aModifiers, aLineOrPageDeltaX,
                         aLineOrPageDeltaY, aOptions, aCallback);

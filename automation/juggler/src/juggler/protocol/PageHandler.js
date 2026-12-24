@@ -2777,7 +2777,7 @@ export class PageHandler {
           clickCount,
           modifiers,
           buttons,
-          ticket.tagged ? ticket.latency() : (latency || 0) /* [B299] born this many ms before the dispatch */,
+          ticket.birthToDeclare(latency) /* [B299] born at this instant */,
           beginsDrag
         );
         dropped = !lastEventId && type === 'mousemove';
@@ -2822,7 +2822,7 @@ export class PageHandler {
           clickCount,
           modifiers,
           buttons,
-          latency || 0 /* [B299] born this many ms before the dispatch */
+          ticket.birthBefore(latency) /* [B299] born at this instant */
         );
         return;
       }
@@ -2884,7 +2884,7 @@ export class PageHandler {
             const point = page.inBrowser(px, py);
             try {
               lastEventId = this._sendMouseEvent(win, 'mousemove', page.browser,
-                  point.x, point.y, button, clickCount, modifiers, buttons, latency || 0, false);
+                  point.x, point.y, button, clickCount, modifiers, buttons, ticket.birthBefore(latency), false);
             } catch (e) { /* ignore per-step errors */ }
             // Jittered inter-sample delay: a real human's pointer dt is non-uniform;
             // a fixed stepMs was a behavioral tell. Gaussian around stepMs.
@@ -3057,7 +3057,7 @@ export class PageHandler {
           deltaY /* lineOrPageDeltaY */,
           win.windowUtils.WHEEL_EVENT_ASYNC_ENABLED /* the APZ hit test: an iframe of another process gets the wheel */,
           delivered /* called once the process the event went to has dispatched it */,
-          ticket.tagged ? ticket.latency() : (latency || 0) /* [B301] born this many ms before the dispatch */);
+          ticket.birthToDeclare(latency) /* [B301] born at this instant */);
       }, { muteNotificationsPopup: true });
       if (consumed)
         return {pixels};

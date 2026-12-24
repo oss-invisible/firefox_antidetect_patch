@@ -347,7 +347,7 @@ nsresult StealthConnectLookup::Start(uint32_t aCaps) {
   target.mLookupStart = TimeStamp::Now();
   target.mLookupEnd = TimeStamp();
   target.mWaited.Clear();
-  target.mSpeculationWaited = false;
+  target.mSpeculationsWaited = 0;
   const nsTArray<StealthConnectAsk> asks =
       StealthConnectAsks(aCaps, mCi->GetIPv4Disabled(), mCi->GetIPv6Disabled(), StaticPrefs::network_http_happy_eyeballs_enabled(),
                          StaticPrefs::network_dns_disableIPv6());
@@ -630,12 +630,12 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
   aCi->StealthConnectLiteralOf().mHeld.Clear();
   StealthConnectLiteral& waited = aCi->StealthConnectLiteralOf();
   waited.mWaited.Clear();
-  waited.mSpeculationWaited = false;
+  waited.mSpeculationsWaited = 0;
   for (const StealthConnectHeld& one : held) {
     if (one.mTransaction) {
       waited.mWaited.AppendElement(one.mTransaction.get());
     } else {
-      waited.mSpeculationWaited = true;
+      ++waited.mSpeculationsWaited;
     }
   }
   // A lookup with no answer on a road that tells the proxy the name: the answer was never to be sent (OnLookupComplete leaves it out), so the
@@ -785,18 +785,23 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
   return false;
 }
 
-// The end of the lookup is the connectStart of the first connection opened for a transaction that waited for it (aTrans), or made ahead while
-// a speculative connection waited (aSpeculative): one value, the clock is not read again.
-static void EndTheLookupWhereTheConnectionStarts(StealthConnectLiteral& aTarget, nsAHttpTransaction* aTrans, bool aSpeculative,
-                                                 const TimeStamp& aConnectStart) {
-  const ARefBase* request = static_cast<ARefBase*>(aTrans->QueryHttpTransaction());
-  const bool waited = aSpeculative ? aTarget.mSpeculationWaited : request && aTarget.mWaited.Contains(request);
-  if (!waited || aTarget.mLookupEnd.IsNull() || aConnectStart.IsNull() || aConnectStart < aTarget.mLookupEnd) {
-    return;
+// The connectStart of a connection opened for one who waited for the lookup (aTrans, or a speculative connection that waited where aSpeculative)
+// is the end of that lookup, the moment the connection was decided, as Happy Eyeballs takes it at a user at home
+// (HappyEyeballsConnectionAttempt.cpp:591-592): one value, the clock is not read again. Each one who waited is served once.
+static void StartTheConnectionAtTheEndOfTheLookup(StealthConnectLiteral& aTarget, HttpConnectionBase* aConn, nsAHttpTransaction* aTrans,
+                                                  bool aSpeculative) {
+  bool waited = false;
+  if (aSpeculative) {
+    waited = aTarget.mSpeculationsWaited > 0;
+    if (waited) {
+      --aTarget.mSpeculationsWaited;
+    }
+  } else if (const ARefBase* request = static_cast<ARefBase*>(aTrans->QueryHttpTransaction())) {
+    waited = aTarget.mWaited.RemoveElement(request);
   }
-  aTarget.mLookupEnd = aConnectStart;
-  aTarget.mWaited.Clear();
-  aTarget.mSpeculationWaited = false;
+  if (waited && !aTarget.mLookupEnd.IsNull()) {
+    aConn->SetConnectBootstrapTimings(aTarget.mLookupEnd, TimeStamp(), TimeStamp(), TimeStamp());
+  }
 }
 
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,
@@ -806,7 +811,7 @@ void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTran
   // session is one, and the first of every session and context.
   StealthTunnelCostRecordConnect(aTrans->ConnectionInfo(), connect.connectStart, connect.tcpConnectEnd);
   if (nsHttpConnectionInfo* ci = aTrans->ConnectionInfo()) {
-    EndTheLookupWhereTheConnectionStarts(ci->StealthConnectLiteralOf(), aTrans, !!aNullTrans, connect.connectStart);
+    StartTheConnectionAtTheEndOfTheLookup(ci->StealthConnectLiteralOf(), aConn, aTrans, !!aNullTrans);
   }
   StealthConnectDnsPhase(aConn, aTrans);
 }

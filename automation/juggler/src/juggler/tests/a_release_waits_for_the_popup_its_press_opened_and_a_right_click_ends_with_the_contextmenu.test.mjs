@@ -114,7 +114,7 @@ function handler(code, ids) {
   return {h: object, sent, waits, log, timers, document};
 }
 
-const ticket = {mustWait: () => false, release() {}, tagged: false, latency: () => 0};
+const ticket = {mustWait: () => false, release() {}, tagged: false, birthToDeclare: () => 0, birthBefore: () => 0};
 const event = (type, button = 0) => ({type, x: 10, y: 20, button, clickCount: 1, modifiers: 0, buttons: type === 'mouseup' ? 0 : 1});
 
 test('a right click is a mousedown at the press, then a mouseup and a contextmenu at the release, and each waits for its last event', async () => {

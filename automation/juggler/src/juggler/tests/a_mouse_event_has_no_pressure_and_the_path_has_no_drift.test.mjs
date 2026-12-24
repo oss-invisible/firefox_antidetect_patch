@@ -85,7 +85,7 @@ function handler(humanize) {
   return {h: object, calls};
 }
 
-const ticket = {mustWait: () => false, release() {}, tagged: false, latency: () => 0};
+const ticket = {mustWait: () => false, release() {}, tagged: false, birthToDeclare: () => 0, birthBefore: () => 0};
 const event = (type, buttons) => ({type, x: 50, y: 40, button: 0, clickCount: type === 'mousemove' ? 0 : 1, modifiers: 0, buttons});
 // The door's source is read inside the tests: a tree that lacks it (the parent of a fix, where only the series' files are) still runs the assertions on the calls.
 const doorSource = () => fs.readFileSync(path.join(JUGGLER, '../dom/base/StealthJugglerInput.h'), 'utf8');

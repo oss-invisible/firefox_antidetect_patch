@@ -25,6 +25,7 @@
 #include "nsHttpResponseHead.h"
 #include "nsHttpTransaction.h"
 #include "nsIInterfaceRequestor.h"
+#include "nsISocketTransport.h"
 #include "nsProxyInfo.h"
 #include "nsQueryObject.h"
 
@@ -251,12 +252,10 @@ void StealthTunnelAnswered(nsHttpConnection* aConn, const nsHttpResponseHead& aH
     }
     return;
   }
-  if (NullHttpTransaction* driver = trans->QueryNullTransaction()) {
-    // The connection hands its connect phase to the request that takes it: connectStart is the one it has, only connectEnd is new.
-    const TimeStamp connectStart = driver->Timings().connectStart;
-    if (!connectStart.IsNull()) {
-      aConn->SetConnectBootstrapTimings(connectStart, TimeStamp(), TimeStamp(), now);
-    }
+  if (trans->QueryNullTransaction()) {
+    // The connection hands its connect phase to the request that takes it: connectStart is the one it has, only connectEnd is new, written
+    // as the end of a handshake is (nsHttpConnection::SetEvent).
+    aConn->SetEvent(NS_NET_STATUS_TLS_HANDSHAKE_ENDED);
   }
 }
 

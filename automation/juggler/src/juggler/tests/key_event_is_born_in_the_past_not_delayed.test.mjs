@@ -3,8 +3,9 @@
 // PageAgent._dispatchKeyEvent used to create the KeyboardEvent, wait `latency` ms on a setTimeout of the content
 // process, then hand it to the text input processor. The wait moved the delivery itself: under load the page saw gaps
 // and dwells of the timer, not of the declared timing. Now the key is delivered in the same turn, and the latency is
-// declared to the processor (nsITextInputProcessor.setNextKeyLatency, chrome only) just before the key; the
-// processor stamps the key event with the time it is born with: timeStamp = now - latency. Nothing is added to the
+// declared to the processor as the INSTANT of the birth, on the clock of ChromeUtils.now()
+// (nsITextInputProcessor.setNextKeyBirth, chrome only) just before the key; the processor stamps the key event with
+// that instant: a pause between the two does not move it. Nothing is added to the
 // web-exposed KeyboardEventInit, and no line of Mozilla's is rewritten: the logic lives in StealthInputEventBirth.h.
 //
 // The method is the real one, taken out of PageAgent.js, run against fakes of the frame and the processor; the
@@ -40,7 +41,9 @@ function bodyOf(source, header) {
   throw new Error('unbalanced ' + header);
 }
 
-// The gate of the page's input (juggler/StrokeBirth.js), on a clock that never moves: no stroke is sent here.
+// The gate of the page's input (juggler/StrokeBirth.js), on a clock that never moves (it reads NOW): no stroke is sent
+// here.
+const NOW = 1000;
 const gateScope = {};
 vm.createContext(gateScope);
 vm.runInContext(read('StrokeBirth.js').replace(/^export /gm, '') + '\n;globalThis.__StrokeBirth = StrokeBirth;', gateScope);
@@ -54,7 +57,7 @@ function agent(services = Services) {
   const timers = [];
   const calls = [];
   const tip = {
-    setNextKeyLatency: (...args) => calls.push(['setNextKeyLatency', ...args]),
+    setNextKeyBirth: (...args) => calls.push(['setNextKeyBirth', ...args]),
     keydown: (...args) => calls.push(['keydown', ...args]),
     keyup: (...args) => calls.push(['keyup', ...args]),
     commitCompositionWith: (...args) => calls.push(['commitCompositionWith', ...args]),
@@ -64,7 +67,7 @@ function agent(services = Services) {
   const make = new Function('setTimeout', 'Services', 'return {\n' + TASK_HELPER + ',\n' + methodSource + '\n};');
   const object = make((...args) => { timers.push(args); }, services);
   object._frameTree = {mainFrame: () => frame};
-  const gate = new gateScope.__StrokeBirth({now: () => 0, sleep: () => new Promise(() => {})});
+  const gate = new gateScope.__StrokeBirth({now: () => NOW, sleep: () => new Promise(() => {})});
   object._inputGate = () => gate;
   return {object, timers, calls};
 }
@@ -89,9 +92,9 @@ test('a keydown with a latency: declared, then delivered, in the same task', asy
   assert.deepEqual(calls, [], 'nothing before the task');
   q.runOne();   // one task only: the three calls below are made in it
   // declared, delivered and taken back, and no timer was asked for
-  assert.deepEqual(calls.map(c => c[0]), ['setNextKeyLatency', 'keydown', 'setNextKeyLatency']);
+  assert.deepEqual(calls.map(c => c[0]), ['setNextKeyBirth', 'keydown', 'setNextKeyBirth']);
   assert.deepEqual(calls[2].slice(1), [0], 'taken back after the key');
-  assert.deepEqual(calls[0].slice(1), [40, PAGE], 'the latency the key is born with');
+  assert.deepEqual(calls[0].slice(1), [NOW - 40, PAGE], 'the instant the key is born at');
   assert.equal(calls[1].length, 3, 'keydown(event, flags): its own signature is untouched');
   assert.equal(timers.length, 0);
   assert.equal(q.tasks.length, 0, 'and no second task');
@@ -104,9 +107,9 @@ test('a keyup with a latency: declared, then delivered, in the same task', async
   const sent = object._dispatchKeyEvent({...base, type: 'keyup', latency: 12.5});
   assert.deepEqual(calls, [], 'nothing before the task');
   q.runOne();   // one task only: the three calls below are made in it
-  assert.deepEqual(calls.map(c => c[0]), ['setNextKeyLatency', 'keyup', 'setNextKeyLatency']);
+  assert.deepEqual(calls.map(c => c[0]), ['setNextKeyBirth', 'keyup', 'setNextKeyBirth']);
   assert.deepEqual(calls[2].slice(1), [0]);
-  assert.deepEqual(calls[0].slice(1), [12.5, PAGE]);
+  assert.deepEqual(calls[0].slice(1), [NOW - 12.5, PAGE]);
   assert.equal(calls[1].length, 3, 'keyup(event, flags)');
   assert.equal(timers.length, 0);
   assert.equal(q.tasks.length, 0, 'and no second task');
@@ -119,9 +122,9 @@ test('a keydown with text goes through commitCompositionWith, born in the past t
   const sent = object._dispatchKeyEvent({...base, type: 'keydown', text: 'é', latency: 25});
   assert.deepEqual(calls, [], 'nothing before the task');
   q.runOne();   // one task only: the three calls below are made in it
-  assert.deepEqual(calls.map(c => c[0]), ['setNextKeyLatency', 'commitCompositionWith', 'setNextKeyLatency']);
+  assert.deepEqual(calls.map(c => c[0]), ['setNextKeyBirth', 'commitCompositionWith', 'setNextKeyBirth']);
   assert.deepEqual(calls[2].slice(1), [0]);
-  assert.deepEqual(calls[0].slice(1), [25, PAGE]);
+  assert.deepEqual(calls[0].slice(1), [NOW - 25, PAGE]);
   assert.equal(calls[1][1], 'é');
   assert.equal(calls[1].length, 3, 'commitCompositionWith(text, event)');
   assert.equal(timers.length, 0);
@@ -133,30 +136,30 @@ test('no latency (absent, 0, negative): 0 is declared, the key keeps its constru
   for (const latency of [undefined, 0, -3]) {
     const {object, calls} = agent();
     await object._dispatchKeyEvent({...base, type: 'keydown', latency});
-    assert.deepEqual(calls[0], ['setNextKeyLatency', 0, PAGE]);
+    assert.deepEqual(calls[0], ['setNextKeyBirth', 0, PAGE]);
     assert.equal(calls[1][0], 'keydown');
   }
 });
 
-test('the declared latency is taken back whatever happens: try/finally, setNextKeyLatency(0) last', async () => {
-  assert.match(methodCode, /try \{[\s\S]*\} finally \{\s*tip\.setNextKeyLatency\(0\);\s*\}/);
+test('the declared latency is taken back whatever happens: try/finally, setNextKeyBirth(0) last', async () => {
+  assert.match(methodCode, /try \{[\s\S]*\} finally \{\s*tip\.setNextKeyBirth\(0\);\s*\}/);
   // a throw (keyup with text, unknown type) leaves the processor with no latency declared
   for (const event of [{type: 'keyup', text: 'x', latency: 30}, {type: 'keypress', latency: 30}]) {
     const {object, calls, timers} = agent();
     await assert.rejects(object._dispatchKeyEvent({...base, ...event}));
-    assert.deepEqual(calls.at(-1), ['setNextKeyLatency', 0]);
+    assert.deepEqual(calls.at(-1), ['setNextKeyBirth', 0]);
     assert.equal(timers.length, 0);
   }
   // the processor throws at the key: the latency is still taken back, and the throw reaches the caller
   const {object, calls} = agent();
   const failing = {
-    setNextKeyLatency: (...args) => calls.push(['setNextKeyLatency', ...args]),
+    setNextKeyBirth: (...args) => calls.push(['setNextKeyBirth', ...args]),
     keydown: () => { throw new Error('boom'); },
   };
   object._frameTree = {mainFrame: () => ({textInputProcessor: () => failing, domWindow: () => ({KeyboardEvent: class {}, browsingContext: {top: {id: PAGE}}})})};
-  object._inputGate = () => new gateScope.__StrokeBirth({now: () => 0, sleep: () => new Promise(() => {})});
+  object._inputGate = () => new gateScope.__StrokeBirth({now: () => NOW, sleep: () => new Promise(() => {})});
   await assert.rejects(object._dispatchKeyEvent({...base, type: 'keydown', latency: 30}), /boom/);
-  assert.deepEqual(calls, [['setNextKeyLatency', 30, PAGE], ['setNextKeyLatency', 0]]);
+  assert.deepEqual(calls, [['setNextKeyBirth', NOW - 30, PAGE], ['setNextKeyBirth', 0]]);
 });
 
 test('the only entries that deliver a key open the scope first of all, and nothing else of the processor opens one', () => {
@@ -191,15 +194,15 @@ test('the latency stays the optional protocol field of the three key commands', 
 
 test('the interface gets one method; keydown, keyup and commitCompositionWith keep Mozilla\'s signatures', () => {
   const raw = readTree('dom/interfaces/base/nsITextInputProcessor.idl');
-  assert.match(raw, /^ *void setNextKeyLatency\(in double aLatencyMs, \[optional\] in unsigned long long aPageId\);/m);
+  assert.match(raw, /^ *void setNextKeyBirth\(in double aBirthMs, \[optional\] in unsigned long long aPageId\);/m);
   const flat = strip(raw).replace(/\s+/g, ' ');
   assert.match(flat, /unsigned long keydown\(in Event aKeyboardEvent, \[optional\] in unsigned long aKeyFlags\);/);
   assert.match(flat, /boolean keyup\(in Event aKeyboardEvent, \[optional\] in unsigned long aKeyFlags\);/);
   assert.match(flat, /boolean commitCompositionWith\(in AString aCommitString, \[optional\] in Event aKeyboardEvent, \[optional\] in unsigned long aKeyFlags\);/);
-  assert.doesNotMatch(flat, /aLatencyMs\);.*aLatencyMs\);/, 'one declaration of the latency, not one per method');
+  assert.doesNotMatch(flat, /aBirthMs\);.*aBirthMs\);/, 'one declaration of the birth, not one per method');
 });
 
-test('the processor stamps the copy of the key before it is dispatched, and setNextKeyLatency has one definition, in our file', () => {
+test('the processor stamps the copy of the key before it is dispatched, and setNextKeyBirth has one definition, in our file', () => {
   const cpp = readTree('dom/base/TextInputProcessor.cpp');
   const code = strip(cpp);
   for (const header of ['TextInputProcessor::Keydown(Event* aDOMKeyEvent', 'TextInputProcessor::Keyup(Event* aDOMKeyEvent',
@@ -216,18 +219,19 @@ test('the processor stamps the copy of the key before it is dispatched, and setN
     assert.ok(stamp > body.indexOf('WidgetKeyboardEvent keyEvent(aKeyboardEvent);'), header + ' stamps the copy, never the event it was given');
   }
   // the only definition of the declaring method is in our file: it asserts the chrome caller and stores in the field
-  assert.doesNotMatch(code, /TextInputProcessor::SetNextKeyLatency/);
+  assert.doesNotMatch(code, /TextInputProcessor::SetNextKeyBirth/);
   const own = strip(readTree('dom/base/StealthInputEventBirth.cpp'));
-  assert.equal((own.match(/TextInputProcessor::SetNextKeyLatency\(/g) || []).length, 1);
-  assert.match(own, /StealthSetNextKeyLatency\(mStealthKeyBirth, aLatencyMs, aPageId,\s*nsContentUtils::IsCallerChrome\(\)\)/);
+  assert.equal((own.match(/TextInputProcessor::SetNextKeyBirth\(/g) || []).length, 1);
+  assert.match(own, /StealthSetNextKeyBirth\(mStealthKeyBirth, aBirthMs, aPageId,\s*nsContentUtils::IsCallerChrome\(\)\)/);
   assert.doesNotMatch(code, /setTimeout|NS_NewTimer|NS_DelayedDispatch/);
 });
 
-test('the birth lives in our header: one use, no cap on the latency, nothing for a latency of 0', () => {
+test('the birth lives in our header: one use, an instant and no distance from now, nothing for a birth of 0', () => {
   const header = strip(readTree('dom/base/StealthInputEventBirth.h'));
-  assert.match(header, /aLatencyMs > 0 && std::isfinite\(aLatencyMs\)/);
+  assert.match(header, /std::isfinite\(aBirthMs\) && aBirthMs != 0/);
   assert.doesNotMatch(header, /3600000/, 'a latency of seconds (or an hour) is a birth: no cap');
-  assert.match(header, /aBirth.mLatencyMs = 0;/, 'the declared latency is used once');
+  assert.match(header, /aBirth.mBirthMs = 0;/, 'the declared birth is used once');
+  assert.match(header, /TimeStamp::ProcessCreation\(\) \+\s*TimeDuration::FromMilliseconds\(aBirthMs\)/, 'the instant, on the clock of ChromeUtils.now()');
   assert.match(header, /static void Stamp\(WidgetEventTime& aEvent\)/);
   assert.match(header, /MOZ_RELEASE_ASSERT\(aIsCallerChrome\)/);
 });
@@ -245,11 +249,11 @@ test('the latency is declared for the page: the id of the top-level browsing con
   for (const id of [7, 4294967297]) {
     const {object, calls} = agent();
     object._frameTree = {mainFrame: () => ({
-      textInputProcessor: () => ({setNextKeyLatency: (...args) => calls.push(args), keydown: () => {}}),
+      textInputProcessor: () => ({setNextKeyBirth: (...args) => calls.push(args), keydown: () => {}}),
       domWindow: () => ({KeyboardEvent: class {}, browsingContext: {id: 99, top: {id}}}),
     })};
     await object._dispatchKeyEvent({...base, type: 'keydown', latency: 30});
-    assert.deepEqual(calls, [[30, id], [0]]);
+    assert.deepEqual(calls, [[NOW - 30, id], [0]]);
   }
 });
 
@@ -267,7 +271,7 @@ test('a text inserted with a latency: declared for the page, committed, taken ba
   const sent = object._insertText({text: 'жё', latency: 25});
   assert.deepEqual(calls, [], 'nothing before the task');
   q.runOne();   // one task only
-  assert.deepEqual(calls, [['setNextKeyLatency', 25, PAGE], ['commitCompositionWith', 'жё'], ['setNextKeyLatency', 0]]);
+  assert.deepEqual(calls, [['setNextKeyBirth', NOW - 25, PAGE], ['commitCompositionWith', 'жё'], ['setNextKeyBirth', 0]]);
   assert.equal(timers.length, 0);
   assert.equal(q.tasks.length, 0, 'and no second task');
   await sent;
@@ -277,7 +281,7 @@ test('a text inserted with no latency declares 0', async () => {
   for (const latency of [undefined, 0, -3]) {
     const {object, calls} = inserter();
     await object._insertText({text: 'x', latency});
-    assert.deepEqual(calls[0], ['setNextKeyLatency', 0, PAGE]);
+    assert.deepEqual(calls[0], ['setNextKeyBirth', 0, PAGE]);
   }
 });
 

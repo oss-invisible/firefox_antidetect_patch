@@ -105,7 +105,7 @@ function client() {
       key: (type, key = 'Enter', code = key) => object['Page.dispatchKeyEvent']({type, key, code}),
       mouse: (type, buttons = type === 'mouseup' ? 0 : 1) => object._dispatchMouseEvent(
           {type, x: 1, y: 1, button: 0, clickCount: 1, modifiers: 0, buttons, latency: 0},
-          null, {mustWait: () => false, release: () => {}, tagged: false}, {settle: () => {}}),
+          null, {mustWait: () => false, release: () => {}, tagged: false, birthToDeclare: () => 0, birthBefore: () => 0}, {settle: () => {}}),
     };
   };
   return world;
@@ -229,7 +229,7 @@ test('a page the client opens after the gesture began is one it brought to the f
 test('behind, the text input processor lets a modifier go with no event, and nothing is done for another key', async () => {
   const names = /const MODIFIER_KEYS = new Set\((\[[\s\S]*?\])\);/.exec(agent);
   const calls = [];
-  const tip = {KEY_DONT_DISPATCH_MODIFIER_KEY_EVENT: 16, setNextKeyLatency: () => {},
+  const tip = {KEY_DONT_DISPATCH_MODIFIER_KEY_EVENT: 16, setNextKeyBirth: () => {},
     keyup: (event, flags) => calls.push(['keyup', event.key, flags])};
   const object = new Function('MODIFIER_KEYS', 'Services',
       'return {\n' + TASK_HELPER + ',\n' + methodText(agent, 'async _dispatchKeyEvent(') + '\n};')(
@@ -237,7 +237,7 @@ test('behind, the text input processor lets a modifier go with no event, and not
   class KeyboardEvent { constructor(type, init) { this.key = init.key; } }
   const context = {textInputProcessor: () => tip, domWindow: () => ({KeyboardEvent, browsingContext: {top: {id: 7}}})};
   object._frameTree = {mainFrame: () => context};
-  object._inputGate = () => ({enter: () => ({mustWait: () => false, tagged: false, release: () => {}})});
+  object._inputGate = () => ({enter: () => ({mustWait: () => false, tagged: false, birthToDeclare: () => 0, birthBefore: () => 0, release: () => {}})});
   const release = key => object._dispatchKeyEvent({type: 'keyup', key, code: key, keyCode: 16, location: 0,
     latency: 0, stroke: 's', at: 0, behind: true});
   await release('Shift');

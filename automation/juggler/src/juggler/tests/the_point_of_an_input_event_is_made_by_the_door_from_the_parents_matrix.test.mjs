@@ -98,7 +98,7 @@ function handler(code, {zoom = 1, dpr = 1, humanize = null} = {}) {
   return {h: object, placed, calls, browser};
 }
 
-const ticket = {mustWait: () => false, release() {}, tagged: false, latency: () => 0};
+const ticket = {mustWait: () => false, release() {}, tagged: false, birthToDeclare: () => 0, birthBefore: () => 0};
 const move = (x, y, type = 'mousemove') => ({type, x, y, button: 0, clickCount: type === 'mousemove' ? 0 : 1, modifiers: 0, buttons: type === 'mouseup' ? 0 : 1});
 // A mouse door call is (type, <browser>, x, y, ...).
 const pointOf = call => ({browser: call.args[1], x: call.args[2], y: call.args[3]});

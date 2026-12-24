@@ -1669,20 +1669,9 @@ def test_every_declared_row_of_scripts_ci_ab_intended_imports_json_finds_its_cal
     rows = ab_package.load_intended()
     failing = ["%s %s %s (%s): %s" % (r["os"], r["library"] or "(unversioned)", r["symbol"], r["source"], ab_package.check_row(r)) for r in rows if ab_package.check_row(r)]
     assert not failing, "; ".join(failing)
-    # The exact set the file declares today: the class of the old C++ ABI (our Linux build links like the retail's) and the one font call of the empty fontconfig and the one window call of the declared frame.
-    # Before them: none. The 72's four (FcConfigCreate, FcConfigSetRescanInterval, FcConfigSetCurrent on Linux, IsZoomed on
-    # Windows) are imported by the published firefox-72, so their rows are stale (series run 47691111689); a release that adds a host import adds its row here.
-    assert {(r["os"], r["library"], r["symbol"]) for r in rows} == {("linux", "libstdc++.so.6", "*"), ("linux", "", "FcConfigAppFontAddFile"),
-        ("linux", "libc.so.6", "__isoc99_sscanf@GLIBC_2.7"), ("linux", "libc.so.6", "strncmp@GLIBC_2.2.5"), ("linux", "libm.so.6", "scalbnf@GLIBC_2.2.5"), ("linux", "", "gtk_window_set_gravity")}, rows
-    # no symbol of the three asks for a glibc above what the package already asks for (GLIBC_2.18, in the published package and in the candidate alike)
-    assert all(tuple(map(int, r["symbol"].rsplit("GLIBC_", 1)[1].split("."))) <= (2, 18) for r in rows if "@GLIBC_" in r["symbol"]), rows
-    abi = next(r for r in rows if "runtime" in r)
-    assert abi["floor"] == {"GLIBCXX": "3.4.28", "CXXABI": "1.3.12"}, abi  # the libstdc++ of Debian 11
-    assert sorted((a["library"], a["symbol"]) for a in abi["also"]) == [  # a closed list: a change of it changes this case
-        ("libc.so.6", "__vsnprintf_chk@GLIBC_2.3.4"), ("libc.so.6", "abort@GLIBC_2.2.5"), ("libc.so.6", "bcmp@GLIBC_2.2.5"),
-        ("libc.so.6", "memchr@GLIBC_2.2.5"), ("libc.so.6", "memcmp@GLIBC_2.2.5"), ("libc.so.6", "memmove@GLIBC_2.2.5"), ("libc.so.6", "strlen@GLIBC_2.2.5"),
-        ("libm.so.6", "fma@GLIBC_2.2.5"), ("libpthread.so.0", "__pthread_key_create@GLIBC_2.2.5")], abi
-    assert all(r["why"].strip() for r in rows), rows
+    # The exact set the file declares today: none. A declaration lasts only until the published package has the import, and firefox-78 has all
+    # that were declared against firefox-77 (compare of its Linux package with these rows: intended stale 6). A release that adds a host import adds its row here.
+    assert rows == [], rows
 
 
 TWIN_NEW, TWIN_OLD = "_ZNK5blink7Decimal8toStringEv", "_ZNK5blink7Decimal8toStringB5cxx11Ev"

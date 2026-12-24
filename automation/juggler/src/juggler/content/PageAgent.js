@@ -1011,11 +1011,11 @@ export class PageAgent {
     // its `performance.now()` (born and handed over in one go they were
     // equal, and a tracker that keeps only events from the past dropped
     // them). The born-in-the-past time is set inside the text input
-    // processor (chrome only: setNextKeyLatency, taken by the next key), not
+    // processor (chrome only: setNextKeyBirth, taken by the next key), not
     // by a timer: a timer in this process moved the delivery itself, and
     // under load the page saw gaps and dwells of the timer, not of the
     // declared timing.
-    let born = latency > 0 ? latency : 0;
+    let born = 0;  // the instant of the birth, declared to the engine; 0: none
     // The key takes its place in the order of the page's input, and an event of a stroke is born where the client's
     // plan puts it, however late it reaches here; early, or behind a command that waits, it waits (the one wait of
     // the key, besides the task it is sent in). The ticket is released before the key is handed over, whatever
@@ -1024,8 +1024,7 @@ export class PageAgent {
     try {
       if (ticket.mustWait())
         await ticket.due();
-      if (ticket.tagged)
-        born = ticket.latency();
+      born = ticket.birthToDeclare(latency);
     } finally {
       ticket.release();
     }
@@ -1037,7 +1036,7 @@ export class PageAgent {
       const frame = this._frameTree.mainFrame();
       const tip = frame.textInputProcessor();
       // The page the key is for: its top-level browsing context. The engine keeps one order of births per page, and
-      // this process cannot tell two pages of it apart by itself (setNextKeyLatency, chrome only).
+      // this process cannot tell two pages of it apart by itself (setNextKeyBirth, chrome only).
       const pageId = frame.domWindow().browsingContext.top.id;
       const keyEvent = new (frame.domWindow().KeyboardEvent)("", {
         key,
@@ -1046,18 +1045,18 @@ export class PageAgent {
         repeat,
         keyCode
       });
-      // The latency is declared for the one key below; the finally takes it
+      // The birth is declared for the one key below; the finally takes it
       // back in every case (a throw before the key reaches the processor, an
-      // unknown type), so no later key is born in the past by a latency it was
+      // unknown type), so no later key is born in the past by a birth it was
       // never given. No timer, no await.
       try {
         if (type === 'keydown') {
           if (text && text !== key) {
-            tip.setNextKeyLatency(born, pageId);
+            tip.setNextKeyBirth(born, pageId);
             tip.commitCompositionWith(text, keyEvent);
           } else {
             const flags = 0;
-            tip.setNextKeyLatency(born, pageId);
+            tip.setNextKeyBirth(born, pageId);
             tip.keydown(keyEvent, flags);
           }
         } else if (type === 'keyup') {
@@ -1065,7 +1064,7 @@ export class PageAgent {
             throw new Error(`keyup does not support text option`);
           const flags = 0;
           if (!behind) {
-            tip.setNextKeyLatency(born, pageId);
+            tip.setNextKeyBirth(born, pageId);
             tip.keyup(keyEvent, flags);
           } else if (MODIFIER_KEYS.has(key)) {
             // The page is no longer in front: its processor lets the modifier go, and no event is made.
@@ -1075,7 +1074,7 @@ export class PageAgent {
           throw new Error(`Unknown type ${type}`);
         }
       } finally {
-        tip.setNextKeyLatency(0);
+        tip.setNextKeyBirth(0);
       }
     });
   }
@@ -1242,13 +1241,12 @@ export class PageAgent {
   async _insertText({text, latency, stroke, at}) {
     // The text comes in its place among the keys, never before a key that waits, and is born as a key is: its
     // composition events are born with it.
-    let born = latency > 0 ? latency : 0;
+    let born = 0;  // the instant of the birth, declared to the engine; 0: none
     const ticket = this._inputGate().enter({stroke, at, latency});
     try {
       if (ticket.mustWait())
         await ticket.due();
-      if (ticket.tagged)
-        born = ticket.latency();
+      born = ticket.birthToDeclare(latency);
     } finally {
       ticket.release();
     }
@@ -1258,10 +1256,10 @@ export class PageAgent {
       const tip = frame.textInputProcessor();
       const pageId = frame.domWindow().browsingContext.top.id;
       try {
-        tip.setNextKeyLatency(born, pageId);
+        tip.setNextKeyBirth(born, pageId);
         tip.commitCompositionWith(text);
       } finally {
-        tip.setNextKeyLatency(0);
+        tip.setNextKeyBirth(0);
       }
     });
   }

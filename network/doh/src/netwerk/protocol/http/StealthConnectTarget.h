@@ -147,10 +147,10 @@ struct StealthConnectLiteral {
   // Null when no lookup ran on this object; a clone does not carry them.
   TimeStamp mLookupStart;
   TimeStamp mLookupEnd;
-  // Who waited for that lookup: the transactions, by address (compared, never dereferenced), and whether a speculative connection did. The
-  // first connection opened for one of them moves mLookupEnd to its own connectStart (StealthConnectDnsPhase) and empties this.
+  // Who waited for that lookup: the transactions, by address (compared, never dereferenced), and how many speculative connections did. A
+  // connection opened for one of them has mLookupEnd as its connectStart (StealthConnectDnsPhase), and that one leaves the list.
   nsTArray<const ARefBase*> mWaited;
-  bool mSpeculationWaited = false;
+  uint32_t mSpeculationsWaited = 0;
   // The transactions and the speculative connections held while the lookup runs, every one of them, in the order they reached the guard.
   // The end of the lookup takes the list and gives each its answer, once, in that order: the socket thread of Mozilla runs first what
   // reached it first, and a speculative connection that came before a transaction is not made after it.
@@ -297,10 +297,10 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
 // to the transaction of aTrans, since a tunnel hands it no connect phase.
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans);
 // The same for the hook of SetupConn, which has the connect phase of the connection too (that of aNullTrans where the connection is opened for a
-// null transaction, else aObserved): it records the cost of the tunnel of its SOCKS5 proxy (StealthTunnelCost.h) first. It then ends the
-// lookup where the connection that waited for it starts: at a user at home the transport goes from the one to the other, ours goes through
-// the queue of the manager between the two. A connection with no connectStart, one that started before the lookup ended and one that nothing
-// waited for keep the end of the lookup.
+// null transaction, else aObserved): it records the cost of the tunnel of its SOCKS5 proxy (StealthTunnelCost.h) first. A connection opened
+// for one who waited for the lookup then has the end of the lookup as its connectStart: at a user at home Happy Eyeballs takes it when it
+// decides to connect (HappyEyeballsConnectionAttempt.cpp:591-592), ours reaches its socket only after the queue of the manager. A
+// connection opened for one that did not wait keeps the start of its socket.
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,
                             const TimingStruct& aObserved);
 

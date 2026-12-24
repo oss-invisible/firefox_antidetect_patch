@@ -66,7 +66,7 @@
   "kind": "add",
   "form": "member",
   "line": "  struct { double mBirthMs = 0; uint64_t mPageId = 0; } mStealthKeyBirth;  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": ""
+  "test": "gtest:StealthKeyBirthScope.TheMemberOfTheProcessorHasTheShapeOfTheDeclaration"
  },
  {
   "file": "dom/base/moz.build",
@@ -128,6 +128,6 @@
   "kind": "add",
   "form": "member",
   "line": "  void setNextKeyBirth(in double aBirthMs, [optional] in unsigned long long aPageId);  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": ""
+  "test": "gtest:StealthKeyBirthScope.SetNextKeyBirthOfARealProcessorDeclaresTheNextKeyAndTheScopeTakesIt"
  }
 ]

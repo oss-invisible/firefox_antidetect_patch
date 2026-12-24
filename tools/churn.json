@@ -403,7 +403,7 @@
    ]
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|4366313f97f9",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|bdca2ed5890f",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 1,
@@ -411,7 +411,7 @@
    "which": []
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|355d48d7920d",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|84f05669cee6",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 2,
@@ -2046,7 +2046,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.h|class TextInputProcessor final : public nsITextInputProcessor,|c362306cc51d",
+   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.h|class TextInputProcessor final : public nsITextInputProcessor,|abf716fa0541",
    "folder": "fingerprint/input/event-birth",
    "file": "dom/base/TextInputProcessor.h",
    "hunk": 1,
@@ -2106,7 +2106,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/input/event-birth|dom/interfaces/base/nsITextInputProcessor.idl|interface nsITextInputProcessor : nsISupports|4c77e7144f28",
+   "key": "H|fingerprint/input/event-birth|dom/interfaces/base/nsITextInputProcessor.idl|interface nsITextInputProcessor : nsISupports|beb3eea0dbcd",
    "folder": "fingerprint/input/event-birth",
    "file": "dom/interfaces/base/nsITextInputProcessor.idl",
    "hunk": 1,

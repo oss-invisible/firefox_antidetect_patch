@@ -47,7 +47,7 @@ function page() {
   class KeyboardEvent {}
   object._frameTree = {mainFrame: () => ({
     textInputProcessor: () => ({
-      setNextKeyLatency() {},
+      setNextKeyBirth() {},
       keydown: () => hear('keydown'),
       keyup: () => hear('keyup'),
       commitCompositionWith: text => hear('text:' + text),

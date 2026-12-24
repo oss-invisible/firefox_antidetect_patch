@@ -16,10 +16,10 @@
 //
 //   - the FIRST event of a stroke fixes the anchor: it is born `latency` ms before its delivery, as today;
 //   - the event i is born at anchor + at_i;
-//   - delivered late (birth_i + latency has passed): it goes out at once and declares now - birth_i, so the page reads
+//   - delivered late (birth_i + latency has passed): it goes out at once and declares birth_i, so the page reads
 //     the birth of the plan, the handler comes late and the time the page reads does not;
 //   - delivered early: it waits until birth_i + latency, and is then born at birth_i whatever the timer did (a timer
-//     that came late only moves the handler: the latency is read again when the event is handed over);
+//     that came late only moves the handler: the engine is given the instant birth_i, never a distance from "now");
 //   - an event that would wait more than MAX_EARLY_WAIT_MS (a mistaken `at`) goes out at that deadline, born
 //     `latency` ms before it, so a birth is never left in the future;
 //   - a birth is never in the future, never before the previous birth of the page, and a new stroke never starts
@@ -80,7 +80,7 @@ export class StrokeBirth {
         this._anchor = Math.max(this._now() - systemLatency, this._last) - offset;
       }
       // Never before the previous birth of the page. (Never in the future either: an event that is early waits for
-      // birth + latency in due(), and latency() is never negative.)
+      // birth + latency in due(), and the engine holds a birth to the present.)
       birth = Math.max(this._anchor + offset, this._last);
       this._last = birth;
     }
@@ -138,10 +138,16 @@ class StrokeTicket {
     owner._settled = Math.max(owner._settled, this._birth);
   }
 
-  // The latency to declare to the engine NOW: the event is born at its birth, however long it took to get here.
-  // Never negative: a birth is not in the future. Only for a tagged ticket.
-  latency() {
-    return Math.max(this._owner._now() - this._birth, 0);
+  // The birth to declare to the engine: an instant on the clock of this process (ms since its creation,
+  // ChromeUtils.now()), never a distance from "now", which a pause before the engine reads it would move. The birth
+  // of the plan for a command of a stroke; `latency` before now for any other, 0 (none) with no latency.
+  birthToDeclare(latency) {
+    return this.tagged ? this._birth : this.birthBefore(latency);
+  }
+
+  // The instant `latency` ms before now; 0 (no birth) with no latency.
+  birthBefore(latency) {
+    return latency > 0 ? this._owner._now() - latency : 0;
   }
 
   // The command is past the gate: the next one may pass. Idempotent; the caller calls it in a finally.

@@ -52,7 +52,7 @@ function page(code) {
   const dead = generation => generation !== world.generation;
   const frameOf = generation => {
     const tip = {
-      setNextKeyLatency() { if (dead(generation)) throw new Error('Could not convert JavaScript argument arg 1 [nsITextInputProcessor.setNextKeyLatency]'); },
+      setNextKeyBirth() { if (dead(generation)) throw new Error('Could not convert JavaScript argument arg 1 [nsITextInputProcessor.setNextKeyBirth]'); },
       keydown(event) { world.deliver('keydown', generation, event); },
       keyup(event) { world.deliver('keyup', generation, event); },
       commitCompositionWith() {},

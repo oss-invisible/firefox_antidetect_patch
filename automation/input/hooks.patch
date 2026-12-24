@@ -82,7 +82,7 @@ index 24bd0f5c5a37d74c6199fea58c0d6f537813d90e..e25176704061718872a14a4ddc7f7097
    LastMouseButtonPressInfo mLastPrimaryButtonPressInfo;
    LastMouseButtonPressInfo mLastMiddleButtonPressInfo;
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..dbd419824fff11ab6e9925b16e9315bd220e8e72 100644
+index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..24649741103a65c2fe3b65c89b173d3734fe7d9c 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
 @@ -119,6 +119,8 @@ interface nsIDOMWindowUtils : nsISupports {
@@ -90,7 +90,7 @@ index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..dbd419824fff11ab6e9925b16e9315bd
     */
    readonly attribute unsigned long long lastTransactionId;
 +  readonly attribute boolean stealthEngineActive;  // STEALTH-HOOK(automation/input)
-+  boolean jugglerSendWheelEvent(in Element aBrowser, in float aX, in float aY, in double aDeltaX, in double aDeltaY, in double aDeltaZ, in unsigned long aDeltaMode, in long aModifiers, in long aLineOrPageDeltaX, in long aLineOrPageDeltaY, in unsigned long aOptions, [optional] in nsISynthesizedEventCallback aCallback, [optional] in double aLatency);  // STEALTH-HOOK(automation/input)
++  boolean jugglerSendWheelEvent(in Element aBrowser, in float aX, in float aY, in double aDeltaX, in double aDeltaY, in double aDeltaZ, in unsigned long aDeltaMode, in long aModifiers, in long aLineOrPageDeltaX, in long aLineOrPageDeltaY, in unsigned long aOptions, [optional] in nsISynthesizedEventCallback aCallback, [optional] in double aBirthMs);  // STEALTH-HOOK(automation/input)
  
    /**
     * Information retrieved from the <meta name="viewport"> tag.
@@ -98,7 +98,7 @@ index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..dbd419824fff11ab6e9925b16e9315bd
                              in Element aElementOnWidget,
                              [optional] in nsISynthesizedEventCallback aCallback);
  
-+  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aLatency, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)
++  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aBirthMs, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)
 +
    /**
     * Suppress animations that are applied to a window by OS when

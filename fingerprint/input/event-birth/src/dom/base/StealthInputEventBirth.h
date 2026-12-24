@@ -87,52 +87,62 @@ class StealthBirthOrder {
 };
 
 /**
- * Stealthfox [B299] [B301]: the birth of a synthesized input event that
- * reaches the page aLatencyMs after it was born, as a system's does; never
- * before the previous such birth of the same page (aPageId), key, mouse or
- * wheel.
+ * Stealthfox [B299] [B301]: a birth is declared as an INSTANT, aBirthMs
+ * milliseconds after TimeStamp::ProcessCreation() of this process, the base of
+ * ChromeUtils.now(), with which Juggler computes it. No "now" is read between
+ * that computation and the stamp, so a pause between the two (a task queued, a
+ * GC, a busy machine) does not move the birth. 0 and a value that is not finite
+ * declare no birth.
+ */
+inline bool StealthIsBirthDeclared(double aBirthMs) {
+  return std::isfinite(aBirthMs) && aBirthMs != 0;
+}
+
+/**
+ * The instant of aBirthMs: never in the future, and the present when no birth
+ * is declared, or when it falls before the clock starts (the conversion to
+ * ticks saturates).
+ */
+inline TimeStamp StealthBirthInstant(double aBirthMs) {
+  const TimeStamp now = TimeStamp::Now();
+  if (!StealthIsBirthDeclared(aBirthMs)) {
+    return now;
+  }
+  const TimeStamp born = TimeStamp::ProcessCreation() +
+                         TimeDuration::FromMilliseconds(aBirthMs);
+  return born.IsNull() || born > now ? now : born;
+}
+
+/**
+ * Stealthfox [B299] [B301]: the birth of a synthesized input event: the
+ * declared instant, before a page's handler runs, as a system's event has one,
+ * and a page can tell: its `timeStamp` is below `performance.now()` there (born
+ * at its dispatch, a synthesized one was dropped by a tracker that keeps only
+ * events from the past). Never before the previous birth of the same page
+ * (aPageId), key, mouse or wheel, so the times stay in order as a system's do.
  *
  * An inline function: the C++17 rule gives the state of StealthBirthOrder ONE
- * instance in the whole binary. No lock, as before.
- *
- * There is no upper limit on the latency: a client that sent a key at its
- * planned instant and reaches the engine seconds late declares those seconds.
- * The conversion to ticks saturates; a birth that would fall before the clock
- * starts (null) is taken as the delivery instant, and a non-finite latency is
- * no latency.
+ * instance in the whole binary. No lock, as before. No limit on how far back a
+ * birth is: a client that sent a key at its planned instant and reaches the
+ * engine seconds late declares that instant.
  */
-inline TimeStamp StealthInputEventBirth(double aLatencyMs,
+inline TimeStamp StealthInputEventBirth(double aBirthMs,
                                         uint64_t aPageId = 0) {
-  // Stealthfox [B299] [B301]: an input event is born in the system a few
-  // milliseconds before a page's handler runs, and a page can tell: its
-  // `timeStamp` is below `performance.now()` there. A synthesized one was born
-  // at its dispatch, so a tracker that keeps only events from the past dropped
-  // them. The caller's latency is taken off the birth, and never past the
-  // birth of the previous one of the page, mouse, wheel or key alike, so the
-  // times stay in order as a system's do.
-  const TimeStamp now = TimeStamp::Now();
-  TimeStamp born = now;
-  if (std::isfinite(aLatencyMs) && aLatencyMs > 0) {
-    born = now - TimeDuration::FromMilliseconds(aLatencyMs);
-    if (born.IsNull()) {
-      born = now;
-    }
-  }
-  return StealthBirthOrder::Keep(aPageId, born);
+  return StealthBirthOrder::Keep(aPageId, StealthBirthInstant(aBirthMs));
 }
 
 /**
  * Stealthfox [B299] [B301]: born before the page sees it. Stamp aEvent with
- * the birth for aLatencyMs when the caller declared a latency. Works for the
- * mouse and the wheel event alike (the wheel as the mouse): mTimeStamp lives
- * on their common base. A latency of 0 (or less, or NaN) leaves the stamp the
- * event got at its construction.
+ * the birth aBirthMs when the caller declared one. Works for the mouse and the
+ * wheel event alike (the wheel as the mouse): mTimeStamp lives on their common
+ * base. With no birth declared the event keeps the stamp it got at its
+ * construction.
  */
 inline void StealthSetInputEventBirth(WidgetEventTime& aEvent,
-                                      double aLatencyMs,
+                                      double aBirthMs,
                                       uint64_t aPageId = 0) {
-  if (aLatencyMs > 0) {
-    aEvent.mTimeStamp = StealthInputEventBirth(aLatencyMs, aPageId);
+  if (StealthIsBirthDeclared(aBirthMs)) {
+    aEvent.mTimeStamp = StealthInputEventBirth(aBirthMs, aPageId);
   }
 }
 
@@ -157,36 +167,35 @@ inline auto StealthPageOfSource(Source* aSource, long)
 
 template <class Source>
 inline auto StealthSetInputEventBirth(WidgetEventTime& aEvent,
-                                      double aLatencyMs, Source* aSource)
+                                      double aBirthMs, Source* aSource)
     -> decltype(StealthPageOfSource(aSource, 0), void()) {
-  StealthSetInputEventBirth(aEvent, aLatencyMs,
+  StealthSetInputEventBirth(aEvent, aBirthMs,
                             StealthPageOfSource(aSource, 0));
 }
 
 /**
- * Stealthfox [B299] [B301]: the latency the caller of a Juggler door declared
- * for the one event the door is about to hand to Mozilla's synthesizer. The
- * door opens the scope around that call; the hook in the synthesizer takes the
- * value (once: an event synthesized from inside the dispatch gets none). With
- * no scope open there is no latency. The main thread only.
+ * Stealthfox [B299] [B301]: the birth the caller of a Juggler door declared for
+ * the one event the door is about to hand to Mozilla's synthesizer. The door
+ * opens the scope around that call; the hook in the synthesizer takes the value
+ * (once: an event synthesized from inside the dispatch gets none). With no
+ * scope open there is no birth. The main thread only.
  */
-class StealthDeclaredLatencyScope {
+class StealthDeclaredBirthScope {
  public:
-  explicit StealthDeclaredLatencyScope(double aLatencyMs)
-      : mPrevious(Current()) {
-    Current() = aLatencyMs;
+  explicit StealthDeclaredBirthScope(double aBirthMs) : mPrevious(Current()) {
+    Current() = aBirthMs;
   }
-  ~StealthDeclaredLatencyScope() { Current() = mPrevious; }
-  StealthDeclaredLatencyScope(const StealthDeclaredLatencyScope&) = delete;
-  StealthDeclaredLatencyScope& operator=(const StealthDeclaredLatencyScope&) =
+  ~StealthDeclaredBirthScope() { Current() = mPrevious; }
+  StealthDeclaredBirthScope(const StealthDeclaredBirthScope&) = delete;
+  StealthDeclaredBirthScope& operator=(const StealthDeclaredBirthScope&) =
       delete;
 
   static double Take() { return std::exchange(Current(), 0.0); }
 
  private:
   static double& Current() {
-    static double sLatencyMs = 0;
-    return sLatencyMs;
+    static double sBirthMs = 0;
+    return sBirthMs;
   }
   const double mPrevious;
 };
@@ -199,9 +208,9 @@ class StealthDeclaredLatencyScope {
  */
 template <class Source>
 inline auto StealthSetInputEventBirth(WidgetWheelEvent& aEvent,
-                                      double aLatencyMs, Source* aSource)
+                                      double aBirthMs, Source* aSource)
     -> decltype(StealthPageOfSource(aSource, 0), void()) {
-  StealthSetInputEventBirth(static_cast<WidgetEventTime&>(aEvent), aLatencyMs,
+  StealthSetInputEventBirth(static_cast<WidgetEventTime&>(aEvent), aBirthMs,
                             StealthPageOfSource(aSource, 0));
   if (aEvent.mDeltaMode == dom::WheelEvent_Binding::DOM_DELTA_LINE) {
     aEvent.mWheelTicksX = aEvent.mDeltaX / 3;
@@ -212,52 +221,51 @@ inline auto StealthSetInputEventBirth(WidgetWheelEvent& aEvent,
 /**
  * Stealthfox [B299] [B301]: the hooks of the two synthesizers of Mozilla,
  * nsContentUtils::SynthesizeMouseEvent and nsDOMWindowUtils::SendWheelEvent:
- * stamp the event that is about to be dispatched with the birth for the latency
- * the door declared (StealthDeclaredLatencyScope), for the page of aSource (the
+ * stamp the event that is about to be dispatched with the birth the door
+ * declared (StealthDeclaredBirthScope), for the page of aSource (the
  * PresShell or the Document at hand). The wheel one also gives a wheel in lines
- * its ticks, with or without a latency.
+ * its ticks, with or without a birth.
  */
 template <class Source>
 inline void StealthSetMouseEventBirth(WidgetEventTime& aEvent,
                                       Source* aSource) {
-  StealthSetInputEventBirth(aEvent, StealthDeclaredLatencyScope::Take(),
+  StealthSetInputEventBirth(aEvent, StealthDeclaredBirthScope::Take(),
                             aSource);
 }
 
 template <class Source>
 inline void StealthSetWheelEventBirth(WidgetWheelEvent& aEvent,
                                       Source* aSource) {
-  StealthSetInputEventBirth(aEvent, StealthDeclaredLatencyScope::Take(),
+  StealthSetInputEventBirth(aEvent, StealthDeclaredBirthScope::Take(),
                             aSource);
 }
 
 /**
- * Stealthfox [B299]: the birth of a key event the caller sent with a latency,
- * for nsITextInputProcessor (chrome only; nothing is added to the web-exposed
- * KeyboardEventInit). A null stamp when no latency was declared (0, less, NaN
- * or infinite): the event then keeps the stamp it got at its construction.
- * There is no cap: a latency of seconds is a birth.
+ * Stealthfox [B299]: the birth of a key event the caller declared, for
+ * nsITextInputProcessor (chrome only; nothing is added to the web-exposed
+ * KeyboardEventInit). A null stamp when none was declared (0, NaN or
+ * infinite): the event then keeps the stamp it got at its construction.
  */
-inline TimeStamp StealthInputEventBirthOrNull(double aLatencyMs,
+inline TimeStamp StealthInputEventBirthOrNull(double aBirthMs,
                                               uint64_t aPageId = 0) {
-  return aLatencyMs > 0 && std::isfinite(aLatencyMs)
-             ? StealthInputEventBirth(aLatencyMs, aPageId)
+  return StealthIsBirthDeclared(aBirthMs)
+             ? StealthInputEventBirth(aBirthMs, aPageId)
              : TimeStamp();
 }
 
 /**
  * Stealthfox [B299]: the birth of the key that nsITextInputProcessor is
- * delivering. The caller declares the latency of the NEXT key with
- * setNextKeyLatency() (stored in the processor, mStealthKeyBirth);
+ * delivering. The caller declares the birth of the NEXT key with
+ * setNextKeyBirth() (stored in the processor, mStealthKeyBirth);
  * keydown(), keyup() and commitCompositionWith() each open this scope as the
  * first statement of the method, passing the field; it takes the declared
- * latency (one use: it is cleared) and holds the birth for the duration of the
+ * birth (one use: it is cleared) and holds the birth for the duration of the
  * call. Only two release assertions of Mozilla (the argument pointer and
  * IsCallerChrome) come after the scope's opening; they read nothing of it and
  * end the process when they fail. KeydownInternal() and KeyupInternal() stamp their
  * copy of the key event through Stamp(); TextEventDispatcher copies the stamp
  * with AssignKeyEventData, and the keypress events are copies of the keydown,
- * so every key event of the call carries the birth. With no latency declared the
+ * so every key event of the call carries the birth. With no birth declared the
  * scope holds no birth and Stamp() does nothing: the event keeps the stamp of
  * its construction. The scopes nest (a restore on exit); the processor lives
  * on the main thread only, as the births of the mouse and the wheel do.
@@ -270,15 +278,15 @@ inline TimeStamp StealthInputEventBirthOrNull(double aLatencyMs,
  */
 class StealthKeyBirthScope {
  public:
-  // aBirth: what setNextKeyLatency() declared for the next key, any struct
-  // with mLatencyMs and mPageId (the page the key is for, whose order of
+  // aBirth: what setNextKeyBirth() declared for the next key, any struct
+  // with mBirthMs and mPageId (the page the key is for, whose order of
   // births the key joins; Juggler gives it). It is taken once: cleared here.
   template <class Birth>
   explicit StealthKeyBirthScope(Birth& aBirth)
-      : mBorn(StealthInputEventBirthOrNull(aBirth.mLatencyMs, aBirth.mPageId)),
+      : mBorn(StealthInputEventBirthOrNull(aBirth.mBirthMs, aBirth.mPageId)),
         mPrevious(Current()) {
     Current() = mBorn.mTimeStamp.IsNull() ? nullptr : &mBorn;
-    aBirth.mLatencyMs = 0;
+    aBirth.mBirthMs = 0;
     aBirth.mPageId = 0;
   }
   ~StealthKeyBirthScope() { Current() = mPrevious; }
@@ -304,29 +312,28 @@ class StealthKeyBirthScope {
 };
 
 /**
- * Stealthfox [B299]: nsITextInputProcessor.setNextKeyLatency(). Chrome only
- * (as the rest of the interface); stores the latency of the next key in the
+ * Stealthfox [B299]: nsITextInputProcessor.setNextKeyBirth(). Chrome only (as
+ * the rest of the interface); stores the birth of the next key in the
  * processor's field, to be taken by the scope above.
  */
 template <class Birth>
-inline nsresult StealthSetNextKeyLatency(Birth& aField, double aLatencyMs,
-                                         uint64_t aPageId,
-                                         bool aIsCallerChrome) {
+inline nsresult StealthSetNextKeyBirth(Birth& aField, double aBirthMs,
+                                       uint64_t aPageId, bool aIsCallerChrome) {
   MOZ_RELEASE_ASSERT(aIsCallerChrome);
-  aField.mLatencyMs = aLatencyMs;
+  aField.mBirthMs = aBirthMs;
   aField.mPageId = aPageId;
   return NS_OK;
 }
 
 /**
- * Stealthfox [B299]: what setNextKeyLatency() declares for the next key. The
+ * Stealthfox [B299]: what setNextKeyBirth() declares for the next key. The
  * processor's header (a Mozilla file with a budget of one line) holds an
  * anonymous struct of this shape as its member mStealthKeyBirth, declared
  * where the member is, without an include. A gtest holds the two to the same
  * shape (StealthKeyBirthScope.TheMemberOfTheProcessorHasTheShapeOfTheDeclaration).
  */
 struct StealthKeyBirth {
-  double mLatencyMs = 0;
+  double mBirthMs = 0;
   uint64_t mPageId = 0;
 };
 
