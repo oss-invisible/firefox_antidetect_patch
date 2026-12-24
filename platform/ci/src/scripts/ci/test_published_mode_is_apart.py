@@ -78,11 +78,11 @@ STEPS_BEFORE = {
     "hook-tests-judge.yml": {"judge": 17},
 }
 # gate: the `invisible_core seal` line, which sat at the end of the step that installs the core under test (see the file). wrapper-e2e-complete: the four steps of the verdict
-# of the network oracle that runs in parts (two downloads, the join, what it kept), and the three of the suite that runs in parts (its download, the code that joins,
-# the judgement over the parts), and the two of the host oracle that runs in parts on Linux (its download, the join), and the two of the coherence bench on every value (its download, the judge), which run in both modes
+# of the network oracle that runs in parts (two downloads, the join, what it kept), and the four of the suite that runs in parts (its download, the code that joins,
+# the judgement over the parts, what it keeps as the result of the suite), and the two of the host oracle that runs in parts on Linux (its download, the join), and the two of the coherence bench on every value (its download, the judge), which run in both modes
 # wrapper-e2e: the step that prints what the program of GitHub wrote about renewing the job of a dual-stack leg, which runs in both modes (the same step as the wrapper's e2e.yml), and the wheel of the core under test for the rows of the Linux distributions
 # wrapper-e2e also: the two steps of the wrapper.e2e.doh legs (the telemetry host)
-ADDED_FOR_THE_CANDIDATE = {"gate.yml": {"gate": 1, "wrapper-e2e": 4, "wrapper-e2e-complete": 11}}
+ADDED_FOR_THE_CANDIDATE = {"gate.yml": {"gate": 1, "wrapper-e2e": 4, "wrapper-e2e-complete": 12}}
 CALLED = {("gate.yml", "xpcshell"): "xpcshell.yml", ("gate.yml", "package-ab"): "package-ab.yml"}
 
 

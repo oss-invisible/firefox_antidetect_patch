@@ -317,7 +317,7 @@
   "scripts/ci/test_prebuild_judge.py": "b2b9e9f554124a2ddcd881a0ba787d20b58bbefc4915f2217fa877f09e5f9740",
   "scripts/ci/test_published_gate.py": "637b8adca6a2990f21c77ccbae19af9d26c963b7edc4ffe2222e75d32208544c",
   "scripts/ci/test_published_gate_workflow.py": "9827e37485c8a05fdd064695b0aecb178c2193e162b76afe032c5cace83346ff",
-  "scripts/ci/test_published_mode_is_apart.py": "b55e4c5659e1a00ef74aa6391d2015a443c53954fda496a7a8e7ce1cc63ce3a5",
+  "scripts/ci/test_published_mode_is_apart.py": "795e31dbecd46afc73e885e6fcfd2c7c450d7ca54e7df996fca8654b7bf6011a",
   "scripts/ci/test_py_deps.py": "0683dfdccde0e8d7ad4b1beeee319b13df59bae8fba4d468f35dc8cd5adc9a3e",
   "scripts/ci/test_py_junit.py": "032837aa8777fd2b3367f2540f598c3f544fc918f05826cec56f278b8bf0cf32",
   "scripts/ci/test_red_on_old.py": "33aabe5722e0009707a5afb984bdc3debef0aeb197fb508fa2924308236ac0ba",
