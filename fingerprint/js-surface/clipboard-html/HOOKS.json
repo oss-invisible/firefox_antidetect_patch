@@ -33,7 +33,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (nsCOMPtr<nsISupports> rv; mozilla::widget::StealthReadNativeHTML(mContext.get(), aFlavor, aWhichClipboard, &rv)) return rv;  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
-  "test": "wrapper:tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_copied_html_is_shaped_as_on_windows",
+  "test": "wrapper:tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_a_contenteditable_reads_the_fragment_of_a_copy",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075",
   "quiet_anchor_why": {
    "kind": "only-place",
    "why": "kNativeHTMLMime is answered from the text/html target, so it must be taken before the function filters the flavor against the clipboard TARGETS; the first statement of GetNativeClipboardData is the only place that needs no line of Mozilla changed."
@@ -45,7 +46,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (mozilla::widget::StealthTargetGivesNativeHTML(aFlavor, aTarget)) return true;  // STEALTH-HOOK(fingerprint/js-surface/clipboard-html)",
-  "test": "wrapper:tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_copied_html_is_shaped_as_on_windows"
+  "test": "wrapper:tests/test_copied_html_is_shaped_as_on_windows_e2e.py::test_a_contenteditable_reads_the_fragment_of_a_copy",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075"
  },
  {
   "file": "widget/gtk/nsClipboard.cpp",
