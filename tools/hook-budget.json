@@ -233,7 +233,7 @@
  "gfx/thebes/gfxDWriteFontList.h|fingerprint/fonts/bundle": 6,
  "gfx/thebes/gfxDWriteFontList.h|fingerprint/fonts/font-list": 1,
  "gfx/thebes/gfxDWriteFonts.cpp|fingerprint/fonts/metrics": 5,
- "gfx/thebes/gfxFT2FontBase.cpp|fingerprint/fonts/metrics": 5,
+ "gfx/thebes/gfxFT2FontBase.cpp|fingerprint/fonts/metrics": 6,
  "gfx/thebes/gfxFT2FontBase.cpp|fingerprint/fonts/synthetic-bold": 3,
  "gfx/thebes/gfxFcPlatformFontList.cpp|fingerprint/fonts/font-list": 13,
  "gfx/thebes/gfxFcPlatformFontList.cpp|fingerprint/fonts/synthetic-bold": 4,

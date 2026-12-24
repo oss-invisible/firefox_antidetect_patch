@@ -880,5 +880,15 @@
   "decided_by": "the pm, hook lines and diff read and approved 2026-12-23 (source 4ed34165bac)",
   "date": "2026-12-23",
   "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_the_client_resizes_keeps_its_frame"
+ },
+ {
+  "file": "gfx/thebes/gfxFT2FontBase.cpp",
+  "from": 5,
+  "to": 6,
+  "folder": "fingerprint/fonts/metrics",
+  "reason": "deadlock of the content process on Linux: the design advance was read with the FreeType face held, against the lock order of gfxFT2FontEntryBase::GetGlyph; the read moves before the face lock, the write stays where it was",
+  "decided_by": "the pm, hook lines and diff read and approved 2026-12-24 (source cdd5648eba89)",
+  "date": "2026-12-24",
+  "test": "gtest:StealthFontMetrics.AnAdvanceTakesTheEntryLockBeforeTheFace"
  }
 ]
