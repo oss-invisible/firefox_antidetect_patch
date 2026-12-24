@@ -12,6 +12,6 @@
 **Files.** `platform/ci/src/scripts/release_plan.py` (`plan`, `RELEASE_BRANCH`, `STOP_AFTER_BRANCH_PREFIX`), `platform/ci/src/scripts/ci/legs.py` (`RUNNER`, the legs as data), `.github/workflows/release.yml` (inputs `kind`, `release_tag`, `compile_cache`, `wrapper_ref`, `core_ref`, `stop_after`, `gtest_filter`; the `build` job and its `runs-on`), `platform/ci/src/scripts/test_release_plan.py`, `platform/ci/src/scripts/ci/test_workflow_steps_bind.py`.
 
 **Don't.**
-- Dispatch a build from a tag, or from a branch that does not descend from `main`. *Question:* does every build run name `main` or a branch descended from `main` as its ref (`git merge-base --is-ancestor`, run list)?
+- Dispatch a build from a tag, or from a branch that was not born from the history of `main`. A branch may be behind the tip of `main`, which moves on after the branch is born; a red-on-old branch carries old code on purpose. *Question:* does every build run name `main`, a branch born from the history of `main` or a red-on-old branch as its ref (`git merge-base`, run list)?
 - Dispatch a release from any ref but `main`. *Question:* does every `kind=release` run have the ref `main` (run list)?
 - Compile the engine anywhere but on a leg's managed runner, or on a machine rented for the run. *Question:* does every compile job run on the runner `legs.py` names, and on no other runner label (workflow file:line; `test_no_rented_node.py`)?
