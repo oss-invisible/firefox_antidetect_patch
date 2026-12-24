@@ -1032,7 +1032,7 @@
   "red_kind": "test-on-base"
  },
  {
-  "test": "gtest:StealthConnectTarget.ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName",
+  "test": "tree:tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py::test_behind_a_socks5_proxy_that_takes_the_name_the_page_loads_when_the_lookup_of_the_name_gets_no_answer",
   "os": [
    "linux",
    "windows"
@@ -1042,7 +1042,12 @@
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
-  "red_kind": "test-on-base"
+  "red_kind": "test-on-base",
+  "replaced": {
+   "old": "gtest:StealthConnectTarget.ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName",
+   "why": "the gtest was replaced in 9c81e217d0 by ASpeculativeConnectionIsNotHeldBesideATransactionOnARoadThatSendsTheNameAndTheTransactionIsResumed, which has a row of its own for its own defect: on a road that sends the name a speculative connection is no longer held, so nothing is left to drop. The defect of this row, a lookup with no answer that closed the transaction, goes to the test that reads it from a page, the wrapper's e2e behind the SOCKS5 proxy that takes the name: with the defect the page does not load",
+   "pr": "oss-invisible/firefox_antidetect_patch#156"
+  }
  },
  {
   "test": "gtest:StealthConnectTarget.ASpeculativeSocketBehindASocksProxyThatSendsTheNameIsNotGivenTheFlagThatJudgesAnAddress",
