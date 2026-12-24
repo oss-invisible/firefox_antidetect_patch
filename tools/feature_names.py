@@ -43,6 +43,8 @@ def expand(path: str) -> list:
 
 def ours(text: str) -> list:
     """The words of `text` with `Stealth` in them."""
+    if "Stealth" not in text:
+        return []
     return [word for word in WORD.findall(text) if "Stealth" in word]
 
 
