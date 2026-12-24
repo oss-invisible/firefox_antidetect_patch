@@ -62,7 +62,6 @@ const TOP = 'mainframe-1', F2 = 'subframe-2', F3 = 'subframe-3', F4 = 'subframe-
 function pageHandler({ rootOf = n => n } = {}) {
   const events = [];
   const h = Object.create(PageHandler.prototype);
-  h._repliesHeld = new Set();
   h._workersNotToldYet = new Map();
   h._workers = new Map();
   h._droppedFrameIds = new Set();

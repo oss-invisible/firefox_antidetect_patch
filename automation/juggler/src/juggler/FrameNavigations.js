@@ -115,11 +115,6 @@ export class FrameNavigations {
     return this._inFlight(frameId, navigationId);
   }
 
-  // The navigations of the frame whose end is still to be told (isToBeEnded).
-  toBeEnded(frameId) {
-    return new Set([this.pendingNavigationId(frameId), ...(this._replaced.get(frameId)?.keys() || [])].filter(Boolean));
-  }
-
   lastCommittedNavigationId(frameId) {
     return this._committed.has(frameId) ? this._committed.get(frameId) : null;
   }

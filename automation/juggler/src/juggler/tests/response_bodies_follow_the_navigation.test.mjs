@@ -218,7 +218,6 @@ function handler() {
   const emitted = [];
   const committed = [];
   const pageHandler = Object.create(PageHandler.prototype);
-  pageHandler._repliesHeld = new Set();
   pageHandler._session = { emitEvent: (name, params) => emitted.push([name, params.frameId]) };
   pageHandler._pageNetwork = { onMainFrameNavigationCommitted: id => committed.push(id) };
   // The frames the client has been told of: a frame's events leave once it is announced.

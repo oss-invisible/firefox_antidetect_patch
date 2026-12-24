@@ -76,7 +76,6 @@ function pageHandlerWithNames() {
   const { PageHandler } = load('protocol/PageHandler.js', scope, ['PageHandler']);
   const events = [];
   const h = Object.create(PageHandler.prototype);
-  h._repliesHeld = new Set();
   h._workersNotToldYet = new Map();
   h._restoreBeingSaid = false;
   h._session = { emitEvent: (name, payload) => events.push([name, plain(payload)]) };

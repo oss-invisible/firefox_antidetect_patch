@@ -22,7 +22,7 @@
   "docshell/base/StealthNavigationEvents.h": "8e24f37068acd981fccb80bff79782072dfe687997b6ec951c18c390cac2c660",
   "docshell/base/test/gtest/TestStealthNavigation.cpp": "595970435c0418ca154341889db57196458b8a93f6e783047c8d7011e796dc8f",
   "docshell/base/test/gtest/stealth.build": "6f01756e92c916ea13b7314ed66d65040cf22e1fa68a2e04c7b186437e7999f7",
-  "juggler/tests/a_page_navigation_waits_for_the_commit_of_the_document_that_started_it.test.mjs": "0f257a937ec0d4043040915e79803dcdf1d9a5c9120b7585c93ab43508dc14a1",
+  "juggler/tests/a_page_navigation_waits_for_the_commit_of_the_document_that_started_it.test.mjs": "804d5b2201dd190197838ed296e1e30e2786acf66d319f89377eaec1c1e45585",
   "juggler/tests/navigation_hook_runs_only_for_a_load_that_leaves_the_document.test.mjs": "ea5bb4a50350eb587acb650b94b3880b5a4ad4b1a2db13c42ba9736467ae2858",
   "juggler/tests/the_navigation_id_of_a_request_is_read_from_the_property_of_its_channel.test.mjs": "cb9eafd7261277a493768d707aefb17f7bdc125a10ae0c2031f2a3019ac14138"
  },

@@ -254,8 +254,10 @@ export class PageHandler {
     this._droppedFrameIds = new Set();
     // The navigations of the page's frames: ids, started, committed, aborted, from the parent's own view of them.
     this._frameNavigations = new FrameNavigations(this._onFrameNavigationEvent.bind(this));
-    // The replies of the client's loads that wait for the end of the navigation that moved the page (_replyAfter).
-    this._repliesHeld = new Set();
+    this._pageTarget.switchGate?.waitsFor(navigationId => {
+      const top = this._pageTarget.linkedBrowser()?.browsingContext;
+      return !!top && this._frameNavigations.isToBeEnded(helper.browsingContextToFrameId(top), navigationId);
+    });
     // Announced and not detached yet: a frame is announced once, whoever tells (the parent's FrameLifecycle,
     // or the content process, which still does).
     this._liveFrameIds = new Set();
@@ -392,8 +394,6 @@ export class PageHandler {
 
   async dispose() {
     this._disposed = true;
-    for (const held of this._repliesHeld)
-      held.release();
     for (const close of this._closeWaiters || [])
       close();
     // The ready a closed page owed is never told: nobody waits for it.
@@ -899,13 +899,13 @@ export class PageHandler {
         break;
       case 'navigationcommitted':
         this._onNavigationCommitted(payload);
-        this._releaseReplies(frameId, payload.navigationId, true);
+        this._pageTarget.switchGate?.said();
         break;
       case 'navigationaborted':
         // A change of process that failed ends its navigation and says nothing else.
         this._pageTarget.switchGate?.aborted(payload.navigationId);
         this._emitFrameKeyed('Page.navigationAborted', payload, frameId);
-        this._releaseReplies(frameId, payload.navigationId, false);
+        this._pageTarget.switchGate?.said();
         // The navigation was cut and the document stays: the frames that attached meanwhile are its own, and no commit
         // will tell them. (Not while a newer navigation of the frame is in flight: that one will.)
         if (this._frameNavigations.pendingNavigationId(frameId) === undefined) {
@@ -1517,42 +1517,12 @@ export class PageHandler {
     return helper.browsingContextToFrameId(browsingContext);
   }
 
-  // A load of the client that waited for a change of process is answered after the client was told the end of the
-  // navigation that moved the page: the client reads a commit that comes after the answer as the end of its own load.
-  // The load itself does not wait for that end: a document that has its start and not its end does not commit until its
-  // server says the rest, and the load is what cuts it. So the answer is also released by the end of a navigation that
-  // came after the load, its own included: a commit of any, or an abort of one that was not in flight before it.
-  // A commit restored from the back-forward cache has an id of its own ('nav-bfcache-N') and releases like any other.
-  // Limit of goBack, goForward and reload: the client reads their end from the first navigation that starts after its
-  // command, not from the answer, so a commit of the moved page that arrives late can still be read as theirs.
-  async _replyAfterMoved(movedId, load) {
-    const top = this._pageTarget.linkedBrowser()?.browsingContext;
-    const frameId = top && helper.browsingContextToFrameId(top);
-    const before = movedId ? this._frameNavigations.toBeEnded(frameId) : null;
-    await load();
-    if (!before?.has(movedId) || !this._frameNavigations.isToBeEnded(frameId, movedId))
-      return;
-    await new Promise(release => this._repliesHeld.add({ frameId, movedId, before, release }));
-  }
-
-  _releaseReplies(frameId, navigationId, committed) {
-    if (!navigationId)
-      return;
-    for (const held of this._repliesHeld) {
-      if (held.frameId !== frameId || (!committed && navigationId !== held.movedId && held.before.has(navigationId)))
-        continue;
-      this._repliesHeld.delete(held);
-      held.release();
-    }
-  }
-
   async ['Page.navigate']({frameId, url, referer}) {
     let browsingContext = this._pageTarget.frameIdToBrowsingContext(frameId);
     // A load of the top waits for the change of process in flight, then goes to the context that replaced it.
     const change = !browsingContext.parent && this._pageTarget.switchGate?.pending();
-    let movedId;
     if (change) {
-      movedId = await change;
+      await change;
       browsingContext = this._pageTarget.frameIdToBrowsingContext(frameId);
     }
     let sameDocumentNavigation = false;
@@ -1590,28 +1560,22 @@ export class PageHandler {
     if (!sameDocumentNavigation)
       this._clientNavigates = frameId;
     let navigationId;
-    const load = () => {
-      const unsubscribe = helper.addObserver((started, topic, loadIdentifier) => {
-        // Only the load of the context being navigated: another frame may begin one while this call runs.
-        if (started.id !== browsingContext.id)
-          return;
-        navigationId = helper.toProtocolNavigationId(loadIdentifier);
-      }, 'juggler-navigation-started-browser');
-      browsingContext.loadURI(Services.io.newURI(url), {
-        triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
-        loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_IS_LINK,
-        referrerInfo,
-        // postData: null,
-        // headers: null,
-        // Fake user activation.
-        hasValidUserGestureActivation: true,
-      });
-      unsubscribe();
-    };
-    if (sameDocumentNavigation)
-      load();
-    else
-      await this._replyAfterMoved(movedId, load);
+    const unsubscribe = helper.addObserver((started, topic, loadIdentifier) => {
+      // Only the load of the context being navigated: another frame may begin one while this call runs.
+      if (started.id !== browsingContext.id)
+        return;
+      navigationId = helper.toProtocolNavigationId(loadIdentifier);
+    }, 'juggler-navigation-started-browser');
+    browsingContext.loadURI(Services.io.newURI(url), {
+      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+      loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_IS_LINK,
+      referrerInfo,
+      // postData: null,
+      // headers: null,
+      // Fake user activation.
+      hasValidUserGestureActivation: true,
+    });
+    unsubscribe();
 
     return {
       navigationId: sameDocumentNavigation ? null : navigationId,
@@ -1620,7 +1584,8 @@ export class PageHandler {
 
   async ['Page.goBack']({}) {
     const change = this._pageTarget.switchGate?.pending();
-    const movedId = change ? await change : undefined;
+    if (change)
+      await change;
     const browsingContext = this._pageTarget.linkedBrowser().browsingContext;
     // goBack() below traverses to index - 1 like history.back(), so the guard
     // must ask the same question. canGoBack is the back BUTTON's rule: with
@@ -1631,29 +1596,31 @@ export class PageHandler {
     if (!browsingContext.embedderElement?.canGoBackIgnoringUserInteraction)
       return { success: false };
     this._clientNavigates = '*';
-    await this._replyAfterMoved(movedId, () => browsingContext.goBack());
+    browsingContext.goBack();
     return { success: true };
   }
 
   async ['Page.goForward']({}) {
     const change = this._pageTarget.switchGate?.pending();
-    const movedId = change ? await change : undefined;
+    if (change)
+      await change;
     const browsingContext = this._pageTarget.linkedBrowser().browsingContext;
     if (!browsingContext.embedderElement?.canGoForward)
       return { success: false };
     this._clientNavigates = '*';
-    await this._replyAfterMoved(movedId, () => browsingContext.goForward());
+    browsingContext.goForward();
     return { success: true };
   }
 
   async ['Page.reload']() {
     const change = this._pageTarget.switchGate?.pending();
-    const movedId = change ? await change : undefined;
+    if (change)
+      await change;
     this._clientNavigates = '*';
-    await this._replyAfterMoved(movedId, () => this._pageTarget.activateAndRun(() => {
+    await this._pageTarget.activateAndRun(() => {
       const doc = this._pageTarget._tab.linkedBrowser.ownerDocument;
       doc.getElementById('Browser:Reload').doCommand();
-    }));
+    });
   }
 
   async ['Page.elementAtom'](options) {
