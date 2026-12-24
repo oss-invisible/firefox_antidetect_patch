@@ -6240,6 +6240,16 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/mdns_service/src/lib.rs|impl MDNSService {|e816499b1a8e",
+   "folder": "fingerprint/webrtc/declared-network",
+   "file": "dom/media/webrtc/transport/mdns_service/src/lib.rs",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
    "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/moz.build|include(\"/tools/fuzzing/libfuzzer-config.mozbuild\")|ff0dcb1bf3c0",
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/moz.build",
@@ -6250,81 +6260,9 @@
    ]
   },
   {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|nrappkit copyright:|5abdb07f7114",
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|nrappkit copyright:|10c3d577290c",
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|2b556fe629fb",
-   "folder": "fingerprint/webrtc/declared-network",
-   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|df93f1d0f5a3",
-   "folder": "fingerprint/webrtc/declared-network",
-   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|387c17bc693d",
-   "folder": "fingerprint/webrtc/declared-network",
-   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-   "hunk": 4,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|821ccacb65c4",
-   "folder": "fingerprint/webrtc/declared-network",
-   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-   "hunk": 5,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|ac34f64c2543",
-   "folder": "fingerprint/webrtc/declared-network",
-   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-   "hunk": 6,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::sendto(const void* msg, size_t len, int flags,|a14dfcf04670",
-   "folder": "fingerprint/webrtc/declared-network",
-   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-   "hunk": 7,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags,|08d31fff5e87",
-   "folder": "fingerprint/webrtc/declared-network",
-   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-   "hunk": 8,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::getaddr(nr_transport_addr* addrp) {|8619fcf2b7a0",
-   "folder": "fingerprint/webrtc/declared-network",
-   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-   "hunk": 9,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.h|class NrSocket : public NrSocketBase, public nsASocketHandler {|2285b1e6a2cd",
-   "folder": "fingerprint/webrtc/declared-network",
-   "file": "dom/media/webrtc/transport/nr_socket_prsock.h",
    "hunk": 1,
    "churn": 0,
    "which": []
@@ -7640,7 +7578,7 @@
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocketBase::CreateSocket(|006604672b1d",
+   "key": "H|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocketBase::CreateSocket(|088748432d5f",
    "folder": "network/proxy-udp",
    "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
    "hunk": 4,
@@ -7648,7 +7586,7 @@
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.h|class NrSocket : public NrSocketBase, public nsASocketHandler {|ed0df2057ebf",
+   "key": "H|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.h|class NrSocket : public NrSocketBase, public nsASocketHandler {|beb34abb941f",
    "folder": "network/proxy-udp",
    "file": "dom/media/webrtc/transport/nr_socket_prsock.h",
    "hunk": 1,

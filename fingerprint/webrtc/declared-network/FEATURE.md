@@ -63,15 +63,17 @@ The network WebRTC gathers on is declared by the core, never read from the host.
   (`ctx_socket_factory_vtbl`); for a host UDP socket of a declared address (a connection, UDP, neither wildcard nor loopback) it copies the
   address with the next port of the connection and runs Mozilla's function, renamed `nr_socket_local_create_Mozilla`, whole on it, once per
   try, until the answer is not R_ALREADY (16384 busy ports are R_ALREADY, a copy that fails is R_INTERNAL); every other call goes straight to
-  Mozilla's body with the address it was given. The port is registered as the last step of `NrSocket::create`, so a create that aborts
+  Mozilla's body with the address it was given. The socket is ours, `StealthNrSocket` (nr_stealth_socket.{h,cpp}), derived from Mozilla's `NrSocket`: its `create` gives Mozilla's `create` the
+  wildcard of a declared address and then writes the declared address with the bound port; its `sendto` and `recvfrom` call Mozilla's around the
+  rewrite; its `close` releases the port. The port is registered as the last step of `StealthNrSocket::create`, so a create that aborts
   leaves nothing in the set. A datagram between two sockets of this process goes on the
   kernel's loopback while each end sees the other's declared address (`StealthOwnPorts`); a server on localhost keeps its address.
-- mDNS. The parent's responder joins the group on the loopback and sends through it (`nr_stealth_mdns_interfaces`: the list is the
+- mDNS. The parent's responder joins on the loopback and sends through it (`nr_stealth_mdns_interfaces`: the list is the
   declaration, whose address the OS does not own, so a join on it fails and the responder would never hear its own query; stealth_interface.rs
   sets, as the list goes into Mozilla's join loop, the multicast interface to the first address it joins on: a query would otherwise leave on the default multicast route and never come
   back to its socket, and on Linux a join on 127.0.0.1 hears nothing without it, captures/mdns-loopback/loopback-join of
-  invisible_WebRTC), so the query and the answer for our own .local names make the same round trip as on a real adapter; the names
-  answer with the declared address.
+  invisible_WebRTC). On the loopback it speaks in a group of its own, 239.255.0.251 (see the hooks below), so the query and the answer for
+  our own .local names make the same round trip as on a real adapter; the names answer with the declared address.
 - The mtransport unit tests gather on a declared adapter: `MtransportTest::SetUp` calls `StealthDeclareTestNetwork()` after `NR_reg_init()`, which sets
   STEALTHFOX_WEBRTC_NETWORK to a one-adapter declaration (`v4=192.168.10.20;v6=0`) when the environment has none. The variable is read when the interfaces are
   enumerated.
@@ -107,29 +109,31 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
   Mozilla's operand is the argument) and the member of the wrapper object is `mAddrsString(StealthMdnsInterfaces(aAddrsString))`
   (`nr_stealth_mdns_interfaces()`, the loopback, in place of Mozilla's list). `mdns_service/src/lib.rs`: the join loop is Mozilla's, on the
   list that `stealth_interface::stealth_speak_through_first(&socket, addrs)` hands back untouched after setting the socket's multicast
-  interface to the first of it (a wrap of the loop's expression), plus the registrations `mod stealth_interface;` and
-  `#[cfg(test)] mod stealth_tests;` after `extern crate log;`. Why: the responder joins the mDNS group on the loopback and speaks through
+  interface to the first of it and joining the group of our own on the loopback (a wrap of the loop's expression), plus the registrations `mod stealth_interface;` and
+  `#[cfg(test)] mod stealth_tests;` after `extern crate log;`. Why: the responder joins on the loopback and speaks through
   it, not on the adapters of the list: the list is the declaration, whose address the OS does not own (a join on it fails, and the
   responder would never hear its own query); on the loopback the query and the answer make the same round trip through the responder's
   thread as on a real adapter. The responder speaks through the interface it joins on, or a query would leave on the default multicast
   route and never come back to its socket: on Linux a join on 127.0.0.1 hears nothing without it.
-  Tests: the two cargo tests of stealth_tests.rs and the gtest `TheResponderOnTheLoopbackAnswersAQueryForANameItRegistered` (they go
+  Tests: the cargo tests of stealth_tests.rs and the gtest `TheResponderOnTheLoopbackAnswersAQueryForANameItRegistered` (they go
   through `MDNSService::start`); the gtest `TheResponderStartsOnTheLoopbackWhateverListMozillaBuilt` calls the two functions of
   `StunAddrsRequestParent.cpp` directly, and the test that goes through those two hooks is the wrapper's e2e above.
-- `dom/media/webrtc/transport/nr_socket_prsock.{h,cpp}` carries the R3 hooks (bind, own ports, loopback rewrite); the file belongs to
-  network/proxy-udp, which has the other hooks in it, and the lines tagged `STEALTH-HOOK(fingerprint/webrtc/declared-network)` there call
-  the functions below, which live in nr_stealth_network.{h,cpp} (G47). They are pure additions in nr_socket_prsock.cpp, none wraps a
-  Mozilla function: `StealthOwnPeerToKernel` (`to = StealthOwnPeerToKernel(&my_addr_, to);`, first statement of `NrSocket::sendto`; the
-  rewritten copy lives in a buffer of the calling thread until the next call) and `StealthOwnPeerFromKernel` (`StealthOwnPeerFromKernel(&my_addr_,
-  from);` after Mozilla's conversion of the sender in `NrSocket::recvfrom`); the others take the socket's private fields as arguments
-  (`my_addr_`, `stealth_own_port_`) and no friend: `StealthOwnPortsOfThisProcess`, `StealthBindAddress`, `StealthBindPortNotAvailable`,
-  `StealthDeclaredAddressKept`, `StealthSocketAttachRefusedForTests`, `StealthSocketAttached`, `StealthOwnPortReleased`.
+- `dom/media/webrtc/transport/nr_socket_prsock.cpp`: our include `nr_stealth_socket.h` (registration). R3 has no other line in the file: the two
+  `new NrSocket()` of `NrSocketBase::CreateSocket` make a `StealthNrSocket(config)` instead, one line each, and both lines are hooks of
+  network/proxy-udp (they also hand the socket its proxy config). `create`, `sendto`, `recvfrom` and `close` are Mozilla's, as in the tag but for the
+  hooks of network/proxy-udp.
+- `mdns_service/src/lib.rs`: where the responder's thread sets the group it sends to, Mozilla's address of the mDNS group is one wrap,
+  `stealth_interface::stealth_group_of(&socket, ..)`: on the loopback the responder speaks in a group of its own, 239.255.0.251, never in
+  224.0.0.251, because Windows keeps the interface of a send in the route of its group after the process is gone, and every other program that
+  picks no interface would then send through the loopback. Three tests of Mozilla's in the same crate (`simple_query`, `rate_limited_query`,
+  `repeat_failed_query`) listen in the mDNS group with the responder on the loopback: with this folder they do not apply.
 
 ## Our own files
 
-- `dom/media/webrtc/transport/mdns_service/src/stealth_tests.rs`: the cargo test of the responder on the loopback; lib.rs declares it with one line, `#[cfg(test)] mod stealth_tests;  // STEALTH-HOOK(...)`, after `extern crate log;`.
-- `dom/media/webrtc/transport/mdns_service/src/stealth_interface.rs`: the multicast interface of the responder's socket, set as the list goes into the join loop; lib.rs declares it with `mod stealth_interface;  // STEALTH-HOOK(...)`.
+- `dom/media/webrtc/transport/mdns_service/src/stealth_tests.rs`: the cargo tests of the responder and of its interface and group; lib.rs declares it with one line, `#[cfg(test)] mod stealth_tests;  // STEALTH-HOOK(...)`, after `extern crate log;`.
+- `dom/media/webrtc/transport/mdns_service/src/stealth_interface.rs`: the multicast interface of the responder's socket, set as the list goes into the join loop, and the group it speaks in on the loopback; lib.rs declares it with `mod stealth_interface;  // STEALTH-HOOK(...)`.
 
+- `dom/media/webrtc/transport/nr_stealth_socket.{h,cpp}`: the socket of a PeerConnection, `StealthNrSocket` (R3).
 - `dom/media/webrtc/transport/nr_stealth_network.{h,cpp}` (the declaration, its parser, the interface list with the IPv6 placeholder, the default address and its guard, the host ports
   and `nr_socket_local_create`, the own-port rewrite, the default family and the two wraps of the mDNS responder),
   `dom/media/webrtc/transport/StealthExitReflex.cpp` (the guard of `nr_ice_set_local_addresses`, which puts the IPv6 address of the exit in the list),
@@ -144,3 +148,12 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
   `juggler/tests/the_host_network_is_read_nowhere_and_ports_are_the_connections.test.mjs`.
 - `third_party/libwebrtc/api/location.h`: a header shim of the libwebrtc overrides, unrelated to the declaration (no other
   folder owns it).
+
+## Shape
+
+chosen: hooks=23 files=12 removed=6 conflicts=0; hooks inside the methods of NrSocket: hooks=31 files=13 removed=6 conflicts=0; why the socket is a class of ours and Mozilla's methods carry none of R3.
+
+The anchor is the class `NrSocket` and its four virtual methods `create`, `sendto`, `recvfrom` and `close`: a next version that moves lines
+inside them does not touch this folder, and one that changes a signature stops the build at the `override`. The two places where the class
+is created are hooks of network/proxy-udp, one line each. No Mozilla code is copied. A taken port is still read from the NSPR error that
+Mozilla's bind leaves, turned into `R_ALREADY` after the call. The hook that existed only for a test is gone; its seam lives in our class.
