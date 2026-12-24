@@ -237,6 +237,12 @@ def closed_entries(root: Path | None = None) -> list:
     return closed.entries(ROOT if root is None else Path(root))
 
 
+def closed_path_problems() -> list:
+    """A path under a closed `dest` that names a file no MANIFEST registers (tools/closed.py)."""
+    import closed
+    return closed.path_problems(ROOT, [entry["dest"] for entry in closed_entries()])
+
+
 def closed_dest_of(path: str, dests) -> str | None:
     """The closed `dest` the file `path` of the tree is under, None when it is under none."""
     return next((d for d in dests if path == d or path.startswith(d.rstrip("/") + "/")), None)
@@ -2162,6 +2168,7 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     found += copies.undeclared(ROOT, series_folders())      # mirror-01: a comment that says "copied from Mozilla" carries its marker
     found += feature_names.problems(ROOT, series_folders())      # a FEATURE.md names only what the series carries
     found += dead_code.problems(ROOT, series_folders())          # no function, message or flag of ours that nothing runs
+    found += closed_path_problems()      # series-01: no file of a closed directory is named
     found += switched_on.problems(ROOT, series_folders())        # a product folder says what switches it on
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)

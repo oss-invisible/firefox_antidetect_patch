@@ -242,6 +242,20 @@ def cases() -> list:
         add("a directory that is not the pinned tree: red, the dest and the pinned hash said, no file named, no closed_args, the key file gone",
             code == 1 and DEST in said and "do not hash to the pinned tree_sha256" in said and not any(name in said for name in SECRET_FILES) and values == []
             and leftovers(temp) == [])
+        # the series and the closed files do not agree (tools/closed.py: caller_problems, name_problems)
+        (base / "unused").mkdir()
+        unused = make_series(base / "unused", tools, first, tree)
+        (unused / "toy" / "folder" / "FOLDER.json").write_text(json.dumps({"closed_callers": ["StealthNobodyCalls"]}), encoding="utf-8")
+        code, said, values, temp = run(base / "unused", unused, fake, private)
+        add("a closed_callers symbol the closed files do not use: red, the symbol said, no file named, no closed_args, the key file gone",
+            code == 1 and "StealthNobodyCalls" in said and not any(name in said for name in ("HiddenName", "OtherHidden")) and values == []
+            and leftovers(temp) == [])
+        (base / "named").mkdir()
+        named = make_series(base / "named", tools, first, tree)
+        (named / "toy" / "folder" / "FEATURE.md").write_text("see HiddenName.cpp\n", encoding="utf-8", newline="\n")
+        code, said, values, temp = run(base / "named", named, fake, private)
+        add("a series line that names a closed source file: red, the line said and not the name, no closed_args, the key file gone",
+            code == 1 and "toy/folder/FEATURE.md:1" in said and "HiddenName" not in said and values == [] and leftovers(temp) == [])
         # a commit the private repository does not have
         (base / "none").mkdir()
         none = make_series(base / "none", tools, "1" * 40, tree)
