@@ -37,6 +37,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
         pass
 
 
+def measure_ours(binary, url):
+    # Our builds refuse to start without a declared machine: they are launched the way the product launches them.
+    from invisible_playwright import InvisiblePlaywright
+    with InvisiblePlaywright(seed=12345, binary_path=binary, headless=True, timezone="Europe/Rome", locale="en-US") as browser:
+        browser.new_page().goto(url, wait_until="commit")
+        return RESULTS.get(timeout=240)
+
+
 def measure(binary, url):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
         pathlib.Path(profile, "user.js").write_text(
@@ -63,7 +71,7 @@ def run(job, out, arms):
         if (job + p // len(names)) % 2:
             order.reverse()
         for name in order:
-            r = measure(arms[name], url)
+            r = (measure if name == "stock" else measure_ours)(arms[name], url)
             assert r["seen"]["none"] == 0 and r["seen"]["closed"] == 0 and r["seen"]["open"] > 0, r
             got[name].append(r)
             print(p, name, json.dumps(r), flush=True)

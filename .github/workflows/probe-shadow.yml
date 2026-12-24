@@ -26,8 +26,12 @@ jobs:
       - shell: bash
         run: |
           python probe/fetch.py
+          python -m venv venv
+          PY=venv/bin/python; [ -x "$PY" ] || PY=venv/Scripts/python.exe
+          "$PY" -m pip install -q "git+https://github.com/oss-invisible/core@f23fb0bd8e21b01f4e0e34a1eebea8b83e74baf0"
+          "$PY" -m pip install -q "git+https://github.com/oss-invisible/playwright@b5093d1fdb8055bfdb59294fc5ba551867cfed44"
           mapfile -t arms < <(tr -d '\r' < arms.txt; echo)
-          python probe/ratio.py run ${{ matrix.job }} ${{ matrix.system }}-${{ matrix.job }}.json "${arms[@]}"
+          "$PY" probe/ratio.py run ${{ matrix.job }} ${{ matrix.system }}-${{ matrix.job }}.json "${arms[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with: { name: 'ratio-${{ matrix.system }}-${{ matrix.job }}', path: '${{ matrix.system }}-${{ matrix.job }}.json', retention-days: 30 }
   summary:
