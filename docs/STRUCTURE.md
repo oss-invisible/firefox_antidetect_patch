@@ -158,6 +158,7 @@ One per folder without `BACKPORT.json`, directly in the folder, written by hand,
 | `{"relation": "defect", "upstream": "https://bugzilla.mozilla.org/show_bug.cgi?id=<N>"}` | The same, with the bug Mozilla has |
 | the defect shapes plus `"fixed_in": "FIREFOX_<N>_<M>_RELEASE"` | The release that ships Mozilla's fix: at or before `mozilla_tag` `check` is red, at or before the target of a port `port` stops |
 | the defect shapes plus `"cost": "memory"`, `"cpu"` or `"broken"` | The real cost of the defect for the user ([port-08](decisions/port-08-a-mozilla-defect-waits-for-the-port.md)): a defect that is new against `origin/main` has one, a product has none |
+| any shape plus `"closed_callers": [<symbol>]` | In the folder that holds a `CLOSED.json`: the `*Stealth*` symbols of ours that only the closed files call (`tools/dead_code.py` accepts exactly these without a caller in the open code) |
 
 No other key, no other value, no path and no other URL. A backport is derived from its `BACKPORT.json`, never written here. `export` neither creates nor edits the file.
 

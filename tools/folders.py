@@ -10,6 +10,8 @@ Every SERIES folder without a BACKPORT.json has exactly one FOLDER.json, written
     {"relation": "defect", "upstream": "https://bugzilla.mozilla.org/show_bug.cgi?id=<N>"}
     ... and, for a defect only, "fixed_in": "FIREFOX_<N>_<M>[_<P>]_RELEASE", the release that ships Mozilla's fix.
 
+"closed_callers" (tools/closed.py): in the folder that holds a CLOSED.json, the symbols of ours that only the closed files call.
+
 No other key and no other value: the file never points outside the repository (no local path, no other URL). "backport" is not
 a value: it is derived from BACKPORT.json, and a backport folder has no FOLDER.json. A `fixed_in` at or before UPSTREAM.json's
 `mozilla_tag` is red (Mozilla ships the fix); `engine.py port --to <tag>` stops for the same reason before it merges (`fixed_in_stops`).
@@ -126,7 +128,7 @@ def shape_problems(folder: str, data: dict, tag: str | None) -> list:
     found = []
     extra = sorted(set(data) - KEYS)
     if extra:
-        found.append(failed(where, "the key(s) %s are not allowed (only relation, upstream, fixed_in, cost)" % ", ".join(map(repr, extra)),
+        found.append(failed(where, "the key(s) %s are not allowed (only relation, on, upstream, fixed_in, cost, closed_callers)" % ", ".join(map(repr, extra)),
                          "delete them: " + SHAPES))
     if "closed_callers" in data:
         found += caller_shape_problems(where, data["closed_callers"])
