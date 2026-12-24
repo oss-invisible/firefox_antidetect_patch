@@ -31,6 +31,7 @@ LIST = "media/ffvpx/stealth_ffmpeg_sources.sha256"
 FFMPEG_URL = "https://github.com/FFmpeg/FFmpeg"
 README_URL = "https://raw.githubusercontent.com/mozilla-firefox/firefox/%s/media/ffvpx/README_MOZILLA"
 RULE = "backport-01-upstream-code-as-is"
+UPSTREAM = "FFmpeg:"  # the mark of the third field of a row: the path that follows is one of FFmpeg's repository
 HEADER = re.compile(r"FFmpeg n(?P<release>[0-9.]+), \S+ at (?P<commit>[0-9a-f]{40})")
 MOZILLA_RELEASE = re.compile(r"FFmpeg release (?P<release>\d+(?:\.\d+)*)")
 OURS = re.compile(r"(?i)stealth|^LICENSE|^config_components\.asm$")
@@ -43,7 +44,10 @@ def read_list(text: str) -> tuple:
     if not header or not rows or any(len(row) != 3 for row in rows):
         raise ValueError(str(fail(LIST, "no `FFmpeg n<release>, <repo> at <commit>` header, or a row that is not `sha256 path ffmpeg_path`",
                                   "write the header of the list and three fields in every row", RULE)))
-    return header["release"], header["commit"], rows
+    if any(not row[2].startswith(UPSTREAM) for row in rows):
+        raise ValueError(str(fail(LIST, "a row whose path in FFmpeg does not start with `%s`" % UPSTREAM,
+                                  "write the third field of every row as %s<path>" % UPSTREAM, RULE)))
+    return header["release"], header["commit"], [(sha, path, upstream[len(UPSTREAM):]) for sha, path, upstream in rows]
 
 
 def check(src: Path, ffmpeg: Path, readme: str) -> list:

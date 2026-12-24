@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import ffmpeg_sources as fs  # noqa: E402
 
@@ -33,7 +35,7 @@ def made(tmp_path, listed_release="9.0.1", local=CODE):
     folder.mkdir(parents=True)
     (folder / "h264dec.c").write_bytes(local)
     (folder / "StealthCodecList.h").write_bytes(b"// ours\n")
-    (src / fs.LIST).write_text("# Copied from FFmpeg n%s, FFmpeg/FFmpeg at %s\n%s media/ffvpx/libavcodec/h264dec.c libavcodec/h264dec.c\n"
+    (src / fs.LIST).write_text("# Copied from FFmpeg n%s, FFmpeg/FFmpeg at %s\n%s  media/ffvpx/libavcodec/h264dec.c  FFmpeg:libavcodec/h264dec.c\n"
                                % (listed_release, git(upstream, "rev-parse", "HEAD"), hashlib.sha256(CODE).hexdigest()),
                                encoding="utf-8")
     return src, upstream
@@ -70,3 +72,11 @@ def test_another_release_of_mozilla_is_red(tmp_path):
 def test_the_list_of_the_series_names_its_release_and_commit():
     release, commit, rows = fs.read_list((fs.SRC / fs.LIST).read_text(encoding="utf-8"))
     assert len(commit) == 40 and release and len(rows) > 100
+
+
+def test_a_row_without_the_mark_of_ffmpeg_is_refused(tmp_path):
+    src, upstream = made(tmp_path)
+    text = (src / fs.LIST).read_text(encoding="utf-8")
+    (src / fs.LIST).write_text(text.replace("FFmpeg:libavcodec", "libavcodec"), encoding="utf-8")
+    with pytest.raises(ValueError, match="does not start with"):
+        fs.check(src, upstream, README)
