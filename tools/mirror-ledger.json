@@ -1076,5 +1076,21 @@
   },
   "lines_at_tag": "1573-1721,1906-2194",
   "sha": "5602c3d15f0c"
+ },
+ {
+  "id": "webgpu-stage-limits",
+  "folder": "fingerprint/webgpu/adapter-declaration",
+  "ours": {
+   "file": "gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs",
+   "marker": "STEALTH-MIRROR(webgpu-stage-limits)"
+  },
+  "mozilla": {
+   "file": "third_party/rust/wgpu-core/src/instance.rs",
+   "function": "fn normalize_max_resource_per_shader_stage_limits(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "1437-1482",
+  "sha": "035630059d7d"
  }
 ]
