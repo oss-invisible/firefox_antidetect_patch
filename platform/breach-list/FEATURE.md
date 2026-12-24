@@ -25,7 +25,7 @@ never removes it. The listener keeps the instance, and the instance keeps its li
 
 chosen: hooks=1 files=1 removed=0 conflicts=0; a WeakRef in the listener: hooks=3 files=1 removed=3 conflicts=0; why the WeakRef rewrites three lines of Mozilla and writes our logic in Mozilla's file, while one added line at the end of the module leaves every line of Mozilla as it is.
 
-The folder copies no code of Mozilla. It exists for a defect of Mozilla's (D76, relation `defect`), so the next port first checks whether Firefox still has it: if the listener of `getAllBreaches()` is removed, or the instance is no longer kept by it, the folder goes. If not, the hook goes back to the last line of the module. It falls if `BreachAlertsData` leaves `toolkit/components/passwordmgr/BreachAlertsData.sys.mjs` or is renamed, or if `getAllBreaches` or `subscribe` are renamed.
+The numbers of the other shape are an estimate, from the three lines of Mozilla it changes. The folder copies no code of Mozilla. It exists for a defect of Mozilla's (D76, relation `defect`), so the next port first checks whether Firefox still has it: if the listener of `getAllBreaches()` is removed, or the instance is no longer kept by it, the folder goes. If not, the hook goes back to the last line of the module. It falls if `BreachAlertsData` leaves `toolkit/components/passwordmgr/BreachAlertsData.sys.mjs` or is renamed, or if `getAllBreaches` or `subscribe` are renamed.
 
 ## Our own files
 

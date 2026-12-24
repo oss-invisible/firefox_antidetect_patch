@@ -23,6 +23,12 @@ Two data files of the release, read by CI.
 
 None.
 
+## Shape
+
+chosen: hooks=0 files=0 removed=0 conflicts=0; the two values written in the workflows that read them: hooks=0 files=0 removed=0 conflicts=0; why one data file for each value is read by the build and by its check, while values written in the workflows would be copies to keep equal.
+
+Neither shape touches a Mozilla file. A port updates `upstream_source.txt`, and `scripts/check_upstream_source.py` refuses values that are not the tree's.
+
 ## Our own files
 
 - `browser/config/stealth_playwright_range.txt`

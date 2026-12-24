@@ -25,3 +25,9 @@ A wrap of Mozilla's expression (not an exception): in `Element::GetShadowRootFor
 Registration: `#include "StealthShadowRoot.h"` in a block of ours after Mozilla's includes in `Element.cpp`.
 
 Port note: if Mozilla changes the getter's body or the attribute annotation the conflict is the signal; what the hook needs is the branch "shadow is null or closed" of the getter and the caller's subject principal.
+
+## Shape
+
+chosen: hooks=5 files=3 removed=4 conflicts=0; the caller principal read by our header, in the closed branch only: hooks=2 files=1 removed=0 conflicts=0; why the other shape costs less at a port and is not proven: the time a page can measure between a closed root and an element with no root has not been read on a build of that shape.
+
+The numbers of the other shape are those of a trial on the sources that was not built: `Element.h` and `Element.webidl` stay as Mozilla has them. It is to be measured on a build and taken if the principal it reads is the sandbox and the ratio does not move. Until then, a port that changes the signature or the annotation of the getter shows it as a conflict.

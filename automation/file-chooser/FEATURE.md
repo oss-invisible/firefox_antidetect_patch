@@ -33,6 +33,12 @@ In `dom/html/HTMLInputElement.cpp`, one line each; the logic is in
   would skip the notification the automation listens to and the file picker
   setup before it; there is no value to wrap.
 
+## Shape
+
+chosen: hooks=2 files=1 removed=0 conflicts=0; a guard at the top of `HTMLInputElement.InitFilePicker`: hooks=2 files=1 removed=0 conflicts=0; why it gives a different result: a guard at the top skips the `file-input-picker-opening` notification, which is how the automation gets the element.
+
+The numbers of the other shape are an estimate, from the same include and one guard line; sending the notification from our side would add lines to them. At a port the anchor goes back below the notification. It falls if `InitFilePicker` no longer fires it or loses its `doc` local.
+
 ## Test
 
 The client gets its chooser from the notification, which is sent above the

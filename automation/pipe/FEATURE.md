@@ -35,6 +35,12 @@ PW_PIPE_WRITE; the official Playwright driver, a public way to drive the engine
    AddInheritableHandles is ignored, as for the standard handles. argv is not
    modified.
 
+## Shape
+
+chosen: hooks=4 files=2 removed=0 conflicts=0; the launcher hook alone, with the handles always named in `PW_PIPE_READ` and `PW_PIPE_WRITE`: hooks=2 files=1 removed=0 conflicts=0; why it gives a different result: the official Playwright driver passes the pipe as descriptors 3 and 4, and only the call in `wmain` turns them into the two variables.
+
+The numbers of the other shape are an estimate: the chosen ones without the two hooks of `nsWindowsWMain.cpp`. At a port the calls go back after the standard handles in `LauncherMain` and after `SetDllDirectoryW` in `wmain`. They fall if the launcher stops building the attribute list of the child there.
+
 ## Our files
 
 - `browser/app/winlauncher/StealthJugglerPipe.h`: `StealthAddJugglerPipeHandles(int&, wchar_t**, ProcThreadAttributes&)`.
