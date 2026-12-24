@@ -35,7 +35,7 @@ test('the update programs are configured as Mozilla wrote them', () => {
 
 test('our module is imported once by each file that asks it, and moz.build registers it', () => {
   const wanted = {
-    'UpdateService.sys.mjs': 'import { StealthNoneOffered, refusesDownload as stealthRefusesDownload } from',
+    'UpdateService.sys.mjs': 'import { StealthNoneOffered, stealthRefusesDownload } from',
     'BackgroundUpdate.sys.mjs': 'import * as StealthUpdate from',
   };
   for (const [file, head] of Object.entries(wanted)) {
@@ -73,7 +73,7 @@ function runHead(body, { cutGuard = false, update, thisArg = {} } = {}) {
   const { m } = load();
   const sandbox = {
     StealthUpdate: m,
-    stealthRefusesDownload: m.refusesDownload,
+    stealthRefusesDownload: m.stealthRefusesDownload,
     Components: { Exception: (msg, result) => ({ result }) },
     Cr: { NS_ERROR_NULL_POINTER: 0x80004003 },
     Ci: { nsIApplicationUpdateService: { DOWNLOAD_FAILURE_GENERIC: 'GENERIC' } },
@@ -200,7 +200,7 @@ test('the update cadence is the release one', () => {
 function load() {
   let src = fs.readFileSync(path.join(UPDATE, 'StealthUpdate.sys.mjs'), 'utf8');
   src = src.replace(/^export /gm, '');
-  src += '\nmodule.exports = { StealthNoneOffered, refusesDownload, refusesHostTask };\n';
+  src += '\nmodule.exports = { StealthNoneOffered, stealthRefusesDownload, refusesHostTask };\n';
   const logged = [];
   const sandbox = { module: { exports: {} }, console: { info: m => logged.push(m) } };
   vm.runInNewContext(src, sandbox);
@@ -217,6 +217,6 @@ test('our functions: none offered, every download and task refused', () => {
   assert.equal(logged.length, 1);
   assert.equal(m.StealthNoneOffered([]).length, 0);
   assert.equal(logged.length, 1, 'nothing to say when nothing was offered');
-  assert.equal(m.refusesDownload(), true);
+  assert.equal(m.stealthRefusesDownload(), true);
   assert.equal(m.refusesHostTask(), true);
 });

@@ -11,7 +11,6 @@
 #include "js/TypeDecls.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/Attributes.h"
-#include "mozilla/dom/Event.h"
 #include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/WorkerLoadInfo.h"
 #include "mozilla/dom/WorkerPrivate.h"
@@ -118,10 +117,7 @@ class MOZ_RAII StealthWorkerLanguageEventScope {
     if (!globalScope) {
       return;
     }
-    RefPtr<Event> event = NS_NewDOMEvent(globalScope, nullptr, nullptr);
-    event->InitEvent(u"languagechange"_ns, false, false);
-    event->SetTrusted(true);
-    globalScope->DispatchEvent(*event);
+    globalScope->DispatchTrustedEvent(u"languagechange"_ns);
   }
 
  private:

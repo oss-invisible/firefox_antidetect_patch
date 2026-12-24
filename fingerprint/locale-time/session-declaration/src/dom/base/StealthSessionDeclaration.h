@@ -290,7 +290,7 @@ void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
                                      const nsCString& aResolved);
 
 // How many times the two above have walked those windows (the gtest).
-uint32_t StealthKeptWindowWalks();
+uint32_t StealthKeptWindowWalksForTests();
 
 // Computes the document's language again; when it changed and the document is
 // already styled, flushes its font cache and restyles it, as a change of

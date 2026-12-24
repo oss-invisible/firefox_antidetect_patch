@@ -397,7 +397,7 @@ static void NotifyDeclaredValue(BrowsingContext* aTop, const char* aTopic,
 // The times a change has walked the windows below; read by the gtest.
 static uint32_t sStealthKeptWindowWalks = 0;
 
-uint32_t StealthKeptWindowWalks() { return sStealthKeptWindowWalks; }
+uint32_t StealthKeptWindowWalksForTests() { return sStealthKeptWindowWalks; }
 
 // The windows of this process that a script can still read although Mozilla's
 // walk of the tree in DidSet does not reach them: the realm of a removed or
