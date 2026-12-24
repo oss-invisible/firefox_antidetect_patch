@@ -1,0 +1,9 @@
+[DEFAULT]
+firefox-appdir = "browser"
+skip-if = [
+  "os == 'android'",
+]
+
+["test_stealth_synthesized_mouse_birth.js"]
+
+["test_stealth_synthesized_wheel_ticks.js"]
