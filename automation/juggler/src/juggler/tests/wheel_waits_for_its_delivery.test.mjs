@@ -39,9 +39,9 @@ function bounded({dialogs = [], timers}) {
     on: (target, event, fn) => { const l = {event, fn}; listeners.push(l); return l; },
     removeListeners: offs => { for (const l of offs) listeners.splice(listeners.indexOf(l), 1); },
   };
-  const make = new Function('helper', 'PageTarget', 'setTimeout', 'clearTimeout',
+  const make = new Function('helper', 'PageTarget', 'setTimeout', 'clearTimeout', 'ChromeUtils',
       'return {\n' + methodText('async _awaitBounded') + '\n};');
-  const object = make(helper, PageTarget, timers.setTimeout, timers.clearTimeout);
+  const object = make(helper, PageTarget, timers.setTimeout, timers.clearTimeout, {now: () => 0});
   object._pageTarget = {dialogs: () => dialogs};
   return {object, listeners, openDialog: () => listeners.filter(l => l.event === 'dialog').forEach(l => l.fn())};
 }
@@ -71,8 +71,10 @@ test('thirty seconds without it, the time a client gives an action, is an error 
   const timers = fakeTimers();
   const {object} = bounded({timers});
   const waiting = object._awaitBounded(new Promise(() => {}), 'the wheel event');
-  assert.equal([...timers.pending][0].ms, 30000);
-  timers.fire();
+  for (let turn = 1; turn <= 30; turn++) {
+    assert.deepEqual([...timers.pending].map(t => t.ms), [1000], 'turn ' + turn + ' of 30 is armed');
+    timers.fire();
+  }
   await assert.rejects(waiting, /the page did not handle the wheel event within 30 s/);
 });
 

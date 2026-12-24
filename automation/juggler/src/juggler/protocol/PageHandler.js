@@ -2506,7 +2506,7 @@ export class PageHandler {
   /**
    * `promise` bounded, as every wait on the page's input. A wait that confirms an input is an error when it expires (`what` did not happen: saying "done" would bring the defect back
    * silently), and it lasts as long as a client gives an action by default, 30 seconds: the time only tells an input that was lost from a page that answers, and on a loaded machine a page answers
-   * late (thirty pages opened at once on four cores: up to 3.4 s, and one click of them went past the 5 s this was). A wait that only delays an input, never confirms it, passes
+   * late (thirty pages opened at once on four cores: up to 3.4 s, and one click of them went past the 5 s this was). The seconds are those this process ran. A wait that only delays an input, never confirms it, passes
    * `throwOnExpiry: false`, lasts 5 seconds and gets 'expired' back instead: the input still goes. A dialog ends the wait, because the process that would answer is inside it, and so does a
    * dialog already open; a page that closes ends it too, because nothing answers for it any more. Resolves to 'dialog' for a dialog, to 'closed' for a page that is gone, else to 'done'.
    */
@@ -2522,8 +2522,24 @@ export class PageHandler {
     const dialogOpened = new Promise(resolve => {
       offs.push(helper.on(this._pageTarget, PageTarget.Events.DialogOpened, resolve));
     });
+    // The bound counts the seconds this process ran: a turn of 2 s or more means its thread was stopped (run 51611016714), which says
+    // nothing of the page, so the turn does not count, and a confirmation queued behind the timer is served before the last one ends.
     let timer;
-    const expired = new Promise(resolve => { timer = setTimeout(() => resolve('expired'), ms); });
+    const expired = new Promise(resolve => {
+      let turns = ms / 1000;
+      const turn = () => {
+        const began = ChromeUtils.now();
+        timer = setTimeout(() => {
+          if (ChromeUtils.now() - began < 2000)
+            turns--;
+          if (turns > 0)
+            turn();
+          else
+            resolve('expired');
+        }, 1000);
+      };
+      turn();
+    });
     try {
       const outcome = await Promise.race([
         promise.then(() => 'done'),

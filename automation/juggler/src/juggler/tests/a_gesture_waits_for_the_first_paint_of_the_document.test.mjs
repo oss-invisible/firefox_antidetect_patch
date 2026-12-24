@@ -59,7 +59,7 @@ function parent(answers, win = browserWindow()) {
   const PageTarget = {Events: {DialogOpened: 'dialog', Crashed: 'crashed', ContentDetached: 'detached'}};
   const timers = [];
   const object = build(handler, ['_awaitBounded', '_awaitFirstPaint', '_awaitWindowComposited'],
-      {helper, PageTarget, setTimeout: fn => timers.push(fn), clearTimeout: () => {}});
+      {helper, PageTarget, setTimeout: fn => timers.push(fn), clearTimeout: () => {}, ChromeUtils: {now: () => 0}});
   const asked = [];
   Object.assign(object, {
     _paintedFrameLoaders: new WeakSet(),
@@ -67,7 +67,8 @@ function parent(answers, win = browserWindow()) {
     _contentPage: {send: name => { asked.push(name); return answers.shift()(); }},
   });
   const emit = (event, value) => listeners.get(event)?.(value);
-  const expire = () => timers.splice(0).forEach(fn => fn());
+  // the bound of 5 s is five turns of 1 s
+  const expire = () => { for (let turn = 0; turn < 5; turn++) timers.splice(0).forEach(fn => fn()); };
   return {object, asked, emit, listeners, expire};
 }
 

@@ -27,9 +27,9 @@ function methodText(header) {
 function page() {
   const helper = {on: () => ({}), removeListeners: () => {}};
   const PageTarget = {Events: {DialogOpened: 'dialog'}};
-  const make = new Function('helper', 'PageTarget', 'return {\n' +
+  const make = new Function('helper', 'PageTarget', 'ChromeUtils', 'return {\n' +
       ['async _awaitBounded(', 'async _awaitInputHandled(', 'async dispose('].map(methodText).join(',\n') + '\n};');
-  const h = make(helper, PageTarget);
+  const h = make(helper, PageTarget, {now: () => performance.now()});
   const nothing = {clear() {}, dispose() {}};
   Object.assign(h, {
     _repliesHeld: new Set(),

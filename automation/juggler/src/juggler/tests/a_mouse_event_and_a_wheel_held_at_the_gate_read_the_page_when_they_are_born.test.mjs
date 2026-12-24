@@ -65,10 +65,10 @@ function handler(code, {strict = false} = {}) {
     methods.push(textAt(code, at));
   }
   const make = new Function('EventWatcher', '_stealthfoxHumanize', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler',
-    'POPUP_SHOWN_WAIT_MS', 'helper', 'PageTarget', 'return {\n' + methods.join(',\n') + '\n};');
+    'POPUP_SHOWN_WAIT_MS', 'helper', 'PageTarget', 'ChromeUtils', 'return {\n' + methods.join(',\n') + '\n};');
   class EventWatcher { dispose() {} }
   const object = make(EventWatcher, {enabled: () => false}, (fn, ms) => ({fn, ms}), () => {}, () => {}, () => {}, 1000,
-    {on: () => ({}), removeListeners() {}}, {Events: {DialogOpened: 'DialogOpened'}});
+    {on: () => ({}), removeListeners() {}}, {Events: {DialogOpened: 'DialogOpened'}}, {now: () => 0});
   const ids = [1, 2, 3, 4, 5, 6];
   const door = {
     DEFAULT_MOUSE_POINTER_ID: 1,

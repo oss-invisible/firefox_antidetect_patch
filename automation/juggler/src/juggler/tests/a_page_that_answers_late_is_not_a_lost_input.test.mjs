@@ -26,35 +26,44 @@ function methodText(header) {
 
 function page() {
   const timers = [];
-  const make = new Function('helper', 'PageTarget', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler', 'return {\n' +
+  const make = new Function('helper', 'PageTarget', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler', 'ChromeUtils', 'return {\n' +
       ['async _awaitBounded(', 'async _awaitInputHandled(', 'async _holdReleaseForItsPress('].map(methodText).join(',\n') + '\n};');
   const h = make({on: () => ({}), removeListeners() {}}, {Events: {DialogOpened: 'dialog'}},
-      (fn, ms) => timers.push({fn, ms}) - 1, id => { timers[id].cleared = true; }, () => {}, () => {});
+      (fn, ms) => timers.push({fn, ms}) - 1, id => { timers[id].cleared = true; }, () => {}, () => {}, {now: () => 0});
   Object.assign(h, {
     _pageTarget: {dialogs: () => []},
     _handledByTheBrowserWindow: () => false, _waitForPopupOfPress: async () => {},
     _contentChannel: {armedEntry: () => undefined, takeArmed() {}},
     _landingVerdict: () => 'a verdict',
   });
-  return {h, timers};
+  // Fires the turn of 1 s in force, `count` times over: on a clock that stands still each one is a second this process ran.
+  const run = count => {
+    for (let turn = 0; turn < count; turn++) {
+      const last = timers[timers.length - 1];
+      assert.equal(last.ms, 1000);
+      last.fn();
+    }
+  };
+  return {h, timers, run};
 }
 
 test('a mouse event the page answers late is handled: nothing ends its wait before 30 s', async () => {
-  const {h, timers} = page();
+  const {h, timers, run} = page();
   let answer;
   h._whenInputHit = () => new Promise(resolve => { answer = resolve; });
   const handled = h._awaitInputHandled(156, 'mousedown', undefined);
-  assert.deepEqual(timers.map(t => t.ms), [30000]);
+  run(29);
   answer();
   assert.equal(await handled, 'a verdict');
-  assert.equal(timers[0].cleared, true);
+  assert.equal(timers[timers.length - 1].cleared, true);
 });
 
 test('a mouse event nothing answers is an error that says how long it waited', async () => {
-  const {h, timers} = page();
+  const {h, timers, run} = page();
   h._whenInputHit = () => new Promise(() => {});
   const handled = h._awaitInputHandled(156, 'mousedown', undefined);
-  timers[0].fn();
+  run(30);
+  assert.equal(timers.length, 30, 'no turn after the last one');
   await assert.rejects(handled, /^Error: the page did not handle mouse event 156 within 30 s$/);
 });
 
@@ -63,13 +72,13 @@ test('the wheel confirms its event with the same wait', () => {
 });
 
 test('a wait that only delays an input lasts 5 s and lets it go', async () => {
-  const {h, timers} = page();
+  const {h, timers, run} = page();
   const waited = h._awaitBounded(new Promise(() => {}), 'the first paint of the document', {throwOnExpiry: false});
-  assert.deepEqual(timers.map(t => t.ms), [5000]);
-  timers[0].fn();
+  run(5);
+  assert.equal(timers.length, 5, 'no turn after the last one');
   assert.equal(await waited, 'expired');
   const release = h._holdReleaseForItsPress({handled: new Promise(() => {})});
-  assert.equal(timers[1].ms, 5000);
-  timers[1].fn();
+  run(5);
+  assert.equal(timers.length, 10);
   await release;
 });

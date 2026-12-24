@@ -69,11 +69,11 @@ function handler(code, {pagePixels} = {}) {
   assert.ok(command >= 0, 'Page.dispatchMouseEvent is a method of PageHandler');
   methods.push(textAt(code, command));
   const make = new Function('EventWatcher', '_stealthfoxHumanize', 'setTimeout', 'clearTimeout', 'dump', 'tracePageHandler',
-    'POPUP_SHOWN_WAIT_MS', 'helper', 'PageTarget', 'return {\n' + methods.join(',\n') + '\n};');
+    'POPUP_SHOWN_WAIT_MS', 'helper', 'PageTarget', 'ChromeUtils', 'return {\n' + methods.join(',\n') + '\n};');
   class EventWatcher { dispose() {} }
   const object = make(EventWatcher, {enabled: () => false},
     (fn, ms) => { const t = {fn, ms}; timers.add(t); return t; }, t => { timers.delete(t); },
-    () => {}, () => {}, 1000, {on: () => ({}), removeListeners() {}}, {Events: {DialogOpened: 'DialogOpened'}});
+    () => {}, () => {}, 1000, {on: () => ({}), removeListeners() {}}, {Events: {DialogOpened: 'DialogOpened'}}, {now: () => 0});
   const door = {
     DEFAULT_MOUSE_POINTER_ID: 1,
     jugglerSendMouseEvent: (...args) => { sent.push(args[0]); return ids.shift(); },
