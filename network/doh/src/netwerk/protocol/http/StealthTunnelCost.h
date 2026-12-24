@@ -50,7 +50,7 @@ class StealthTunnelCostScope final {
 
 }  // namespace mozilla::net
 
-// Read by happy_eyeballs_glue/src/lib.rs, which adds it to the delay between two connection attempts.
+// Read by happy_eyeballs_glue/src/stealth_tunnel.rs, which adds it to the delay between two connection attempts.
 extern "C" uint32_t stealth_tunnel_cost_ms();
 
 #endif

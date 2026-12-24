@@ -469,7 +469,7 @@ index 71ed55ff48208316178529c12d7ec3cb5b8afaca..3c6178256c289c3bd7dc3a0d1659d366
        LOG(
            ("AltSvcCache::UpdateAltServiceMapping %p map %p ignored h3 because "
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 7fa4ab5d08a8945d252707bd00858ed1b28b2fff..0016faae7f1e96abb84c2f990d217088e39456ea 100644
+index 947c23cb51a739d570cf34d85254b8ace30b3f77..1ca1c150fa48477ac7cbb3aaa9c391587cc8dbe5 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 @@ -29,6 +29,8 @@

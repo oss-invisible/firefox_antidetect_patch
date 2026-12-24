@@ -7043,7 +7043,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupConn(|9dbacf9eeca9",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupConn(|9f18f967a071",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 4,
@@ -7232,10 +7232,20 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs|pub unsafe extern \"C\" fn happy_eyeballs_create(|f21467fb12b9",
+   "key": "H|network/doh|netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs||eee1aab3fb6a",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs",
    "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs|pub unsafe extern \"C\" fn happy_eyeballs_create(|3e1147ee5128",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs",
+   "hunk": 2,
    "churn": 2,
    "which": [
     "153",
