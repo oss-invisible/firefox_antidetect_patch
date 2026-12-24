@@ -24,7 +24,7 @@ index 00fa0ad9e4f2416c990ab376465926563b85a51a..37208292f03d4e035909482e1dfb5d6d
    std::unique_ptr<webgl::ShaderValidator> CreateShaderValidator(
        GLenum shaderType) const;
 diff --git a/dom/canvas/WebGLShader.cpp b/dom/canvas/WebGLShader.cpp
-index 3d55a7f06467841e80bbf60254437bd84a0dd137..9e0ee1020d3d6d57962813012a705f2831e89ab3 100644
+index e50c662ac8f140f0a02ba8e7e1b0e02b43f0a6d6..87e09cc3c19b522fc74f273aeec6cfee1bfa28e4 100644
 --- a/dom/canvas/WebGLShader.cpp
 +++ b/dom/canvas/WebGLShader.cpp
 @@ -108,6 +108,7 @@ void WebGLShader::CompileShader() {
@@ -97,12 +97,12 @@ index 1f16b1042ebf1759056be5cecc1aae85faca9546..6a8603a857835daa932ab012791cd9dc
  
  class ShaderValidatorResults final {
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
-index c5976d2bc325d5a985331e9e1322271505a4e88f..a4085dc9c1bf5b406135554fe86dffdee10b62e0 100644
+index 5d244ada47a92806cc7443adf629c025ee8aab16..009031fa4a53f80fff613a3099a8dacc91aa625b 100644
 --- a/dom/canvas/moz.build
 +++ b/dom/canvas/moz.build
-@@ -165,6 +165,7 @@ UNIFIED_SOURCES += [
-     "WebGLVertexArrayGL.cpp",
+@@ -166,6 +166,7 @@ UNIFIED_SOURCES += [
  ]
+ SOURCES += ["StealthInterpolatorNoiseSeed.cpp"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)
  UNIFIED_SOURCES += ["StealthWebGLParams.cpp"]  # STEALTH-HOOK(fingerprint/webgl/parameters)
 +UNIFIED_SOURCES += ["StealthWebGLShaderLanguage.cpp"]  # STEALTH-HOOK(fingerprint/webgl/shader-language)
  

@@ -50,7 +50,7 @@
  },
  {
   "file": "widget/tests/gtest/moz.build",
-  "function": "",
+  "function": "FINAL_LIBRARY = \"xul-gtest\"",
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthScreenGtests.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/screen)",

@@ -3,19 +3,24 @@
   "dom/canvas/WebGLShader.cpp",
   "dom/canvas/WebGLShader.h",
   "dom/canvas/gtest/moz.build",
+  "dom/canvas/moz.build",
   "third_party/angle/src/compiler/translator/Compiler.cpp",
   "third_party/angle/translator_gn/moz.build"
  ],
  "added": {
+  "dom/canvas/StealthInterpolatorNoiseSeed.cpp": "100644",
+  "dom/canvas/StealthInterpolatorNoiseSeed.h": "100644",
   "dom/canvas/gtest/TestStealthInterpolatorNoise.cpp": "100644",
   "third_party/angle/include/GLSLANG/StealthInterpolatorNoiseScope.h": "100644",
   "third_party/angle/src/compiler/translator/tree_ops/StealthInterpolatorNoise.cpp": "100644",
   "third_party/angle/src/compiler/translator/tree_ops/StealthInterpolatorNoise.h": "100644"
  },
  "sha256": {
-  "dom/canvas/gtest/TestStealthInterpolatorNoise.cpp": "1e26b2471191203a4c9d8689993f7e93187ffbad4f3c2cde41f3ea4163433365",
-  "third_party/angle/include/GLSLANG/StealthInterpolatorNoiseScope.h": "87766b1bc8311450d088ffd59ee61eeea6db00dee3e6a26c43f0b5917a49c574",
-  "third_party/angle/src/compiler/translator/tree_ops/StealthInterpolatorNoise.cpp": "f456ed8a8ffec144d8be276cb3ba3ab59ba5380a9a2453162377a7866b376ff4",
+  "dom/canvas/StealthInterpolatorNoiseSeed.cpp": "a13c197bac8c823dfe58b56f638301a0ef2b3175c5aa98dbafec82144d449f16",
+  "dom/canvas/StealthInterpolatorNoiseSeed.h": "2e58bacbcef2cfd8542cfa0bd3526aa0ca8062830f4637b7b27f900568b6fa18",
+  "dom/canvas/gtest/TestStealthInterpolatorNoise.cpp": "d907cd633432477528aa4cad0ed6c335ff541bc2c76405c7e30c9c5b35efa493",
+  "third_party/angle/include/GLSLANG/StealthInterpolatorNoiseScope.h": "d9d079bc80ca24aa71583ad737b9da921ba38d5cd6a751ee2a0865a5bb2ea56f",
+  "third_party/angle/src/compiler/translator/tree_ops/StealthInterpolatorNoise.cpp": "79e6d05ccd8113575ad6ceddaa4e32fcbc62b9eed83483f75e68aa69930d77da",
   "third_party/angle/src/compiler/translator/tree_ops/StealthInterpolatorNoise.h": "1e185cb5805901fa9ce7e6f59d51a3682d2dd85bd91cf4b8d34ef70370b8cc98"
  },
  "inventory": [
@@ -69,6 +74,19 @@
     "changed": [],
     "why": "Read against the diff."
    }
+  },
+  {
+   "file": "dom/canvas/moz.build",
+   "category": "build",
+   "feature": "webgl-interpolator-noise",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "",
+   "notes": ""
   },
   {
    "file": "third_party/angle/src/compiler/translator/Compiler.cpp",

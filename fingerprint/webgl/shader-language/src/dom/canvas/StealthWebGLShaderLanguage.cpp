@@ -15,7 +15,7 @@
 #include <string>
 
 #include "GLContext.h"
-#include "StealthEngineActive.h"
+#include "GLSLANG/StealthInterpolatorNoiseScope.h"
 #include "StealthWebGLShaderLanguage.h"
 #include "WebGLContext.h"
 #include "WebGLShader.h"
@@ -27,18 +27,6 @@
 #include "nsString.h"
 
 namespace mozilla {
-
-uint64_t StealthInterpolatorNoiseSeed(const gl::GLContext& gl) {
-  const int32_t seed = StaticPrefs::zoom_stealth_fpp_hw_seed();
-  // Not positive: nobody declared a seed. The step needs dFdx and dFdy, which
-  // an OpenGL ES 2 context may lack.
-  if (seed <= 0 || !gfx::StealthEngineActive() ||
-      !StaticPrefs::zoom_stealth_webgl_interpolator_noise() ||
-      !gl.IsSupported(gl::GLFeature::standard_derivatives)) {
-    return 0;
-  }
-  return static_cast<uint32_t>(seed);
-}
 
 namespace webgl {
 
@@ -162,7 +150,7 @@ void WebGLShader::StealthSetObjectCodeForPage() {
   // the source is kept, as the page may replace it before asking.
   const auto declared = webgl::StealthDeclaredShaderOutput();
   if ((declared && *declared != ShaderOutputForDriver(mContext->gl)) ||
-      sh::StealthInterpolatorNoiseApplied()) {
+      StealthInterpolatorNoiseApplied()) {
     mStealthPageSource = mSource;
   }
 }

@@ -1,17 +1,16 @@
 diff --git a/gfx/thebes/SoftwareVsyncSource.cpp b/gfx/thebes/SoftwareVsyncSource.cpp
-index 4f78010cb3f229e3063fcc9a432b900a0303e875..4bbd72eae4e95cb01dadd5739bb9ffb014890e44 100644
+index 4f78010cb3f229e3063fcc9a432b900a0303e875..3445b7e0c6d9bd87e28be901cf287354b5e373d9 100644
 --- a/gfx/thebes/SoftwareVsyncSource.cpp
 +++ b/gfx/thebes/SoftwareVsyncSource.cpp
-@@ -9,6 +9,8 @@
+@@ -9,6 +9,7 @@
  #include "gfxPlatform.h"
  #include "nsThreadUtils.h"
  
 +#include "StealthWholeMillisecondDelay.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
-+
  namespace mozilla::gfx {
  
  SoftwareVsyncSource::SoftwareVsyncSource(const TimeDuration& aInitialVsyncRate)
-@@ -128,6 +130,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
+@@ -128,6 +129,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
        &SoftwareVsyncSource::NotifyVsync, nextVsync, outputTime);
  
    RefPtr<Runnable> addrefedTask = mCurrentVsyncTask;
@@ -55,18 +54,17 @@ index 41d6fba602e3ffe8a5e0c253c7a5bbe28efb76c0..a752b7cf205f1be053515fc4d9249b93
  EXPORTS.ipc = [
      "nsGUIEventIPC.h",
 diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
-index f1f1485274e88c8b6d6d4ff3053798c7c49837db..4fb65d12f26b7de46f2ea7af9b44d43a91c491bc 100644
+index f1f1485274e88c8b6d6d4ff3053798c7c49837db..3573466b7b0f58fd42f1b9bbd97430a72c99225a 100644
 --- a/widget/tests/gtest/moz.build
 +++ b/widget/tests/gtest/moz.build
-@@ -10,6 +10,8 @@ UNIFIED_SOURCES = [
-     "TestWidgetMouseEventCtors.cpp",
-     "TestWidgetTouchEventCtors.cpp",
- ]
-+UNIFIED_SOURCES += ["TestStealthDeclaredScreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
-+SOURCES += ["TestStealthWholeMillisecondDelay.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
+@@ -39,6 +39,7 @@ FINAL_LIBRARY = "xul-gtest"
  
- if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
-     UNIFIED_SOURCES += [
+ include("/ipc/chromium/chromium-config.mozbuild")
+ include("StealthWindowGeometryGtests.mozbuild")  # STEALTH-HOOK(fingerprint/screen-window/geometry)
++include("StealthScreenGtests.mozbuild")  # STEALTH-HOOK(fingerprint/screen-window/screen)
+ 
+ LOCAL_INCLUDES += [
+     "/widget",
 diff --git a/widget/windows/ScreenHelperWin.cpp b/widget/windows/ScreenHelperWin.cpp
 index 26fa2d07f2f1ae5ea973df6d2412d3611590e226..e9c27a29bb229c6b9180662b432656bce8114301 100644
 --- a/widget/windows/ScreenHelperWin.cpp

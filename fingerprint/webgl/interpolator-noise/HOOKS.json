@@ -4,7 +4,7 @@
   "function": "",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"StealthWebGLShaderLanguage.h\"  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "line": "#include \"StealthInterpolatorNoiseSeed.h\"  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
   "test": ""
  },
  {
@@ -12,7 +12,7 @@
   "function": "void WebGLShader::CompileShader() {",
   "kind": "add",
   "form": "anchor",
-  "line": "    const sh::StealthInterpolatorNoiseScope stealthNoise(StealthInterpolatorNoiseSeed(*gl));  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "line": "    const StealthInterpolatorNoiseScope stealthNoise(StealthInterpolatorNoiseSeed(*gl));  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
   "test": "",
   "anchor": "",
   "why": ""
@@ -38,7 +38,15 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthInterpolatorNoise.cpp\"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "line": "SOURCES += [\"TestStealthInterpolatorNoise.cpp\"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": ""
+ },
+ {
+  "file": "dom/canvas/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "SOURCES += [\"StealthInterpolatorNoiseSeed.cpp\"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
   "test": ""
  },
  {

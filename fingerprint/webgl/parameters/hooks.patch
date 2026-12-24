@@ -1,17 +1,16 @@
 diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
-index 097d20229785c61c89dc5c7e4c22799c48fb7c12..6e0ee235a915f3eab43594c583f728523ff51610 100644
+index 097d20229785c61c89dc5c7e4c22799c48fb7c12..3d48a2ad2c81657555de8a3d3c5407ab50337e82 100644
 --- a/dom/canvas/ClientWebGLContext.cpp
 +++ b/dom/canvas/ClientWebGLContext.cpp
-@@ -46,6 +46,8 @@
+@@ -46,6 +46,7 @@
  #include "nsContentUtils.h"
  #include "nsDisplayList.h"
  
 +#include "StealthWebGLParams.h"  // STEALTH-HOOK(fingerprint/webgl/parameters)
-+
  namespace mozilla {
  
  namespace webgl {
-@@ -924,7 +926,7 @@ bool ClientWebGLContext::CreateHostContext(const uvec2& requestedSize) {
+@@ -924,7 +925,7 @@ bool ClientWebGLContext::CreateHostContext(const uvec2& requestedSize) {
        mFwdTransactionTracker = nullptr;
      }
  
@@ -20,7 +19,7 @@ index 097d20229785c61c89dc5c7e4c22799c48fb7c12..6e0ee235a915f3eab43594c583f72852
        return Err("WebGL actor Initialize failed");
      }
  
-@@ -2169,6 +2171,7 @@ Maybe<std::string> ClientWebGLContext::GetString(const GLenum pname) {
+@@ -2169,6 +2170,7 @@ Maybe<std::string> ClientWebGLContext::GetString(const GLenum pname) {
  void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
                                        JS::MutableHandle<JS::Value> retval,
                                        ErrorResult& rv, const bool debug) {
@@ -28,7 +27,7 @@ index 097d20229785c61c89dc5c7e4c22799c48fb7c12..6e0ee235a915f3eab43594c583f72852
    const FuncScope funcScope(*this, "getParameter");
    retval.setNull();
    RefPtr<webgl::NotLostData> notLost(mNotLost);
-@@ -2177,6 +2180,7 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
+@@ -2177,6 +2179,7 @@ void ClientWebGLContext::GetParameter(JSContext* cx, GLenum pname,
    }
    const auto& limits = Limits();
    const auto& state = State();
@@ -36,7 +35,7 @@ index 097d20229785c61c89dc5c7e4c22799c48fb7c12..6e0ee235a915f3eab43594c583f72852
  
    // -
  
-@@ -3019,6 +3023,7 @@ ClientWebGLContext::GetShaderPrecisionFormat(const GLenum shadertype,
+@@ -3019,6 +3022,7 @@ ClientWebGLContext::GetShaderPrecisionFormat(const GLenum shadertype,
    if (!notLost) {
      return nullptr;
    }
@@ -281,7 +280,7 @@ index 8fe59e0bb18af21c7457884c5fbf1e9e33ef01d5..01a51d691d6ae7c255162f64fd188d86
    }
  };
 diff --git a/dom/canvas/gtest/moz.build b/dom/canvas/gtest/moz.build
-index a669e7770dffd4141e6aa920eef5d01b9c295cc5..163a3ffeee20d7f80a80e8950b64abb741114e11 100644
+index 2f92033ccbbb6d82deae86ed7f7a72a2f3a78a62..1fd2ec94d9cf457ba91565e63dc71758fc8d176e 100644
 --- a/dom/canvas/gtest/moz.build
 +++ b/dom/canvas/gtest/moz.build
 @@ -12,6 +12,7 @@ UNIFIED_SOURCES += [
@@ -290,16 +289,16 @@ index a669e7770dffd4141e6aa920eef5d01b9c295cc5..163a3ffeee20d7f80a80e8950b64abb7
  ]
 +UNIFIED_SOURCES += ["TestStealthWebGLParams.cpp"]  # STEALTH-HOOK(fingerprint/webgl/parameters)
  LOCAL_INCLUDES += ["/third_party/angle/include"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)
- UNIFIED_SOURCES += ["TestStealthInterpolatorNoise.cpp"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)
+ SOURCES += ["TestStealthInterpolatorNoise.cpp"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)
  
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
-index b5809a1fca1bed238396bfdac6dec054a7a72a4d..c5976d2bc325d5a985331e9e1322271505a4e88f 100644
+index e150e406ad74bbe3dc02563b96344e8095ba6b7e..5d244ada47a92806cc7443adf629c025ee8aab16 100644
 --- a/dom/canvas/moz.build
 +++ b/dom/canvas/moz.build
-@@ -164,6 +164,7 @@ UNIFIED_SOURCES += [
-     "WebGLVertexArrayFake.cpp",
+@@ -165,6 +165,7 @@ UNIFIED_SOURCES += [
      "WebGLVertexArrayGL.cpp",
  ]
+ SOURCES += ["StealthInterpolatorNoiseSeed.cpp"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)
 +UNIFIED_SOURCES += ["StealthWebGLParams.cpp"]  # STEALTH-HOOK(fingerprint/webgl/parameters)
  
  SOURCES += [

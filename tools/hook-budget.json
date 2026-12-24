@@ -73,6 +73,7 @@
  "dom/canvas/WebGLTypes.h|fingerprint/webgl/parameters": 2,
  "dom/canvas/gtest/moz.build|fingerprint/webgl/interpolator-noise": 2,
  "dom/canvas/gtest/moz.build|fingerprint/webgl/parameters": 1,
+ "dom/canvas/moz.build|fingerprint/webgl/interpolator-noise": 1,
  "dom/canvas/moz.build|fingerprint/webgl/parameters": 1,
  "dom/canvas/moz.build|fingerprint/webgl/shader-language": 1,
  "dom/chrome-webidl/BrowsingContext.webidl|fingerprint/screen-window/geometry": 4,

@@ -7,6 +7,8 @@
 
 #include <string>
 
+#include <GLES2/gl2.h>
+
 #include "GLSLANG/ShaderLang.h"
 #include "GLSLANG/StealthInterpolatorNoiseScope.h"
 #include "gtest/gtest.h"
@@ -51,9 +53,9 @@ Translation Translate(const std::string& source, uint64_t seed,
   sh::Initialize();
   Translation result;
   {
-    const sh::StealthInterpolatorNoiseScope noise(seed);
+    const mozilla::StealthInterpolatorNoiseScope noise(seed);
     result.code = Compile(type, spec, source, maxVaryingVectors, derivatives);
-    result.applied = sh::StealthInterpolatorNoiseApplied();
+    result.applied = mozilla::StealthInterpolatorNoiseApplied();
   }
   Compile(type, spec, result.code, maxVaryingVectors, 1);
   return result;
