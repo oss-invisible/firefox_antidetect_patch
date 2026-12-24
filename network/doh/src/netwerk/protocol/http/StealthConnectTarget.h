@@ -147,6 +147,10 @@ struct StealthConnectLiteral {
   // Null when no lookup ran on this object; a clone does not carry them.
   TimeStamp mLookupStart;
   TimeStamp mLookupEnd;
+  // Who waited for that lookup: the transactions, by address (compared, never dereferenced), and whether a speculative connection did. The
+  // first connection opened for one of them moves mLookupEnd to its own connectStart (StealthConnectDnsPhase) and empties this.
+  nsTArray<const ARefBase*> mWaited;
+  bool mSpeculationWaited = false;
   // The transactions and the speculative connections held while the lookup runs, every one of them, in the order they reached the guard.
   // The end of the lookup takes the list and gives each its answer, once, in that order: the socket thread of Mozilla runs first what
   // reached it first, and a speculative connection that came before a transaction is not made after it.
@@ -293,7 +297,10 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
 // to the transaction of aTrans, since a tunnel hands it no connect phase.
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans);
 // The same for the hook of SetupConn, which has the connect phase of the connection too (that of aNullTrans where the connection is opened for a
-// null transaction, else aObserved): it records the cost of the tunnel of its SOCKS5 proxy (StealthTunnelCost.h) first.
+// null transaction, else aObserved): it records the cost of the tunnel of its SOCKS5 proxy (StealthTunnelCost.h) first. It then ends the
+// lookup where the connection that waited for it starts: at a user at home the transport goes from the one to the other, ours goes through
+// the queue of the manager between the two. A connection with no connectStart, one that started before the lookup ended and one that nothing
+// waited for keep the end of the lookup.
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,
                             const TimingStruct& aObserved);
 

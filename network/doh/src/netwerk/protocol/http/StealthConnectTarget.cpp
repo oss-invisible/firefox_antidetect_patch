@@ -346,6 +346,8 @@ nsresult StealthConnectLookup::Start(uint32_t aCaps) {
   target.mState = StealthConnectState::kResolving;
   target.mLookupStart = TimeStamp::Now();
   target.mLookupEnd = TimeStamp();
+  target.mWaited.Clear();
+  target.mSpeculationWaited = false;
   const nsTArray<StealthConnectAsk> asks =
       StealthConnectAsks(aCaps, mCi->GetIPv4Disabled(), mCi->GetIPv6Disabled(), StaticPrefs::network_http_happy_eyeballs_enabled(),
                          StaticPrefs::network_dns_disableIPv6());
@@ -626,6 +628,16 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
   // The list is taken first: a transaction that is resumed may reach the guard again, and none is answered twice.
   nsTArray<StealthConnectHeld> held = std::move(aCi->StealthConnectLiteralOf().mHeld);
   aCi->StealthConnectLiteralOf().mHeld.Clear();
+  StealthConnectLiteral& waited = aCi->StealthConnectLiteralOf();
+  waited.mWaited.Clear();
+  waited.mSpeculationWaited = false;
+  for (const StealthConnectHeld& one : held) {
+    if (one.mTransaction) {
+      waited.mWaited.AppendElement(one.mTransaction.get());
+    } else {
+      waited.mSpeculationWaited = true;
+    }
+  }
   // A lookup with no answer on a road that tells the proxy the name: the answer was never to be sent (OnLookupComplete leaves it out), so the
   // transactions go on and the CONNECT names the origin, as the retail's does with no lookup. The connection info is settled with an empty
   // literal before any transaction is resumed: a resumed transaction reaches StealthConnectTargetPending again and finds it settled, so it is
@@ -773,12 +785,29 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
   return false;
 }
 
+// The end of the lookup is the connectStart of the first connection opened for a transaction that waited for it (aTrans), or made ahead while
+// a speculative connection waited (aSpeculative): one value, the clock is not read again.
+static void EndTheLookupWhereTheConnectionStarts(StealthConnectLiteral& aTarget, nsAHttpTransaction* aTrans, bool aSpeculative,
+                                                 const TimeStamp& aConnectStart) {
+  const ARefBase* request = static_cast<ARefBase*>(aTrans->QueryHttpTransaction());
+  const bool waited = aSpeculative ? aTarget.mSpeculationWaited : request && aTarget.mWaited.Contains(request);
+  if (!waited || aTarget.mLookupEnd.IsNull() || aConnectStart.IsNull() || aConnectStart < aTarget.mLookupEnd) {
+    return;
+  }
+  aTarget.mLookupEnd = aConnectStart;
+  aTarget.mWaited.Clear();
+  aTarget.mSpeculationWaited = false;
+}
+
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,
                             const TimingStruct& aObserved) {
   const TimingStruct connect = aNullTrans ? aNullTrans->Timings() : aObserved;
   // The cost of the tunnel of this proxy (StealthTunnelCost.h), from a connection made without Happy Eyeballs: the DoH connection of the
   // session is one, and the first of every session and context.
   StealthTunnelCostRecordConnect(aTrans->ConnectionInfo(), connect.connectStart, connect.tcpConnectEnd);
+  if (nsHttpConnectionInfo* ci = aTrans->ConnectionInfo()) {
+    EndTheLookupWhereTheConnectionStarts(ci->StealthConnectLiteralOf(), aTrans, !!aNullTrans, connect.connectStart);
+  }
   StealthConnectDnsPhase(aConn, aTrans);
 }
 

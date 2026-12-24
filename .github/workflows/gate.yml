@@ -1163,12 +1163,12 @@ jobs:
           - { suite: wrapper.e2e.suite.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.suite.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.suite.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          - { suite: wrapper.e2e.suite.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
           - { suite: wrapper.e2e.suite.windows.control_a, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the coherence bench on every value of every family (71 seeds in four blocks): each leg reads and writes its readings (Windows: the retail Firefox too, the rows say
           # needs_retail on windows), and wrapper-e2e-complete judges the Linux readings against the retail of Windows once, red if one seed is missing.

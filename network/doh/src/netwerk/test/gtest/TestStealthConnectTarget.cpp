@@ -1817,6 +1817,40 @@ TEST(StealthConnectTarget, TheHoldForTheLookupAndItsEndWriteNoDnsTimeAndBootstra
   });
 }
 
+// The end of the DNS phase is the connectStart of the first connection opened for a transaction that waited for the lookup. A connection
+// opened for one that did not wait, and a later one, keep the end as it is: their DNS phase does not stretch to their own start.
+TEST(StealthConnectTarget, TheDnsPhaseEndsWhereTheFirstConnectionThatWaitedForTheLookupStarts)
+{
+  Kit k;
+  nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
+  RunOnSts([&] {
+    StealthConnectLiteral& target = ci->StealthConnectLiteralOf();
+    target.mState = StealthConnectState::kResolving;
+    RefPtr<nsHttpTransaction> held = MakeTransaction(ci);
+    RefPtr<nsHttpTransaction> other = MakeTransaction(ci);
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, held));
+    Outcome outcome;
+    Finish(ci, NS_OK, outcome);
+    ASSERT_EQ(outcome.mProcessed, 1);
+    const TimeStamp now = TimeStamp::Now();
+    const TimeStamp verdict = now - TimeDuration::FromMilliseconds(5);
+    target.mLookupStart = now - TimeDuration::FromMilliseconds(10);
+    target.mLookupEnd = verdict;
+    TimingStruct observed;
+
+    StealthConnectDnsPhase(nullptr, held, nullptr, observed);
+    EXPECT_TRUE(target.mLookupEnd == verdict) << "no connectStart: the end of the lookup";
+    observed.connectStart = now;
+    StealthConnectDnsPhase(nullptr, other, nullptr, observed);
+    EXPECT_TRUE(target.mLookupEnd == verdict) << "it did not wait";
+    StealthConnectDnsPhase(nullptr, held, nullptr, observed);
+    EXPECT_TRUE(target.mLookupEnd == observed.connectStart);
+    observed.connectStart = now + TimeDuration::FromMilliseconds(30000);
+    StealthConnectDnsPhase(nullptr, held, nullptr, observed);
+    EXPECT_TRUE(target.mLookupEnd == now) << "a later connection does not move it";
+  });
+}
+
 // A second transaction to the same name arrives while the lookup runs, and waits for it with the first. A page reads its DNS times as
 // those of any request: none, until the connection to the proxy hands them over. The arrival writes no time on it, neither the start nor
 // the end, and the same holds for the first one and for what the end of the lookup does to both.
@@ -4523,7 +4557,8 @@ TEST(StealthConnectTarget, ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneN
   EXPECT_TRUE(first->GetDomainLookupStart() <= given) << "the DNS phase is the lookup of the origin";
   EXPECT_FALSE(first->GetConnectStart().IsNull());
   EXPECT_TRUE(first->GetDomainLookupStart() <= first->GetDomainLookupEnd());
-  EXPECT_TRUE(first->GetDomainLookupEnd() <= first->GetConnectStart()) << "the connection starts after the lookup";
+  // Red on the old code: the end of the lookup was read at its verdict and the start of the connection one turn of the queue later.
+  EXPECT_TRUE(first->GetDomainLookupEnd() == first->GetConnectStart()) << "the lookup ends where the connection starts";
   EXPECT_TRUE(second->GetDomainLookupStart().IsNull()) << "a connection already used has no DNS phase";
   EXPECT_TRUE(second->GetDomainLookupEnd().IsNull());
   thread->Shutdown();
@@ -4571,7 +4606,7 @@ void ThePageTakesTheConnectionMadeAheadAndReadsItsLookup(const nsACString& aOrig
   EXPECT_TRUE(page->GetDomainLookupStart() == lookupStart) << "the DNS phase is the lookup of the origin";
   EXPECT_TRUE(page->GetDomainLookupEnd() == lookupEnd);
   EXPECT_FALSE(page->GetConnectStart().IsNull());
-  EXPECT_TRUE(page->GetDomainLookupEnd() <= page->GetConnectStart()) << "the connection starts after the lookup";
+  EXPECT_TRUE(page->GetDomainLookupEnd() == page->GetConnectStart()) << "the lookup ends where the connection starts";
   thread->Shutdown();
 }
 
