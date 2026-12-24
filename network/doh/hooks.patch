@@ -473,17 +473,17 @@ index 91cc428d47b2e389e6fb0db437db4c5e3d3152b5..71ed55ff48208316178529c12d7ec3cb
             .Finalize();
    ci.forget(outCI);
 diff --git a/netwerk/protocol/http/ConnectionEstablisher.cpp b/netwerk/protocol/http/ConnectionEstablisher.cpp
-index e08fb4a1b300eab4c4c840d9d401bd1b76b90fe4..62955bc642d78660a66f03e594942111363fe897 100644
+index e08fb4a1b300eab4c4c840d9d401bd1b76b90fe4..ad39db337f295a24852ab068fee4bf7b8ed1d4f1 100644
 --- a/netwerk/protocol/http/ConnectionEstablisher.cpp
 +++ b/netwerk/protocol/http/ConnectionEstablisher.cpp
-@@ -8,6 +8,7 @@
- #include "HappyEyeballsConnectionAttempt.h"
- #include "HttpConnectionUDP.h"
- #include "HttpLog.h"
+@@ -15,6 +15,7 @@
+ #include "nsIDNSRecord.h"
+ #include "nsSocketTransportService2.h"
+ 
 +#include "StealthTunnelCost.h"  // STEALTH-HOOK(network/doh)
- #include "mozilla/Components.h"
- #include "nsHttpConnectionMgr.h"
- #include "nsHttpHandler.h"
+ // Log on level :5, instead of default :4.
+ #undef LOG
+ #define LOG(args) LOG5(args)
 @@ -332,6 +333,7 @@ void ConnectionEstablisher::FinishInternal(nsresult aResult) {
      if (NS_SUCCEEDED(aResult) && connUsable) {
        if (!mConnectStart.IsNull()) {
@@ -493,7 +493,7 @@ index e08fb4a1b300eab4c4c840d9d401bd1b76b90fe4..62955bc642d78660a66f03e594942111
        cb(std::move(mResultConn));
      } else {
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..7fa4ab5d08a8945d252707bd00858ed1b28b2fff 100644
+index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..947c23cb51a739d570cf34d85254b8ace30b3f77 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 @@ -28,6 +28,7 @@
@@ -526,7 +526,7 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..7fa4ab5d08a8945d252707bd00858ed1
    NullHttpTransaction* nullTrans = transaction->QueryNullTransaction();
    conn->BootstrapTimings(nullTrans ? nullTrans->Timings()
                                     : dnsAndSock->mObservedTimings);
-+  StealthConnectDnsPhase(conn, transaction, nullTrans ? nullTrans->Timings() : dnsAndSock->mObservedTimings);  // STEALTH-HOOK(network/doh)
++  StealthConnectDnsPhase(conn, transaction, nullTrans, dnsAndSock->mObservedTimings);  // STEALTH-HOOK(network/doh)
  
    // Some capabilities are needed before a transaction actually gets
    // scheduled (e.g. how to negotiate false start)
@@ -732,14 +732,23 @@ index 1abb0ab4fcdeb302ce1314301103e5d90048785b..d6b9b233d4c1b9757750add06fa2cd20
      return;
    }
 diff --git a/netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs b/netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs
-index c02ca3f640944cc00c82caf860890b94b7be6227..dc1d457d0ad29b25964e0026358ba4a89211846f 100644
+index c02ca3f640944cc00c82caf860890b94b7be6227..4dac269c35c5a68f610ceb415e224c51dd510480 100644
 --- a/netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs
 +++ b/netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs
-@@ -104,6 +104,7 @@ pub unsafe extern "C" fn happy_eyeballs_create(
+@@ -7,6 +7,8 @@
+ mod metrics;
+ mod profiler;
+ 
++mod stealth_tunnel;  // STEALTH-HOOK(network/doh)
++
+ use nserror::{nsresult, NS_ERROR_INVALID_ARG, NS_ERROR_UNEXPECTED, NS_OK};
+ use nsstring::{nsACString, nsCString};
+ use std::net::{Ipv4Addr, Ipv6Addr};
+@@ -104,6 +106,7 @@ pub unsafe extern "C" fn happy_eyeballs_create(
          10,
          static_prefs::pref!("network.http.happy_eyeballs_connection_attempt_delay"),
      );
-+    let connection_attempt_delay_ms = connection_attempt_delay_ms.saturating_add(unsafe { extern "C" { fn stealth_tunnel_cost_ms() -> u32; } stealth_tunnel_cost_ms() });  // STEALTH-HOOK(network/doh)
++    let connection_attempt_delay_ms = stealth_tunnel::stealth_add(connection_attempt_delay_ms);  // STEALTH-HOOK(network/doh)
      let connection_attempt_delay_multiplier = NonZeroU32::new(static_prefs::pref!(
          "network.http.happy_eyeballs_connection_attempt_delay_multiplier"
      ) as u32)

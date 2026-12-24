@@ -16,6 +16,7 @@
 #include "ConnectionEntry.h"
 #include "Http2StreamTunnel.h"
 #include "HttpConnectionBase.h"
+#include "NullHttpTransaction.h"
 #include "TRRService.h"
 #include "mozilla/Components.h"
 #include "mozilla/OriginAttributes.h"
@@ -772,10 +773,12 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
   return false;
 }
 
-void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, const TimingStruct& aConnect) {
+void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,
+                            const TimingStruct& aObserved) {
+  const TimingStruct connect = aNullTrans ? aNullTrans->Timings() : aObserved;
   // The cost of the tunnel of this proxy (StealthTunnelCost.h), from a connection made without Happy Eyeballs: the DoH connection of the
   // session is one, and the first of every session and context.
-  StealthTunnelCostRecordConnect(aTrans->ConnectionInfo(), aConnect.connectStart, aConnect.tcpConnectEnd);
+  StealthTunnelCostRecordConnect(aTrans->ConnectionInfo(), connect.connectStart, connect.tcpConnectEnd);
   StealthConnectDnsPhase(aConn, aTrans);
 }
 
