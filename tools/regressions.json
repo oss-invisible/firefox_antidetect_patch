@@ -1913,7 +1913,7 @@
   "red_kind": "test-on-base"
  },
  {
-  "test": "node:juggler/tests/a_mouse_event_has_no_pressure_and_the_path_has_no_drift.test.mjs#a press, a release and a move with a button down or up give the door no pressure",
+  "test": "node:juggler/tests/a_mouse_event_has_no_pressure_and_the_path_has_no_drift.test.mjs#a press, a release and a move with a button down or up give the door only what it takes",
   "os": [
    "linux"
   ],
