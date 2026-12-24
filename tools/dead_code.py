@@ -29,6 +29,12 @@ BOOLEAN = re.compile(r"^\s*(?:(?:static|inline|extern|constinit|thread_local|MOZ
                      r"(?:=\s*(true|false)|\{\s*(true|false)?\s*\}|\((true|false)\))?\s*;", re.M)
 
 
+def closed_callers(root: Path, folder: str) -> list:
+    """The `closed_callers` of the folder (tools/closed.py, which imports this module: hence the import here)."""
+    import closed
+    return closed.closed_callers(root, folder)
+
+
 def strip(text: str, suffix: str) -> str:
     """`text` without its comments, the line numbers kept."""
     text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.S)
@@ -152,11 +158,20 @@ def problems(root: Path, folders: list) -> list:
     """The FAILs for the dead code of the folders of the series."""
     code, tests = read(root, folders)
     out = []
+    declared = {(folder, name) for folder in folders if (Path(root) / folder / "CLOSED.json").is_file()
+                for name in closed_callers(root, folder)}      # only the closed files call these (tools/closed.py)
+    accepted = set()
     for folder, rel, number, name, seam in unused(code, tests):
+        if not seam and (folder, name) in declared:
+            accepted.add((folder, name))
+            continue
         what = ("`%s` is a seam for tests and no test uses it" if seam else "`%s` is declared and nothing outside the tests uses it") % name
         out.append(fail("%s/%s:%d" % (folder, rel if rel.startswith("hooks.patch") else "src/" + rel, number), what,
                         "remove it in the source (and the test that only exercises it), or call it where the behaviour needs it; "
                         "a seam for tests only ends in ForTests", RULE))
+    for folder, name in sorted(declared - accepted):
+        out.append(fail("%s/FOLDER.json" % folder, "closed_callers lists `%s`, and it is not a symbol of this folder that has no caller in the open code" % name,
+                        "remove it from closed_callers", "series-01-export-is-the-only-writer"))
     for folder, rel, number, name, value in stuck(code):
         out.append(fail("%s/%s:%d" % (folder, rel if rel.startswith("hooks.patch") else "src/" + rel, number),
                         "`%s` is always %s: nothing writes the other value" % (name, value),

@@ -385,7 +385,7 @@ def main() -> int:
                 return "REFUSED " + str(exc)
     cases.append(("symbols: an archive whose FILE records are of the open tree passes",
                   closed("FILE 0 hg:hg.mozilla.org/x:gfx/thebes/gfxFont.cpp:abc") == ["xul.dll %s1" % shipped]))
-    for separator, record in (("a slash", "FILE 1 /builds/src/gfx/idwr/secret.cpp"),
+    for separator, record in (("a slash", "FILE 1 /builds/src/%s/secret.cpp" % "gfx/idwr"),
                               ("a backslash", "FILE 1 z:\\task\\src\\gfx\\IDWR\\secret.cpp")):
         got = closed("FILE 0 gfx/thebes/gfxFont.cpp", record)
         cases.append(("symbols: a FILE record of the closed library written with %s is refused, counted and not named" % separator,
