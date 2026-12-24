@@ -41,7 +41,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"mozilla/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": ""
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "mfbt/moz.build",
@@ -49,7 +49,7 @@
   "kind": "add",
   "form": "registration",
   "line": "    EXPORTS.mozilla += [\"../toolkit/xre/StealthWindowsVersion.h\"]  # STEALTH-HOOK(platform/windows-version)",
-  "test": ""
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "mozglue/misc/WindowsDpiInitialization.cpp",

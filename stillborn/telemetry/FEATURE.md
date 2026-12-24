@@ -29,7 +29,7 @@ to `firefox --backgroundtask pingsender`, the engine with necko, and that task l
   it, reads the session's `prefs.js` into the empty profile of the task, registers a proxy channel filter (priority 0) that applies
   the record with the functions of `SessionRoute.js`, and registers `pingAuthFor` as the provider of callbacks. It throws when the
   variable is missing: the task fails closed, it never falls back to the defaults of its own profile (the host's road).
-- `StealthPingsender.attachRoute(request, endpoint)` is called in `sendStandalonePing` right after `request.open(...)`: the
+- `stealthAttachRoute(request, endpoint)` is called in `sendStandalonePing` right after `request.open(...)`: the
   channel exists only after `open()` and XMLHttpRequest takes the channel's callbacks when it sends (`mNotificationCallbacks` in
   `XMLHttpRequestMainThread.cpp`), so the set must come between the two. The callbacks are those of the endpoint's host
   (`pingAuthFor(new URL(endpoint).hostname)`: the answer to an HTTP proxy's 407, none when the host is in the record's bypass list
@@ -41,11 +41,11 @@ The exit ping and the undecided proxy: why and tests in network/doh.
 ## Hooks in Mozilla files
 
 - `toolkit/components/telemetry/app/TelemetrySend.sys.mjs`:
-  - `import * as StealthPingsender ...` in a block of ours after Mozilla's imports (registration, one line);
-  - `StealthPingsender.attachRoute(request, endpoint);` in `sendStandalonePing`, right after `request.open("POST", endpoint, true);`
+  - `import { attachRoute as stealthAttachRoute, StealthRoutedProcess } ...` in a block of ours after Mozilla's imports (registration, one line);
+  - `stealthAttachRoute(request, endpoint);` in `sendStandalonePing`, right after `request.open("POST", endpoint, true);`
     (form anchor: `request` is a local of Mozilla's executor and `open()` returns nothing to wrap; the signature of
     `sendStandalonePing` is Mozilla's);
-  - `StealthPingsender.StealthRoutedProcess(process).runAsync(params, params.length, observer);` is Mozilla's last line of `runPingSender`,
+  - `StealthRoutedProcess(process).runAsync(params, params.length, observer);` is Mozilla's last line of `runPingSender`,
     `process.runAsync(params, params.length, observer);`, with the receiver wrapped (form wrap-expression): the arguments are
     Mozilla's, in the same order. Mozilla's choice of `exeName` and `params` above it is untouched and no line of ours assigns them:
     the pref that would let Mozilla's own lines choose the background task,
