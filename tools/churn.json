@@ -8009,20 +8009,10 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/base/nsUDPSocket.h||19ce87e98a1c",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/base/nsUDPSocket.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
    "key": "H|network/proxy-udp|netwerk/base/nsUDPSocket.h|class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {|d5d0c08d6d7a",
    "folder": "network/proxy-udp",
    "file": "netwerk/base/nsUDPSocket.h",
-   "hunk": 2,
+   "hunk": 1,
    "churn": 0,
    "which": []
   },
