@@ -1278,7 +1278,7 @@ def test_every_wrapper_reference_of_the_real_series_resolves_in_a_wrapper_that_h
     assert any(where.endswith("FEATURE.md") for where, _ref in hl.wrapper_refs(engine.ROOT)[0]), "the FEATURE.md files are read too"
     wrapper = wrapper_tree_of(tmp_path, refs)
     assert hl.main(["wrapper-refs", "--wrapper", str(wrapper)]) == 0, capsys.readouterr().out
-    victim = next(r for r in refs if "[" not in r and "::invariant:" not in r and "::case:" not in r)
+    victim = next(r for r in refs if "::" in r and "[" not in r and "::invariant:" not in r and "::case:" not in r)
     path, _, name = victim[len("wrapper:"):].partition("::")
     target = wrapper / path
     target.write_text(target.read_text(encoding="utf-8").replace("def %s(" % name, "def renamed_away("), encoding="utf-8", newline="\n")
