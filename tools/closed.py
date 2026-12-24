@@ -234,8 +234,9 @@ def caller_problems(root: Path, entry: dict, directory) -> list:
                  RULE_SERIES) for name in names if not re.search(r"\b%s\b" % name, code)]
 
 
-def _series_lines(root: Path):
-    """(relative path, line number, line) of every text file of the series checkout at `root`."""
+def _series_lines(root: Path, wanted):
+    """(relative path, line number, line) of every line of each text file of the series checkout at `root` in which `wanted` is found.
+    `wanted` never matches across a newline, so a file it does not find anywhere has no line to give and is not split into lines."""
     root = Path(root)
     for current, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIPPED_DIRS)
@@ -244,8 +245,12 @@ def _series_lines(root: Path):
             data = path.read_bytes() if path.is_file() else b"\0"
             if b"\0" in data[:8192]:
                 continue
-            for number, line in enumerate(data.decode("utf-8", errors="replace").split("\n"), 1):
-                yield path.relative_to(root).as_posix(), number, line
+            text = data.decode("utf-8", errors="replace")
+            if not wanted.search(text):
+                continue
+            relative = path.relative_to(root).as_posix()
+            for number, line in enumerate(text.split("\n"), 1):
+                yield relative, number, line
 
 
 def _registered(root: Path) -> set:
@@ -272,7 +277,7 @@ def name_problems(root: Path, entry: dict, directory) -> list:
     wanted = re.compile(r"(?<![\w.-])(?:%s)(?![\w-])" % "|".join(map(re.escape, sorted(names, key=len, reverse=True))))
     return [fail("%s:%d" % (rel, number), "it names a source file of the closed directory of %s/%s (the name is not printed)" % (entry["folder"], NAME),
                  "write \"the closed directory\" in place of the file name", RULE_SERIES)
-            for rel, number, line in _series_lines(root) if wanted.search(line)]
+            for rel, number, line in _series_lines(root, wanted) if wanted.search(line)]
 
 
 def path_problems(root: Path, dests: list) -> list:
@@ -284,7 +289,7 @@ def path_problems(root: Path, dests: list) -> list:
     registered = _registered(root)
     return [fail("%s:%d" % (rel, number), "it names a file under a closed directory that no MANIFEST.json registers (the name is not printed)",
                  "write \"the closed directory\" (or a directory of it) in place of the file path", RULE_SERIES)
-            for rel, number, line in _series_lines(root)
+            for rel, number, line in _series_lines(root, wanted)
             if any(m.group(0).replace("\\", "/") not in registered for m in wanted.finditer(line))]
 
 
