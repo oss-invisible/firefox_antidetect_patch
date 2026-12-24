@@ -253,6 +253,23 @@
    }
   },
   {
+   "file": "netwerk/base/nsIUDPSocket.idl",
+   "category": "other",
+   "feature": "proxy-udp-egress",
+   "prefs": [],
+   "added": 4,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "nsIUDPSocket: setSocksProxy",
+   "notes": "Declares the setter of the SOCKS5 proxy a socket goes by (an HTTP/3 connection through a proxy), called before initWithAddress.",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
+   }
+  },
+  {
    "file": "netwerk/base/nsUDPSocket.cpp",
    "category": "other",
    "feature": "proxy-udp-egress",
