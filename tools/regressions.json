@@ -2402,5 +2402,16 @@
    "why": "the connection is born when it is decided, so the test asks where it starts instead of where the lookup ends",
    "pr": "oss-invisible/firefox_antidetect_patch#161"
   }
+ },
+ {
+  "test": "node:juggler/tests/stroke_events_are_born_where_the_plan_puts_them.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "defect": "the birth of a key, mouse or wheel event was declared as a distance from now and subtracted from the now of the moment the engine made the event: every pause between the two moved event.timeStamp forward",
+  "fix": "oss-invisible/firefox_antidetect_patch@c909e311bde9813eaf2b6c15a7aca1d93702b815",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-24",
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems"
  }
 ]
