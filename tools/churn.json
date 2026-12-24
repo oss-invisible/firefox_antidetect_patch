@@ -1742,7 +1742,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)|a461dad6707e",
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)|d99fe276e927",
    "folder": "fingerprint/fonts/synthetic-bold",
    "file": "gfx/2d/ScaledFontFontconfig.cpp",
    "hunk": 2,

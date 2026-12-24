@@ -13,7 +13,7 @@
   "kind": "add",
   "form": "rewire",
   "line": "  mFlags = StealthMultistrikeBoldFlags(aPattern, mFlags, AUTOHINT);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": ""
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
  },
  {
   "file": "gfx/2d/ScaledFontFontconfig.cpp",

@@ -595,11 +595,11 @@
   "text": "StealthImposeBundleVMetrics(mFontEntry, GetAdjustedSize(), &mMetrics); // STEALTH-HOOK(fingerprint/fonts/metrics)"
  },
  {
-  "key": "C22|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)|622cdda3fa35",
+  "key": "C22|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)|0a0bbacf4d63",
   "rule": "C22",
   "folder": "fingerprint/fonts/synthetic-bold",
   "file": "gfx/2d/ScaledFontFontconfig.cpp",
-  "text": "mFlags = StealthMultistrikeBoldFlags(aPattern, mFlags); // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)"
+  "text": "mFlags = StealthMultistrikeBoldFlags(aPattern, mFlags, AUTOHINT); // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)"
  },
  {
   "key": "C22|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|bool ScaledFontFontconfig::GetWRFontInstanceOptions(|ce41b7b2908c",
