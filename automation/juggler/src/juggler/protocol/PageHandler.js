@@ -737,6 +737,8 @@ export class PageHandler {
     const [loadIdentifier, childId] = String(data).split(' ');
     const frameId = helper.browsingContextToFrameId(browsingContext);
     const origin = { browsingContextId: browsingContext.id, childId: +childId };
+    if (!browsingContext.parent)
+      this._pageTarget.switchGate?.moved(helper.toProtocolNavigationId(loadIdentifier));
     this._unlessDropped(frameId, () => this._frameNavigations.onNavigationMoved(frameId, helper.toProtocolNavigationId(loadIdentifier), origin),
                         'navigationMoved', { frameId, navigationId: helper.toProtocolNavigationId(loadIdentifier), origin });
   }
@@ -803,6 +805,8 @@ export class PageHandler {
         this._onNavigationCommitted(payload);
         break;
       case 'navigationaborted':
+        // A change of process that failed ends its navigation and says nothing else.
+        this._pageTarget.switchGate?.aborted(payload.navigationId);
         this._emitFrameKeyed('Page.navigationAborted', payload, frameId);
         // The navigation was cut and the document stays: the frames that attached meanwhile are its own, and no commit
         // will tell them. (Not while a newer navigation of the frame is in flight: that one will.)
@@ -1353,7 +1357,13 @@ export class PageHandler {
   }
 
   async ['Page.navigate']({frameId, url, referer}) {
-    const browsingContext = this._pageTarget.frameIdToBrowsingContext(frameId);
+    let browsingContext = this._pageTarget.frameIdToBrowsingContext(frameId);
+    // A load of the top waits for the change of process in flight, then goes to the context that replaced it.
+    const change = !browsingContext.parent && this._pageTarget.switchGate?.pending();
+    if (change) {
+      await change;
+      browsingContext = this._pageTarget.frameIdToBrowsingContext(frameId);
+    }
     let sameDocumentNavigation = false;
     let _uri;
     try {
@@ -1410,6 +1420,9 @@ export class PageHandler {
   }
 
   async ['Page.goBack']({}) {
+    const change = this._pageTarget.switchGate?.pending();
+    if (change)
+      await change;
     const browsingContext = this._pageTarget.linkedBrowser().browsingContext;
     // goBack() below traverses to index - 1 like history.back(), so the guard
     // must ask the same question. canGoBack is the back BUTTON's rule: with
@@ -1424,6 +1437,9 @@ export class PageHandler {
   }
 
   async ['Page.goForward']({}) {
+    const change = this._pageTarget.switchGate?.pending();
+    if (change)
+      await change;
     const browsingContext = this._pageTarget.linkedBrowser().browsingContext;
     if (!browsingContext.embedderElement?.canGoForward)
       return { success: false };
@@ -1432,6 +1448,9 @@ export class PageHandler {
   }
 
   async ['Page.reload']() {
+    const change = this._pageTarget.switchGate?.pending();
+    if (change)
+      await change;
     await this._pageTarget.activateAndRun(() => {
       const doc = this._pageTarget._tab.linkedBrowser.ownerDocument;
       doc.getElementById('Browser:Reload').doCommand();

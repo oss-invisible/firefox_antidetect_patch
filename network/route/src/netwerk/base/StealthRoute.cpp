@@ -310,6 +310,7 @@ StealthRoute StealthRouteFor(const StealthRoad& aRoad,
       route.mNameToProxy = !address;
       route.mHoldForLookup =
           proxy == StealthRouteProxy::kHttp || route.mNameToProxy;
+      route.mNameFallback = proxy == StealthRouteProxy::kHttp && aRoad.mName;
       // The DoH of the road did not answer when the road was born, and the
       // proxy is told the name: the retail browser behind that proxy waits for
       // no lookup of its own and resolves nothing, so nothing waits and the

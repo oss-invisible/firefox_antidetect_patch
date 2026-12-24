@@ -357,6 +357,7 @@ function fakeContextualIdentityService(Services) {
       identities.splice(index, 1);
       return true;
     },
+    getPublicIdentityFromId: userContextId => identities.find(i => i.userContextId === userContextId && i.public),
     getPublicIdentities: () => identities.filter(i => i.public),
     closeContainerTabs() {},
   };

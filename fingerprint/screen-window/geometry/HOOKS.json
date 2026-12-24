@@ -396,6 +396,14 @@
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
+  "function": "auto nsWindow::Bounds::ComputeX11(const nsWindow* aWindow) -> Bounds {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (Bounds b; StealthGtkWindow::StealthFrameBounds(aWindow, &b.mClientArea)) return b;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
   "function": "nsresult nsWindow::MakeFullScreen(bool aFullScreen) {",
   "kind": "add",
   "form": "guard",

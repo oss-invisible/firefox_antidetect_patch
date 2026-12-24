@@ -689,8 +689,8 @@ class NetworkRequest {
   _whichChannel(aRequest) {
     // A request that ended holds no channel (see `_ended`): its channels are told apart by their ids, as before the end, so that
     // the channel that is still running goes on reaching the chain it owns (a page that goes while a redirect to an add-on's
-    // resource is under way: that channel's start still reaches the listener that refuses it, see
-    // `_forwardToOriginalListener`), and one that is none of ours is still dropped.
+    // resource is under way: that channel's start still reaches the listener that refuses it, see below), and one that is
+    // none of ours is still dropped.
     if (this._channelIdsAtEnd) {
       const id = aRequest ? channelIdOrNotHttp(aRequest) : undefined;
       for (const [which, known] of Object.entries(this._channelIdsAtEnd)) {
@@ -708,30 +708,20 @@ class NetworkRequest {
     return 'foreign';
   }
 
-  // What a channel that is not the current one says reaches the listener this request inherited, as it would through the
-  // chain without us. Its stop ends this request (see `onStopRequest`): nothing else follows that channel.
-  // The listener's answer goes back to the channel, as it would without us. A start the listener refuses is the channel's
-  // cancel: nsBaseParentChannel::OnStartRequest answers NS_BINDING_ABORTED for a redirect to a resource the child loads
-  // itself, and a channel that was not told went on and handed its data to nsBaseParentChannel::OnDataAvailable, which is a
-  // MOZ_CRASH (playwright issue #644: an add-on redirecting an image to its bundled resource). Only the answer to a stop is
-  // dropped: no channel reads it.
-  _forwardToOriginalListener(method, ...args) {
-    if (method !== 'onStopRequest')
-      return this._originalListener[method](...args);
-    try {
-      this._originalListener[method](...args);
-    } catch (e) {
-      // No channel reads the answer to a stop.
-    }
-  }
-
+  // What a channel says reaches the listener this request inherited, and what that listener answers reaches the channel, as
+  // it would through the chain without us: an exception goes back with its own nsresult, and the channel does with it what
+  // Mozilla's code does (a failed start or chunk cancels it, so a body that cannot be decoded ends in an error at once; the
+  // answer to a stop is read by nobody). A start the listener refuses is one: nsBaseParentChannel::OnStartRequest answers
+  // NS_BINDING_ABORTED for a redirect to a resource the child loads itself, and a channel that was not told went on and handed
+  // its data to nsBaseParentChannel::OnDataAvailable, which is a MOZ_CRASH (playwright issue #644: an add-on redirecting an
+  // image to its bundled resource). Our own bookkeeping is done all the same.
   // nsIStreamListener
   onDataAvailable(aRequest, aInputStream, aOffset, aCount) {
     const which = this._whichChannel(aRequest);
     if (which === 'foreign')
       return;
     if (which !== 'current') {
-      this._forwardToOriginalListener('onDataAvailable', aRequest, aInputStream, aOffset, aCount);
+      this._originalListener.onDataAvailable(aRequest, aInputStream, aOffset, aCount);
       return;
     }
     // For requests with internal redirect (e.g. intercepted by Service Worker),
@@ -757,24 +747,24 @@ class NetworkRequest {
       this._giveUpBodyFile();
     }
     if (file) {
+      // `reached` speaks of this chunk only once it was asked to.
+      let asked = false;
       try {
         file.startChunk();
+        asked = true;
         file.listener.onDataAvailable(aRequest, aInputStream, aOffset, aCount);
         return;
       } catch (e) {
-        // An exception of the listener of the channel is its own, taken as ever: the chunk was given to it, and goes no more.
-        if (this._reached(file))
-          return;
+        // The chunk reached the listener of the channel: the exception is its own (a write of the copy that fails does not
+        // fail the tee) and goes back to the channel. The chunk goes no more.
+        if (asked && this._reached(file))
+          throw e;
       }
       // The tee failed before the listener (or could not be asked): the copy is lost, the page still gets the chunk.
       this._bodyLost = true;
       this._giveUpBodyFile();
     }
-    try {
-      this._originalListener.onDataAvailable(aRequest, aInputStream, aOffset, aCount);
-    } catch (e) {
-      // Be ready to original listener exceptions.
-    }
+    this._originalListener.onDataAvailable(aRequest, aInputStream, aOffset, aCount);
   }
 
   // Whether the chunk the tee was given reached the listener of the channel. A copy that cannot say is a chunk that did not.
@@ -822,15 +812,11 @@ class NetworkRequest {
     if (which === 'foreign')
       return;
     if (which !== 'current') {
-      this._forwardToOriginalListener('onStartRequest', aRequest);
+      this._originalListener.onStartRequest(aRequest);
       return;
     }
     this._sendOnRequest(false);
-    try {
-      this._originalListener.onStartRequest(aRequest);
-    } catch (e) {
-      // Be ready to original listener exceptions.
-    }
+    this._originalListener.onStartRequest(aRequest);
   }
 
   // nsIStreamListener
@@ -839,8 +825,17 @@ class NetworkRequest {
     traceNetwork('network', 'stop', {requestId: this.requestId, which, status: aStatusCode, ended: this._endSaid});
     if (which === 'foreign')
       return;
+    try {
+      // Gone once the last stop was told (`_letGoOfTheChain`): a stop that comes after it has nobody to reach.
+      this._originalListener?.onStopRequest(aRequest, aStatusCode);
+    } finally {
+      this._endAtStop(which, aStatusCode);
+    }
+  }
+
+  // What a stop of one of the channels of this request says of it, after the listener of the channel was told.
+  _endAtStop(which, aStatusCode) {
     if (which !== 'current') {
-      this._forwardToOriginalListener('onStopRequest', aRequest, aStatusCode);
       if (which === 'hop') {
         // The channel a redirect of this request arrives on was stopped before anyone adopted it (it died, or it is not
         // HTTP and no request will ever follow it): nothing else ends this request, so this does, as the channel says.
@@ -858,7 +853,6 @@ class NetworkRequest {
         this._letGoOfTheChain();
       return;
     }
-    this._forwardToOriginalListener('onStopRequest', aRequest, aStatusCode);
     if (this._endSaid) {
       this._letGoOfTheChain();
       return;
@@ -1066,7 +1060,8 @@ class NetworkRequest {
   }
 
   // THE ONE EXIT OF THE END OF A REQUEST. Every request the client was told of (`requestWillBeSent`) ends once, with a
-  // `requestFinished` or a `requestFailed`: a client that waits for the network to be idle counts it until then. Said once
+  // `requestFinished` or a `requestFailed`, unless its page is gone (_endWithItsPage): a client that waits for the network
+  // to be idle counts it until then. Said once
   // (a request that ended does not end again, whatever stop comes for it after), and only if its start was said (the client
   // has nothing to end for a request it never heard of). The request is let go either way. `say` is told the page network
   // and emits the event of the end.
@@ -1115,7 +1110,8 @@ class NetworkRequest {
 
   // The page of this request is gone (PageNetwork.dispose). A request held by interception is let go as the engine lets go
   // of the channels of a tab it closes: its intercepted channel is cancelled with NS_BINDING_ABORTED
-  // (nsDocShell::Destroy -> nsDocLoader::Stop -> load group CancelWithReason(NS_BINDING_ABORTED)). Then it ends.
+  // (nsDocShell::Destroy -> nsDocLoader::Stop -> load group CancelWithReason(NS_BINDING_ABORTED)). The request then ends
+  // and the client is told nothing, as on stock: a page that closes says neither `requestfinished` nor `requestfailed`.
   _endWithItsPage() {
     if (this._interceptedChannel) {
       try {
@@ -1124,7 +1120,7 @@ class NetworkRequest {
         // A channel that can no longer be answered (see disableRequestInterception).
       }
     }
-    this._sendOnRequestFailed(Cr.NS_BINDING_ABORTED);
+    this._end(() => {});
   }
 
   // `hop`: a redirect hop of the request finishes; the request goes on. Only the last request of a document says its

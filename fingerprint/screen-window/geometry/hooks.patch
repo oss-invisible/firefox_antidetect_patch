@@ -351,7 +351,7 @@ index 2d273c34a7a0480bf47e732b4ec3a28776841d92..0032ec984cb9bce9378c8b19d7e6f289
  EXPORTS.mozilla.widget += ["StealthHtmlClipboard.h"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
  
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 6b131059452c8ee13efae83de2d4be8954999ddf..3ef5e1d99891c43e38bdc28de183889ac6695365 100644
+index 6b131059452c8ee13efae83de2d4be8954999ddf..96e76a7f27f06010e4af4618df395356e5be0346 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -115,6 +115,7 @@
@@ -425,7 +425,15 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..3ef5e1d99891c43e38bdc28de183889a
    if (SizeMode() == nsSizeMode_Normal) {
      return ToLayoutDevicePixels(mClientMargin);
    }
-@@ -5313,6 +5320,7 @@ static bool IsFullscreenSupported(GtkWidget* aShell) {
+@@ -1493,6 +1500,7 @@ LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {
+ */
+ #ifdef MOZ_X11
+ auto nsWindow::Bounds::ComputeX11(const nsWindow* aWindow) -> Bounds {
++  if (Bounds b; StealthGtkWindow::StealthFrameBounds(aWindow, &b.mClientArea)) return b;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   LOG_WIN(aWindow, "Bounds::ComputeX11()");
+ 
+   auto* toplevel = aWindow->GetToplevelGdkWindow();
+@@ -5313,6 +5321,7 @@ static bool IsFullscreenSupported(GtkWidget* aShell) {
  }
  
  nsresult nsWindow::MakeFullScreen(bool aFullScreen) {

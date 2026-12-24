@@ -1,0 +1,43 @@
+[
+ {
+  "file": "dom/media/eme/MediaKeySystemAccess.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthPlayReadyNames.h\"  // STEALTH-HOOK(fingerprint/media/key-systems)",
+  "test": ""
+ },
+ {
+  "file": "dom/media/eme/MediaKeySystemAccess.cpp",
+  "function": "MediaKeySystemStatus MediaKeySystemAccess::GetKeySystemStatus(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthIsPlayReadyNameWithoutCdm(aRequest.mKeySystem)) return MediaKeySystemStatus::Available;  // STEALTH-HOOK(fingerprint/media/key-systems)",
+  "test": ""
+ },
+ {
+  "file": "dom/media/eme/MediaKeySystemAccessManager.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthPlayReadyNames.h\"  // STEALTH-HOOK(fingerprint/media/key-systems)",
+  "test": ""
+ },
+ {
+  "file": "dom/media/eme/MediaKeySystemAccessManager.cpp",
+  "function": "void MediaKeySystemAccessManager::RequestMediaKeySystemAccess(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "      !StealthKnowsKeySystem(aRequest->mKeySystem, IsClearkeyKeySystem(aRequest->mKeySystem))) {  // STEALTH-HOOK(fingerprint/media/key-systems)",
+  "removed": "      !IsClearkeyKeySystem(aRequest->mKeySystem)) {",
+  "test": ""
+ },
+ {
+  "file": "dom/media/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [\"TestStealthAudioOutputLatency.cpp\"]  # STEALTH-HOOK(fingerp",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthPlayReadyNames.cpp\"]  # STEALTH-HOOK(fingerprint/media/key-systems)",
+  "test": ""
+ }
+]

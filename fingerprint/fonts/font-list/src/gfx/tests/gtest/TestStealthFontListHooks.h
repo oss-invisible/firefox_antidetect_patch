@@ -23,8 +23,11 @@
 #include "gfxFontEntry.h"
 #include "gfxPlatform.h"
 #include "gfxPlatformFontList.h"
+#include "gfxFontUtils.h"
+#include "nsReadableUtils.h"
 #include "nsString.h"
 #include "nsTArray.h"
+#include "nsUnicharUtils.h"
 
 // A face entry with no font behind it: StealthPublishCharacterMap reads only the
 // two user-font bits of it.
@@ -65,6 +68,34 @@ TEST(StealthFontListHooks, FontFace5)
   EXPECT_FALSE(StealthWithFontFace5(static_cast<int*>(nullptr), true));
 }
 
+// Every family of the bundle carries the bad-underline mark of
+// font.blacklist.underline_offset, as a family DirectWrite finds does. The mark
+// moves the underline offset of the whole font group and with it the descent a
+// page reads: SimSun has it, NSimSun has not.
+TEST(StealthFontListHooks, ABundleFamilyOfTheBadUnderlineListIsMarked)
+{
+  gfxPlatform::GetPlatform();
+  gfxPlatformFontList* list = gfxPlatformFontList::PlatformFontList();
+  ASSERT_TRUE(list);
+  mozilla::fontlist::FontList* shared = list->SharedFontList();
+  ASSERT_TRUE(shared);
+  nsTArray<nsCString> bad;
+  gfxFontUtils::GetPrefsFontList("font.blacklist.underline_offset", bad);
+  for (auto& name : bad) {
+    ToLowerCase(name);
+  }
+  auto markOf = [shared](const nsCString& aKey) {
+    mozilla::fontlist::Family* family = shared->FindFamily(aKey);
+    return family && family->IsBadUnderlineFamily();
+  };
+  for (const auto& family : StealthBundleFontList::Get()->Families()) {
+    EXPECT_EQ(bad.Contains(family.mKey), markOf(family.mKey))
+        << family.mName.get();
+  }
+  EXPECT_TRUE(markOf("simsun"_ns));
+  EXPECT_FALSE(markOf("nsimsun"_ns));
+}
+
 // A face of the bundle is a font installed on the machine, as for retail on
 // Windows: not the data font of an @font-face rule, whatever bytes it is made
 // from. Its variations are still found.
@@ -84,6 +115,11 @@ TEST(StealthFontListHooks, ABundleFaceIsAnInstalledFont)
     }
     FontFamily family = families[0].mFamily;
     if (!family.mShared) {
+      return nullptr;
+    }
+    // As the product does before it reads the faces (gfxTextRun.cpp).
+    if (!family.mShared->IsInitialized() &&
+        !list->InitializeFamily(family.mShared)) {
       return nullptr;
     }
     gfxFontStyle style;

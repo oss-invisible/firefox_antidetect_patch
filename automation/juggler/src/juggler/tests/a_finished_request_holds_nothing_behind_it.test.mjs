@@ -213,6 +213,23 @@ for (const [name, wrap] of [['the callbacks handed on', request => request],
   });
 }
 
+test('a redirect held back before the listener is told anything: start, data and stop still reach it', () => {
+  const { observer, listener, calls } = world();
+  const { c: c1, request: r1 } = first(observer, listener);
+  const c2 = next(r1, c1);
+  observer._onRedirect(c1, c2, 0);
+  observer._onRequest(c2);
+  const r2 = observer._channelToRequest.get(c2);
+  calls.length = 0; // what the listener hears of the channel the redirect arrives on
+  observer._onStopRequest?.(c2);
+  r2.onStartRequest(c2);
+  r2.onDataAvailable(c2, 'the stream', 0, 5);
+  r2.onStopRequest(c2, 0);
+  assert.deepEqual(calls.map(call => call[0]), ['start', 'data', 'stop']);
+  assert.equal(holds(r2), 0);
+  assert.equal(holds(r1), 0);
+});
+
 test('the stop of the channel a redirect left, said before the new one starts, does not take the chain from the new one', () => {
   const { observer, listener, calls } = world();
   const { c: c1, request: r1 } = first(observer, listener);

@@ -4,6 +4,12 @@
 
 # Read by gfx/thebes/moz.build (one include line).
 
+# The password character a page measures (every platform): widget/nsXPLookAndFeel.cpp
+# asks it.
+EXPORTS += [
+    "StealthPasswordCharacter.h",
+]
+
 # The hooks of the three font lists (every platform).
 SOURCES += [
     "StealthFontListHooks.cpp",

@@ -1073,6 +1073,19 @@ bool StealthCommonFallbackFromManifest(uint32_t aCh,
   return false;
 }
 
+void StealthMarkBadUnderlineFamilies(
+    nsTArray<mozilla::fontlist::Family::InitData>& aFamilies) {
+  // The same pref, read the same way as gfxPlatformFontList::LoadBadUnderlineList.
+  nsTArray<nsCString> bad;
+  gfxFontUtils::GetPrefsFontList("font.blacklist.underline_offset", bad);
+  for (auto& name : bad) {
+    ToLowerCase(name);
+  }
+  for (auto& family : aFamilies) {
+    family.mBadUnderline = bad.Contains(family.mKey);
+  }
+}
+
 void StealthApplyAlias(nsACString& aKey) {
   // Applies the manifest's canonical Windows substitute table, on every OS,
   // before the family list is consulted.

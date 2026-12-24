@@ -245,6 +245,22 @@ already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
   return builder.Finish();
 }
 
+// The DoH of the road of a context did not answer a lookup that is not tried again: Juggler is told, and confirms the road again
+// (TargetRegistry.js, confirmTheDoHOfARoadThatFailed), as Mozilla confirms its DoH again after a failure (RetryTRRConfirm). The
+// lookup is completed on the resolver's thread, the observers are of the main one.
+static void TellTheDoHFailed(uint32_t aContextId) {
+  NS_DispatchToMainThread(NS_NewRunnableFunction(
+      "mozilla::net::TellTheDoHFailed", [aContextId]() {
+        if (nsCOMPtr<nsIObserverService> observers =
+                mozilla::services::GetObserverService()) {
+          nsAutoString data;
+          data.AppendInt(aContextId);
+          observers->NotifyObservers(nullptr, "stealth-doh-lookup-failed",
+                                     data.get());
+        }
+      }));
+}
+
 bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             const nsACString& aTrrServer,
                             const nsACString& aOriginSuffix,
@@ -262,10 +278,17 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
   TRRSkippedReason reasonA;
   TRRSkippedReason reasonAAAA;
   StealthTRRQueryReasons(aQuery, &reasonA, &reasonAAAA);
-  return StealthSessionShouldRetryTRR(aMode, aTrrServer.IsEmpty(),
-                                      context.isSome(), aTrrAttempts,
-                                      aFirstAttemptStatus, aChannelStatus, aAf,
-                                      reasonA, reasonAAAA);
+  const bool again = StealthSessionShouldRetryTRR(
+      aMode, aTrrServer.IsEmpty(), context.isSome(), aTrrAttempts,
+      aFirstAttemptStatus, aChannelStatus, aAf, reasonA, reasonAAAA);
+  // Not for a name the server answered for. A reason of the family the lookup did not ask for is unset.
+  if (!again && context && NS_FAILED(aFirstAttemptStatus) &&
+      aFirstAttemptStatus != NS_ERROR_DEFINITIVE_UNKNOWN_HOST &&
+      (IsConnectionFailedTRRSkipReason(reasonA) ||
+       IsConnectionFailedTRRSkipReason(reasonAAAA))) {
+    TellTheDoHFailed(*context);
+  }
+  return again;
 }
 
 Maybe<bool> StealthSessionRetriesAfterProxyAuth(

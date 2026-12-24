@@ -32,6 +32,8 @@ FINAL_TARGET_FILES.modules.juggler += [
     "GoneContexts.js",
     "Helper.js",
     "JugglerFrameParent.sys.mjs",
+    "LocalStorageReader.js",
+    "LocalStorageWriter.js",
     "NetworkObserver.js",
     "PersonaLive.js",
     "Say.js",

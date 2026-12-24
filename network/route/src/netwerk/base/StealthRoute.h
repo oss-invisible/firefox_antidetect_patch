@@ -241,6 +241,9 @@ struct StealthRoute {
   bool mBrowserResolvesTheOrigin = true;
   // The proxy receives the name (after our lookup), not an address.
   bool mNameToProxy = false;
+  // An HTTP road with the name form: a connection whose lookup did not answer goes on by name, which this proxy takes. The time the
+  // lookups of the session get on a road follows from this and from mNameToProxy (StealthTRRApplyContext).
+  bool mNameFallback = false;
   // The proxy may receive an IPv4 address.
   bool mAddressV4 = false;
   // The proxy may receive an IPv6 address.

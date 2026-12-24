@@ -1,5 +1,5 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
-index d7830c87f1e636e1b25e17dca0372ff062c2b081..b1b0391391d93851aadc2ab877e1c781c7275c69 100644
+index c2c85504b2d8320a9a521c653dd8725a3a47764a..b8721b5d1ee60de75765cb64bc05a53b810e09a0 100644
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
 @@ -102,6 +102,8 @@
@@ -50,7 +50,7 @@ index d7830c87f1e636e1b25e17dca0372ff062c2b081..b1b0391391d93851aadc2ab877e1c781
        }
      }
    });
-+  StealthAnnounceDeclaredTimezone(this, timezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
++  StealthAnnounceDeclaredTimezone(this, aOldValue, timezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
  }
  
  auto BrowsingContext::CanSet(FieldIndex<IDX_DefaultLoadFlags>,

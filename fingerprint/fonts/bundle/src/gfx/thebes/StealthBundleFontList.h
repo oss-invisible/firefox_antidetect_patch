@@ -416,6 +416,14 @@ bool StealthCommonFallbackFromManifest(uint32_t aCh,
 // lowercased, when one exists.
 void StealthApplyAlias(nsACString& aKey);
 
+// Marks the families of font.blacklist.underline_offset in the InitData of the
+// bundle, as the collection walk of gfxDWriteFontList does for every family it
+// finds. gfxFontGroup::GetUnderlineOffset reads the mark, and through it
+// nsFontMetrics::MaxDescent: without it a line that falls back to SimSun or
+// MingLiU-ExtB is shorter than in Firefox on Windows. Parent, main thread.
+void StealthMarkBadUnderlineFamilies(
+    nsTArray<mozilla::fontlist::Family::InitData>& aFamilies);
+
 // Loads every character map still missing in aFamily when aLoadCmaps.
 // aCreateFontEntry is gfxPlatformFontList::CreateFontEntry bound to the family
 // (that member is protected, so the caller passes it in).

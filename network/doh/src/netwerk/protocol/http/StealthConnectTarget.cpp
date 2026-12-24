@@ -630,9 +630,15 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
   // literal before any transaction is resumed: a resumed transaction reaches StealthConnectTargetPending again and finds it settled, so it is
   // not held a second time. A road that sends an address has nothing to send and closes them. A speculative connection is given the same answer as
   // the transactions.
+  // The same on an HTTP road that also sends the name when the lookup had no answer (NS_ERROR_UNKNOWN_HOST): a name the server
+  // answered for as not existing (NS_ERROR_DEFINITIVE_UNKNOWN_HOST) and a family the road lacks (NS_ERROR_CONNECTION_REFUSED)
+  // stay errors. The connection info stays by name.
+  const auto takesTheName = [aCi, aStatus]() {
+    const StealthRoute route = StealthRouteOfConnection(aCi);
+    return route.mNameToProxy || (route.mNameFallback && aStatus == NS_ERROR_UNKNOWN_HOST);
+  };
   nsresult forTransactions = aStatus;
-  if (NS_FAILED(aStatus) && aCi->StealthConnectLiteralOf().mState != StealthConnectState::kDone &&
-      StealthRouteOfConnection(aCi).mNameToProxy) {
+  if (NS_FAILED(aStatus) && aCi->StealthConnectLiteralOf().mState != StealthConnectState::kDone && takesTheName()) {
     StealthConnectSettle(aCi, EmptyCString());
     forTransactions = NS_OK;
   }

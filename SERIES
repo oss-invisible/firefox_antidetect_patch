@@ -74,6 +74,7 @@ fingerprint/locale-time/workers
 fingerprint/media/bundled-h264-aac
 fingerprint/media/decode-declaration
 fingerprint/media/enumeration
+fingerprint/media/key-systems
 fingerprint/media/presentation-times
 fingerprint/media/speech-voices
 fingerprint/screen-window/focus
