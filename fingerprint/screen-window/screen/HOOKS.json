@@ -8,14 +8,6 @@
   "test": "gtest:StealthWholeMillisecondDelay.AFractionIsRoundedUp"
  },
  {
-  "file": "gfx/thebes/SoftwareVsyncSource.cpp",
-  "function": "void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  delay = StealthWholeMillisecondDelay(delay);  // STEALTH-HOOK(fingerprint/screen-window/screen)",
-  "test": "gtest:StealthWholeMillisecondDelay.AFractionIsRoundedUp"
- },
- {
   "file": "widget/gtk/ScreenHelperGTK.cpp",
   "function": "",
   "kind": "add",

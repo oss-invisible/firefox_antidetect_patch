@@ -15,7 +15,7 @@
  },
  "sha256": {
   "dom/base/StealthInputEventBirth.cpp": "6141b2695eec76a7df1fd1ed7f3d51dfe3027533035b42c92b563e494040e016",
-  "dom/base/StealthInputEventBirth.h": "6fbfe3dee926b8494540075db01689d90db4e85d971817313f0441998b070cd2",
+  "dom/base/StealthInputEventBirth.h": "5cde877921e293faa118bdf694936e8d935feb3d7c9dc1a51589e88b7c530449",
   "dom/base/test/gtest/TestStealthInputEventBirth.cpp": "4fc3d171a4337b2428fd58e642bcf66d4dc74ca74b9705add9d14306dc64bdb9"
  },
  "inventory": [

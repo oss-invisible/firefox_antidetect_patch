@@ -123,7 +123,6 @@ static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
 nsIDNSService::DNSFlags StealthFlagsFollowSession(
     const nsACString& aHost, const OriginAttributes& aAttrs,
     nsIDNSService::DNSFlags aFlags) {
-  if (!aHost.IsVoid()) return aFlags;  // red-on-old: the old code did nothing here
   const StealthLookupRoute route = RouteOfLookup(aHost, aAttrs, aFlags);
   if (route == StealthLookupRoute::kNotOurs ||
       route == StealthLookupRoute::kTheDoHServer) {

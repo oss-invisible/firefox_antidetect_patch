@@ -50,7 +50,6 @@ bool StealthSocksProxyIsHttp3Capable(nsIProxyInfo* aProxyInfo, bool aMozilla) {
 }
 
 bool StealthSocksProxyOfUdpSocketFailed(nsHttpConnectionInfo* aConnInfo, nsIUDPSocket* aSocket, bool aIsInTunnel) {
-  if (aSocket) return false;  // red-on-old: the old code did nothing here
   if (!aIsInTunnel && aConnInfo && aConnInfo->ProxyInfo() && StealthIsSocks5(aConnInfo->ProxyInfo())) {
     // A connection that is not HTTP/3 behind this road never gets here; if one did, it must not leave direct: it fails.
     if (!StealthRoadCarriesHttp3(aConnInfo->ProxyInfo(), false)) {
