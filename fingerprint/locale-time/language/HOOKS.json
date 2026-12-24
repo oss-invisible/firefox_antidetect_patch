@@ -37,14 +37,6 @@
   "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler"
  },
  {
-  "file": "intl/locale/OSPreferences.cpp",
-  "function": "OSPreferences::GetRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthDeclaredRegionalPrefsLocales(aRetVal)) return NS_OK;  // STEALTH-HOOK(fingerprint/locale-time/language)",
-  "test": "gtest:Intl_Locale_StealthSystemLocales.TheDeclaredLanguageIsTheRegionalLanguage"
- },
- {
   "file": "intl/locale/nsLanguageAtomService.cpp",
   "function": "",
   "kind": "add",

@@ -449,13 +449,5 @@
   "form": "notice",
   "line": "  StealthFcEmptyConfigForGtk();  // STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "gtest:StealthFcEmptyConfig.HookedBeforeTheFontList"
- },
- {
-  "file": "widget/gtk/nsLookAndFeel.cpp",
-  "function": "char16_t nsLookAndFeel::GetPasswordCharacterImpl() {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (const char16_t c = StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter)) return c;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": ""
  }
 ]

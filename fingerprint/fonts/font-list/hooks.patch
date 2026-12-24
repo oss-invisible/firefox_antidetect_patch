@@ -431,7 +431,7 @@ index 26753001966ab944c524b4ede79d58afe3b4f4de..0b50aa3c5419d44000e2816b31584c45
  
  #if defined(ANDROID)
 diff --git a/widget/gtk/nsLookAndFeel.cpp b/widget/gtk/nsLookAndFeel.cpp
-index a2b5aa458018964a800f2d0d55abeb78f213db67..7deeda8d41eb6a4854d5a98dc95b297b3befdd38 100644
+index a2b5aa458018964a800f2d0d55abeb78f213db67..409402eb50ad33a308ad618c390eb5f341313ef0 100644
 --- a/widget/gtk/nsLookAndFeel.cpp
 +++ b/widget/gtk/nsLookAndFeel.cpp
 @@ -52,6 +52,7 @@
@@ -450,11 +450,3 @@ index a2b5aa458018964a800f2d0d55abeb78f213db67..7deeda8d41eb6a4854d5a98dc95b297b
    static constexpr nsLiteralCString kObservedSettings[] = {
        // Affects system font sizes.
        "notify::gtk-xft-dpi"_ns,
-@@ -2599,6 +2601,7 @@ void nsLookAndFeel::PerThemeData::Init() {
- 
- // virtual
- char16_t nsLookAndFeel::GetPasswordCharacterImpl() {
-+  if (const char16_t c = StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter)) return c;  // STEALTH-HOOK(fingerprint/fonts/font-list)
-   EnsureInit();
-   return mSystemTheme.mInvisibleCharacter;
- }

@@ -279,18 +279,10 @@ index f052d8afa22e136bb85ce10d02de6c732dd26cc8..4ad868a3b76f46c41bc0d624c82de118
  }
  
 diff --git a/netwerk/base/nsUDPSocket.h b/netwerk/base/nsUDPSocket.h
-index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..10942a195c80f554afef2501e107e0b2c03b5718 100644
+index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..5804d9f059fc3d80e96e600295d8851f4e6e3998 100644
 --- a/netwerk/base/nsUDPSocket.h
 +++ b/netwerk/base/nsUDPSocket.h
-@@ -14,6 +14,7 @@
- #include "nsIUDPSocket.h"
- #include "nsSocketTransportService2.h"
- 
-+#include "nsIProxyInfo.h"  // STEALTH-HOOK(network/proxy-udp)
- //-----------------------------------------------------------------------------
- 
- namespace mozilla {
-@@ -80,6 +81,7 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
+@@ -80,6 +80,7 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
    RefPtr<nsSocketTransportService> mSts;
  
    uint64_t mByteReadCount{0};
@@ -626,7 +618,7 @@ index 97b6d04e2c3d3e689b32daa848b9a7774106f885..6de8402bba080374192a2cd7afe5fa00
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
      XPIDL_SOURCES += [
 diff --git a/netwerk/socket/nsSOCKSIOLayer.cpp b/netwerk/socket/nsSOCKSIOLayer.cpp
-index de33c4c1c0344437db3e6041bbb5c461a7cc0be9..515c3a67e973b1e7050bf3248d8a18adbe3e4a9c 100644
+index de33c4c1c0344437db3e6041bbb5c461a7cc0be9..41eaff0d79fd71e974182e66c0ffddbbfbad230e 100644
 --- a/netwerk/socket/nsSOCKSIOLayer.cpp
 +++ b/netwerk/socket/nsSOCKSIOLayer.cpp
 @@ -22,6 +22,8 @@
@@ -638,14 +630,6 @@ index de33c4c1c0344437db3e6041bbb5c461a7cc0be9..515c3a67e973b1e7050bf3248d8a18ad
  using mozilla::LogLevel;
  using namespace mozilla::net;
  
-@@ -1434,6 +1436,7 @@ nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,
- 
-   NS_ADDREF(infoObject);
-   infoObject->Init(socksVersion, family, proxy, host, flags, tlsFlags);
-+  mozilla::net::nsSOCKSUDPIOLayerWarm(proxy, socksVersion);  // STEALTH-HOOK(network/proxy-udp)
-   layer->secret = (PRFilePrivate*)infoObject;
- 
-   PRDescIdentity fdIdentity = PR_GetLayersIdentity(fd);
 diff --git a/netwerk/test/gtest/moz.build b/netwerk/test/gtest/moz.build
 index 9673b9265a2de02a81839676e9eb91b1e12e0c44..e004314d06e8ccb6116c581b0a39cc6c92b77c00 100644
 --- a/netwerk/test/gtest/moz.build

@@ -85,16 +85,6 @@
   "test": "gtest:StealthInputEventBirth.TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent"
  },
  {
-  "file": "dom/base/nsContentUtils.cpp",
-  "function": "Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthSetMouseEventBirth(mouseOrPointerEvent, aPresShell);  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "gtest:StealthInputEventBirth.TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent",
-  "anchor": "if (aMouseEventData.mMovementX.WasPassed()) {...} (the last write of the event before it is dispatched)",
-  "why": "The birth is stamped on the local event once Mozilla has filled it and before HandleEvent hands it to the page, with the pres shell of the dispatch. It adds a write and changes no condition or value of Mozilla, so there is nothing to guard or to wrap."
- },
- {
   "file": "dom/base/nsDOMWindowUtils.cpp",
   "function": "",
   "kind": "add",

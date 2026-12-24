@@ -74,16 +74,6 @@
   "why": "rewrites mFrame->pts after avcodec_receive_frame and before Mozilla reads it for the output picture"
  },
  {
-  "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
-  "function": "FFmpegVideoDecoder<LIBAV_VER>::ProcessFlush() {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  mStealthTimes.StealthClear();  // STEALTH-HOOK(fingerprint/media/presentation-times)",
-  "test": "gtest:StealthPresentationTimes.AFlushOfTheDecoderForgetsTheHeldTimes",
-  "anchor": "ProcessFlush, with the pictures of the decoder dropped",
-  "why": "ProcessFlush is where the pictures of the decoder are dropped, so the times held for them are dropped with them"
- },
- {
   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h",
   "function": "",
   "kind": "add",

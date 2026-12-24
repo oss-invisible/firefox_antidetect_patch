@@ -25,16 +25,6 @@
  },
  {
   "file": "js/src/debugger/Debugger.cpp",
-  "function": "bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (mozilla::StealthDebuggerReadMode(cx, object, &invisibleDebuggee_)) return mozilla::StealthDebuggerTrack(cx, debuggees, debuggeeZones, global);  // STEALTH-HOOK(fingerprint/js-surface/debugger)",
-  "test": "gtest:StealthDebugger.ARealmEntersDebugModeOnlyWithoutStealthMode",
-  "anchor": "if (!Debugger::checkCanAddAllocationsTracking(cx, global)) { return false; }",
-  "why": "After the last of Mozilla's checks and outside AutoRealm, before the first step of the attach: for a stealth debuggee the return takes the place of steps 1-5 of the rest of the function, and the member is written here."
- },
- {
-  "file": "js/src/debugger/Debugger.cpp",
   "function": "void Debugger::removeDebuggeeGlobal(JS::GCContext* gcx, GlobalObject* global,",
   "kind": "add",
   "form": "anchor",
