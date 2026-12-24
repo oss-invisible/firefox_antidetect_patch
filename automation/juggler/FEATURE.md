@@ -95,6 +95,13 @@ Tests (node, no browser): `juggler/tests/content_mux.test.mjs`, `content_mux_fra
 `the_ready_of_a_page_waits_for_the_document_in_flight.test.mjs`, `the_ready_a_page_owes_is_told_once_whatever_ends_its_navigation.test.mjs`,
 `a_navigation_cut_from_either_side_ends_and_pays_the_ready_once.test.mjs`. Run: `node --test juggler/tests/*.test.mjs`.
 
+A load of the top (`Page.navigate`, `goBack`, `goForward`, `reload`) issued while the tab is changing process for the
+navigation before it would reach the browsing context being replaced and end with `NS_BINDING_ABORTED`. It waits for the
+end of the change (`SwitchGate`, `TargetRegistry.js`: `prepareToChangeRemoteness` to `DidChangeBrowserRemoteness`); with no
+change in flight it does not wait. A change that fails (the new process does not start) holds it until the navigation that
+asked for the change ends; a closed page or a crashed process releases it. No time is waited for. Test:
+`a_load_waits_for_the_change_of_process_in_flight.test.mjs`.
+
 ## Our own files
 
 - `juggler/ChannelEventSink.sys.mjs`

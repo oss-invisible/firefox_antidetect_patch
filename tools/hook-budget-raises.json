@@ -890,5 +890,15 @@
   "decided_by": "the pm, hook lines and diff read and approved 2026-12-24 (source cdd5648eba89)",
   "date": "2026-12-24",
   "test": "gtest:StealthFontMetrics.AnAdvanceTakesTheEntryLockBeforeTheFace"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "from": 10,
+  "to": 11,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "Under the declared frame the bounds come from the X window with a zero margin, so that a window manager started later cannot put the host's decoration into a value a page reads.",
+  "decided_by": "the pm, hook line and diff read and approved 2026-12-24 (source 979e95820264)",
+  "date": "2026-12-24",
+  "test": "wrapper:tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_window_manager_started_after_the_first_window_changes_nothing_a_page_reads_of_it"
  }
 ]
