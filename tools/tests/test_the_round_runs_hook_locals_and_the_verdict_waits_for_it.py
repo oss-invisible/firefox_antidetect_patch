@@ -22,6 +22,8 @@ COMMAND = "engine.py hook-locals"
 JOB = "rebuilds"
 VERDICT = "gate"
 CALLED = "./.github/workflows/checks.yml"
+# Every check of its job runs after a red one (scripts/ci/test_workflow_steps_bind.py): the step's `if` asks only for the tree it reads.
+GUARD = "${{ !cancelled() && steps.materialize.outcome == 'success' }}"
 
 
 def load(name):
@@ -60,7 +62,7 @@ def problems(checks, series):
     if "if" in job or job.get("continue-on-error"):
         out.append("the job %s can be skipped or passed (an `if`, a `continue-on-error`)" % JOB)
     for step in hook_locals_steps(job):
-        if "if" in step or step.get("continue-on-error"):
+        if step.get("if") != GUARD or step.get("continue-on-error"):
             out.append("the step of the job %s that runs `%s` can be skipped or passed (an `if`, a `continue-on-error`)" % (JOB, COMMAND))
     rounds = series.get("jobs") or {}
     if VERDICT not in rounds:
