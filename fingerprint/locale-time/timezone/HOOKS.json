@@ -159,7 +159,8 @@
   "form": "wrap-call",
   "line": "      StealthExplodeTime(time, timezone, &prtime);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
   "removed": "      PR_ExplodeTime(time, timezone, &prtime);",
-  "test": "wrapper:tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py::test_a_launch_and_a_context_timezone_reach_the_page"
+  "test": "wrapper:tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py::test_a_launch_and_a_context_timezone_reach_the_page",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144"
  },
  {
   "file": "js/xpconnect/src/Sandbox.cpp",
