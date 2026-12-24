@@ -42,7 +42,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthDeclaredRegionalPrefsLocales(aRetVal)) return NS_OK;  // STEALTH-HOOK(fingerprint/locale-time/language)",
-  "test": ""
+  "test": "gtest:Intl_Locale_StealthSystemLocales.TheDeclaredLanguageIsTheRegionalLanguage"
  },
  {
   "file": "intl/locale/nsLanguageAtomService.cpp",

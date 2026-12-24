@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthLoadLanguage.h\"  // STEALTH-HOOK(fingerprint/locale-time/accept-language)",
-  "test": ""
+  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt"
  },
  {
   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
