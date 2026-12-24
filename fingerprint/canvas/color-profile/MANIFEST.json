@@ -44,8 +44,8 @@
    "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "",
-   "notes": ""
+   "anchor": "the include after Mozilla's includes; the first statement of gfxPlatform::GetPrefCMSOutputProfileData",
+   "notes": "With the engine on the output colour profile is the declared Windows sRGB one; the host profile and gfx.color_management.display_profile are not read."
   },
   {
    "file": "gfx/thebes/moz.build",
