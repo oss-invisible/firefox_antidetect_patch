@@ -22,8 +22,8 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthSilentCubeb.cpp\"]  # STEALTH-HOOK(fingerprint/audio/silent-output)",
-  "test": "gtest:StealthSilentCubeb.TheStreamAsksAndPlaysAsWasapi"
+  "line": "SOURCES += [\"TestStealthSilentCubeb.cpp\"]  # STEALTH-HOOK(fingerprint/audio/silent-output)",
+  "test": ""
  },
  {
   "file": "dom/media/moz.build",

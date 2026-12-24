@@ -414,6 +414,24 @@
   "test": "gtest:StealthConnectTarget.TheConnectionInfoOfAnAltSvcMappingHasHappyEyeballsBehindTheSocks5ProxyOfTheSessionOnly"
  },
  {
+  "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthTunnelCost.h\"  // STEALTH-HOOK(network/doh)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
+  "function": "void ConnectionEstablisher::FinishInternal(nsresult aResult) {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "        StealthTunnelCostRecordConnect(mConnInfo, mConnectStart, mTcpConnectEnd);  // STEALTH-HOOK(network/doh)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
   "function": "",
   "kind": "add",
@@ -444,11 +462,10 @@
   "function": "nsresult DnsAndConnectSocket::TransportSetup::SetupConn(",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthConnectDnsPhase(conn, transaction);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneNone",
-  "anchor": "conn->BootstrapTimings(...) in DnsAndConnectSocket::TransportSetup::SetupConn",
-  "why": "The DNS times of the lookup are written right after Mozilla gives the connection its bootstrap timings, which they replace: a statement with no value and no return, so there is no guard and nothing to wrap.",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51132076630"
+  "line": "  StealthConnectDnsPhase(conn, transaction, nullTrans ? nullTrans->Timings() : dnsAndSock->mObservedTimings);  // STEALTH-HOOK(network/doh)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
@@ -506,6 +523,16 @@
    "kind": "only-place",
    "why": "The value is born on this line: `ShouldPreferIPv4DueToNoIPv6Connectivity()` is Mozilla's decision of the IPv4 preference from the connectivity of this host, and the hook wraps that expression with the connection info, so that behind the SOCKS5 proxy of the session the family of the exit of the context decides and any other connection keeps Mozilla's value. The churn is from releases 152, 153 and 154, when Mozilla wrote this function (the IPv6Disabled branch, the protocol versions, and this call in 154); nothing near the line changed in 155 to 159. The quieter places cannot serve: the function `ShouldPreferIPv4DueToNoIPv6Connectivity` (called only here) takes no connection info and reads the NetworkConnectivityService of the whole process, so a hook there cannot tell which context asks, and nsHostResolver and nsHttpChannel read the same service; a line that assigns `ipPref` above the chain is overwritten by the chain, and one below it, or at the three `HappyEyeballs::Init` calls, replaces the value of the host after Mozilla chose it and has to repeat the order of Mozilla's chain (`GetIPv6Disabled()`, `PreferenceKnown()`)."
   }
+ },
+ {
+  "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
+  "function": "nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  const StealthTunnelCostScope stealthCost(mConnInfo);  // STEALTH-HOOK(network/doh)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
@@ -634,12 +661,20 @@
   "test": "gtest:StealthTunnelSpeculation.ARequestToAnHttpsOriginThroughAnHttpProxyStartsItsHandshakeAfterThe200AndHasNotBegunWhileItIsNotDone"
  },
  {
+  "file": "netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs",
+  "function": "pub unsafe extern \"C\" fn happy_eyeballs_create(",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    let connection_attempt_delay_ms = connection_attempt_delay_ms.saturating_add(unsafe { extern \"C\" { fn stealth_tunnel_cost_ms() -> u32; } stealth_tunnel_cost_ms() });  // STEALTH-HOOK(network/doh)",
+  "test": ""
+ },
+ {
   "file": "netwerk/protocol/http/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\", \"StealthTunnelSpeculation.cpp\"]  # STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheConnectNamesTheLiteralTheNameStaysEverywhereElse"
+  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\", \"StealthTunnelCost.cpp\", \"StealthTunnelSpeculation.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "test": ""
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",

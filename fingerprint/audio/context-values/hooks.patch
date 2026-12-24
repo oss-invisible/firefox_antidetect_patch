@@ -40,15 +40,15 @@ index c482001bcfd01857f5170e4f7f88fc0bc00a7d44..201fed622e4dad72562c9c23c85f78dc
      return TimeDuration::FromSeconds(0.0);
    }
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 392fef3d32dd2835fc68c1411910feeec77e2ab5..2797363f494731a1ce0c1f2a736808feb26e454d 100644
+index 392fef3d32dd2835fc68c1411910feeec77e2ab5..156f7a5b161eb1fae0cb2564cfcb1d10b2eb657b 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
 @@ -101,6 +101,8 @@ UNIFIED_SOURCES += [
      "TestYUVBufferGenerator.cpp",
      "YUVBufferGenerator.cpp",
  ]
-+UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
-+UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
++SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
++SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
  
  if CONFIG["MOZ_WEBRTC"]:
      LOCAL_INCLUDES += [

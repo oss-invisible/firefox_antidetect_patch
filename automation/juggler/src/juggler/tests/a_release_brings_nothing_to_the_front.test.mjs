@@ -78,6 +78,8 @@ function client() {
     object._keyRoots = new Map();
     object._pageTarget = target;
     object._passInputGate = async () => {};
+    // What has the focus once a page is brought forward is another test's.
+    object._rootForInput = async () => object._focusedRootId();
     object._focusedRootId = (page, channel = object._contentChannel) => { channel.mainRootId(); return world.focusedRoot ?? name; };
     object._contentChannel = {mainRootId: () => name, sendTo: async (root, namespace, method, event) => { world.sent.push({page: name, root, event}); }};
     target.channel = () => object._contentChannel;

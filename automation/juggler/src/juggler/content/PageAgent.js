@@ -205,8 +205,9 @@ export class PageAgent {
       this._runtime.events.onExecutionContextDestroyed(this._onExecutionContextDestroyed.bind(this)),
       this._runtime.events.onBindingCalled(this._onBindingCalled.bind(this)),
       browserChannel.register('page', {
-        // Answered at once, with nothing: the answer leaves after what this end had queued (PageHandler._confirmCut, _holdLoadBehindBarrier).
-        barrier: () => undefined,
+        // Answered at once: the answer leaves after what this end had queued (PageHandler._confirmCut, _holdLoadBehindBarrier,
+        // _afterTheCommitsBelow). It says whether the frame's document has its root element, which is when it is told.
+        barrier: ({frameId}) => ({documentInserted: !!this._frameTree.frame(frameId)?.domWindow()?.document?.documentElement}),
         firstPaint: this._firstPaint.bind(this),
         adoptNode: this._adoptNode.bind(this),
         getContentSecurityPolicy: this._getContentSecurityPolicy.bind(this),
@@ -214,6 +215,7 @@ export class PageAgent {
         frameBoxTransform: this._frameBoxTransform.bind(this),
         frameViewport: this._frameViewport.bind(this),
         elementAtom: this._elementAtom.bind(this),
+        focusHere: this._focusHere.bind(this),
         dispatchKeyEvent: this._dispatchKeyEvent.bind(this),
         armLanding: this._armLanding.bind(this),
         getFrameQuads: this._getFrameQuads.bind(this),
@@ -1051,6 +1053,42 @@ export class PageAgent {
       }
     } finally {
       tip.setNextKeyLatency(0);
+    }
+  }
+
+  /**
+   * Where the focus of this process's part of the page is: `{remote}`, the browsing context of a frame of another
+   * process that has it, or `{}` once the document that has it here has the focus (PageHandler._rootForInput).
+   * `{lost: true}` when that document is left first.
+   */
+  async _focusHere() {
+    for (;;) {
+      let document = this._frameTree.mainFrame().domWindow().document;
+      for (;;) {
+        let element = document.activeElement;
+        while (element?.openOrClosedShadowRoot?.activeElement)
+          element = element.openOrClosedShadowRoot.activeElement;
+        const context = element?.browsingContext;
+        if (!context)
+          break;
+        if (!element.contentDocument)
+          return {remote: context.id};
+        document = element.contentDocument;
+      }
+      if (document.hasFocus())
+        return {};
+      const window = document.defaultView;
+      const focused = await new Promise(resolve => {
+        const heard = event => {
+          window.removeEventListener('focus', heard, true);
+          window.removeEventListener('pagehide', heard, true);
+          resolve(event.type === 'focus');
+        };
+        window.addEventListener('focus', heard, true);
+        window.addEventListener('pagehide', heard, true);
+      });
+      if (!focused)
+        return {lost: true};
     }
   }
 

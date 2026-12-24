@@ -20,22 +20,22 @@ index 20929977927ac6dd2cacf3e1fe770a556ca212a5..2b06debe124496df7cdeac04d36a4e3b
            aData, aDataLength, aIndex);
  #elif defined(MOZ_WIDGET_ANDROID)
 diff --git a/gfx/2d/moz.build b/gfx/2d/moz.build
-index 97c80d37f7b8f828d483a8e1bfc0bf34abc9d246..a26bf6ee94c6c06d908726b8d134ba09ca645743 100644
+index e18eafe72a563367de6081df7b032ffa15067db2..d9dc5f24154bb4bae503efff2af0b268315ec4aa 100644
 --- a/gfx/2d/moz.build
 +++ b/gfx/2d/moz.build
-@@ -63,6 +63,7 @@ EXPORTS.mozilla.gfx += [
- EXPORTS.mozilla.gfx += ["StealthCanvasProjection.h"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
- EXPORTS.mozilla.gfx += ["StealthRecordedProjection.h"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
+@@ -61,6 +61,7 @@ EXPORTS.mozilla.gfx += [
+     "UserData.h",
+ ]
  EXPORTS.mozilla.gfx += ["StealthRefuse.h"]  # STEALTH-HOOK(platform/declaration-gate)
 +EXPORTS.mozilla.gfx += ["StealthBundleFontFile.h"]  # STEALTH-HOOK(fingerprint/fonts/font-list)
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
      EXPORTS.mozilla.gfx += [
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index 2d7c83acfd9a31ee6a9b4f266bd2d67462ad472a..822f57435337fa5f3281cf3fb607efc4c351a5e7 100644
+index 2fdf42f8a054e0a6340a959b07ddd35d8367be0e..6f1d45fecc137ddbac6c4898df9ab26242ed1e1a 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -44,6 +44,7 @@ if CONFIG["OS_TARGET"] != "Android":
+@@ -43,6 +43,7 @@ if CONFIG["OS_TARGET"] != "Android":
          "TestRect.cpp",
      ]
  

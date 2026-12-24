@@ -772,6 +772,13 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
   return false;
 }
 
+void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, const TimingStruct& aConnect) {
+  // The cost of the tunnel of this proxy (StealthTunnelCost.h), from a connection made without Happy Eyeballs: the DoH connection of the
+  // session is one, and the first of every session and context.
+  StealthTunnelCostRecordConnect(aTrans->ConnectionInfo(), aConnect.connectStart, aConnect.tcpConnectEnd);
+  StealthConnectDnsPhase(aConn, aTrans);
+}
+
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans) {
   nsHttpConnectionInfo* ci = aTrans->ConnectionInfo();
   if (!ci) {

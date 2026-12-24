@@ -238,6 +238,23 @@ const ALL_PERMISSIONS = [
 let globalTabAndWindowActivationChain = Promise.resolve();
 // The page the client brought to the front last (PageTarget), or null: see activateAndRun.
 let lastPageActivatedByClient = null;
+// What came to the front and when (ChromeUtils.now(), the clock of the births of the input), oldest first: a key let go
+// at an instant of the past reaches what was in front then. Only the last turns are kept, each as the id of its browser
+// (no element, so no closed window stays alive).
+const FRONT_TURNS_KEPT = 16;
+const frontTurns = [];
+function cameToFront(domWindow) {
+  const browserId = domWindow.gBrowser?.selectedBrowser?.browsingContext?.browserId;
+  if (!browserId || frontTurns[frontTurns.length - 1]?.browserId === browserId)
+    return;
+  frontTurns.push({at: ChromeUtils.now(), browserId});
+  if (frontTurns.length > FRONT_TURNS_KEPT)
+    frontTurns.shift();
+}
+// One function for every window: added twice to the same window it listens once.
+function onWindowActivate(event) {
+  cameToFront(event.currentTarget);
+}
 // This is a workaround for https://github.com/microsoft/playwright/issues/34586
 let didCreateFirstPage = false;
 let globalNewPageChain = Promise.resolve();
@@ -516,6 +533,8 @@ export class TargetRegistry {
       }
       if (!domWindow.isChromeWindow)
         return;
+      // Before any wait: a window can be given the front while it is still loading.
+      domWindow.addEventListener('activate', onWindowActivate);
       // In persistent mode, window might be opened long ago and might be
       // already initialized.
       //
@@ -541,7 +560,16 @@ export class TargetRegistry {
       domWindowTabListeners.set(domWindow, [
         helper.addEventListener(tabContainer, 'TabOpen', event => onTabOpenListener(appWindow, domWindow, event)),
         helper.addEventListener(tabContainer, 'TabClose', onTabCloseListener),
+        helper.addEventListener(tabContainer, 'TabSelect', () => {
+          if (Services.focus.activeWindow === domWindow)
+            cameToFront(domWindow);
+        }),
       ]);
+      // Again, for a window whose first document, and the listener on it, was replaced while it loaded.
+      domWindow.addEventListener('activate', onWindowActivate);
+      // A window given the front before these listeners were here.
+      if (Services.focus.activeWindow === domWindow)
+        cameToFront(domWindow);
       for (const tab of domWindow.gBrowser.tabs)
         onTabOpenListener(appWindow, domWindow, { target: tab });
     };
@@ -1181,6 +1209,13 @@ export class PageTarget {
     return [...this._registry._browserToTarget.values()].find(target => target.isInFront()) ?? null;
   }
 
+  // The page of the client that a person had in front at `instant`; null when it was none of them (or it has closed
+  // since), undefined when the instant is before every turn that is known.
+  pageInFrontAt(instant) {
+    const turn = frontTurns.findLast(t => t.at <= instant);
+    return turn && (this._registry._browserIdToTarget.get(turn.browserId) ?? null);
+  }
+
   // Every command brings its page to the front, except one that goes on with a gesture (`goesOn`: a release, a move
   // with a button held) when the client has brought no other page to the front since it brought this one: what is in
   // front then, the gesture put there (a popup the press opened), and it stays on top. When the client has, the page
@@ -1193,12 +1228,16 @@ export class PageTarget {
     const result = globalTabAndWindowActivationChain.then(async () => {
       // Decided in this command's turn, after the commands before it.
       const activate = !goesOn || lastPageActivatedByClient !== this;
+      // Whether this command really brought the page in front: another window was, or another tab of this one was
+      // selected. A frame of another process has the focus of such a page only a round trip later.
+      let cameForward = false;
       if (activate) {
         lastPageActivatedByClient = this;
         // focus() only asks: the window says "activate" once it is in front, and only from then is a key sent to it
         // received by a focused document, as a key a person types is. Awaited when another window of ours is in front:
         // the application holds the foreground, so the request is not refused. With no active window nothing is awaited.
         const activeWindow = Services.focus.activeWindow;
+        cameForward = activeWindow !== this._window || tabBrowser.selectedTab !== this._tab;
         const activated = activeWindow && activeWindow !== this._window && !windowsThatSayNoActivation.has(this._window)
             ? helper.awaitFirst(this._window, ['activate', 'unload'], ACTIVATION_WAIT_MS)
             : null;
@@ -1219,7 +1258,7 @@ export class PageTarget {
       const notificationsPopup = muteNotificationsPopup ? this._linkedBrowser?.ownerDocument.getElementById('notification-popup') : null;
       notificationsPopup?.style.setProperty('pointer-events', 'none');
       try {
-        await callback(activate);
+        await callback(activate, cameForward);
       } finally {
         notificationsPopup?.style.removeProperty('pointer-events');
       }
@@ -1802,6 +1841,8 @@ PageTarget.Events = {
   FrameCrashed: Symbol('PageTarget.FrameCrashed'),
   ScreencastFrame: Symbol('PageTarget.ScreencastFrame'),
 };
+// The bound of the waits on a window coming forward, for the ones the page's handler holds in the same chain.
+PageTarget.ACTIVATION_WAIT_MS = ACTIVATION_WAIT_MS;
 
 function fromProtocolColorScheme(colorScheme) {
   if (colorScheme === 'light' || colorScheme === 'dark')

@@ -5,7 +5,6 @@
 #ifndef GFX_STEALTHDECLARATIONGATE_H
 #define GFX_STEALTHDECLARATIONGATE_H
 
-#include "StealthCanvasDeclaration.h"
 #include "StealthDeclaredPopup.h"
 #include "StealthDeclaredScreenValues.h"
 #include "StealthEngineActive.h"
@@ -16,7 +15,6 @@
 #include "mozilla/Maybe.h"
 #include "mozilla/Span.h"
 #include "mozilla/StaticPrefs_zoom.h"
-#include "mozilla/gfx/StealthCanvasProjection.h"
 #include "nsString.h"
 #include "nsPoint.h"
 

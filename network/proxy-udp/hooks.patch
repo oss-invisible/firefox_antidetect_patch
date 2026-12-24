@@ -469,7 +469,7 @@ index 71ed55ff48208316178529c12d7ec3cb5b8afaca..3c6178256c289c3bd7dc3a0d1659d366
        LOG(
            ("AltSvcCache::UpdateAltServiceMapping %p map %p ignored h3 because "
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 4c709074febab4a8766d4e5944fbad48d848f600..d45a8326ed6466a74771b124e895be796198b8f8 100644
+index 7fa4ab5d08a8945d252707bd00858ed1b28b2fff..0016faae7f1e96abb84c2f990d217088e39456ea 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 @@ -29,6 +29,8 @@
@@ -586,7 +586,7 @@ index ae3ebf2988ef986371df30782ddeca5884e9ce6a..80513e0b01276e0aef53697e167bf54b
    }
    if (LoadBeConservative()) {
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
-index 388f2aa1be4b4fd0349432adde39ad31733eb9ca..847a35598f2726360bfea29cc754b1321864a9b3 100644
+index 84b64083cb691b4034a2cfd3c0e8d2ba69e70097..e39844de7c1d9b65b225adf6a0860d1ca91d66e8 100644
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
 @@ -190,6 +190,7 @@ UNIFIED_SOURCES += [
@@ -594,7 +594,7 @@ index 388f2aa1be4b4fd0349432adde39ad31733eb9ca..847a35598f2726360bfea29cc754b132
      "ZeroRttHandle.cpp",
  ]
 +UNIFIED_SOURCES += ["StealthHttp3Socks.cpp"]  # STEALTH-HOOK(network/proxy-udp)
- UNIFIED_SOURCES += ["StealthConnectTarget.cpp", "StealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
+ UNIFIED_SOURCES += ["StealthConnectTarget.cpp", "StealthTunnelCost.cpp", "StealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
 diff --git a/netwerk/socket/moz.build b/netwerk/socket/moz.build

@@ -50,10 +50,10 @@ index 14fea8ac8725e33901e18ac1b714df2a3ca56f8a..635a4192e3b1d84298ee24c0d9aaae56
    static already_AddRefed<UnscaledFont> CreateFromFontDescriptor(
        const uint8_t* aData, uint32_t aDataLength, uint32_t aIndex);
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index adea85f3bf37cc2b0d4f16dc22d20ebc1ee214ad..2d7c83acfd9a31ee6a9b4f266bd2d67462ad472a 100644
+index 78bc5bc135c4a36aeef4cc6fca49a099ee7d614d..2fdf42f8a054e0a6340a959b07ddd35d8367be0e 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -44,6 +44,7 @@ if CONFIG["OS_TARGET"] != "Android":
+@@ -43,6 +43,7 @@ if CONFIG["OS_TARGET"] != "Android":
          "TestRect.cpp",
      ]
  

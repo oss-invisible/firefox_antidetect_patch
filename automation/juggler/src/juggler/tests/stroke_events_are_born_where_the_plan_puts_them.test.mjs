@@ -368,7 +368,9 @@ test('every input command enters the gate of its page before its first await, an
   const mouseCommand = bodyOf(handler, "async ['Page.dispatchMouseEvent'](");
   assert.ok(mouseCommand.indexOf('this._dispatchMouseEvent(') > 0 && mouseCommand.indexOf('this._dispatchMouseEvent(') < mouseCommand.lastIndexOf('ticket.release()'), 'the mouse command releases its ticket after all its work');
   // a key and a text commanded to the parent take their place after the mouse and the wheel that wait
-  assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /await this\._passInputGate\(\);/);
+  // a key enters with its stroke, and the instant of that stroke is what says who receives its release
+  assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /const born = await this\._passInputGate\(\{stroke, at, latency\}\);/);
+  assert.match(bodyOf(handler, 'async _passInputGate('), /const ticket = this\._inputGate\(\)\.enter\(options\);[\s\S]*return ticket\.born\(\);/);
   assert.match(bodyOf(handler, "async ['Page.insertText']("), /await this\._passInputGate\(\);/);
 });
 

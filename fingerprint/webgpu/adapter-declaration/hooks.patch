@@ -104,13 +104,13 @@ index a0d0ceba2c0d4615e259d7a04bed61adaff26203..1007a9714304e0c383c2b7ba242b4fef
  IPDL_SOURCES += [
      "ipc/PWebGPU.ipdl",
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index 227af79e468910110659d9aa542b51cda0527c6a..9afa7df14dfa82b3e9e196f503479e9cb3c76ff3 100644
+index 68c584b52c91bdbc2ec72db99a9e14d3f243789f..fb6af893e6dcf07dea16983a545af488dddae65d 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -33,6 +33,7 @@ UNIFIED_SOURCES += [
+@@ -32,6 +32,7 @@ UNIFIED_SOURCES += [
+     "TestVsync.cpp",
      "TestYUVtoRGB32.cpp",
  ]
- UNIFIED_SOURCES += ["TestStealthCanvasProjection.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
 +UNIFIED_SOURCES += ["TestStealthWebGPUDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
  SOURCES += ["TestStealthColorProfile.cpp"]  # STEALTH-HOOK(fingerprint/canvas/color-profile)
  

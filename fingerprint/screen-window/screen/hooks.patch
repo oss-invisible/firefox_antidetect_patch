@@ -1,3 +1,15 @@
+diff --git a/gfx/thebes/SoftwareVsyncSource.cpp b/gfx/thebes/SoftwareVsyncSource.cpp
+index 4f78010cb3f229e3063fcc9a432b900a0303e875..3d73150ec17f082ef2638d20c5cbe85f708e8b37 100644
+--- a/gfx/thebes/SoftwareVsyncSource.cpp
++++ b/gfx/thebes/SoftwareVsyncSource.cpp
+@@ -128,6 +128,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
+       &SoftwareVsyncSource::NotifyVsync, nextVsync, outputTime);
+ 
+   RefPtr<Runnable> addrefedTask = mCurrentVsyncTask;
++  delay = TimeDuration::FromMilliseconds(std::ceil(delay.ToMilliseconds()));  // STEALTH-HOOK(fingerprint/screen-window/screen)
+   mVsyncThread->message_loop()->PostDelayedTask(addrefedTask.forget(),
+                                                 delay.ToMilliseconds());
+ }
 diff --git a/widget/gtk/ScreenHelperGTK.cpp b/widget/gtk/ScreenHelperGTK.cpp
 index 7139efb9eda8707054be751e5e6b92dae0d494b6..28abbb9ae40ffeabe5eea7697812825232f07903 100644
 --- a/widget/gtk/ScreenHelperGTK.cpp

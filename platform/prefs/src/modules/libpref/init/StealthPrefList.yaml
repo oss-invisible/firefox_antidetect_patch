@@ -142,10 +142,9 @@
 # Prefs starting with "zoom."
 #---------------------------------------------------------------------------
 
-# The session seed. Atomic because it is read off the main thread: the canvas
-# noise runs on worker threads (an OffscreenCanvas in a worker) and in the GPU
-# process on the CanvasTranslator's task queue, and a plain int32_t mirror is
-# only safe to read from the main thread. Same name and same values as before:
+# The session seed. Atomic because it is read off the main thread (worker
+# threads, task queues of the GPU process): a plain int32_t mirror is only safe
+# to read from the main thread. Same name and same values as before:
 # it is the contract with the core.
 - name: zoom.stealth.fpp.hw_seed
   type: RelaxedAtomicInt32
@@ -402,6 +401,15 @@
   value: ""
   mirror: always
 
+# The noise of the WebGL interpolators: the translator reads each smooth varying
+# a part of a pixel away, a shift that depends on zoom.stealth.fpp.hw_seed and on
+# the position (fingerprint/webgl/interpolator-noise). False leaves every shader
+# as written. It takes effect on the shaders compiled after the change.
+- name: zoom.stealth.webgl.interpolator_noise
+  type: RelaxedAtomicBool
+  value: true
+  mirror: always
+
 # The LANGUAGE in which `getTranslatedShaderSource` answers the page. A finite
 # domain with a single element: "essl". Empty = no declaration, and the
 # language stays the one the GL context imposes.
@@ -488,31 +496,6 @@
 - name: zoom.stealth.webgl.shader_precisions
   type: DataMutexString
   value: ""
-  mirror: always
-
-# The canvas noise is on: the WebGL and WebGPU pixels a page reads, and the
-# pixels such a canvas hands over as the source of another drawing, go through
-# gfx::StealthProjectPixels (gfx/2d/StealthCanvasProjection.h). A 2D canvas is
-# never projected (from firefox-52): it reads back as drawn, as on retail.
-# Declared by the core. The name is the one the core has always written;
-# it used to choose between two older algorithms, and
-# zoom.stealth.webgl.substitute_pixels and zoom.stealth.canvas.noise_skip_mask,
-# which tuned them, are gone with them.
-- name: zoom.stealth.canvas.substitute_pixels
-  type: RelaxedAtomicBool
-  value: false
-  mirror: always
-
-# How far, in RGBA channel units with the low bit of R, G and B cleared, a
-# colour of a pixel's 3x3 neighbourhood may sit from the segment between the two
-# farthest colours there and still count as a BLEND OF TWO. Such a pixel (text
-# at any contrast, the antialiased edge between two fills, a two-stop gradient)
-# is left exactly as drawn by the canvas noise; only a neighbourhood with a third
-# independent colour is touched. Declared by the core (0-255); -1 is NOT
-# DECLARED, and the declaration gate refuses it.
-- name: zoom.stealth.canvas.edge_tolerance
-  type: RelaxedAtomicInt32
-  value: -1
   mirror: always
 
 # The declared speech voices (comma-separated entries, each "NAME|LANG|D|L": D is 0
