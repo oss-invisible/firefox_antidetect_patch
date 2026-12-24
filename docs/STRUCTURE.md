@@ -145,6 +145,8 @@ A test no round runs is debt T3. Rule: [hook-04](decisions/hook-04-one-test-per-
 
 One `FEATURE.md` per folder says what the folder does now and, on its `Test:` line, the tests that prove it. Every name of ours, document and test it cites exists, and no line of it is left to be written; no function, message or flag of ours stays in the folder's `src/` or `hooks.patch` with nothing outside the tests running it ([repo-08](decisions/repo-08-no-unread-file-no-outside-reference.md)). Code of Mozilla's that a file of ours holds is a declared mirror, whether its comment says so or not ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)).
 
+Its `## Shape` section compares the chosen shape of the folder's change with at least one other, `chosen: hooks=N files=N removed=N conflicts=N; <other shape>: hooks=N files=N removed=N conflicts=N; why <reason>`; a change to the folder's `hooks.patch` or `src/` needs it ([port-10](decisions/port-10-the-shape-is-argued.md)).
+
 ## FOLDER.json
 
 One per folder without `BACKPORT.json`, directly in the folder, written by hand, once. It says whether the change is ours for good or a defect of Mozilla's, so that a port knows which folders should die when Mozilla fixes the defect. Rule: [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md).
