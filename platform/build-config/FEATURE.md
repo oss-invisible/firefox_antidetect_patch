@@ -20,3 +20,9 @@ None: `.mozconfig` is a file of ours.
 ## Our own files
 
 - `.mozconfig`
+
+## Shape
+
+chosen: hooks=0 files=0 removed=0 conflicts=0; write every build option from scripts/ci/mozconfig.py: hooks=0 files=0 removed=0 conflicts=0; why .mozconfig is what Mozilla's mach reads by itself, so every build of the tree gets the release options, and the script only adds what belongs to one target.
+
+The other shape touches no Mozilla file either. A build started without the script would take the defaults of build/moz.configure and toolkit/moz.configure, which is not an official release build.

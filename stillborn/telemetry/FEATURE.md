@@ -6,7 +6,8 @@ Test: node juggler/tests/pingsender_route_reaches_the_channel.test.mjs (callback
 negative control), juggler/tests/pingsender_route_lives_in_our_file.test.mjs (the program, the environment variable around the
 child, the only start of the child (ours: Mozilla's own process is never started), the only use of the program), juggler/tests/no_ping_leaves_before_the_session_proxy_is_decided.test.mjs
 (undecided / decided, network/doh); wrapper e2e
-wrapper:tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py::test_the_shutdown_ping_is_sent_by_the_background_task_and_not_by_the_host_program
+wrapper:tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py::test_the_shutdown_ping_is_sent_by_the_background_task_and_not_by_the_host_program,
+wrapper:tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py::test_the_task_that_sends_the_shutdown_ping_starts_no_socket_process
 
 ## What it does
 
@@ -65,3 +66,10 @@ The exit ping and the undecided proxy: why and tests in network/doh.
 - `toolkit/components/telemetry/pings/StealthPingsenderRoute.sys.mjs` (`takeSessionRoute`, `pingAuthFor`; it imports
   `PINGSENDER_ROUTE_ENV` and `useCallbacksFrom` from `StealthPingsender.sys.mjs`).
 - Tests: `juggler/tests/pingsender_route_lives_in_our_file.test.mjs`, `juggler/tests/pingsender_route_reaches_the_channel.test.mjs`.
+
+## Shape
+
+chosen: hooks=8 files=4 removed=1 conflicts=0; Mozilla picks the background task and the road goes in the browser environment: hooks=7 files=4 removed=0 conflicts=0; why the variable would then be inherited by every process the browser starts, proxy password and profile path included.
+
+The other shape would set `toolkit.telemetry.shutdownPingSender.backgroundtask.enabled` (the `fallbackPref` of the Nimbus variable `backgroundTaskEnabled` in FeatureManifest.yaml) and let `runPingSender` in TelemetrySend.sys.mjs build `firefox --backgroundtask pingsender` itself, leaving its `process.runAsync` line untouched.
+`runAsync` of nsIProcess takes no environment, so without a wrap around that call our code would have to set the variable ahead of time for the whole browser process.

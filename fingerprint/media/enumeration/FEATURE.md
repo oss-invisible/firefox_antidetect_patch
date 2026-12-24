@@ -40,3 +40,10 @@ callback and returns the callback to hand to `Then`; it logs "declared wait: N m
   wrapper:tests/test_the_device_enumeration_takes_the_declared_time_e2e.py::test_the_enumeration_with_no_declaration_does_not_wait_and_asks_the_host,
   wrapper:tests/test_the_device_enumeration_takes_the_declared_time_e2e.py::test_the_camera_only_enumeration_never_asks_the_host_speakers.
 - `dom/media/gtest/moz.build`: our gtest.
+
+## Shape
+
+chosen: hooks=7 files=3 removed=1 conflicts=0; a wait step in the promise chain of GetPhysicalDevices: hooks=6 files=3 removed=0 conflicts=0; why the first listing would take one more turn of the event loop, which changes a time.
+
+The other shape would add `->Then(...)` of ours before Mozilla's callback in MediaManager::GetPhysicalDevices (dom/media/MediaManager.cpp).
+Each Then dispatches its callback to the event loop again.

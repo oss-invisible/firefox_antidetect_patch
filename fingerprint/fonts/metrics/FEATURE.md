@@ -72,3 +72,10 @@ StealthDesignMetrics.h copies gfxDWriteFont::MeasureGlyphWidth (glyph-advance-de
 - `gfx/thebes/StealthTextMeasuring.h`
 - `gfx/thebes/StealthTextQuality.h` (declared quality, the factory proxy, the condition of the prefs block)
 - `gfx/tests/gtest/TestStealthFontMetrics.cpp`, `gfx/tests/gtest/TestStealthHBFace.cpp`, `gfx/tests/gtest/TestStealthTextQuality.cpp`
+
+## Shape
+
+chosen: hooks=22 files=8 removed=2 conflicts=0; a subclass of gfxFontconfigFont of ours, made in CreateFontInstance: hooks=19 files=9 removed=4 conflicts=0; why the metrics are computed inside the base constructor through calls a subclass cannot override, so our class would need its own copy of gfxFT2FontBase::InitMetrics.
+
+The other shape would not touch gfxFT2FontBase.cpp: it would remove `final` from gfxFontconfigFont (gfxFcPlatformFontList.h), construct our class where gfxFontconfigFontEntry::CreateFontInstance constructs Mozilla's (gfxFcPlatformFontList.cpp) and override GetGlyphWidth and GetGlyphBounds there.
+gfxFT2FontBase::InitMetrics is not virtual, reads the space and zero advances with GetCharWidth (which calls GetFTGlyphExtents directly, FreeType's hinted values) and runs SanitizeMetrics before any code of a subclass: to give the same values our constructor would repeat those 250 lines of Mozilla and follow each of their changes, against six hooks in the file that owns the values.

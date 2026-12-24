@@ -20,3 +20,10 @@ The text this fork adds for readers and agents lives in files of ours, not insid
 
 - `STEALTH_CLAUDE.md`
 - `STEALTH_README.md`
+
+## Shape
+
+chosen: hooks=2 files=2 removed=0 conflicts=0; the notes only in files of ours: hooks=0 files=0 removed=0 conflicts=0; why someone reading the source tree, not the repository page, would not see that it is modified.
+
+The other shape would keep the notes in new files of ours and leave CLAUDE.md and README.md as Mozilla has them.
+Those two files of Mozilla are the ones a reader of the tree opens first.

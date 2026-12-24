@@ -34,3 +34,10 @@ Each is an include of our header and one rewritten line.
 
 - `dom/file/StealthNativeEOL.h`
 - `dom/serializers/StealthPlainTextLineBreak.h`, `dom/serializers/StealthXMLLineBreak.h`
+
+## Shape
+
+chosen: hooks=6 files=3 removed=3 conflicts=0; make the Windows line break of nsCRT.h apply on every build: hooks=2 files=2 removed=2 conflicts=0; why on Linux it would also change the files of the profile that the browser writes.
+
+The other shape would make the `#if defined(XP_WIN)` of NS_LINEBREAK in xpcom/ds/nsCRT.h always true, with the hunk of BlobSet.cpp.
+modules/libpref/Preferences.cpp, among others, writes its file with NS_LINEBREAK.

@@ -44,3 +44,11 @@ The version of Windows that a process reads is born declared, once, in the proce
 - A capacity that only a build later than the host's has is not there: what a page reads is the declaration's, what Windows does is the host's.
 - GfxInfo reads its own override, MOZ_GFX_SPOOF_WINDOWS_VERSION, which the core writes from the same tuple.
 - libwebrtc and the Chromium base library read the registry themselves: no reader of a page is known.
+
+## Shape
+
+chosen: hooks=27 files=18 removed=14 conflicts=0; declared answer given by the version helper instead of the PEB: hooks=22 files=15 removed=15 conflicts=0; why a helper answers only the callers that include it, so one process would hold two Windows versions, the declared one and the host one.
+
+The other shape drops the write in nsWindowsWMain.cpp and the two copies in the sandbox and WebRTC `windows_version.cc`, and wraps the VerifyVersionInfoW call of mfbt/WindowsVersion.h.
+GetVersionEx in widget/windows/GfxInfo.cpp and nsprpub ntmisc.c, and the DLLs of Windows loaded in the process, never go through mfbt/WindowsVersion.h.
+ntdll RtlGetVersion reads the PEB and all of them derive from it, so the value is written there, once.

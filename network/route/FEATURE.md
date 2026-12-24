@@ -46,3 +46,10 @@ to any context; `StealthRoadOf` reads the registry from the pref. `StealthRouteO
 - `netwerk/test/gtest/TestStealthRoute.cpp`, `netwerk/test/gtest/TestStealthRouteOfAConnection.cpp`
 - `juggler/tests/the_model_of_the_engines_rule_answers_as_the_table_of_its_gtest.test.mjs`: the model Juggler's tests use answers as
   the table of the gtest.
+
+## Shape
+
+chosen: hooks=1 files=1 removed=0 conflicts=0; the body of StealthRoute.cpp inline in StealthRoute.h: hooks=0 files=0 removed=0 conflicts=0; why a long source file would move into a header that several files include.
+
+The other shape would drop the line of netwerk/base/moz.build that compiles StealthRoute.cpp.
+StealthRoute.h is included by sources in netwerk/base, netwerk/dns, netwerk/protocol/http, juggler/exitreflex and the gtests, and each would compile the whole body.

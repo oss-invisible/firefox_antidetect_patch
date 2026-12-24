@@ -37,3 +37,10 @@ The `hybridXrays` option of Cu.Sandbox, false unless given (see CompartmentPriva
 ## Copy of Mozilla code
 
 `HybridXrayWrapper::get` ends with the tail of `SandboxProxyHandler::get` (`js/xpconnect/src/Sandbox.cpp`), the [[Get]] of an ordinary object on a descriptor already found. Mozilla exports no function for it. Marker `STEALTH-MIRROR(proxy-get-tail)` in `StealthHybridXray.cpp`, row in `tools/mirror-ledger.json`.
+
+## Shape
+
+chosen: hooks=19 files=7 removed=7 conflicts=0; set wantXrays on the caller compartment and let Mozilla choose the Xrays: hooks=16 files=7 removed=4 conflicts=0; why it changes which compartments are reused, and that is not shown to give the same result.
+
+The other shape would have StealthSetHybridXrays set wantXrays on the caller compartment and drop the wraps around that member in WrapperFactory::Rewrap (js/xpconnect/wrappers/WrapperFactory.cpp).
+CompartmentPrivate::CanShareCompartmentWith (js/xpconnect/src/xpcprivate.h) reads wantXrays, and CreateSandboxObject (js/xpconnect/src/Sandbox.cpp) asserts it on a reused compartment.

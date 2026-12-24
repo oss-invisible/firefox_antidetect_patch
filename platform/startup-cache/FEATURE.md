@@ -28,3 +28,9 @@ than 4.5 s and the writes take 0.7-2 s. Mozilla has the same change in Firefox
 `static:build/stealth_check_sources.py`, rule 9 (run by checks.yml, with
 `--self-test`): the default in the header is `false` (red with the tag's
 `true`), and no call in `StartupCache.cpp` asks for `true`.
+
+## Shape
+
+chosen: hooks=1 files=1 removed=1 conflicts=0; pass false at each call that takes the default: hooks=2 files=1 removed=2 conflicts=0; why the value is written once in Mozilla, in the declaration, and a call that a later tag adds takes it from there.
+
+The other shape rewrites in startupcache/StartupCache.cpp the two calls of MaybeWriteOffMainThread that pass no argument (the initial write and the one of StartupCache::WriteTimeout). A new call with no argument would take the lowered priority again, with no conflict to show it.

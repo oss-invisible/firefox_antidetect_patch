@@ -60,6 +60,9 @@ dropdown opened right after the change stays open; the `SetFocus` anchor and the
 focus-out wrap) and `wrapper:tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py`
 (the addition in `Show`).
 
+The hook at show passes `StealthGtkWindow::StealthNoWindowManager(this)`: it is declared in
+`widget/gtk/StealthGtkWindow.h` of fingerprint/screen-window/geometry, so this folder needs that one.
+
 ## Test
 
 `wrapper:tests/test_focus_survives_os_deactivation_e2e.py::test_a_page_keeps_focus_when_another_session_takes_the_display`
@@ -67,3 +70,10 @@ focus-out wrap) and `wrapper:tests/test_a_new_page_takes_the_focus_as_on_retail_
 the first page's `hasFocus()` turns false when the second session takes the
 display; without the anchor line it turns false with no blur event. Control:
 pref false, `hasFocus()` is false after the second session takes the display.
+
+## Shape
+
+chosen: hooks=8 files=3 removed=1 conflicts=0; Firefox's own pref focusmanager.testmode, set at launch: hooks=0 files=0 removed=0 conflicts=0; why it gives a different result: testmode emulates every raise of a window in a later task, and a page reads document.hasFocus() false with no blur event.
+
+That shape touches no Mozilla file: nsFocusManager::RaiseWindow (dom/base/nsFocusManager.cpp) would dispatch WindowRaised in a runnable instead of calling nsIWidget::SetFocus, for every raise and not only when the system takes the window away.
+On Windows ::SetFocus has activated the window when it returns, so input sent right after window.focus() finds it active; the emulated raise does not, and the other places where nsFocusManager tests sTestMode stop asking the widget to move the focus.
