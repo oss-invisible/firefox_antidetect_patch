@@ -9,7 +9,7 @@
   "test_gate_legs": 164,
   "test_every_upload_is_tried_a_second_time": 35,
   "test_xpcshell_run": 204,
-  "test_ab_package": 107,
+  "test_ab_package": 110,
   "test_cargo_junit": 12,
   "test_junit_legs": 27,
   "test_py_junit": 20,
