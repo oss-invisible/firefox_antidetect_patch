@@ -728,6 +728,7 @@ jobs:
       # function is read from the tag's objects, so a local declared above the hunk's context is seen too, and the unqualified names are
       # looked up in our own sources. Not debt: a hook that does is red.
       - name: No hook passes a local of Mozilla's function or sits in a namespace that is not ours (read from the tag)
+        if: ${{ !cancelled() && steps.materialize.outcome == 'success' }}
         run: python .series/tools/engine.py hook-locals --source source
       # The pre-build static checks (tools/prebuild.py: hook links, renames, Mozilla tokens, our files in the build, the gtest filter, binding headers, const
       # `this`, refcounted objects on the stack; with --base also equivalence, restored files and removed lines): what a failed build would say an hour later,
