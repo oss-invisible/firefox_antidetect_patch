@@ -11,10 +11,10 @@ index ec00ffc43e7dc3dcd8ea8f224969feb9b977e7b8..78bc5bc135c4a36aeef4cc6fca49a099
  SOURCES += [
      "SwizzleGeneric.cpp",
 diff --git a/gfx/thebes/gfxPlatform.cpp b/gfx/thebes/gfxPlatform.cpp
-index a174be937ab47b44e4ef5bf406e91695d3b38d06..f4195c8aa738c6944f5442487a1243b2ad25d03e 100644
+index 80029336589bb0a71f1edbcac2cebd0dca21e8d0..1c41d029698aa4cba208d483fa042319712a2739 100644
 --- a/gfx/thebes/gfxPlatform.cpp
 +++ b/gfx/thebes/gfxPlatform.cpp
-@@ -154,6 +154,8 @@ static const uint32_t kDefaultGlyphCacheSize = -1;
+@@ -152,6 +152,8 @@ static const uint32_t kDefaultGlyphCacheSize = -1;
  #include "nscore.h"  // for NS_FREE_PERMANENT_DATA
  #include "prsystem.h"
  
@@ -23,7 +23,7 @@ index a174be937ab47b44e4ef5bf406e91695d3b38d06..f4195c8aa738c6944f5442487a1243b2
  using namespace mozilla;
  using namespace mozilla::layers;
  using namespace mozilla::gl;
-@@ -1904,6 +1906,7 @@ DeviceColor gfxPlatform::TransformPixel(const sRGBColor& in,
+@@ -1902,6 +1904,7 @@ DeviceColor gfxPlatform::TransformPixel(const sRGBColor& in,
  }
  
  nsTArray<uint8_t> gfxPlatform::GetPrefCMSOutputProfileData() {

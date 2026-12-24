@@ -126,15 +126,6 @@
   "test": "wrapper:tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py::test_a_transferred_placeholder_reads_noised_like_its_worker"
  },
  {
-  "file": "dom/canvas/OffscreenCanvasDisplayHelper.cpp",
-  "function": "already_AddRefed<layers::Image> OffscreenCanvasDisplayHelper::GetAsImage() {",
-  "kind": "rewrite",
-  "form": "wrap-function",
-  "line": "  RefPtr<gfx::SourceSurface> surface = GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)",
-  "removed": "  RefPtr<gfx::SourceSurface> surface = GetSurfaceSnapshot();",
-  "test": "wrapper:tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py::test_a_transferred_placeholder_reads_noised_like_its_worker"
- },
- {
   "file": "dom/canvas/OffscreenCanvasDisplayHelper.h",
   "function": "class OffscreenCanvasDisplayHelper final {",
   "kind": "add",
@@ -190,15 +181,6 @@
   "line": "already_AddRefed<SourceSurface> HTMLCanvasElement::GetSurfaceSnapshotAsDrawn(  // STEALTH-HOOK(fingerprint/canvas/noise-projection)",
   "removed": "already_AddRefed<SourceSurface> HTMLCanvasElement::GetSurfaceSnapshot(",
   "test": "wrapper:tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py::test_every_reader_of_a_webgl_canvas_element_reads_the_same_bytes"
- },
- {
-  "file": "dom/html/HTMLCanvasElement.cpp",
-  "function": "already_AddRefed<SourceSurface> HTMLCanvasElement::GetSurfaceSnapshot(",
-  "kind": "rewrite",
-  "form": "wrap-function",
-  "line": "    return mOffscreenDisplay->GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)",
-  "removed": "    return mOffscreenDisplay->GetSurfaceSnapshot();",
-  "test": "wrapper:tests/test_every_reader_of_a_webgl_canvas_agrees_e2e.py::test_a_transferred_placeholder_reads_noised_like_its_worker"
  },
  {
   "file": "dom/html/HTMLCanvasElement.h",

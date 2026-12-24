@@ -81,7 +81,7 @@ whose section of the patch differs between the two commits. A package file is ex
      published package was sanitized by the older version. The candidate's line must carry the template at every such place, so a line that keeps a host
      home, or differs in anything else, stays red. The report says it ("sanitized_homes": the lines, and "explained": scripts/linux_sanitize.py).
 A file ADDED to the package is explained by the same rule (the new file of ours that the series adds, named by its source: StealthAtoms.sys.mjs under
-juggler/, StealthLaunchCounterLoader.sys.mjs in browser/components/): it is then reported with its source and is not red; an added file that no source maps to is red.
+juggler/, StealthLaunchCounter.sys.mjs in browser/components/): it is then reported with its source and is not red; an added file that no source maps to is red.
 A changed source that maps to nothing is no reason: a package file that changed and that no source maps to is red. A hooks.patch is named by its files,
 not by its hunks: a section that changed explains its whole file. An explained file always says which source explained it: "explained" is the list of
 those sources (empty when none does), and the report and the summary print it: "(explained by <source>, <source>)".

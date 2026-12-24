@@ -8,6 +8,9 @@ language font package is refused, because a page there sees more fonts than on
 a plain install. The FontSubstitutes of the registry are written next to the
 files. Only names, sizes, sha256 and component names are written.
 
+On a new retail, put_windows_fonts.py then puts the listed files into
+browser/fonts, and gen_windows_font_prefs.py writes the font prefs.
+
 Usage: python -I gen_windows_font_source.py
 """
 from __future__ import annotations

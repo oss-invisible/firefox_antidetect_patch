@@ -87,8 +87,8 @@ TEST(StealthOwnBinaries, TheSignatureLookupIsMadeOnlyForAModuleThatIsNotOurOwn)
 
   // The control: a module of the system, the lookup is made, once, and its answer is the one returned.
   mozilla::UniquePtr<wchar_t[]> answer =
-      mozilla::StealthSignatureLookupUnlessOwn(u"C:\Windows\System32\ntdll.dll"_ns, &services)
-          ->GetBinaryOrgName(L"C:\Windows\System32\ntdll.dll", &nested, 0);
+      mozilla::StealthSignatureLookupUnlessOwn(u"C:\\Windows\\System32\\ntdll.dll"_ns, &services)
+          ->GetBinaryOrgName(L"C:\\Windows\\System32\\ntdll.dll", &nested, 0);
   EXPECT_EQ(services.lookups, 1);
   ASSERT_TRUE(answer);
   EXPECT_STREQ(answer.get(), L"Org");

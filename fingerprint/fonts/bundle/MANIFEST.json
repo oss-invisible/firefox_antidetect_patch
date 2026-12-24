@@ -326,7 +326,7 @@
   "gfx/thebes/StealthBundleFontList.h": "8622e1bfdbfbc79a6219967e6c6517852e1415b1b59331f39b61cede770bc072",
   "gfx/thebes/StealthBundleFontList.mozbuild": "e085a3ecd7b2a9f926a38ef15611b4e7bffbe2505867ebc788eaa8d063c0f3b5",
   "gfx/thebes/StealthDWriteFontList.cpp": "8974bdff77b055fe13e66e87373332ebf464923d6a6276284fce278e9910fc21",
-  "scripts/gen_windows_font_source.py": "80ee1b79554b6496fad5b8ddbe5d3bcfb3b210009962e65f233dd60c4d75d3fb",
+  "scripts/gen_windows_font_source.py": "564c6651b921acc987b8d5b59c946934c76338d7e02aa1edd09c52f3665eacb0",
   "scripts/put_windows_fonts.py": "5414c6e114d1057c22c11a00f73018f04b0204ca42113a94ee36944c376f8ecf",
   "scripts/windows-font-source.json": "c9a3e3fdcd75a382a0cb4dcc52d957d882ecee49200ab1813a4a4777800feec9"
  },

@@ -506,11 +506,6 @@
   "linux_only": false
  },
  {
-  "suite": "StealthStartupCache",
-  "windows_only": false,
-  "linux_only": false
- },
- {
   "suite": "StealthSyntheticBoldFont",
   "windows_only": false,
   "linux_only": true

@@ -154,19 +154,19 @@ index 13d4371ae62de892ccb05e13529ec414fecdf0ec..dfb37c14e5030aebf4fd1bd4c70b78cc
  LOCAL_INCLUDES += [
      "/security/sandbox/linux",
 diff --git a/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp b/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp
-index 28eb0bbe0cb82823488d0a287b7c4b98e67ef01d..c087e8332acb0fe0327d1ef75ffb9423b2986b95 100644
+index 99269fb32824e8a32929aab960baeeb46bdcbfcf..5411306632a2363c810cb992c38337606beb9324 100644
 --- a/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp
 +++ b/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp
-@@ -52,6 +52,8 @@
+@@ -51,6 +51,8 @@
+ #include "sandbox/win/src/sandbox.h"
  #include "sandbox/win/src/security_level.h"
  
- #include "../../../../../toolkit/xre/StealthWindowsVersion.h"  // STEALTH-HOOK(platform/windows-version)
 +#include "StealthSandboxBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
 +
  #define SANDBOX_SUCCEED_OR_CRASH(x)                                   \
    do {                                                                \
      sandbox::ResultCode result = (x);                                 \
-@@ -1195,6 +1197,7 @@ void SandboxBroker::SetSecurityLevelForContentProcess(int32_t aSandboxLevel,
+@@ -1194,6 +1196,7 @@ void SandboxBroker::SetSecurityLevelForContentProcess(int32_t aSandboxLevel,
      // Add rule to allow read access to the chrome directory within profile.
      AddCachedDirRule(config, sandbox::FileSemantics::kAllowReadonly,
                       sProfileDir, u"\\chrome\\*"_ns);

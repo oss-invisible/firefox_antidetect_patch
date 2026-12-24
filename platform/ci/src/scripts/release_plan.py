@@ -372,41 +372,6 @@ def plan_document(outputs: dict[str, str], series_commit: str, run_id: str = "")
     return document
 
 
-def red_on_old_branch(ref_name: str) -> bool:
-    """Whether `ref_name` is a `latitude/<name>-red-on-old` branch."""
-    return fnmatch.fnmatchcase(ref_name, RED_ON_OLD_BRANCH) and len(ref_name) > len(RED_ON_OLD_BRANCH) - 1
-
-
-def red_on_old(ref_name: str, ref_type: str, release_tag: str, publish: str, stop_after: str, gtest_filter: str,
-               compile_cache: str, common: dict[str, str], refs: Callable[[], dict[str, str]], default_filter: str) -> dict[str, str]:
-    """The plan of kind=red-on-old (only a run by hand gets here): the branch, the inputs it refuses, the gtests it must name."""
-    if ref_type != "branch" or not red_on_old_branch(ref_name):
-        raise PlanError(f"kind={RED_ON_OLD} runs from a {RED_ON_OLD_BRANCH} branch, never from {ref_name!r} ({ref_type or 'no ref type'})")
-    if release_tag:
-        raise PlanError(f"kind={RED_ON_OLD} publishes nothing, so it takes no release tag (got {release_tag!r})")
-    if publish and publish != "false":
-        raise PlanError(f"kind={RED_ON_OLD} publishes nothing and has no release step (publish={publish!r})")
-    if stop_after:
-        raise PlanError(f"kind={RED_ON_OLD} runs the gtests, which need the link: it takes no stop_after (got {stop_after!r})")
-    if not gtest_filter or gtest_filter == default_filter:
-        raise PlanError(f"kind={RED_ON_OLD} runs only the gtests a regression row names: gtest_filter is required, and the default list is not a row")
-    if compile_cache in OLD_COMPILE_CACHE:
-        raise PlanError(f"compile_cache {compile_cache!r} is now called {OLD_COMPILE_CACHE[compile_cache]!r}: ask for {OLD_COMPILE_CACHE[compile_cache]!r} or 'off'")
-    if compile_cache and compile_cache not in COMPILE_CACHES:
-        raise PlanError(f"compile_cache must be one of {', '.join(COMPILE_CACHES)}, got {compile_cache!r}")
-    return {"kind": RED_ON_OLD, "tag": "", "num": "", "prevtag": "", "seal_tag": "", "compile_cache": compile_cache or "disk", "stop_after": "",
-            **common, "gtests": "true", **refs()}
-
-
-def plan_document(outputs: dict[str, str], series_commit: str, run_id: str = "") -> dict:
-    """release-plan.json: every output of the plan (the kind, core_ref, wrapper_commit among them), the commit of the series the run builds and, when the
-    run gives it, the id of the run: the artifact `release-plan` of every run."""
-    document: dict = {**outputs, "series_commit": series_commit}
-    if run_id:
-        document["run_id"] = int(run_id)
-    return document
-
-
 def plan(event: str, kind: str, release_tag: str, ref_name: str,
          compile_cache: str = "", ref_type: str = "",
          gtest_filter: str = "", core_ref: str = "", wrapper_ref: str = "",

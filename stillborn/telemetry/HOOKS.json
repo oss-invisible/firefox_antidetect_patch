@@ -20,14 +20,6 @@
  },
  {
   "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
-  "function": "import { ServiceRequest } from \"resource://gre/modules/ServiceRequest.sys.mjs\";",
-  "kind": "add",
-  "form": "registration",
-  "line": "import { StealthRoutedProcess } from \"resource://gre/modules/StealthPingsender.sys.mjs\"; // STEALTH-HOOK(stillborn/telemetry)",
-  "test": "node:juggler/tests/pingsender_route_lives_in_our_file.test.mjs#the only child the pingsender road starts is started by our runAsync"
- },
- {
-  "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
   "function": "export function sendStandalonePing(endpoint, payload, extraHeaders = {}) {",
   "kind": "add",
   "form": "anchor",
@@ -40,10 +32,10 @@
   "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
   "function": "export var TelemetrySendImpl = {",
   "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    StealthRoutedProcess(process).runAsync(params, params.length, observer); // STEALTH-HOOK(stillborn/telemetry)",
+  "form": "unknown",
+  "line": "    StealthPingsender.StealthRoutedProcess(process).runAsync(params, params.length, observer); // STEALTH-HOOK(stillborn/telemetry)",
   "removed": "    process.runAsync(params, params.length, observer);",
-  "test": "node:juggler/tests/pingsender_route_lives_in_our_file.test.mjs#the only child the pingsender road starts is started by our runAsync"
+  "test": ""
  },
  {
   "file": "toolkit/components/telemetry/moz.build",

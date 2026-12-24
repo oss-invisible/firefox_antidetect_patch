@@ -453,9 +453,9 @@ def assert_juggler_provenance(tree: Path) -> None:
     them must never be published. Measured 2026-07-25: firefox-14 and
     firefox-18 mark 4/4; stock builds mark 0/4.
 
-    TWO LAYOUTS. The Windows zip and the macOS tarballs pack the juggler into
-    omni.ja. The Linux tarballs carry no omni.ja at all - linux_release.sh tars
-    the pre-package dist/bin layout, where the juggler is loose in the tree
+    TWO LAYOUTS. A packaged archive packs the juggler into
+    omni.ja. A Linux tarball of the pre-package dist/bin layout carries no omni.ja
+    at all: there the juggler is loose in the tree
     (measured on firefox-18: 0 *.ja members, 21 loose juggler members). Reading
     only omni.ja made this gate raise on the Linux arm, and since Hard rule 4
     makes this script a publishing precondition, that would have blocked every
@@ -670,10 +670,10 @@ def assert_updater_is_retails(tree: Path) -> None:
     print("    updater as the retail, offered updates refused OK")
 
 
-#: The modules of the launch counter, as the browser's package serves them (resource:///modules/). BrowserGlue's one line
-#: imports the loader, which guards the import of the counter, so the loader is the one file a user's startup cannot do
-#: without: a package that lacks it fails here, in the build round, and not in the browser of a user.
-LAUNCH_COUNTER_MODULES = ("StealthLaunchCounterLoader.sys.mjs", "StealthLaunchCounter.sys.mjs")
+#: The modules of the launch counter, as the browser's package serves them (resource:///modules/). The counter is
+#: mandatory and the category that fires it only logs a module that is missing, so a package that lacks it fails here,
+#: in the build round, and not silently in the browser of a user.
+LAUNCH_COUNTER_MODULES = ("StealthLaunchCounter.sys.mjs",)
 
 
 def assert_launch_counter_is_shipped(tree: Path) -> None:
@@ -694,9 +694,9 @@ def assert_launch_counter_is_shipped(tree: Path) -> None:
     if missing:
         raise ValidationError(
             f"the launch counter is not in the package: {', '.join(missing)} missing from browser/omni.ja "
-            "(modules/) and from browser/modules/. A browser without the loader would stop at start-up. "
+            "(modules/) and from browser/modules/. A browser without it counts nothing. "
             "Do not publish it.")
-    print("    launch counter and its loader are in the package OK")
+    print("    launch counter is in the package OK")
 
 
 def _build_id(ini: Path) -> str:
@@ -1160,20 +1160,17 @@ def _selftest() -> int:
             f.write_bytes(b"x")
         return d
 
-    both = ["modules/StealthLaunchCounterLoader.sys.mjs", "modules/StealthLaunchCounter.sys.mjs"]
+    one = ["modules/StealthLaunchCounter.sys.mjs"]
     cases += [(name, factory, must_raise, assert_launch_counter_is_shipped) for name, factory, must_raise in [
-        ("the loader and the counter inside browser/omni.ja", lambda: counter_tree(both), False),
-        ("the loader and the counter loose in browser/modules (the unpacked Linux tree)",
-         lambda: counter_tree(loose_members=["browser/modules/StealthLaunchCounterLoader.sys.mjs",
-                                             "browser/modules/StealthLaunchCounter.sys.mjs"]), False),
-        ("the counter without its loader", lambda: counter_tree(both[1:]), True),
-        ("the loader without the counter", lambda: counter_tree(both[:1]), True),
+        ("the counter inside browser/omni.ja", lambda: counter_tree(one), False),
+        ("the counter loose in browser/modules (the unpacked Linux tree)",
+         lambda: counter_tree(loose_members=["browser/modules/StealthLaunchCounter.sys.mjs"]), False),
         ("no launch counter at all", lambda: counter_tree(["modules/AppConstants.sys.mjs"]), True),
         ("no browser/omni.ja", lambda: tree(), True),
-        ("the loader only in the OTHER omni.ja (the toolkit's, not the browser's)",
-         lambda: counter_tree(both, where="omni.ja"), True),
-        ("the loader under another directory of the browser's omni.ja",
-         lambda: counter_tree(["chrome/StealthLaunchCounterLoader.sys.mjs", both[1]]), True),
+        ("the counter only in the OTHER omni.ja (the toolkit's, not the browser's)",
+         lambda: counter_tree(one, where="omni.ja"), True),
+        ("the counter under another directory of the browser's omni.ja",
+         lambda: counter_tree(["chrome/StealthLaunchCounter.sys.mjs"]), True),
     ]]
 
     bad = 0

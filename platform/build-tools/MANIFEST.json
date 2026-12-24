@@ -18,11 +18,11 @@
  "sha256": {
   "build/stealth_check_build_files.py": "522201b234eadbce8c9ac63155686986b205a0cc02c66bf390584ce1b0abb1dd",
   "build/stealth_check_sources.py": "d9fe36fdb286d5dd24a9549013fe33c03d9422011e5928a5b2d45bd3c43589b1",
-  "build/stealth_check_version_reads.py": "8346d415f92d45f7e37a0b444e74f18c845a87f9314f2b46080c46882e71e873",
-  "build/stealth_version_reads.json": "f02e199bb8eb4d8f6133946e821f94db7c4c741aaa5d54061370d9f2c9e0a5b4",
+  "build/stealth_check_version_reads.py": "309580857ca4efd2d67b92d0790d76e688807c23c3bba4dba43cccc277c5ee7f",
+  "build/stealth_version_reads.json": "d233d2d377b6bdf799f864312b5b1a1fd3f5d50144f82dd2348df9cb59556f95",
   "python/mozbuild/mozbuild/stealth_build_tools.py": "3b2e0f839949fa3a0df89098b0d49e9c16ee919e553ead10d8332193f3e78c35",
-  "scripts/ci/test_stealth_build_tools.py": "84a62c0de2593e9acbff992f306d499d3af06ce198aea0385d58b46d2e433266",
-  "scripts/ci/test_stealth_download_watchdog.py": "75d0fa09c34f87b94dc0cfd9ce584f690b83cc9c6acafd35625d6ff163e055cd",
+  "scripts/ci/test_stealth_build_tools.py": "524bde5efec1971e2666f2cb8e17677c995e025184cbe65cdf1926e39e6082bc",
+  "scripts/ci/test_stealth_download_watchdog.py": "cf4fdd68dae3c2545064ec4e09610b2d28ce1d50d2aca660ca1405f332721d0e",
   "third_party/python/vsdownload/stealth_download_watchdog.py": "1924f8b830a9057675a2ca25b56694eb23c172699aea129a064945d684f39dae"
  },
  "inventory": [

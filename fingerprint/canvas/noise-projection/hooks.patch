@@ -129,7 +129,7 @@ index 7e72f30fcb4629fb9eb0d1fde016a880ada93763..f2592cfe45851023ea9903d44147316b
    static already_AddRefed<OffscreenCanvas> CreateFromCloneData(
        nsIGlobalObject* aGlobal, OffscreenCanvasCloneData* aData);
 diff --git a/dom/canvas/OffscreenCanvasDisplayHelper.cpp b/dom/canvas/OffscreenCanvasDisplayHelper.cpp
-index cc5c8ad787a58f3763a10d029b984ceb3a3f07e0..58e72743cfad042aaa85af4fc29714558fc05acd 100644
+index cc5c8ad787a58f3763a10d029b984ceb3a3f07e0..4ec1af36171f6bba008347a04ac5e6842fba5598 100644
 --- a/dom/canvas/OffscreenCanvasDisplayHelper.cpp
 +++ b/dom/canvas/OffscreenCanvasDisplayHelper.cpp
 @@ -524,7 +524,7 @@ OffscreenCanvasDisplayHelper::TransformSurface(gfx::SourceSurface* aSurface,
@@ -141,15 +141,6 @@ index cc5c8ad787a58f3763a10d029b984ceb3a3f07e0..58e72743cfad042aaa85af4fc2971455
    MOZ_ASSERT(NS_IsMainThread());
  
    class SnapshotWorkerRunnable final : public MainThreadWorkerRunnable {
-@@ -632,7 +632,7 @@ OffscreenCanvasDisplayHelper::GetSurfaceSnapshot() {
- already_AddRefed<layers::Image> OffscreenCanvasDisplayHelper::GetAsImage() {
-   MOZ_ASSERT(NS_IsMainThread());
- 
--  RefPtr<gfx::SourceSurface> surface = GetSurfaceSnapshot();
-+  RefPtr<gfx::SourceSurface> surface = GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-   if (!surface) {
-     return nullptr;
-   }
 diff --git a/dom/canvas/OffscreenCanvasDisplayHelper.h b/dom/canvas/OffscreenCanvasDisplayHelper.h
 index f7db258e2e1ac8ad40966f0ed3931cc3f189635a..fb777ab3ce6191111fcd7db68ad2381328bc88a9 100644
 --- a/dom/canvas/OffscreenCanvasDisplayHelper.h
@@ -208,10 +199,10 @@ index 6e066b1c21593c03a95ed0997f6298d55d674708..91a9484f0098854787e74f0552d301b2
    // Like GetSurfaceSnapshot, but will attempt to optimize the snapshot for the
    // provided DrawTarget, which may be nullptr. By default, this will defer to
 diff --git a/dom/html/HTMLCanvasElement.cpp b/dom/html/HTMLCanvasElement.cpp
-index e40c9fef90e5a0b4a6df73a5d7a2ed74304ecdaa..3863517363d150e611aed0bbc0c51e29e50c2598 100644
+index e40c9fef90e5a0b4a6df73a5d7a2ed74304ecdaa..ae701bc915ddfc215748699914aea768bda19237 100644
 --- a/dom/html/HTMLCanvasElement.cpp
 +++ b/dom/html/HTMLCanvasElement.cpp
-@@ -1558,12 +1558,12 @@ void HTMLCanvasElement::SetFrameCapture(
+@@ -1558,7 +1558,7 @@ void HTMLCanvasElement::SetFrameCapture(
    }
  }
  
@@ -220,12 +211,6 @@ index e40c9fef90e5a0b4a6df73a5d7a2ed74304ecdaa..3863517363d150e611aed0bbc0c51e29
      gfxAlphaType* const aOutAlphaType, DrawTarget* aTarget) {
    if (mCurrentContext) {
      return mCurrentContext->GetOptimizedSnapshot(aTarget, aOutAlphaType);
-   } else if (mOffscreenDisplay) {
--    return mOffscreenDisplay->GetSurfaceSnapshot();
-+    return mOffscreenDisplay->GetSurfaceSnapshotAsDrawn();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-   }
-   return nullptr;
- }
 diff --git a/dom/html/HTMLCanvasElement.h b/dom/html/HTMLCanvasElement.h
 index 4280abcde7c0449e3c6ce5ddd5b4e6664dc0c628..4b9f8e751cb5dd590cb8ab0d7b7348dc3906a42f 100644
 --- a/dom/html/HTMLCanvasElement.h

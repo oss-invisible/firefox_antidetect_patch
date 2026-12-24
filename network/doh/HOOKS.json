@@ -157,8 +157,7 @@
   "form": "wrap-expression",
   "line": "      StealthTRRConnInfoUsable(mOriginSuffix, StaticPrefs::network_trr_async_connInfo())) {  // STEALTH-HOOK(network/doh)",
   "removed": "      StaticPrefs::network_trr_async_connInfo()) {",
-  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user[network.trr.async_connInfo]",
-  "why": ""
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user[network.trr.async_connInfo]"
  },
  {
   "file": "netwerk/dns/TRRService.cpp",
@@ -263,7 +262,7 @@
   "file": "netwerk/dns/nsHostResolver.cpp",
   "function": "nsresult nsHostResolver::ResolveHost(const nsACString& aHost,",
   "kind": "add",
-  "form": "rewire (check.py decides)",
+  "form": "rewire",
   "line": "  flags = StealthFlagsFollowSession(aHost, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)",
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
@@ -271,7 +270,7 @@
   "file": "netwerk/dns/nsHostResolver.cpp",
   "function": "void nsHostResolver::DetachCallback(",
   "kind": "add",
-  "form": "rewire (check.py decides)",
+  "form": "rewire",
   "line": "  flags = StealthFlagsFollowSession(host, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthSessionResolver.ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce"
  },
@@ -357,8 +356,7 @@
   "kind": "add",
   "form": "notice",
   "line": "  StealthTakeParkedTRRLookupContext(this);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user[network.http.network_access_on_socket_process.enabled]",
-  "why": ""
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user[network.http.network_access_on_socket_process.enabled]"
  },
  {
   "file": "netwerk/ipc/SocketProcessParent.h",
@@ -550,8 +548,7 @@
   "form": "wrap-expression",
   "line": "      PR_AF_INET, aTLSHost, aTLSPort, nullptr, StealthTransportContext(this, OriginAttributes()), 0, 0, mFD,  // STEALTH-HOOK(network/doh)",
   "removed": "      PR_AF_INET, aTLSHost, aTLSPort, nullptr, OriginAttributes(), 0, 0, mFD,",
-  "test": "gtest:TestStealthTRRContext.TheTlsLayerOfATunnelIsBornInTheContextOfItsTransport",
-  "why": ""
+  "test": "gtest:TestStealthTRRContext.TheTlsLayerOfATunnelIsBornInTheContextOfItsTransport"
  },
  {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
@@ -618,8 +615,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthTRRWarmConnect(this, mConnectionInfo, mCaps)) return NS_BINDING_ABORTED;  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it",
-  "why": ""
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it"
  },
  {
   "file": "netwerk/protocol/http/TlsHandshaker.cpp",

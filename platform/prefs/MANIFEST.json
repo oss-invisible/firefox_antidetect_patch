@@ -20,7 +20,7 @@
   "modules/libpref/StealthPrefSanitize.h": "e9edb92b0ecbcca7fd60f9f1bbcea78e29e58cd8e03831bb13d296fd84cde322",
   "modules/libpref/init/StealthPrefList.yaml": "50a4fbc78eeebb841754737cc69b5e2b8113802a90142f7f74751b9909423be3",
   "modules/libpref/init/StealthPrefs.js": "521ffd620b2046396907bad6461cc33deaa0260a9d79025a04f5ad0e5b7c343e",
-  "modules/libpref/test/gtest/TestStealthPrefSanitize.cpp": "8a68b7e61ee063fb1f4344a3c02e2a6aff947f1881ed79f393ea614d06f9e964",
+  "modules/libpref/test/gtest/TestStealthPrefSanitize.cpp": "1393b41e34d731272e22715406b6ff159899ce0f28319ef84e228eb4ae20b20a",
   "modules/libpref/test/test_stealth_prefs_declared_once.py": "a45f16eb3e43b4a2f9088a7dec154ab6835fd903e4978a3802f2fda042e9e9ef",
   "modules/libpref/test/test_stealth_prefs_final_values.py": "92f49bb8a96bcf73210ca6e8a23a01ec417f53df48a6796cbb8d043177f4bedf"
  },

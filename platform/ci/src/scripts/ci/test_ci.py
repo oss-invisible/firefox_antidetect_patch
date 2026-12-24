@@ -249,8 +249,7 @@ def main() -> int:
                      for i, l in enumerate(p.read_text(encoding="utf-8").splitlines()) if literal.search(l))
     cases.append(("no workflow writes a versioned asset name (%s)" % (", ".join(written) or "none"), not written))
 
-    # verify-hidden-desktop.yml was a copy of the gate's guards with another
-    # setup (the published core, no seal) and said it was the same command.
+    # A workflow that copied the gate's guards with another setup (the published core, no seal) said it was the same command.
     copies = sorted(p.name for p in wf.glob("*.yml")
                     if "tests/test_hidden_desktop.py" in p.read_text(encoding="utf-8") and p.name != "gate.yml")
     cases.append(("the gate's guards run in gate.yml only (copies: %s)" % (", ".join(copies) or "none"), not copies))
@@ -270,15 +269,11 @@ def main() -> int:
     cases.append(("the font gate is gone, the host gate covers it (still in: %s)" % (", ".join(font_gate) or "none"),
                   not font_gate and "ci_host_gate.py dump" in (wf / "gate.yml").read_text(encoding="utf-8")))
 
-    # verify-hidden-desktop.yml defaulted core_ref to engine/firefox-157 two engines
-    # after it: a re-gate by hand installed a core that refuses firefox-55.
-    import yaml
-    vhd_text = (wf / "verify-hidden-desktop.yml").read_text(encoding="utf-8")
-    vhd_core = yaml.safe_load(vhd_text)[True]["workflow_dispatch"]["inputs"]["core_ref"]
-    cases.append(("verify-hidden-desktop: core_ref has no branch by default, empty is main where it is read",
-                  vhd_core["default"] == "" and "inputs.core_ref" in vhd_text
-                  and vhd_text.count("inputs.core_ref") == vhd_text.count("inputs.core_ref || needs.mains.outputs.core_main")
-                  and "inputs.core_ref ||" in vhd_text and "'main'" not in vhd_text.replace("== 'main'", "").replace("default: 'main'", "")))
+    # A re-gate by hand once installed a core two engines old: core_ref, empty or `main`, is the main the run pinned.
+    regate = (wf / "gate-only.yml").read_text(encoding="utf-8")
+    cases.append(("gate-only: core_ref empty or main is the main the run pinned, and no other way of reading it is left",
+                  "(inputs.core_ref == 'main' || inputs.core_ref == '') && needs.mains.outputs.core_main || inputs.core_ref" in regate
+                  and regate.count("inputs.core_ref") == 3))
 
     # An edit made on Windows wrote CRLF into 13 files at once, package_linux.sh and
     # node_deps_build.sh among them (2026-11-04): bash stops at the first line, "set:
