@@ -57,6 +57,7 @@ export const ROUTES = {
   disposeObject: byContext,
   // by frame
   describeNode: byFrame,
+  getContentSecurityPolicy: byFrame,
   elementAtom: byFrame,
   getFrameQuads: retryingOnRootGone(byFrame),
   frameViewport: retryingOnRootGone(byFrame),

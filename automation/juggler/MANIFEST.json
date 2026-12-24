@@ -248,7 +248,7 @@
  },
  "sha256": {
   "juggler/ChannelEventSink.sys.mjs": "94365f0adb922699fffc9be3eb3cd0ae0807877deecde0a4e17fbfd58890ba9c",
-  "juggler/ContentMux.js": "fad7dafd2569963da8f00fe18e0e1ac34615be8627972a6b0b175f7d903d47c4",
+  "juggler/ContentMux.js": "85cb07371b1f56814ba2d0df6435add60b0a4a8fe57cb420167aa0e8dd265578",
   "juggler/FrameLifecycle.js": "fb65c03c895f59ab543775c3a102813999d48e12e715f962c0872c6d1f13d141",
   "juggler/FrameNavigations.js": "1b39087d505b4fd8a49b45924c2850355632b61bb8e5cbfeb04e7e87572d2941",
   "juggler/GoneContexts.js": "9b87ff48462db6f2333df730b60a61bb7e29386b1d8ae56e3ac9136c242b2559",
@@ -381,7 +381,7 @@
   "juggler/tests/bfcache_reattach.test.mjs": "f5c24c195e73cce7a277aa7fb2deda328a81e9cac10fcb24eef9a3a6b775cf53",
   "juggler/tests/binding_hands_over_its_end.test.mjs": "c704f043f7f9f847ad43f6dd31d021171a7bd1b9ca70de0b9a5f488676af3b5a",
   "juggler/tests/caller_world.test.mjs": "4491200d032c8f6d3bbc890f2a5a736ba55ce2e6c9c7c5c8dbcc5c425cb6f223",
-  "juggler/tests/content_mux.test.mjs": "759a1c9ad0213dfd7182be096144677ca289d4cde366851a7e7a2b21edb5ccb9",
+  "juggler/tests/content_mux.test.mjs": "fc46e520f66c8dad7c88047bd2d6c31d59f6a2bfbded27459d42480665a30ef4",
   "juggler/tests/content_mux_frame_routes.test.mjs": "e304b7547f5dc7011fbb9acbecbaf75acb7e29ab834c28f70981f047c9634733",
   "juggler/tests/content_mux_retry.test.mjs": "cdd98e80624225dbe0a24baa7517c11e0a468714e44c1abfa834c9e8635a57bc",
   "juggler/tests/content_mux_roots_end.test.mjs": "2fe4f8591cfe3177752f99a91b69a8400b13df5fd4aee338c454ef8c8955521a",
