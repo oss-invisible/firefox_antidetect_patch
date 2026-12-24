@@ -922,9 +922,19 @@ class BuildIndex:
             if t and re.search(r"(?<![\w.\-])" + re.escape(rel) + pat_tail, t):
                 return (d + "/" if d else "") + "moz.build"
             if not d:
-                return None
+                return self._named_from_the_root(path)
             rel = base_of(d) + "/" + rel
             d = dir_of(d)
+
+    def _named_from_the_root(self, path: str):
+        """A build file of the series anywhere in the tree (a sibling directory, not a parent) that names the file by
+        its path from the root of the source, quoted: "/third_party/..."."""
+        quoted = re.compile(r"[\"']/" + re.escape(path) + r"[\"']")
+        for p in sorted(set(self.proj.own) | set(self.proj.mozilla)):
+            if base_of(p) == "moz.build" or p.endswith(".mozbuild"):
+                if quoted.search(self.proj.read(p) or ""):
+                    return p
+        return None
 
     def included_by_source(self, path: str) -> bool:
         """A file that another file of ours, or a Mozilla file the head changes, #includes (the C++ include, or the

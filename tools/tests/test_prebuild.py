@@ -657,6 +657,15 @@ def test_our_cpp_named_by_a_build_file_in_a_parent_directory_or_a_common_build()
     assert pb.check_our_files(own_project(head)) == []
 
 
+def test_our_cpp_named_from_the_root_by_the_build_file_of_a_sibling_directory():
+    head = {"lib/src/StealthA.cpp": "int a;\n", "lib/gn/moz.build": 'SOURCES += ["/lib/src/StealthA.cpp"]\n'}
+    assert pb.check_our_files(own_project(head)) == []
+    # A sibling that names a file of the same name somewhere else does not name this one.
+    for other in ('SOURCES += ["/lib/other/StealthA.cpp"]\n', 'SOURCES += ["StealthA.cpp"]\n', 'SOURCES += ["/x/lib/src/StealthA.cpp"]\n'):
+        head["lib/gn/moz.build"] = other
+        assert [f.where for f in pb.check_our_files(own_project(head))] == ["lib/src/StealthA.cpp"], other
+
+
 def test_our_modules_need_a_build_file_but_tests_do_not():
     head = {"juggler/A.js": "var a;\n", "juggler/moz.build": ""}
     assert [f.where for f in pb.check_our_files(own_project(head))] == ["juggler/A.js"]
