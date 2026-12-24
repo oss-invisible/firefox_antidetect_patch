@@ -20,6 +20,13 @@ on the tab's browser element): with `isTopFrame` the page is told and the tab cl
 Juggler lifts no policy of a page: the client's own tags are written past it from the utility world, by the wrapper
 (`bypass_csp`). Test: wrapper e2e `tests/test_bypass_csp_e2e.py`; core e2e `invisible_core/tests/test_the_engine_answers_the_policy_of_a_frame.py`.
 
+Juggler runs the client's scripts through the debugger (`Debugger.Object.executeInGlobal`, `executeInGlobalWithBindings`,
+juggler/content/Runtime.js, the pages' and the workers' alike). Every call passes `url: 'eval code'`, the name of ordinary eval
+code: without a url the engine names the code "debugger eval code", and a page reads the name in `Error.stack`. A
+`//# sourceURL` of the client's script still wins, and the developer tools console keeps Mozilla's name. Test: node
+`juggler/tests/every_script_juggler_evaluates_is_named_eval_code.test.mjs`; wrapper e2e
+`tests/test_the_evaluated_code_has_no_debugger_name_e2e.py`.
+
 ## The proxy of the session (juggler/SessionRoute.js)
 
 `newProxyInfoFor` builds the nsIProxyInfo of a proxy record once, when the proxy is set (that call throws for a record that cannot be

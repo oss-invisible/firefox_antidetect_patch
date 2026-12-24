@@ -8,14 +8,6 @@
   "test": "gtest:StealthStackFrames.JugglersFrameIsNotInTheStackAPageReads"
  },
  {
-  "file": "js/src/gc/GC.cpp",
-  "function": "void Realm::destroy(JS::GCContext* gcx) {",
-  "kind": "add",
-  "form": "notice",
-  "line": "  StealthDropStackPrincipal(mStealthStack, gcx);  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)",
-  "test": "gtest:StealthStackFrames.APageFunctionTheWorldCallsReadsOnlyThePagesFramesInTheStack"
- },
- {
   "file": "js/src/vm/ErrorObject.cpp",
   "function": "bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {",
   "kind": "rewrite",

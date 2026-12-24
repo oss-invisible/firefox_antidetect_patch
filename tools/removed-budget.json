@@ -46,7 +46,6 @@
  "gfx/thebes/gfxPlatformFontList.cpp|fingerprint/fonts/font-list": 2,
  "gfx/thebes/gfxPlatformFontList.h|fingerprint/fonts/font-list": 1,
  "gfx/thebes/gfxTextRun.cpp|fingerprint/fonts/bundle": 1,
- "js/src/debugger/Frame.cpp|fingerprint/js-surface/eval-name": 1,
  "js/src/vm/ErrorObject.cpp|fingerprint/js-surface/stack-frames": 1,
  "js/src/vm/FrameIter.cpp|fingerprint/js-surface/stack-frames": 1,
  "js/src/vm/JSFunction.cpp|fingerprint/js-surface/stack-frames": 1,
