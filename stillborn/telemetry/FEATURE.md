@@ -6,8 +6,7 @@ Test: node juggler/tests/pingsender_route_reaches_the_channel.test.mjs (callback
 negative control), juggler/tests/pingsender_route_lives_in_our_file.test.mjs (the program, the environment variable around the
 child, the only start of the child (ours: Mozilla's own process is never started), the only use of the program), juggler/tests/no_ping_leaves_before_the_session_proxy_is_decided.test.mjs
 (undecided / decided, network/doh); wrapper e2e
-invisible_playwright/tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py::test_the_shutdown_ping_is_sent_by_the_background_task_and_not_by_the_host_program,
-invisible_playwright/tests/test_the_shutdown_ping_task_starts_no_socket_process_e2e.py::test_the_task_that_sends_the_shutdown_ping_starts_no_socket_process
+invisible_playwright/tests/test_the_shutdown_ping_leaves_by_the_background_task_e2e.py::test_the_shutdown_ping_is_sent_by_the_background_task_and_not_by_the_host_program
 
 ## What it does
 
@@ -42,12 +41,11 @@ The exit ping and the undecided proxy: why and tests in network/doh.
 ## Hooks in Mozilla files
 
 - `toolkit/components/telemetry/app/TelemetrySend.sys.mjs`:
-  - `import * as StealthPingsender ...` and `import { StealthRoutedProcess } ...` in a block of ours after Mozilla's imports (form
-    registration, one line each);
+  - `import * as StealthPingsender ...` in a block of ours after Mozilla's imports (registration, one line);
   - `StealthPingsender.attachRoute(request, endpoint);` in `sendStandalonePing`, right after `request.open("POST", endpoint, true);`
     (form anchor: `request` is a local of Mozilla's executor and `open()` returns nothing to wrap; the signature of
     `sendStandalonePing` is Mozilla's);
-  - `StealthRoutedProcess(process).runAsync(params, params.length, observer);` is Mozilla's last line of `runPingSender`,
+  - `StealthPingsender.StealthRoutedProcess(process).runAsync(params, params.length, observer);` is Mozilla's last line of `runPingSender`,
     `process.runAsync(params, params.length, observer);`, with the receiver wrapped (form wrap-expression): the arguments are
     Mozilla's, in the same order. Mozilla's choice of `exeName` and `params` above it is untouched and no line of ours assigns them:
     the pref that would let Mozilla's own lines choose the background task,
@@ -57,11 +55,6 @@ The exit ping and the undecided proxy: why and tests in network/doh.
   of ours after Mozilla's import (registration) and `StealthRoute.takeSessionRoute();` as the first statement of
   `runBackgroundTask` (form notice; it throws when the road is missing, failing closed). The call of `sendStandalonePing` is
   Mozilla's.
-- `toolkit/components/backgroundtasks/defaults/backgroundtasks.js`: `pref("network.process.enabled", false);`, a preference that
-  only background tasks read. A task here sends one request at most, so it needs no socket process; on Linux that process
-  comes with a file broker, and the task's immediate shutdown (`toolkit.shutdown.fastShutdownStage` 0) crashed on it. A
-  preference of the task and not an environment variable set by the task: the HTTP handler, which starts the socket process,
-  can be born before any line of the task runs. The browser never reads the file.
 - `toolkit/components/telemetry/moz.build`: two registration lines after the closing `]` of `EXTRA_JS_MODULES` and of
   `EXTRA_JS_MODULES.backgroundtasks`.
 

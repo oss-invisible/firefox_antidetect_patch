@@ -21,4 +21,4 @@ The three pref names are whole literals in `StealthApiKeys.sys.mjs`, once each, 
 ## Test
 
 - `tests/unit/test_stealth_apikeys.js`: no declaration gives empty strings and a console error (and `trimSensitiveURLs` leaves the message intact and silent); declared keys are formatted, redacted from logs, and re-read at every call.
-- `tests/unit/test_stealth_apikeys_observer.js`: `SafeBrowsing.init()` without a key leaves the `google` provider without `updateURL`; an unrelated re-read of the prefs leaves it off; declaring the key after `init()` turns it on (red without the observer); removing it turns it off. Both run only in a `firefox -xpcshell` leg of a round (none yet: G20).
+- `tests/unit/test_stealth_apikeys_observer.js`: `SafeBrowsing.init()` without a key leaves the `google` provider without `updateURL`; an unrelated re-read of the prefs leaves it off; declaring the key after `init()` turns it on (red without the observer); removing it turns it off. Both are in scripts/ci/xpcshell_tests.json, which the xpcshell workflow runs.
