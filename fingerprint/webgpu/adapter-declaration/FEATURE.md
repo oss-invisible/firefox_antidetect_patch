@@ -49,7 +49,7 @@ ships without it and WebGPU answers null there.
 
 The host's `WGPU_*` variables do not reach the engine: invisible_core removes every variable whose name starts
 with `WGPU_` from the environment it launches the engine with, and a core test
-(`tests/test_the_wgpu_names_the_engine_reads_are_removed.py`, run by the series' checks on the Firefox tag)
+(`invisible_core/tests/test_the_wgpu_names_the_engine_reads_are_removed.py`, run by the series' checks on the Firefox tag)
 fails on a name the engine's wgpu sources know and the core does not remove. The engine has no hook for them.
 Started without the core nothing is declared and the variables act as in stock Firefox, so a page reads no
 difference from it.

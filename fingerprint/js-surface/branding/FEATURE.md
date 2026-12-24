@@ -6,8 +6,8 @@ Test: gtests `StealthBranding.*` (`netwerk/protocol/res/gtest/TestStealthBrandin
 control; `security/sandbox/linux/gtest/TestStealthBrandingPolicy.cpp`: the Linux content policy); xpcshell
 `chrome/test/unit/test_stealth_branding_chrome_registry.js` (the parent's chrome registry serves the declared jar); the wrapper e2e
 `tests/test_the_branding_a_page_loads_is_the_declared_archive_e2e.py` (what a page loads, content process and Windows sandbox included);
-the declaration side by `serves_declared_branding` of `platform/ci/src/scripts/stock_parity.py` and the core's `tests/test_branding.py`,
-`test_branding_source.py`, `test_brand_prefs_are_the_cores.py`
+the declaration side by `serves_declared_branding` of `platform/ci/src/scripts/stock_parity.py` and the core's `invisible_core/tests/test_branding.py`,
+`invisible_core/tests/test_branding_source.py`, `invisible_core/tests/test_brand_prefs_are_the_cores.py`
 
 ## What it does
 

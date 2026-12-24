@@ -18,7 +18,7 @@ on the tab's browser element): with `isTopFrame` the page is told and the tab cl
 
 `Page.getContentSecurityPolicy` answers the policy in force for the document of a frame, as `document.cspJSON` gives it.
 Juggler lifts no policy of a page: the client's own tags are written past it from the utility world, by the wrapper
-(`bypass_csp`). Test: wrapper e2e `tests/test_bypass_csp_e2e.py`; core e2e `tests/test_the_engine_answers_the_policy_of_a_frame.py`.
+(`bypass_csp`). Test: wrapper e2e `tests/test_bypass_csp_e2e.py`; core e2e `invisible_core/tests/test_the_engine_answers_the_policy_of_a_frame.py`.
 
 ## The proxy of the session (juggler/SessionRoute.js)
 
