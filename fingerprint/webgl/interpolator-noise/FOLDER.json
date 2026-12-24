@@ -1,0 +1,4 @@
+{
+ "relation": "product",
+ "on": "pref:zoom.stealth.webgl.interpolator_noise"
+}

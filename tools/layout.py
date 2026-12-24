@@ -115,7 +115,6 @@ FEATURES = {
     "font-loading-api-inert": "fingerprint/fonts/font-loading",
     # fingerprint: canvas, webgl
     "canvas-color-profile": "fingerprint/canvas/color-profile",
-    "canvas-noise-projection": "fingerprint/canvas/noise-projection",
     "canvas-as-drawn-readers": "fingerprint/canvas/as-drawn",
     "canvas-snapshot-readback": "fingerprint/canvas/as-drawn",
     "canvas-2d-text-metrics": "fingerprint/canvas/text-metrics",
@@ -124,6 +123,7 @@ FEATURES = {
     "webgl-shader-output-language": "fingerprint/webgl/shader-language",
     "webgl-multisample": "fingerprint/webgl/multisample",
     "webgl-own-gl": "fingerprint/webgl/own-gl",
+    "webgl-interpolator-noise": "fingerprint/webgl/interpolator-noise",
     # fingerprint: audio, media
     "audio-context-values": "fingerprint/audio/context-values",
     "audio-fingerprint-noise": "fingerprint/audio/noise",

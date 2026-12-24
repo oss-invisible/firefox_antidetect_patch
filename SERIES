@@ -43,8 +43,6 @@ automation/window-size
 fingerprint/audio/context-values
 fingerprint/audio/silent-output
 fingerprint/canvas/color-profile
-fingerprint/canvas/noise-projection
-fingerprint/canvas/text-metrics
 fingerprint/fonts/bundle
 fingerprint/fonts/font-list
 fingerprint/fonts/idwr
@@ -84,6 +82,7 @@ fingerprint/screen-window/orientation
 fingerprint/screen-window/popup-position
 fingerprint/screen-window/screen
 fingerprint/webgl/graphics-status
+fingerprint/webgl/interpolator-noise
 fingerprint/webgl/multisample
 fingerprint/webgl/own-gl
 fingerprint/webgl/parameters

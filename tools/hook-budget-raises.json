@@ -60,16 +60,6 @@
   "test": "gtest:StealthCanvasPageSnapshot.TheSnapshotOfTheContextIsNotTakenWhenItHasAnElement"
  },
  {
-  "file": "dom/html/HTMLCanvasElement.h",
-  "from": 2,
-  "to": 3,
-  "folder": "fingerprint/canvas/noise-projection",
-  "reason": "port-06: registration of the gtest/declaration that tests the reshaped hook",
-  "decided_by": "pm",
-  "date": "2026-11-25",
-  "test": "wrapper:tests/test_moz_element_paints_a_webgl_canvas_as_drawn_e2e.py::test_moz_element_paints_a_webgl_canvas_as_drawn"
- },
- {
   "file": "dom/media/gtest/moz.build",
   "from": 2,
   "to": 3,
