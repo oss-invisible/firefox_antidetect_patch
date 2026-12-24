@@ -400,7 +400,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (Bounds framed; StealthGtkWindow::StealthFrameBounds(aWindow, &framed.mClientArea)) return framed;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_window_manager_started_after_the_first_window_changes_nothing_a_page_reads_of_it"
+  "test": "wrapper:tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_window_manager_started_after_the_first_window_changes_nothing_a_page_reads_of_it",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51522371622"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
