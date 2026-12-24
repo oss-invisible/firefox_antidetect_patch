@@ -591,7 +591,7 @@
   "replaced": {
    "old": "gtest:StealthDeclaredNetwork.AnAnswerToTheFirstRequestIsInTimeAndTheCommandAnswersTrue",
    "why": "the STUN request it protected is gone with StealthExitStun; the defect (nICEr headers without its definitions) stays held by prebuild check 15",
-   "pr": "oss-invisible/firefox_antidetect_patch#<PR>"
+   "pr": "oss-invisible/firefox_antidetect_patch#0"
   }
  },
  {
@@ -1227,7 +1227,7 @@
   "replaced": {
    "old": "gtest:StealthExitReflex.AnExitThatCarriesNoUDPHasTheHostIPv6AddressItsRoadCarriesWithNoObservation",
    "why": "renamed: there is no observation any more",
-   "pr": "oss-invisible/firefox_antidetect_patch#<PR>"
+   "pr": "oss-invisible/firefox_antidetect_patch#0"
   }
  },
  {
@@ -2231,7 +2231,7 @@
   ],
   "why_os": "the H.264 and AAC decoders of ffvpx are built only on Linux x86_64",
   "defect": "libmozavcodec.so did not link on Linux: cbrt_tablegen_common.c, which FFmpeg compiles for the AAC decoder without hardcoded tables, was not in our list of sources (found by run 51473879899)",
-  "fix": "oss-invisible/firefox_antidetect_patch@2b75a984f4c90c7e7a7018f1f5ae977aa850df27",
+  "fix": "oss-invisible/firefox_antidetect_patch@1219007a5fd36df207960acebc426eb99a87de3d",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51473879899/job/159072266622",
   "red_kind": "compile-on-base",
   "error": "ld.lld: error: undefined symbol: ff_cbrt_dbl_tableinit",
