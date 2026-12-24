@@ -41,7 +41,8 @@ def read_list(text: str) -> tuple:
     header = HEADER.search(text)
     rows = [tuple(line.split()) for line in text.splitlines() if line.strip() and not line.startswith("#")]
     if not header or not rows or any(len(row) != 3 for row in rows):
-        raise ValueError("%s: no `FFmpeg n<release>, <repo> at <commit>` header, or a row that is not `sha256 path ffmpeg_path`" % LIST)
+        raise ValueError(str(fail(LIST, "no `FFmpeg n<release>, <repo> at <commit>` header, or a row that is not `sha256 path ffmpeg_path`",
+                                  "write the header of the list and three fields in every row", RULE)))
     return header["release"], header["commit"], rows
 
 
