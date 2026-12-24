@@ -1,5 +1,91 @@
 [
  {
+  "name": "media.cubeb.force_sample_rate",
+  "branch": "default",
+  "type": "int",
+  "value": 0,
+  "reason": "New default in the 78: the AudioContext sample rate is declared by the core with Firefox's own preference (CubebUtils.cpp reads it); 0 forces no rate. It replaces zoom.stealth.audio.sample_rate. No page reads a preference.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "zoom.stealth.screen.normal_ui",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the height from the top of a restored main window to its content, normal density, in device pixels, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "zoom.stealth.screen.compact_ui",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 78: the same height at the compact density, declared by the core (-1 is none). No page reads a preference.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "name": "zoom.stealth.webgl.interpolator_noise",
+  "branch": "default",
+  "type": "bool",
+  "value": true,
+  "reason": "New in the 78: switches the noise of the WebGL interpolators (fingerprint/webgl/interpolator-noise), which replaces the noise projected on the canvas readbacks. No page reads a preference.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.proxy.socks_username",
+  "reason": "The 78 removes it (network/socks): nothing set it, the SOCKS credentials reach the engine through Juggler.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "network.proxy.socks_password",
+  "reason": "The 78 removes it (network/socks): nothing set it, the SOCKS credentials reach the engine through Juggler.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "stealthfox.network.exit_stun_servers",
+  "reason": "The 78 removes the STUN request for the IPv6 address of an exit (fingerprint/webrtc/declared-network): no code of the product read the answer.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.audio.fp_noise",
+  "reason": "The 78 removes the audio noise, off in every session: the four audio readings are Mozilla's code again.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.audio.sample_rate",
+  "reason": "Replaced in the 78 by Firefox's own media.cubeb.force_sample_rate.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.canvas.edge_tolerance",
+  "reason": "The 78 removes the noise projected on the canvas readbacks (noise-projection): every readback is Mozilla's code.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.canvas.substitute_pixels",
+  "reason": "The 78 removes the noise projected on the canvas readbacks (noise-projection): every readback is Mozilla's code.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.pointer.primary",
+  "reason": "Replaced in the 78 by Mozilla's ui.primaryPointerCapabilities, which carries the declared value.",
+  "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.pointer.all",
+  "reason": "Replaced in the 78 by Mozilla's ui.allPointerCapabilities, which carries the declared value.",
+  "decided_by": "pm 24/12"
+ },
+ {
   "name": "network.trr.exclude-etc-hosts",
   "branch": "default",
   "type": "bool",
