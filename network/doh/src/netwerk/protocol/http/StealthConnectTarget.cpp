@@ -641,7 +641,6 @@ void StealthConnectFinish(nsHttpConnectionInfo* aCi, nsresult aStatus, const std
   nsresult forTransactions = aStatus;
   if (NS_FAILED(aStatus) && aCi->StealthConnectLiteralOf().mState != StealthConnectState::kDone && takesTheName()) {
     StealthConnectSettle(aCi, EmptyCString());
-    forTransactions = NS_OK;
   }
   // In the order they reached the guard, the transactions and the speculative connections alike.
   for (const StealthConnectHeld& one : held) {
