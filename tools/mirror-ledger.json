@@ -865,22 +865,6 @@
   "why": "sha calcolato con tools/mirrors.py di e78-gruppo-3"
  },
  {
-  "id": "buffer-parameter",
-  "folder": "fingerprint/canvas/noise-projection",
-  "ours": {
-   "file": "dom/canvas/StealthWebGLReadback.h",
-   "marker": "STEALTH-MIRROR(buffer-parameter)"
-  },
-  "mozilla": {
-   "file": "dom/canvas/ClientWebGLContext.cpp",
-   "function": "void ClientWebGLContext::GetBufferParameter(",
-   "from": "const auto maybe = [&]() {",
-   "to": "if (maybe) {"
-  },
-  "lines_at_tag": "2668-2676",
-  "sha": "3d1aeade12b4"
- },
- {
   "id": "debugger-track-debuggee",
   "folder": "fingerprint/js-surface/debugger",
   "ours": {

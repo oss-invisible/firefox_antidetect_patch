@@ -1,0 +1,28 @@
+# fingerprint/webgl/interpolator-noise
+
+Category: spoof
+Prefs: zoom.stealth.webgl.interpolator_noise (bool, true), zoom.stealth.fpp.hw_seed (the seed; 0 or absent leaves every shader as written)
+Test: `gtest:StealthInterpolatorNoise.AVaryingIsReadAPartOfAPixelAway`; `wrapper:tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py::test_the_scenes_computed_from_a_varying_carry_the_noise_and_by_one_level_at_most`
+
+## What it does
+
+Two GPUs differ in the last bits of every interpolated value. A step of ours in the ANGLE translator reads each smooth float varying of a fragment shader as `v + dFdx(v) * ex + dFdy(v) * ey`, that is a part of a pixel (at most 1/4096) away; `ex` and `ey` depend only on `gl_FragCoord.xy` and on the seed. The offset depends only on the position, so two varyings with the same values stay equal and a constant varying stays exact. The step touches the driver's translation only: the text a page reads with `getTranslatedShaderSource` is the same with the noise on and off. A program keeps the image of the seed it was compiled with; a new seed of the persona file takes effect on the shaders compiled after the change.
+
+Left as written: flat varyings, integers, arrays, matrices and structs; every varying that reaches the coordinate (or lod, gradient, offset) of a texture call; the whole shader when its varyings leave no free vector for `gl_FragCoord`; every shader when the GL has no `dFdx` and `dFdy`. ESSL 1.00 shaders get `GL_OES_standard_derivatives` enabled in the translation, also on a WebGL2 context (ANGLE and Mesa accept it on an ES3 context).
+
+## Hooks in Mozilla and ANGLE files
+
+- `dom/canvas/WebGLShader.cpp`, `CompileShader`: the include of our header and one statement, a scope object with `StealthInterpolatorNoiseSeed(*gl)`, around `ValidateAndTranslate`.
+- `dom/canvas/WebGLShader.h`: member `mStealthPageSource`.
+- `third_party/angle/src/compiler/translator/Compiler.cpp`, `checkAndSimplifyAST`: the include and one call of `StealthInterpolatorNoise`.
+- `third_party/angle/translator_gn/moz.build`, `dom/canvas/gtest/moz.build`: registration of our sources.
+
+## Known limits
+
+- One attribute in two varyings, one used as a texture coordinate (left as written) and one not (moved): `a == b` is true in retail and false here. Test: `wrapper:tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py::test_an_attribute_in_a_texture_coordinate_and_in_a_plain_varying_differs_which_is_declared`.
+- A smooth-lit sphere changes little: 10 (Linux) and 26 (Windows) distinct images over 64 seeds (run 51494314754), measured by the same file.
+- A shader reading back an offset sees 4 ulp at 1024 px and 16 ulp at 256 px, against 0 on the software raster (retail on Linux).
+
+## Test
+
+The gtest `TestStealthInterpolatorNoise.cpp` checks the translated text: with a seed the varying is read away, without a seed the shader is as written, coordinates reached by any path are left alone. The e2e draws the scenes on the engine, on and off, and compares.
