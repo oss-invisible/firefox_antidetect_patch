@@ -5,7 +5,11 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthWholeMillisecondDelay.h\"  // STEALTH-HOOK(fingerprint/screen-window/screen)",
+<<<<<<< ours
   "test": ""
+=======
+  "test": "gtest:StealthWholeMillisecondDelay.AFractionIsRoundedUp"
+>>>>>>> theirs
  },
  {
   "file": "gfx/thebes/SoftwareVsyncSource.cpp",
@@ -13,7 +17,11 @@
   "kind": "add",
   "form": "rewire",
   "line": "  delay = StealthWholeMillisecondDelay(delay);  // STEALTH-HOOK(fingerprint/screen-window/screen)",
+<<<<<<< ours
   "test": ""
+=======
+  "test": "gtest:StealthWholeMillisecondDelay.AFractionIsRoundedUp"
+>>>>>>> theirs
  },
  {
   "file": "widget/gtk/ScreenHelperGTK.cpp",
@@ -66,7 +74,11 @@
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthWholeMillisecondDelay.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/screen)",
+<<<<<<< ours
   "test": ""
+=======
+  "test": "gtest:StealthWholeMillisecondDelay.AFractionIsRoundedUp"
+>>>>>>> theirs
  },
  {
   "file": "widget/windows/ScreenHelperWin.cpp",
