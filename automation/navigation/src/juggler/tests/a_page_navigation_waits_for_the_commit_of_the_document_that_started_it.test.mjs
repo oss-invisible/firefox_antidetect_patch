@@ -49,7 +49,7 @@ function pageHandler() {
   h._droppedFrameIds = new Set(); h._workers = new Map(); h._workersNotToldYet = new Map();
   h._session = { emitEvent: (name, payload) => log.push(name.split('.')[1] + ' ' + (payload.requestId || payload.navigationId || '')) };
   h._reportedFrameIds = new Set([TOP]); h._liveFrameIds = new Set([TOP]); h._parentOfFrame = new Map();
-  h._frameEventsBeforeFrame = new Map(); h._contextFrame = new Map(); h._contextsOfFrame = new Map();
+  h._frameEventsBeforeFrame = new Map(); h._contextFrame = new Map(); h._contextsOfFrame = new Map(); h._repliesHeld = new Set();
   h._heldBackFrames = new Map(); h._pageNetwork = null; h._frameLifecycle = { reannounceBelow() {}, framesBelow: () => [] };
   h._frameNavigations = new FrameNavigations(h._onFrameNavigationEvent.bind(h));
   const top = { browserId: 1, id: 1, parent: null, children: [], currentWindowGlobal: { innerWindowId: 11, isInitialDocument: false },

@@ -45,6 +45,7 @@ function pageHandler() {
   const { PageHandler } = load('protocol/PageHandler.js', scope, ['PageHandler']);
   const events = [];
   const h = Object.create(PageHandler.prototype);
+  h._repliesHeld = new Set();
   h._workersNotToldYet = new Map();
   h._workers = new Map();
   h._droppedFrameIds = new Set();

@@ -254,10 +254,8 @@ export class PageHandler {
     this._droppedFrameIds = new Set();
     // The navigations of the page's frames: ids, started, committed, aborted, from the parent's own view of them.
     this._frameNavigations = new FrameNavigations(this._onFrameNavigationEvent.bind(this));
-    this._pageTarget.switchGate?.waitsFor(navigationId => {
-      const top = this._pageTarget.linkedBrowser()?.browsingContext;
-      return !!top && this._frameNavigations.isToBeEnded(helper.browsingContextToFrameId(top), navigationId);
-    });
+    // The replies of the client's loads that wait for the end of the navigations still to be told (_replyAfterEnds).
+    this._repliesHeld = new Set();
     // Announced and not detached yet: a frame is announced once, whoever tells (the parent's FrameLifecycle,
     // or the content process, which still does).
     this._liveFrameIds = new Set();
@@ -394,6 +392,8 @@ export class PageHandler {
 
   async dispose() {
     this._disposed = true;
+    for (const held of this._repliesHeld)
+      held.release();
     for (const close of this._closeWaiters || [])
       close();
     // The ready a closed page owed is never told: nobody waits for it.
@@ -801,6 +801,7 @@ export class PageHandler {
         this._leaveForTheClient(protocolEventName, payload);
     }
     this._frameNavigations.forget(frameId);
+    this._releaseRepliesOfFrame(frameId);
     this._toldDocuments().delete(frameId);
     for (const contextId of this._contextsOfFrame.get(frameId) || [])
       this._contextFrame.delete(contextId);
@@ -899,13 +900,13 @@ export class PageHandler {
         break;
       case 'navigationcommitted':
         this._onNavigationCommitted(payload);
-        this._pageTarget.switchGate?.said();
+        this._releaseReplies(frameId, payload.navigationId);
         break;
       case 'navigationaborted':
         // A change of process that failed ends its navigation and says nothing else.
         this._pageTarget.switchGate?.aborted(payload.navigationId);
         this._emitFrameKeyed('Page.navigationAborted', payload, frameId);
-        this._pageTarget.switchGate?.said();
+        this._releaseReplies(frameId, payload.navigationId);
         // The navigation was cut and the document stays: the frames that attached meanwhile are its own, and no commit
         // will tell them. (Not while a newer navigation of the frame is in flight: that one will.)
         if (this._frameNavigations.pendingNavigationId(frameId) === undefined) {
@@ -1190,6 +1191,7 @@ export class PageHandler {
     const live = this._liveFrameIds.delete(frameId);
     this._parentOfFrame.delete(frameId);
     this._frameNavigations.forget(frameId);
+    this._releaseRepliesOfFrame(frameId);
     this._toldDocuments().delete(frameId);
     // The workers of the frame end with it, then its contexts, then the frame: the order the content process kept
     // when it was the only voice. If the process says it later, what it says finds nothing to end.
@@ -1517,6 +1519,62 @@ export class PageHandler {
     return helper.browsingContextToFrameId(browsingContext);
   }
 
+  // A load of the client is answered after the client was told the end of every navigation of the frame that was still to
+  // be told when the load started: the client reads a commit that comes after the answer as the end of its own load. The
+  // load itself does not wait: a document that has its start and not its end does not commit until its server says the
+  // rest, and the load is what cuts it. So the end of a navigation that was not in flight before the load, its own
+  // included, releases the answer at once, and so does the detach of the frame. With nothing to be told, no wait.
+  // A commit restored from the back-forward cache has an id of its own ('nav-bfcache-N') and releases like any other.
+  // Limit of goBack, goForward and reload: the client reads their end from the first navigation that starts after its
+  // command, not from the answer, so a commit of an older navigation that arrives late can still be read as theirs.
+  async _replyAfterEnds(frameId, load) {
+    const before = this._frameNavigations.toBeEnded(frameId);
+    if (!before.size)
+      return load();
+    // Held before the load: an end it tells inside its own call is not missed.
+    const held = { frameId, before, left: new Set(before) };
+    const released = new Promise(release => held.release = release);
+    this._repliesHeld.add(held);
+    try {
+      await load();
+    } catch (error) {
+      this._repliesHeld.delete(held);
+      throw error;
+    }
+    await released;
+  }
+
+  _releaseReplies(frameId, navigationId) {
+    if (!navigationId)
+      return;
+    for (const held of this._repliesHeld) {
+      if (held.frameId !== frameId)
+        continue;
+      if (held.before.has(navigationId)) {
+        held.left.delete(navigationId);
+        if (held.left.size)
+          continue;
+      }
+      this._repliesHeld.delete(held);
+      held.release();
+    }
+  }
+
+  // A frame that ends says no end of its navigations.
+  _releaseRepliesOfFrame(frameId) {
+    for (const held of this._repliesHeld) {
+      if (held.frameId !== frameId)
+        continue;
+      this._repliesHeld.delete(held);
+      held.release();
+    }
+  }
+
+  _topFrameId() {
+    const top = this._pageTarget.linkedBrowser()?.browsingContext;
+    return top && helper.browsingContextToFrameId(top);
+  }
+
   async ['Page.navigate']({frameId, url, referer}) {
     let browsingContext = this._pageTarget.frameIdToBrowsingContext(frameId);
     // A load of the top waits for the change of process in flight, then goes to the context that replaced it.
@@ -1560,22 +1618,28 @@ export class PageHandler {
     if (!sameDocumentNavigation)
       this._clientNavigates = frameId;
     let navigationId;
-    const unsubscribe = helper.addObserver((started, topic, loadIdentifier) => {
-      // Only the load of the context being navigated: another frame may begin one while this call runs.
-      if (started.id !== browsingContext.id)
-        return;
-      navigationId = helper.toProtocolNavigationId(loadIdentifier);
-    }, 'juggler-navigation-started-browser');
-    browsingContext.loadURI(Services.io.newURI(url), {
-      triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
-      loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_IS_LINK,
-      referrerInfo,
-      // postData: null,
-      // headers: null,
-      // Fake user activation.
-      hasValidUserGestureActivation: true,
-    });
-    unsubscribe();
+    const load = () => {
+      const unsubscribe = helper.addObserver((started, topic, loadIdentifier) => {
+        // Only the load of the context being navigated: another frame may begin one while this call runs.
+        if (started.id !== browsingContext.id)
+          return;
+        navigationId = helper.toProtocolNavigationId(loadIdentifier);
+      }, 'juggler-navigation-started-browser');
+      browsingContext.loadURI(Services.io.newURI(url), {
+        triggeringPrincipal: Services.scriptSecurityManager.getSystemPrincipal(),
+        loadFlags: Ci.nsIWebNavigation.LOAD_FLAGS_IS_LINK,
+        referrerInfo,
+        // postData: null,
+        // headers: null,
+        // Fake user activation.
+        hasValidUserGestureActivation: true,
+      });
+      unsubscribe();
+    };
+    if (sameDocumentNavigation)
+      load();
+    else
+      await this._replyAfterEnds(frameId, load);
 
     return {
       navigationId: sameDocumentNavigation ? null : navigationId,
@@ -1596,7 +1660,7 @@ export class PageHandler {
     if (!browsingContext.embedderElement?.canGoBackIgnoringUserInteraction)
       return { success: false };
     this._clientNavigates = '*';
-    browsingContext.goBack();
+    await this._replyAfterEnds(this._topFrameId(), () => browsingContext.goBack());
     return { success: true };
   }
 
@@ -1608,7 +1672,7 @@ export class PageHandler {
     if (!browsingContext.embedderElement?.canGoForward)
       return { success: false };
     this._clientNavigates = '*';
-    browsingContext.goForward();
+    await this._replyAfterEnds(this._topFrameId(), () => browsingContext.goForward());
     return { success: true };
   }
 
@@ -1617,10 +1681,10 @@ export class PageHandler {
     if (change)
       await change;
     this._clientNavigates = '*';
-    await this._pageTarget.activateAndRun(() => {
+    await this._replyAfterEnds(this._topFrameId(), () => this._pageTarget.activateAndRun(() => {
       const doc = this._pageTarget._tab.linkedBrowser.ownerDocument;
       doc.getElementById('Browser:Reload').doCommand();
-    });
+    }));
   }
 
   async ['Page.elementAtom'](options) {

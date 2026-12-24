@@ -16,6 +16,7 @@
 #include "mozilla/StaticPtr.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/CanonicalBrowsingContext.h"
+#include "mozilla/widget/StealthDeclaredFrame.h"
 #include "nsCOMPtr.h"
 #include "nsIAppWindow.h"
 #include "nsIBaseWindow.h"
@@ -23,6 +24,7 @@
 #include "nsIObserver.h"
 #include "nsIObserverService.h"
 #include "nsISimpleEnumerator.h"
+#include "nsIWidget.h"
 #include "nsIWindowMediator.h"
 #include "nsServiceManagerUtils.h"
 #include "nsTArray.h"
@@ -246,7 +248,9 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
       DeclarePopupPosition(aTreeOwnerAsWin, request, *stealthFrame)
           .valueOr(LayoutDeviceIntPoint(gfx::kStealthPopupXulPosition,
                                         gfx::kStealthPopupXulPosition));
-  const DesktopIntPoint real = gfx::StealthRealPopupPosition(at);
+  const nsCOMPtr<nsIWidget> mainWidget = aTreeOwnerAsWin->GetMainWidget();
+  const DesktopIntPoint real = gfx::StealthRealPopupPosition(
+      widget::StealthRealWindowOrigin(mainWidget, at, true));
   aLeft = real.x;
   aTop = real.y;
   aPositionSpecified = true;

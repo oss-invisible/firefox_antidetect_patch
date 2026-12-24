@@ -8,6 +8,7 @@
 #include "StealthDeclarationGate.h"
 #include "StealthGtkWindow.h"
 #include "WidgetUtilsGtk.h"
+#include "gfxPlatform.h"
 #include "mozilla/widget/StealthDeclaredFrame.h"
 #include "nsIWidgetListener.h"
 #include "nsWindow.h"
@@ -38,6 +39,21 @@ bool StealthGtkHasDeclaredFrame(nsWindow* aWindow) {
   return StealthHasDeclaredFrame(aWindow) &&
          (StealthDisplayIsCoreOwned() ||
           StealthGtkWindow::StealthNoWindowManager(aWindow));
+}
+
+// With or without a window manager the formula is this one: under static
+// gravity the position asked is that of the client area, so a manager's
+// decoration goes around it and does not move it. A headless widget is not an
+// nsWindow and has no X window.
+LayoutDeviceIntPoint StealthRealWindowOrigin(
+    nsIWidget* aWidget, const LayoutDeviceIntPoint& aDeclared, bool aPopup) {
+  const Maybe<gfx::StealthWindowFrame> frame = gfx::StealthDeclaredWindowFrame();
+  if (!frame || !aWidget || gfxPlatform::IsHeadless() ||
+      !widget::StealthGtkHasDeclaredFrame(static_cast<nsWindow*>(aWidget))) {
+    return aDeclared;
+  }
+  return gfx::StealthDeclaredClientOrigin(
+      *frame, aPopup ? Some(aDeclared) : Nothing(), false);
 }
 
 }  // namespace mozilla::widget
@@ -135,7 +151,11 @@ bool StealthGtkWindow::StealthMaximizeWithoutWM(nsWindow* aSelf,
       return true;
     }
     aSelf->mStealth.mRestoreRect = Some(aSelf->GetScreenBounds() / scale);
-    target = *declared / scale;
+    const LayoutDeviceIntPoint origin =
+        widget::StealthRealWindowOrigin(
+            aSelf, declared->TopLeft(),
+            !widget::StealthWidgetHasCustomTitlebar(aSelf));
+    target = LayoutDeviceIntRect(origin, declared->Size()) / scale;
     newMode = nsSizeMode_Maximized;
   } else {
     if (aSelf->mStealth.mMaximizeOnShow) {

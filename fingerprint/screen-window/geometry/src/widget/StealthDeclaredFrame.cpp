@@ -106,6 +106,13 @@ LayoutDeviceIntRect StealthDeclaredClientBounds(
                               StealthDeclaredClientMargin(aWidget)));
 }
 
+#ifndef MOZ_WIDGET_GTK
+LayoutDeviceIntPoint StealthRealWindowOrigin(
+    nsIWidget* aWidget, const LayoutDeviceIntPoint& aDeclared, bool aPopup) {
+  return aDeclared;
+}
+#endif
+
 void StealthClampConstraintsToDeclaredMinimum(nsIWidget* aWidget,
                                               SizeConstraints& aConstraints) {
   const Maybe<gfx::StealthWindowFrame> frame = gfx::StealthDeclaredWindowFrame();

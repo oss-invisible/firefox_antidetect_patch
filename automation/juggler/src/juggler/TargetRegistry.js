@@ -1041,8 +1041,6 @@ export class SwitchGate {
     this._change = null;
     // The navigation the parent said it moves, told just before the change it causes.
     this._movedId = undefined;
-    // Whether the client is still to be told the end of a navigation of the top frame, by its id.
-    this._toBeSaid = () => false;
     this._hadOwn = Object.prototype.hasOwnProperty.call(browser, 'prepareToChangeRemoteness');
     this._original = browser.prepareToChangeRemoteness;
     const gate = this;
@@ -1058,8 +1056,7 @@ export class SwitchGate {
       this._nextTask(() => {
         if (change.generation !== generation)
           return;
-        change.moved = true;
-        this._open(change);
+        this._end(change);
       });
     };
     browser.addEventListener('DidChangeBrowserRemoteness', this._onDidChange);
@@ -1072,25 +1069,6 @@ export class SwitchGate {
 
   moved(navigationId) {
     this._movedId = navigationId;
-  }
-
-  // The change is over for a command when the page is in its new process AND the parent has told the client the end of
-  // the navigation that moved it there: the client hears of that commit before anything the command starts, in the order
-  // the two happened. Of that navigation only: its response is here, so its end is near; the next one, which the new
-  // document may start at once, can take as long as its server.
-  waitsFor(toBeSaid) {
-    this._toBeSaid = toBeSaid;
-  }
-
-  // The parent told the client a commit or an abort.
-  said() {
-    if (this._change)
-      this._open(this._change);
-  }
-
-  _open(change) {
-    if (change.moved && !(change.navigationId && this._toBeSaid(change.navigationId)))
-      this._end(change);
   }
 
   aborted(navigationId) {
@@ -1116,7 +1094,6 @@ export class SwitchGate {
       this._change = change;
     }
     this._change.generation++;
-    this._change.moved = false;
     this._change.navigationId = this._movedId;
     this._movedId = undefined;
   }

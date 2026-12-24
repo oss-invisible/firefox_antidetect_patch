@@ -110,6 +110,38 @@ gfx::StealthWindowFrame FrameOf(const RetailFrame& aRetail) {
 
 }  // namespace
 
+// A GTK window under the declared frame has no non-client border: the real
+// window goes to the declared client origin (StealthRealWindowOrigin), which
+// is the declared outer top-left plus the declared margin, (0, 0) for the
+// maximized window. At the 4 retail scales.
+TEST(StealthWindowGeometry, TheFramelessRealWindowGoesToTheDeclaredInnerOrigin)
+{
+  for (const RetailFrame& retail : kRetailFrames) {
+    SCOPED_TRACE(retail.mScale);
+    const gfx::StealthWindowFrame frame = FrameOf(retail);
+    const auto inner = [](const LayoutDeviceIntPoint& aOuter,
+                          const LayoutDeviceIntMargin& aMargin) {
+      return aOuter + LayoutDeviceIntPoint(aMargin.left, aMargin.top);
+    };
+    const LayoutDeviceIntPoint maximized =
+        gfx::StealthMaximizedWindowTopLeft(frame);
+    EXPECT_EQ(inner(maximized,
+                    gfx::StealthDeclaredMaximizedClientToWindowMargin(frame,
+                                                                      true)),
+              gfx::StealthDeclaredClientOrigin(frame, Nothing(), false));
+    EXPECT_EQ(gfx::StealthDeclaredClientOrigin(frame, Nothing(), false),
+              LayoutDeviceIntPoint(0, 0));
+    const LayoutDeviceIntPoint popup(100, 80);
+    EXPECT_EQ(
+        inner(popup, gfx::StealthDeclaredClientToWindowMargin(frame, false)),
+        gfx::StealthDeclaredClientOrigin(frame, Some(popup), false));
+    EXPECT_EQ(inner(maximized,
+                    gfx::StealthDeclaredMaximizedClientToWindowMargin(frame,
+                                                                      false)),
+              gfx::StealthDeclaredClientOrigin(frame, Some(maximized), false));
+  }
+}
+
 // The declared client origin of the top-level window, at the 4 scales: (0, 0)
 // for the maximized window, the popup's position plus (border, client top) for
 // a popup, (0, 0) in fullscreen. Expected: client_origin_x/y of the popup rows
