@@ -943,7 +943,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/audio/context-values|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|f163b1f17fc3",
+   "key": "H|fingerprint/audio/context-values|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|327a5647bc07",
    "folder": "fingerprint/audio/context-values",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -969,7 +969,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/audio/silent-output|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|76577897f708",
+   "key": "H|fingerprint/audio/silent-output|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|670b97368dba",
    "folder": "fingerprint/audio/silent-output",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -1021,302 +1021,6 @@
    "hunk": 1,
    "churn": 0,
    "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|99d3545831b2",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|99d3545831b2#2",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp||f6f89548d0ee",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/ClientWebGLContext.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp|UniquePtr<uint8_t[]> ClientWebGLContext::GetImageBuffer(|16b42243cf03",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/ClientWebGLContext.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp|ClientWebGLContext::GetInputStream(|16b42243cf03",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/ClientWebGLContext.cpp",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp|void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,|f6d59e086c5d",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/ClientWebGLContext.cpp",
-   "hunk": 4,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp|void ClientWebGLContext::ReadPixels(GLint x, GLint y, GLsizei width,|8a8f1577a81f",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/ClientWebGLContext.cpp",
-   "hunk": 5,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp|bool ClientWebGLContext::DoReadPixels(const webgl::ReadPixelsDesc& desc,|b7ed56b0d364",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/ClientWebGLContext.cpp",
-   "hunk": 6,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp|ClientWebGLContext::DoReadPixelsAsync() {|71fa840a27ba",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/ClientWebGLContext.cpp",
-   "hunk": 7,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.h|class ClientWebGLContext final : public nsICanvasRenderingContextInternal,|1c3394c65089",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/ClientWebGLContext.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.h|class ClientWebGLContext final : public nsICanvasRenderingContextInternal,|a757e8bc09d7",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/ClientWebGLContext.h",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/OffscreenCanvas.cpp|already_AddRefed<Promise> OffscreenCanvas::ToBlob(JSContext* aCx,|62dd3b7df1d5",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/OffscreenCanvas.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/OffscreenCanvas.h|class OffscreenCanvas final : public DOMEventTargetHelper,|f33a364d413e",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/OffscreenCanvas.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/OffscreenCanvasDisplayHelper.cpp|OffscreenCanvasDisplayHelper::TransformSurface(gfx::SourceSurface* aSurface,|3bdc9d2a86d5",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/OffscreenCanvasDisplayHelper.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/OffscreenCanvasDisplayHelper.h|class OffscreenCanvasDisplayHelper final {|e07e495ae669",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/OffscreenCanvasDisplayHelper.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/gtest/moz.build|UNIFIED_SOURCES += [|35c17b4ae933",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/gtest/moz.build",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/moz.build|EXPORTS.mozilla.dom += [|136e0adcdd30",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/moz.build",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/moz.build|SOURCES += [|d54ec6faa595",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/moz.build",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/canvas/nsICanvasRenderingContextInternal.h|class nsICanvasRenderingContextInternal : public nsISupports,|9101dd3a10fb",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/canvas/nsICanvasRenderingContextInternal.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/html/HTMLCanvasElement.cpp|void HTMLCanvasElement::SetFrameCapture(|c22b171704b5",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/html/HTMLCanvasElement.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/html/HTMLCanvasElement.h|class HTMLCanvasElement final : public nsGenericHTMLElement,|c514d7cdb65f",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/html/HTMLCanvasElement.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/html/moz.build|UNIFIED_SOURCES += [|d8760654aa5d",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/html/moz.build",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/webgpu/CanvasContext.cpp||999d9bf95bee",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/webgpu/CanvasContext.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/webgpu/CanvasContext.cpp|mozilla::UniquePtr<uint8_t[]> CanvasContext::GetImageBuffer(|75bda9db6e9a",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/webgpu/CanvasContext.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|dom/webgpu/CanvasContext.cpp|NS_IMETHODIMP CanvasContext::GetInputStream(|75bda9db6e9a",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "dom/webgpu/CanvasContext.cpp",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/2d/DrawTargetRecording.cpp|class SourceSurfaceRecording final : public SourceSurface {|9f54d3e5f412",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/2d/DrawTargetRecording.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/2d/DrawTargetRecording.cpp|class SourceSurfaceRecording final : public SourceSurface {|9225eec2032c",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/2d/DrawTargetRecording.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/2d/DrawTargetRecording.h||f8354ce28969",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/2d/DrawTargetRecording.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/2d/DrawTargetRecording.h|class DrawTargetRecording final : public DrawTarget {|016069e25030",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/2d/DrawTargetRecording.h",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/2d/RecordedEvent.h|class RecordedEvent {|d90b34755694",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/2d/RecordedEvent.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/2d/RecordedEventImpl.h||e0e02d5a353e",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/2d/RecordedEventImpl.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/2d/RecordedEventImpl.h|inline void RecordedAccessibleId::OutputSimpleEventInfo(|52e6ecf37a91",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/2d/RecordedEventImpl.h",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/2d/moz.build|EXPORTS.mozilla.gfx += [|f1bd13feced8",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/2d/moz.build",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/2d/moz.build|UNIFIED_SOURCES += [|b513ddfc2740",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/2d/moz.build",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/canvas/noise-projection|gfx/tests/gtest/moz.build|UNIFIED_SOURCES += [|08ce078ed9b2",
-   "folder": "fingerprint/canvas/noise-projection",
-   "file": "gfx/tests/gtest/moz.build",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
   },
   {
    "key": "H|fingerprint/fonts/bundle|browser/fonts/moz.build||33f104294739",
@@ -1851,10 +1555,20 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|widget/gtk/nsLookAndFeel.cpp|void nsLookAndFeel::PerThemeData::Init() {|b4c154bd1a7e",
+   "key": "H|fingerprint/fonts/font-list|widget/nsXPLookAndFeel.cpp||9b1a76073c87",
    "folder": "fingerprint/fonts/font-list",
-   "file": "widget/gtk/nsLookAndFeel.cpp",
-   "hunk": 3,
+   "file": "widget/nsXPLookAndFeel.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|widget/nsXPLookAndFeel.cpp|bool LookAndFeel::GetFont(FontID aID, nsString& aName, gfxFontStyle& aStyle) {|3fdbbee7c2bd",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "widget/nsXPLookAndFeel.cpp",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -3055,7 +2769,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|9097a53beb9e",
+   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|68ca9a58e26f",
    "folder": "fingerprint/locale-time/language",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 1,
@@ -3255,7 +2969,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,|30aa4bb6a67b",
+   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,|3a7cdf3f3b39",
    "folder": "fingerprint/locale-time/timezone",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 6,
@@ -3559,7 +3273,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|a2ff3bf4313a",
+   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|8495b4c3f84c",
    "folder": "fingerprint/media/bundled-h264-aac",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -3641,7 +3355,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/decode-declaration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|ac354253530f",
+   "key": "H|fingerprint/media/decode-declaration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|d4dfa56e23d6",
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -3804,7 +3518,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/enumeration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthBundledCodecs.cpp\"] # STEALTH-HOOK(fingerprint/|16dc56ea7f1b",
+   "key": "H|fingerprint/media/enumeration|dom/media/gtest/moz.build|SOURCES += [\"TestStealthBundledCodecs.cpp\"] # STEALTH-HOOK(fingerprint/media/bu|c8bc577f3944",
    "folder": "fingerprint/media/enumeration",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -3838,7 +3552,49 @@
    ]
   },
   {
-   "key": "H|fingerprint/media/presentation-times|dom/media/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthAudioContextValues.cpp\"] # STEALTH-HOOK(fingerp|fdae07038d4a",
+   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccess.cpp||60a807c3eb1c",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/eme/MediaKeySystemAccess.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "159"
+   ]
+  },
+  {
+   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccess.cpp|static MediaKeySystemStatus EnsureCDMInstalled(const nsAString& aKeySystem,|df7fff906e8c",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/eme/MediaKeySystemAccess.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccessManager.cpp||60a807c3eb1c",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/eme/MediaKeySystemAccessManager.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccessManager.cpp|void MediaKeySystemAccessManager::RequestMediaKeySystemAccess(|b40407c2771d",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/eme/MediaKeySystemAccessManager.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/key-systems|dom/media/gtest/moz.build|SOURCES += [\"TestStealthAudioOutputLatency.cpp\"] # STEALTH-HOOK(fingerprint/aud|b2e1c60be61c",
+   "folder": "fingerprint/media/key-systems",
+   "file": "dom/media/gtest/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/media/presentation-times|dom/media/gtest/moz.build|SOURCES += [\"TestStealthAudioContextValues.cpp\"] # STEALTH-HOOK(fingerprint/aud|0a9d6f7c4fb3",
    "folder": "fingerprint/media/presentation-times",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -4382,10 +4138,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|static bool IsFullscreenSupported(GtkWidget* aShell) {|5cde4092e83b",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {|ab437bca79f9",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 9,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|static bool IsFullscreenSupported(GtkWidget* aShell) {|5cde4092e83b",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 10,
    "churn": 0,
    "which": []
   },
@@ -4773,6 +4537,14 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp|void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {|3be156d54e5f",
+   "folder": "fingerprint/screen-window/screen",
+   "file": "gfx/thebes/SoftwareVsyncSource.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/screen-window/screen|widget/gtk/ScreenHelperGTK.cpp||e2b52cb1678e",
    "folder": "fingerprint/screen-window/screen",
    "file": "widget/gtk/ScreenHelperGTK.cpp",
@@ -4895,6 +4667,72 @@
    "hunk": 1,
    "churn": 0,
    "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/WebGLShader.cpp||f846c9f874d7",
+   "folder": "fingerprint/webgl/interpolator-noise",
+   "file": "dom/canvas/WebGLShader.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/WebGLShader.cpp|void WebGLShader::CompileShader() {|8a1468e29629",
+   "folder": "fingerprint/webgl/interpolator-noise",
+   "file": "dom/canvas/WebGLShader.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/WebGLShader.h|class WebGLShader final : public WebGLContextBoundObject {|02cdd6ba520a",
+   "folder": "fingerprint/webgl/interpolator-noise",
+   "file": "dom/canvas/WebGLShader.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgl/interpolator-noise|dom/canvas/gtest/moz.build|UNIFIED_SOURCES += [|f441b6f6c8f9",
+   "folder": "fingerprint/webgl/interpolator-noise",
+   "file": "dom/canvas/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "156"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgl/interpolator-noise|third_party/angle/src/compiler/translator/Compiler.cpp||d2edf44d226c",
+   "folder": "fingerprint/webgl/interpolator-noise",
+   "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
+   "hunk": 1,
+   "churn": 2,
+   "which": [
+    "154",
+    "156"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgl/interpolator-noise|third_party/angle/src/compiler/translator/Compiler.cpp|bool TCompiler::checkAndSimplifyAST(TIntermBlock *root,|75a0189d33a0",
+   "folder": "fingerprint/webgl/interpolator-noise",
+   "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
+   "hunk": 2,
+   "churn": 2,
+   "which": [
+    "154",
+    "156"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgl/interpolator-noise|third_party/angle/translator_gn/moz.build|UNIFIED_SOURCES += [|7feacaecced2",
+   "folder": "fingerprint/webgl/interpolator-noise",
+   "file": "third_party/angle/translator_gn/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
   },
   {
    "key": "H|fingerprint/webgl/multisample|dom/canvas/WebGLContextState.cpp||23f8de60f2c2",
@@ -5073,7 +4911,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp||7ffb4558cba1",
+   "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp||a9b908498fb9",
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/ClientWebGLContext.cpp",
    "hunk": 1,
@@ -5361,7 +5199,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/shader-language|dom/canvas/WebGLShader.h|class WebGLShader final : public WebGLContextBoundObject {|a5f75da6dea0",
+   "key": "H|fingerprint/webgl/shader-language|dom/canvas/WebGLShader.h|class WebGLShader final : public WebGLContextBoundObject {|7592f8cdf52c",
    "folder": "fingerprint/webgl/shader-language",
    "file": "dom/canvas/WebGLShader.h",
    "hunk": 2,
@@ -6882,7 +6720,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/dns/TRR.cpp|nsresult TRR::SendHTTPRequest() {|71da30b1de57",
+   "key": "H|network/doh|netwerk/dns/TRR.cpp|nsresult TRR::SendHTTPRequest() {|eee13b33bbee",
    "folder": "network/doh",
    "file": "netwerk/dns/TRR.cpp",
    "hunk": 3,
@@ -7153,6 +6991,24 @@
    ]
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/ConnectionEstablisher.cpp||562776001d20",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/ConnectionEstablisher.cpp|void ConnectionEstablisher::FinishInternal(nsresult aResult) {|f3e68829ae9c",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp||b4b300d5cea7",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
@@ -7179,7 +7035,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupConn(|6a2073673ea7",
+   "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupConn(|9dbacf9eeca9",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 4,
@@ -7235,6 +7091,18 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
    "hunk": 1,
+   "churn": 3,
+   "which": [
+    "152",
+    "153",
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(|8c52a91956be",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
+   "hunk": 2,
    "churn": 3,
    "which": [
     "152",
@@ -7356,7 +7224,18 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|9be15e795ddb",
+   "key": "H|network/doh|netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs|pub unsafe extern \"C\" fn happy_eyeballs_create(|f21467fb12b9",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs",
+   "hunk": 1,
+   "churn": 2,
+   "which": [
+    "153",
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|57bc9293c159",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/moz.build",
    "hunk": 1,
@@ -8009,20 +7888,10 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/base/nsUDPSocket.h||19ce87e98a1c",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/base/nsUDPSocket.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
    "key": "H|network/proxy-udp|netwerk/base/nsUDPSocket.h|class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {|d5d0c08d6d7a",
    "folder": "network/proxy-udp",
    "file": "netwerk/base/nsUDPSocket.h",
-   "hunk": 2,
+   "hunk": 1,
    "churn": 0,
    "which": []
   },
@@ -9212,7 +9081,7 @@
    "which": []
   },
   {
-   "key": "H|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|import { ServiceRequest } from \"resource://gre/modules/ServiceRequest.sys.mjs\";|532d3c644940",
+   "key": "H|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|import { ServiceRequest } from \"resource://gre/modules/ServiceRequest.sys.mjs\";|061d56df5ede",
    "folder": "stillborn/telemetry",
    "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
    "hunk": 1,
@@ -9278,7 +9147,7 @@
    "which": []
   },
   {
-   "key": "H|stillborn/updater|toolkit/mozapps/update/UpdateService.sys.mjs|import {|108ebf9d2462",
+   "key": "H|stillborn/updater|toolkit/mozapps/update/UpdateService.sys.mjs|import {|88b161074842",
    "folder": "stillborn/updater",
    "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
    "hunk": 1,
