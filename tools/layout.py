@@ -63,7 +63,7 @@ FEATURES = {
     "file-drive-url": "network/file-drive-url",
     "proxy-udp-egress": "network/proxy-udp",
     "system-proxy-default-off": "network/proxy",
-    "socks-credentials": "network/socks",
+    "socks-credentials": "network/proxy-udp",
     "doh-trr-context": "network/doh",
     "stealth-route": "network/route",
     "geolocation-no-host-provider": "fingerprint/geolocation/no-host-provider",

@@ -882,20 +882,6 @@
   "text": "auto principals = StealthTagPrincipals(iter.realm())->principals(); // STEALTH-HOOK(fingerprint/js-surface/stack-frames)"
  },
  {
-  "key": "C22|fingerprint/locale-time/accept-language|netwerk/protocol/http/nsHttpHandler.cpp|nsresult nsHttpHandler::AddStandardRequestHeaders(|fbe658264b6e",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/accept-language",
-  "file": "netwerk/protocol/http/nsHttpHandler.cpp",
-  "text": "acceptLanguage.Assign(StealthPrepareAcceptLanguages(aLanguageOverride.get())); // STEALTH-HOOK(fingerprint/locale-time/a"
- },
- {
-  "key": "C22|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|246ba030e59c",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/language",
-  "file": "docshell/base/BrowsingContext.cpp",
-  "text": "StealthAnnounceLanguageChange(this, aOldValue, languageOverride); // STEALTH-HOOK(fingerprint/locale-time/language)"
- },
- {
   "key": "C22|fingerprint/locale-time/language|dom/base/nsGlobalWindowInner.cpp|nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,|8736f219a93b",
   "rule": "C22",
   "folder": "fingerprint/locale-time/language",

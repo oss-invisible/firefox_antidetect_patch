@@ -116,12 +116,13 @@ Every hook is one line with the marker, in a form of the contract; the explanati
   carries the hooks of fingerprint/webrtc/declared-network, one line each, calling `nr_stealth_network.{h,cpp}` with the private fields (`my_addr_`, `stealth_own_port_`): the
   bind address, the port that is not available, the declared address kept, the attach and its test seam, the release of the own port, and the own-peer rewrite of the destination
   in `sendto` and of the source in `recvfrom` (pure additions; the bodies of those two functions are Mozilla's).
-- `netwerk/base/nsUDPSocket.{h,cpp}`: the include of `nsIProxyInfo.h`, the declaration of `SetSocksProxy` (a method of the class, not of the
-  `nsIUDPSocket` interface), the member `mSocksProxy` and the three hooks of
+- `netwerk/base/nsUDPSocket.{h,cpp}`: the include of `nsIProxyInfo.h`, the declaration of `SetSocksProxy` (the override of the method of `nsIUDPSocket`), the member `mSocksProxy` and the three hooks of
   `InitWithAddress` and `GetFileDescriptor`, calls into `nsSOCKSUDPIOLayer.h` with the field of the socket (`StealthSocksUdpLayerFailed` after the open, `StealthSocksUdpBorn` after the bind,
   `StealthSocksUdpHasNoHandle` after the assertion of `GetFileDescriptor`); `nsUDPSocket::SetSocksProxy` is defined in `netwerk/socket/StealthPcUdpProxy.cpp`; `StealthHttp3Socks.cpp` calls it on the socket
   `HttpConnectionUDP::Init` creates (outside a tunnel the socket of an HTTP/3 connection is the engine's own `nsUDPSocket`). `nsIProxyInfo.idl`: the flag `CARRIES_COHERENT_UDP`, a value of ours in a slot of Mozilla's numbered space (a declared exception: the Juggler reads it
   by name; the node test the_flag_of_the_coherent_udp_has_a_bit_of_its_own fails if another constant takes the bit).
+- `netwerk/base/nsIUDPSocket.idl`: the forward declaration of `nsIProxyInfo` and the `[noscript]` method `setSocksProxy`. It is a method of the interface because
+  `nsIUDPSocket` has a second implementer, `Http3ConnectUDPStream`, which answers `NS_ERROR_NOT_IMPLEMENTED`: the caller needs no cast to the class of the socket.
 - `netwerk/protocol/http/{AlternateServices,DnsAndConnectSocket,Http3Session,HttpBaseChannel,HttpConnectionUDP}.cpp`: the HTTP/3 gates, each a call into `StealthHttp3Socks.h` with
   Mozilla's expression as an argument (`StealthProxyAllowsHttp3`, `StealthHttp3ThroughSocks5`, `StealthSocksResolvesHost`, `StealthUseNsprForSocksUdp`,
   `StealthSocksProxyIsHttp3Capable`, each reading `StealthRoadCarriesHttp3` instead of the proxy type) or an anchor in `InitCommon` after the TRR block
@@ -152,8 +153,20 @@ Every hook is one line with the marker, in a form of the contract; the explanati
   three functions of the TCP socket and their friend), `netwerk/protocol/http/StealthHttp3Socks.{h,cpp}` (HTTP/3 through SOCKS5), `toolkit/xre/StealthIcePrefs.{h,cpp}` (the lock of the two ICE prefs `network.process.enabled` and
   `media.peerconnection.mtransport_process`).
 
+- `netwerk/test/gtest/stealth.build`, the list of the gtests of the engine's own network code (the SOCKS5 UDP layer and its pool, the DoH context, the session
+  resolver, the IPv6 literal rule and the others). One line of Mozilla's `netwerk/test/gtest/moz.build` includes it, so a new test of the network line adds a
+  line there and none in a file of Mozilla.
+
 ## Copies of Mozilla code
 
 - `STEALTH-MIRROR(webrtc-tcp-proxy-channel)`: `StealthNewChannelOfLoadInfo` (netwerk/ipc/StealthDocumentChannel.cpp) makes the channel
   as `WebrtcTCPSocket::OpenWithHttpProxy` does (load info from the arguments, the same security flags and content policy type). It cannot be
   Mozilla's function: that one builds the channel of a TURN server and opens a CONNECT, this one makes a channel for a lookup.
+
+## Shape
+
+chosen: hooks=70 files=32 removed=12 conflicts=0; keep setSocksProxy out of nsIUDPSocket.idl and cast to nsUDPSocket in our code: hooks=68 files=31 removed=12 conflicts=0; why the cast is not safe by type, so the interface method is what guarantees that the object receiving the proxy has it.
+
+The other shape drops the two lines of netwerk/base/nsIUDPSocket.idl and declares the method on nsUDPSocket only. nsIUDPSocket has a
+second implementation in Firefox, Http3ConnectUDPStream (netwerk/protocol/http/Http3ConnectUDPStream.h), and HttpConnectionUDP::InitCommon
+holds the socket as nsIUDPSocket: a static_cast to nsUDPSocket is right only while no caller reaches it with the tunnel stream.

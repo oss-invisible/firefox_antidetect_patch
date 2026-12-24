@@ -2621,7 +2621,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp|nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,|8b9b5528290f",
+   "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp|nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,|a810bdccb9ad",
    "folder": "fingerprint/locale-time/accept-language",
    "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
    "hunk": 2,
@@ -2629,23 +2629,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/nsHttpHandler.cpp||3596563f994a",
-   "folder": "fingerprint/locale-time/accept-language",
-   "file": "netwerk/protocol/http/nsHttpHandler.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/nsHttpHandler.cpp|nsresult nsHttpHandler::AddStandardRequestHeaders(|e4e6312a3b5e",
-   "folder": "fingerprint/locale-time/accept-language",
-   "file": "netwerk/protocol/http/nsHttpHandler.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|68ca9a58e26f",
+   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|488c667929e4",
    "folder": "fingerprint/locale-time/language",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 1,

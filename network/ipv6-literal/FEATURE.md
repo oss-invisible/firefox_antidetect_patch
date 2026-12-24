@@ -89,7 +89,7 @@ The rule of the family of an address is written once, in `netwerk/base/StealthEx
   `if (StealthUdpRefusedActivate(mConnInfo, !!mHttp3Session, mErrorBeforeConnect, trans)) return NS_OK;` as the first statement of `Activate`. `InitCommon`
   is the one function both entries run, and this file holds the one `nsIUDPSocket` of `netwerk/protocol` (the node test asserts both).
 - Hooks of this feature in files another folder owns (a file has one owner): `netwerk/base/moz.build` (one line, `UNIFIED_SOURCES += ["StealthExitFamily.cpp",
-  "StealthIPv6Literal.cpp"]`, after the list of Mozilla's sources) and `netwerk/test/gtest/moz.build` (network/socks). Their lines are tagged
+  "StealthIPv6Literal.cpp"]`, after the list of Mozilla's sources) and `netwerk/test/gtest/moz.build` (network/proxy-udp). Their lines are tagged
   `STEALTH-HOOK(network/ipv6-literal)`.
 
 ## Our own files

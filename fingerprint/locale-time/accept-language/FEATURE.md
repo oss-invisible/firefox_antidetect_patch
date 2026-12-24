@@ -12,7 +12,7 @@ The `Accept-Language` of a request whose BrowsingContext has a `languageOverride
 
 The override is a language LIST, not one tag (`navigator.languages` is split from it). Sent as it is it would go out raw, with spaces and no
 q-values, while requests without a BrowsingContext send the prepared form: two headers in one session, and only the second is what Firefox
-sends. The override goes through Mozilla's `PrepareAcceptLanguages`, the function `intl.accept_languages` goes through, so a list sends what
+sends. The override goes through `rust_prepare_accept_languages`, the function `intl.accept_languages` goes through, so a list sends what
 Firefox sends for it. An override that prepares to nothing sets no header.
 
 The request of a service worker or of a shared worker, the script of a service worker and the request a closing page leaves behind have no
@@ -22,18 +22,23 @@ principal, keep Mozilla's value; a null principal is read as a web one.
 
 ## Hooks in Mozilla files
 
-- `netwerk/protocol/http/nsHttpHandler.cpp`: an include, and in `AddStandardRequestHeaders` the expression
-  `StealthPrepareAcceptLanguages(aLanguageOverride.get())` in Mozilla's override branch, so the header keeps its place on the wire. The wire
-  e2e goes red without it.
-- `netwerk/protocol/http/HttpBaseChannel.cpp`: an include, and in `Init` `StealthLanguageOfALoadWithNoContext(mLoadInfo, EmptyCString())` in
-  the branch with no BrowsingContext. The gtests and the wire e2e go red without it.
+- `netwerk/protocol/http/HttpBaseChannel.cpp`: an include, and in `Init` the argument of Mozilla's `AddStandardRequestHeaders`,
+  `StealthAcceptLanguageOfALoad(!!browsingContext, mLoadInfo, languageOverride)`: the value every request's header is made of, so
+  `nsHttpHandler` is as Mozilla wrote it and the header keeps its place on the wire. The gtests and the wire e2e go red without it.
 - `netwerk/test/gtest/stealth.build`: the gtest.
 
 ## Our own files
 
-- `netwerk/protocol/http/StealthAcceptLanguage.h` (the preparation; it declares Mozilla's static function for its one includer,
-  `nsHttpHandler.cpp`, and a change of that function's signature stops the build)
-- `netwerk/protocol/http/StealthLoadLanguage.h` (the request with no BrowsingContext)
+- `netwerk/protocol/http/StealthLoadLanguage.h` (the request with no BrowsingContext, and the preparation: it calls
+  `rust_prepare_accept_languages`, the function Mozilla's `PrepareAcceptLanguages` calls)
 - `netwerk/test/gtest/TestStealthAcceptLanguageOfALoadWithNoContext.cpp`
 
 No copy of Mozilla code.
+
+## Shape
+
+chosen: hooks=2 files=1 removed=1 conflicts=0; wrap the language preparation in nsHttpHandler.cpp and the argument in HttpBaseChannel.cpp: hooks=4 files=2 removed=2 conflicts=0; why the header's language is an argument that HttpBaseChannel::Init passes to nsHttpHandler::AddStandardRequestHeaders, so one hook on that argument is enough.
+
+The other shape also edits netwerk/protocol/http/nsHttpHandler.cpp (an include and a wrap inside nsHttpHandler::AddStandardRequestHeaders)
+and keeps a copy of its PrepareAcceptLanguages. Preparing the list in our function calls rust_prepare_accept_languages, the call Firefox's
+own function makes, and nsHttpHandler.cpp stays as Mozilla ships it.
