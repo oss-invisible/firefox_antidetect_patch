@@ -584,7 +584,7 @@
   ],
   "defect": "our units read nICEr's nr_stun_client_ctx without the USE_ICE and USE_TURN that nicer.gyp builds the library with, so StealthExitStun.cpp read results.stun_binding_response.mapped_addr at another offset: the STUN binding of the exit answered and the command still said false, the exit's IPv6 never reached the deposit, and a declared IPv6 gave a page one host candidate instead of two (candidate 49061443448: the wrapper e2e test_a_declared_ipv6_gives_two_host_names_ranked_127_and_126 red)",
   "fix": "oss-invisible/firefox_antidetect_patch@242903a39cbbf6510f3f12ab6eadebdb1f5087ea",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51530027852",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49077392592",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13",
@@ -1035,24 +1035,6 @@
   "added": "2026-12-19",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
   "red_kind": "test-on-base"
- },
- {
-  "test": "tree:tests/test_a_page_loads_behind_a_proxy_that_takes_the_name_when_the_lookup_of_the_name_gets_no_answer_e2e.py::test_behind_a_socks5_proxy_that_takes_the_name_the_page_loads_when_the_lookup_of_the_name_gets_no_answer",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "on a road that sends the name to the proxy, a lookup of the browser's own DNS that got no answer closed the transaction (UNKNOWN_HOST) instead of letting the name go to the proxy",
-  "fix": "oss-invisible/firefox_antidetect_patch@6170404b5e3201942649173e0c610fd0269ce574",
-  "pr": "oss-invisible/firefox_antidetect_patch#138",
-  "added": "2026-12-19",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
-  "red_kind": "test-on-base",
-  "replaced": {
-   "old": "gtest:StealthConnectTarget.ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName",
-   "why": "the gtest was replaced in 9c81e217d0 by ASpeculativeConnectionIsNotHeldBesideATransactionOnARoadThatSendsTheNameAndTheTransactionIsResumed, which has a row of its own for its own defect: on a road that sends the name a speculative connection is no longer held, so nothing is left to drop. The defect of this row, a lookup with no answer that closed the transaction, goes to the test that reads it from a page, the wrapper's e2e behind the SOCKS5 proxy that takes the name: with the defect the page does not load",
-   "pr": "oss-invisible/firefox_antidetect_patch#156"
-  }
  },
  {
   "test": "gtest:StealthConnectTarget.TheAttemptAFailedLookupUnblocksPassesOnceAndTheNextOneLooksTheOriginUp",
@@ -2255,31 +2237,5 @@
   "error": "ld.lld: error: undefined symbol: ff_cbrt_dbl_tableinit",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-24"
- },
- {
-  "test": "gtest:StealthDeclaredNetwork.ARefusedIPv6PeerLeavesNothingOfTheAttempt",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "behind a SOCKS5 proxy whose exit has no IPv6, the refusal of an HTTP/3 peer inside Start() left the establisher holding its callback, so the connection attempt kept the establisher and the transaction alive until the browser ended",
-  "fix": "oss-invisible/firefox_antidetect_patch@9b5544dc918d20ab7f9228b60f0540c4c31a0b35",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51431255117",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
-  "added": "2026-12-23"
- },
- {
-  "test": "gtest:StealthDeclaredNetwork.AnAttemptAbandonedBeforeTheRefusalArrivesIsFreed",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "the refusal of an HTTP/3 peer was delivered inside Start(), and an attempt abandoned around it was never freed",
-  "fix": "oss-invisible/firefox_antidetect_patch@9b5544dc918d20ab7f9228b60f0540c4c31a0b35",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51431255117",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#0",
-  "added": "2026-12-23"
  }
 ]
