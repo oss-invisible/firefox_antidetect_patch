@@ -2,7 +2,7 @@
 
 Category: other, spoof
 Prefs: none
-Test: gtest StealthPcProxyConfig.*, StealthTcpProxyRoad.*, StealthPcUdpProxyKinds.*, StealthUdpProxyBirth.*, StealthNrSocketBirth.* (dom/media/webrtc/transport/test/gtest), StealthSessionUdpProxy.* (netwerk/test/gtest/TestStealthSocksCredentials.cpp); TestStealthLookupLoadInfo.* (netwerk/test/gtest/TestStealthLookupLoadInfo.cpp, the socket process and the parent replayed in the order of sending, with the control: a constructor without its message has no load info), and TestStealthTRRContext.* (network/doh) for the message of the origin attributes; StealthHttp3Socks.*, StealthNsProxyInfoKinds.*, StealthSocksUdpLayer.* (netwerk/test/gtest/TestStealthHttp3Socks.cpp, the HTTP/3 truth tables and the layer of an HTTP/3 socket, each with its control); the node tests the_udp_of_a_socks5_proxy_is_a_flag_of_its_proxy_info, the_flag_of_the_coherent_udp_has_a_bit_of_its_own, a_peer_connection_of_a_torn_down_window_keeps_its_proxy_config, a_tcp_socket_of_a_peer_connection_is_refused_when_its_proxy_lookup_fails, the_ice_name_is_resolved_in_the_context_of_the_peer_connection (the last three assert the only entry; the second of them also asserts that the channel the swap drops is never opened and that both lookups swap through one function); modules/libpref/test/test_stealth_ice_prefs_locked.py (the only call of the lock); the e2e of invisible_playwright (srflx through the relay, proxy without UDP, TURN over TCP per context, two contexts, HTTP/3); StealthPcUdpRoadDeclared.* (dom/media/webrtc/transport/test/gtest/TestStealthPcUdpRoadDeclared.cpp: the kind of the road is known at the birth of the PeerConnection and equals the kind the lookup makes of the same nsIProxyInfo, in every case, each with its control on the old code, where it is Resolving; the fallback stays Resolving until the lookup answers and its gather waits for the event; the two keys of the exit deposit are one); node `juggler/tests/the_udp_road_is_declared_where_juggler_decides_it.test.mjs` (the road is declared with the nsIProxyInfo the filter gives a channel to stun.invalid, bypass judged on that name, for the launch and for every context, and the commands answer after the delivery)
+Test: gtest StealthPcProxyConfig.*, StealthTcpProxyRoad.*, StealthPcUdpProxyKinds.*, StealthUdpProxyBirth.*, StealthNrSocketBirth.* (dom/media/webrtc/transport/test/gtest), StealthSessionUdpProxy.* (netwerk/test/gtest/TestStealthSocksCredentials.cpp); TestStealthLookupLoadInfo.* (netwerk/test/gtest/TestStealthLookupLoadInfo.cpp, the socket process and the parent replayed in the order of sending, with the control: a constructor without its message has no load info), and TestStealthTRRContext.* (network/doh) for the message of the origin attributes; StealthHttp3Socks.*, StealthNsProxyInfoKinds.*, StealthSocksUdpLayer.* (netwerk/test/gtest/TestStealthHttp3Socks.cpp, the HTTP/3 truth tables and the layer of an HTTP/3 socket, each with its control); the node tests the_udp_of_a_socks5_proxy_is_a_flag_of_its_proxy_info, the_flag_of_the_coherent_udp_has_a_bit_of_its_own, a_peer_connection_of_a_torn_down_window_keeps_its_proxy_config, a_tcp_socket_of_a_peer_connection_is_refused_when_its_proxy_lookup_fails, the_ice_name_is_resolved_in_the_context_of_the_peer_connection (the last three assert the only entry; the second of them also asserts that the channel the swap drops is never opened and that both lookups swap through one function); modules/libpref/test/test_stealth_ice_prefs_locked.py (the only call of the lock); the e2e of invisible_playwright (srflx through the relay, proxy without UDP, TURN over TCP per context, two contexts, HTTP/3); StealthPcUdpRoadDeclared.* (dom/media/webrtc/transport/test/gtest/TestStealthPcUdpRoadDeclared.cpp: the kind of the road is known at the birth of the PeerConnection and equals the kind the lookup makes of the same nsIProxyInfo, in every case, each with its control on the old code, where it is Resolving; the fallback stays Resolving until the lookup answers and its gather waits for the event); node `juggler/tests/the_udp_road_is_declared_where_juggler_decides_it.test.mjs` (the road is declared with the nsIProxyInfo the filter gives a channel to stun.invalid, bypass judged on that name, for the launch and for every context, and the commands answer after the delivery)
 
 ## What it does
 
@@ -39,7 +39,7 @@ config has plain sockets and a resolver in the default context. `StealthProxyCon
 and otherwise builds it from the principal of the window; when that cannot be done the proxy is forced.
 
 The UDP is decided where a socket is born. `NrSocket::create` (ICE sockets) and `nsUDPSocket::InitWithAddress` (HTTP/3,
-`setSocksProxy`) push the SOCKS UDP layer (netwerk/socket/nsSOCKSUDPIOLayer) when the proxy is SOCKS5. The layer returns at
+`nsUDPSocket::SetSocksProxy`) push the SOCKS UDP layer (netwerk/socket/nsSOCKSUDPIOLayer) when the proxy is SOCKS5. The layer returns at
 once: the association (resolve, connect, greeting, auth, UDP ASSOCIATE) is made afterwards on the socket thread, the first
 datagrams are held (16 at most) and sent when it is ready, so a candidate is not late. The layer is pushed before the bind (an
 AF_INET6 socket is made dual-stack, which a bound one cannot be) and the socket takes its road, an association of the pool
@@ -79,11 +79,10 @@ the record that applies to `stun.invalid` (its bypass list judged on that name, 
 filter gives a channel (`newProxyInfoFor`), or no record, which is no proxy while `network.proxy.type` is the engine's own 0. The parent
 makes the kind of it with the same `PcUdpProxy::KindFor` and hands it to the process that makes the ICE sockets (the message
 `PSocketProcess::StealthDeclareUdpRoad`, or a table of the parent when the parent makes them); the command answers after the delivery, in
-one `Promise.all` with the observation of the exit. A PeerConnection born after it takes the entry of its context, else the entry of the
-launch (`StealthPcUdpProxyLookup`), so its kind is never Resolving and the key of the exit deposit it reads comes from the same source as
-the key the observation wrote. The promise of the delivery has the last resort the observation of the exit already has, the end of
-nICEr's STUN client (`StealthExitStunLimitMs`), for a socket process that never answers; a refused message resolves it at once, and the
-two waits stand in the same `Promise.all` of the command, so it adds no wait.
+one `Promise.all` with the confirmation of the DoH of the road. A PeerConnection born after it takes the entry of its context, else the entry of the
+launch (`StealthPcUdpProxyLookup`), so its kind is never Resolving. The promise of the delivery has a last resort for a socket process that never
+answers, `kStealthPcUdpRoadLastResortMs` (the time nICEr's STUN client takes, with its default schedule, to give up on a silent server); a
+refused message resolves it at once.
 
 The fallback: a road whose proxy does not come as a record (no record while `network.proxy.type` is not 0: the system's settings, a PAC,
 a manual list, WPAD), or a socket process born after the declarations (it crashed), has no entry. Its PeerConnection asks the lookup above
@@ -117,22 +116,21 @@ Every hook is one line with the marker, in a form of the contract; the explanati
   carries the hooks of fingerprint/webrtc/declared-network, one line each, calling `nr_stealth_network.{h,cpp}` with the private fields (`my_addr_`, `stealth_own_port_`): the
   bind address, the port that is not available, the declared address kept, the attach and its test seam, the release of the own port, and the own-peer rewrite of the destination
   in `sendto` and of the source in `recvfrom` (pure additions; the bodies of those two functions are Mozilla's).
-- `netwerk/base/nsIUDPSocket.idl`: the forward declaration and `setSocksProxy`, one line each. `nsUDPSocket.{h,cpp}`: the member `mSocksProxy` and the three hooks of
+- `netwerk/base/nsUDPSocket.{h,cpp}`: the include of `nsIProxyInfo.h`, the declaration of `SetSocksProxy` (a method of the class, not of the
+  `nsIUDPSocket` interface), the member `mSocksProxy` and the three hooks of
   `InitWithAddress` and `GetFileDescriptor`, calls into `nsSOCKSUDPIOLayer.h` with the field of the socket (`StealthSocksUdpLayerFailed` after the open, `StealthSocksUdpBorn` after the bind,
-  `StealthSocksUdpHasNoHandle` after the assertion of `GetFileDescriptor`); `nsUDPSocket::SetSocksProxy` is defined in `netwerk/socket/StealthPcUdpProxy.cpp`. `nsProxyInfo.h`: the declaration of `IsSOCKS5`, defined in
-  the same file of ours. `nsIProxyInfo.idl`: the flag `CARRIES_COHERENT_UDP`, a value of ours in a slot of Mozilla's numbered space (a declared exception: the Juggler reads it
+  `StealthSocksUdpHasNoHandle` after the assertion of `GetFileDescriptor`); `nsUDPSocket::SetSocksProxy` is defined in `netwerk/socket/StealthPcUdpProxy.cpp`; `StealthHttp3Socks.cpp` calls it on the socket
+  `HttpConnectionUDP::Init` creates (outside a tunnel the socket of an HTTP/3 connection is the engine's own `nsUDPSocket`). `nsIProxyInfo.idl`: the flag `CARRIES_COHERENT_UDP`, a value of ours in a slot of Mozilla's numbered space (a declared exception: the Juggler reads it
   by name; the node test the_flag_of_the_coherent_udp_has_a_bit_of_its_own fails if another constant takes the bit).
 - `netwerk/protocol/http/{AlternateServices,DnsAndConnectSocket,Http3Session,HttpBaseChannel,HttpConnectionUDP}.cpp`: the HTTP/3 gates, each a call into `StealthHttp3Socks.h` with
   Mozilla's expression as an argument (`StealthProxyAllowsHttp3`, `StealthHttp3ThroughSocks5`, `StealthSocksResolvesHost`, `StealthUseNsprForSocksUdp`,
   `StealthSocksProxyIsHttp3Capable`, each reading `StealthRoadCarriesHttp3` instead of the proxy type) or an anchor in `InitCommon` after the TRR block
   (`StealthSocksProxyOfUdpSocketFailed`). The two places where Mozilla decides HTTP/3 for the DoH server read the same predicate:
   `TRRServiceBase::CreateConnInfoHelper` (`http3Allowed`, netwerk/dns/TRRServiceBase.cpp) and `TRRServiceChannel::SetupTransaction`
-  (`NS_HTTP_DISALLOW_HTTP3`, through `StealthRoadBlocksHttp3`, its negation). `Http3ConnectUDPStream::SetSocksProxy` (not implemented: the
-  CONNECT-UDP stream has its own proxy) is defined in `StealthHttp3Socks.cpp`; the file is Mozilla's.
-- `netwerk/socket/nsSOCKSIOLayer.cpp`: one call that warms the pool (`nsSOCKSUDPIOLayerWarm`: it could go to the top of the function, but it stays where it is, because it is one
-  line with a condition); the include block of ours; and the rewritten connect of the IPv6-literal gate (marker network/ipv6-literal, a declared exception).
+  (`NS_HTTP_DISALLOW_HTTP3`, through `StealthRoadBlocksHttp3`, its negation).
+- `netwerk/socket/nsSOCKSIOLayer.cpp`: one call that warms the pool (`nsSOCKSUDPIOLayerWarm`, which judges the version and the flag of the proxy itself); and the include block of ours.
 - `netwerk/ipc/PSocketProcess.ipdl`, `SocketProcessChild.h`: the message `StealthWarmSocksUdp` and its receiver (defined in `netwerk/socket/nsSOCKSUDPIOLayer.cpp`);
-  `SocketProcessChild.cpp` is Mozilla's. Next to them stands the message `StealthObserveExit` (fingerprint/webrtc/declared-network) and its receiver, also defined in `netwerk/socket/nsSOCKSUDPIOLayer.cpp`.
+  `SocketProcessChild.cpp` is Mozilla's.
 - The load info of the lookup (and, tagged network/doh, the origin attributes of a DoH request) goes with the lookup in two messages of ours, with no parameter in a Mozilla signature
   and no Mozilla line rewritten. `PSocketProcess.ipdl`: `StealthProxyLookupLoadInfo` (this folder) and `StealthProxyLookupOrigin` (network/doh), parent-bound, declared after
   `PProxyConfigLookup`; one message per folder, so that each marker names its owner. `ProxyConfigLookup.cpp`: `StealthEnterLookupLoadInfo();` as the first statement of `Create`
@@ -147,10 +145,15 @@ Every hook is one line with the marker, in a form of the contract; the explanati
 
 ## Our own files
 
-- `netwerk/socket/nsSOCKSUDPIOLayer.{h,cpp}` (the layer, its pool, and the three functions of the HTTP/3 socket; `StealthSocksUdpPoolKey`, the identity of the pool of a SOCKS5 proxy as one string of its host, port, user and
-  password, in memory only and never logged, made by the one function that makes the key of the pool, which is also the key of the exit of a relay in the engine's deposit of observed IPv6 addresses; and `SocketProcessChild::RecvStealthObserveExit`,
-  the receiver of the message of fingerprint/webrtc/declared-network, which runs the first observation of an exit in the process where the ICE contexts of the PeerConnections live), `netwerk/socket/StealthPcUdpProxy.{h,cpp}` (the proxy of a
-  PeerConnection, `nsProxyInfo::IsSOCKS5`, `nsUDPSocket::SetSocksProxy`, the lookup of `NrSocketProxyConfig`), `netwerk/ipc/StealthDocumentChannel.{h,cpp}` (the channel of a
+- `netwerk/socket/nsSOCKSUDPIOLayer.{h,cpp}` (the layer, its pool, and the three functions of the HTTP/3 socket; the identity of the pool of a SOCKS5 proxy is the struct
+  `PcUdpSocks5Info` itself, host, port, user and password, in memory only and never logged), `netwerk/socket/StealthPcUdpProxy.{h,cpp}` (the proxy of a
+  PeerConnection, that struct, `StealthIsSocks5`, `nsUDPSocket::SetSocksProxy`, the lookup of `NrSocketProxyConfig`), `netwerk/ipc/StealthDocumentChannel.{h,cpp}` (the channel of a
   document's load info), `dom/media/webrtc/transport/nr_stealth_proxy_udp.h` (the rule at the birth of a socket), `dom/media/webrtc/transport/ipc/StealthWebrtcTcpSocket.h` (the
   three functions of the TCP socket and their friend), `netwerk/protocol/http/StealthHttp3Socks.{h,cpp}` (HTTP/3 through SOCKS5), `toolkit/xre/StealthIcePrefs.{h,cpp}` (the lock of the two ICE prefs `network.process.enabled` and
   `media.peerconnection.mtransport_process`).
+
+## Copies of Mozilla code
+
+- `STEALTH-MIRROR(webrtc-tcp-proxy-channel)`: `StealthNewChannelOfLoadInfo` (netwerk/ipc/StealthDocumentChannel.cpp) makes the channel
+  as `WebrtcTCPSocket::OpenWithHttpProxy` does (load info from the arguments, the same security flags and content policy type). It cannot be
+  Mozilla's function: that one builds the channel of a TURN server and opens a CONNECT, this one makes a channel for a lookup.

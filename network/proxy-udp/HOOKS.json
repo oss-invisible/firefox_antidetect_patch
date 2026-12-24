@@ -252,7 +252,8 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"nsIProxyInfo.h\"  // STEALTH-HOOK(network/proxy-udp)",
-  "test": ""
+  "test": "gtest:StealthSessionUdpProxy.AnHttp3SocketGoesByTheSocks5ProxyOfItsConnection",
+  "why": "registration of the header of the member's parameter; without it the gtest and the product do not compile"
  },
  {
   "file": "netwerk/base/nsUDPSocket.h",
@@ -260,7 +261,8 @@
   "kind": "add",
   "form": "member",
   "line": "  nsresult SetSocksProxy(nsIProxyInfo* aProxyInfo);  // STEALTH-HOOK(network/proxy-udp)",
-  "test": ""
+  "test": "gtest:StealthSessionUdpProxy.AnHttp3SocketGoesByTheSocks5ProxyOfItsConnection",
+  "why": "the SOCKS5 proxy of the socket is a member of the class, not of the nsIUDPSocket interface"
  },
  {
   "file": "netwerk/base/nsUDPSocket.h",

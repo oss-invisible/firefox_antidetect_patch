@@ -577,7 +577,7 @@
   "added": "2026-12-13"
  },
  {
-  "test": "gtest:StealthDeclaredNetwork.AnAnswerToTheFirstRequestIsInTimeAndTheCommandAnswersTrue",
+  "test": "tools/tests/test_prebuild_check_15_nicer.py::test_check_15_is_a_default_check",
   "os": [
    "linux",
    "windows"
@@ -587,7 +587,12 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49077392592",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
-  "added": "2026-12-13"
+  "added": "2026-12-13",
+  "replaced": {
+   "old": "gtest:StealthDeclaredNetwork.AnAnswerToTheFirstRequestIsInTimeAndTheCommandAnswersTrue",
+   "why": "the STUN request it protected is gone with StealthExitStun; the defect (nICEr headers without its definitions) stays held by prebuild check 15",
+   "pr": "oss-invisible/firefox_antidetect_patch#<PR>"
+  }
  },
  {
   "test": "node:juggler/tests/a_response_chunk_goes_to_the_tee_as_the_channel_gave_it.test.mjs",
@@ -1208,7 +1213,7 @@
   "added": "2026-12-20"
  },
  {
-  "test": "gtest:StealthExitReflex.AnExitThatCarriesNoUDPHasTheHostIPv6AddressItsRoadCarriesWithNoObservation",
+  "test": "gtest:StealthExitReflex.AnExitThatCarriesNoUDPHasTheHostIPv6AddressItsRoadCarries",
   "os": [
    "linux",
    "windows"
@@ -1218,7 +1223,12 @@
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50551805517",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#140",
-  "added": "2026-12-20"
+  "added": "2026-12-20",
+  "replaced": {
+   "old": "gtest:StealthExitReflex.AnExitThatCarriesNoUDPHasTheHostIPv6AddressItsRoadCarriesWithNoObservation",
+   "why": "renamed: there is no observation any more",
+   "pr": "oss-invisible/firefox_antidetect_patch#<PR>"
+  }
  },
  {
   "test": "node:juggler/tests/an_http_proxy_tunnels_plain_http_only_where_the_road_accepts_port_80.test.mjs",
