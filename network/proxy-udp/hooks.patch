@@ -279,19 +279,18 @@ index f052d8afa22e136bb85ce10d02de6c732dd26cc8..4ad868a3b76f46c41bc0d624c82de118
  }
  
 diff --git a/netwerk/base/nsUDPSocket.h b/netwerk/base/nsUDPSocket.h
-index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..f4bd8c57d4de939a36db4fff5b2c292d3235c0ca 100644
+index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..10942a195c80f554afef2501e107e0b2c03b5718 100644
 --- a/netwerk/base/nsUDPSocket.h
 +++ b/netwerk/base/nsUDPSocket.h
-@@ -14,6 +14,8 @@
+@@ -14,6 +14,7 @@
  #include "nsIUDPSocket.h"
  #include "nsSocketTransportService2.h"
  
 +#include "nsIProxyInfo.h"  // STEALTH-HOOK(network/proxy-udp)
-+
  //-----------------------------------------------------------------------------
  
  namespace mozilla {
-@@ -80,6 +82,7 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
+@@ -80,6 +81,7 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
    RefPtr<nsSocketTransportService> mSts;
  
    uint64_t mByteReadCount{0};
