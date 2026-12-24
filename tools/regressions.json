@@ -2351,5 +2351,27 @@
   "fix": "oss-invisible/firefox_antidetect_patch@deff081b657bb3e89d59cce097f6f3e8f394d4f9",
   "pr": "oss-invisible/firefox_antidetect_patch#160",
   "added": "2026-12-24"
+ },
+ {
+  "test": "node:juggler/tests/a_key_is_sent_in_a_task_of_its_own.test.mjs#keydown, keyup and an inserted text reach the processor in a task, in the order of the commands",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in the engine's JavaScript and the same on both systems",
+  "defect": "a key sent by the client was processed without a task of its own, so a microtask of the first listener had not run when the second listener ran and preventDefault() asked in a microtask did not stop the key, unlike a key typed on the retail browser",
+  "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
+  "added": "2026-12-24"
+ },
+ {
+  "test": "node:juggler/tests/a_key_is_sent_in_a_task_of_its_own.test.mjs#the page is read in the task: a document replaced before it runs is not the one that hears the key",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in the engine's JavaScript and the same on both systems",
+  "defect": "a key sent by the client was processed without a task of its own, so a microtask of the first listener had not run when the second listener ran and preventDefault() asked in a microtask did not stop the key, unlike a key typed on the retail browser",
+  "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
+  "added": "2026-12-24"
  }
 ]
