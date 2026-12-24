@@ -11,6 +11,6 @@
 
 **Why.** The other checks prove that a hook has a legal form and a test; none asks whether another shape would have no hook, or a quieter one. A debt of shape is paid at every port.
 
-**Enforced by.** The judge of the diff reads the answers. `check` covers parts of them (the forms, `copies.py`, C18, C22, `port-dry`); the comparison of shapes is read by a person.
+**Enforced by.** The judge of the diff reads the answers. The checks cover parts of them: the forms, C18, C22 and `port-dry` ([hook-02](hook-02-shape-and-contract.md), [port-07](port-07-quiet-anchors.md), [hook-04](hook-04-one-test-per-hook.md), [port-09](port-09-the-next-port-runs-dry.md)); copies by their comments and on the code, prebuild check 19 ([mirror-01](mirror-01-copied-mozilla-glue.md)); a node test that only reads ([hook-04](hook-04-one-test-per-hook.md)); what can go, as code nothing runs ([repo-08](repo-08-no-unread-file-no-outside-reference.md)) and a folder that does not say what switches it on ([series-02](series-02-every-folder-states-its-relation-to-mozilla.md)). The comparison of shapes is read by a person.
 
 **Files.** `<folder>/HOOKS.json`, `<folder>/FEATURE.md`, `tools/next-tag.json`, `tools/churn.json`, [STRUCTURE.md](../STRUCTURE.md).
