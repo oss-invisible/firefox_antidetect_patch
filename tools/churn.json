@@ -2482,7 +2482,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/js-surface/debugger|js/src/debugger/Debugger.cpp|bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {|570fb078659d",
+   "key": "H|fingerprint/js-surface/debugger|js/src/debugger/Debugger.cpp|bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {|dd439e3566d1",
    "folder": "fingerprint/js-surface/debugger",
    "file": "js/src/debugger/Debugger.cpp",
    "hunk": 2,
@@ -2490,26 +2490,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/js-surface/debugger|js/src/debugger/Debugger.cpp|void Debugger::removeDebuggeeGlobal(JS::GCContext* gcx, GlobalObject* global,|2c1a3cdee72f",
+   "key": "H|fingerprint/js-surface/debugger|js/src/debugger/Debugger.cpp|void Debugger::removeDebuggeeGlobal(JS::GCContext* gcx, GlobalObject* global,|0528cb7993f4",
    "folder": "fingerprint/js-surface/debugger",
    "file": "js/src/debugger/Debugger.cpp",
    "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/js-surface/debugger|js/src/debugger/Debugger.h|class Debugger : private mozilla::LinkedListElement<Debugger> {|452372157455",
-   "folder": "fingerprint/js-surface/debugger",
-   "file": "js/src/debugger/Debugger.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/js-surface/eval-name|js/src/debugger/Frame.cpp|static bool EvaluateInEnv(|0336cab12b4d",
-   "folder": "fingerprint/js-surface/eval-name",
-   "file": "js/src/debugger/Frame.cpp",
-   "hunk": 1,
    "churn": 0,
    "which": []
   },
@@ -2589,14 +2573,6 @@
    "key": "H|fingerprint/js-surface/stack-frames|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|38dc00080f01",
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "dom/base/test/gtest/moz.build",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/js-surface/stack-frames|js/src/gc/GC.cpp|void GCRuntime::queueBuffersForFreeAfterMinorGC(|1beecc49d405",
-   "folder": "fingerprint/js-surface/stack-frames",
-   "file": "js/src/gc/GC.cpp",
    "hunk": 1,
    "churn": 0,
    "which": []

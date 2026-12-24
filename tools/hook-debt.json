@@ -819,13 +819,6 @@
   "text": "if (Services.prefs.getBoolPref(\"zoom.stealth.debugger.force_detach\", false)) return; // STEALTH-HOOK(fingerprint/js-surf"
  },
  {
-  "key": "C22|fingerprint/js-surface/eval-name|js/src/debugger/Frame.cpp|static bool EvaluateInEnv(|4f5006fa3d7c",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/eval-name",
-  "file": "js/src/debugger/Frame.cpp",
-  "text": "evalOptions.filename() ? evalOptions.filename() : \"eval code\"; // STEALTH-HOOK(fingerprint/js-surface/eval-name)"
- },
- {
   "key": "C22|fingerprint/js-surface/gzip-os-code|third_party/rust/zlib-rs/src/c_api.rs|impl gz_header {|5b6858fb0f12",
   "rule": "C22",
   "folder": "fingerprint/js-surface/gzip-os-code",

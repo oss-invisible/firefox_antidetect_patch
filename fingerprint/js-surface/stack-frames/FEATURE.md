@@ -26,7 +26,6 @@ Port note: the two renamed calls stay where Mozilla's walk takes the first and t
 `js/src/vm`, the stack principal:
 
 - `Realm.h`: `#include "vm/StealthStackPrincipal.h"` and the member `StealthStackPrincipal mStealthStack;` after `setPrincipals`. Test: `APageFunctionTheWorldCallsReadsOnlyThePagesFramesInTheStack`.
-- `gc/GC.cpp`: `StealthDropStackPrincipal(mStealthStack, gcx);` first in `Realm::destroy`. Its absence only leaks a reference, which no page reads; no test covers it.
 - `ErrorObject.cpp`, `ErrorObject::getStack_impl`: the realm of `->principals()` is `StealthObserverPrincipals(cx, <realm>)`. Test: `AnErrorTheWorldThrowsCarriesTheWorldsFrameForTheWorldAndNotForThePage`.
 - `FrameIter.cpp`: `#include "vm/StealthStackObserver.h"`, and `principalsSubsumeFrame` compares with `StealthTagPrincipals(realm())->principals()`. Test: `AnErrorAPageCanReadNeverCarriesALocationOfTheWorld`, `TheCallerTheEngineDescribesForTheWorldsErrorsIsNeverTheWorld`.
 - `JSFunction.cpp`: the same include, and `CallerGetterImpl` reads `StealthCallerSeenBy(cx, CheckedUnwrapStatic(caller))`. Test: `ThePagesFunctionReadsNullAsTheCallerOfAFunctionOfTheWorld`.
@@ -41,5 +40,11 @@ Port note: the two renamed calls stay where Mozilla's walk takes the first and t
 
 - `js/src/vm/StealthStackFrames.h`
 - `js/src/vm/StealthStackObserver.h`
-- `js/src/vm/StealthStackPrincipal.h`
+- `js/src/vm/StealthStackPrincipal.h`: the slot of the realm. Its destructor gives the reference back with the context the slot was set with, when the realm is deleted (`Realm::destroy`, or `GCRuntime::finish` for a realm still there when the runtime goes). A missing release only leaks a reference, which no page reads; no test covers it.
 - `dom/base/test/gtest/TestStealthStackFrames.cpp`
+
+## Shape
+
+chosen: hooks=12 files=6 removed=6 conflicts=0; a release call in the destroy function of the realm: hooks=13 files=7 removed=6 conflicts=0; why the slot is a member of the realm and its destructor gives the reference back, so `js/src/gc/GC.cpp` stays untouched.
+
+The other shape adds one call as the first statement of `Realm::destroy` (`js/src/gc/GC.cpp`). `Realm::destroy` ends with `gcx->deleteUntracked(this)`, which runs the member destructors once, on the same thread; a realm without a stack principal has nothing to release.
