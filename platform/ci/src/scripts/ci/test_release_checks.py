@@ -621,9 +621,9 @@ def _cases() -> list:
                 and holds_a_secret({"jobs": {"tree": {"steps": [{"env": {"A": "${{ secrets.%s_X }}" % fetch_closed.KEY_ENV}}]}}})
                 and holds_a_secret({"on": {"workflow_call": {"secrets": {"OTHER": {"required": False}}}}, "x": "${{ secrets.OTHER }}"})))
     out.append(("checks: the job `tree` has a limit", 0 < tree.get("timeout-minutes", 0) <= 30))
-    out.append(("checks: the jobs the two rounds share, by name: rules, regressions-prove-linux and -windows (ci-14), churn (port-07), range-diff (series-02), rebuilds, noreply-identity, tree, port-dry (port-09), and the three that give them their packages "
+    out.append(("checks: the jobs the two rounds share, by name: rules, regressions-prove-linux and -windows (ci-14), churn (port-07), ffmpeg-sources, range-diff (series-02), rebuilds, noreply-identity, tree, port-dry (port-09), and the three that give them their packages "
                 "(ci-03): py-deps-tools, core-ref, py-deps-core",
-                list(called["jobs"]) == ["py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "port-dry", "range-diff", "rebuilds", "noreply-identity", "tree", "main-titles", "floors"]))
+                list(called["jobs"]) == ["py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "ffmpeg-sources", "port-dry", "range-diff", "rebuilds", "noreply-identity", "tree", "main-titles", "floors"]))
     # The series rule «export commits are named export:» is judged in the job `noreply-identity` (its checkout, its range of the event), not in a job of its own.
     noreply_steps = called["jobs"]["noreply-identity"]["steps"]
     rule_steps = [st for st in noreply_steps if "export_commit_names.py" in str(st.get("run", ""))]
