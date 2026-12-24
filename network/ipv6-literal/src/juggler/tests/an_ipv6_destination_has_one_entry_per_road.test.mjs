@@ -154,7 +154,7 @@ test('UDP: the only nsIUDPSocket created under netwerk/protocol is HttpConnectio
   const lines = init.split('\n');
   const statements = lines.slice(lines.findIndex(l => l.endsWith('bool isInTunnel) {')) + 1);
   assert.ok(statements[0].includes(HOOK), 'the guard is the first statement');
-  assert.equal(statements[0], `  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED;  // ${HOOK}`);
+  assert.equal(statements[0], `  if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_CONNECTION_REFUSED, mErrorBeforeConnect, mSocket);  // ${HOOK}`);
   // Before any use of the socket: the bind is InitWithAddress.
   assert.ok(init.indexOf('StealthUdpPeerRefused(') < init.indexOf('mSocket = aSocket;'));
   assert.ok(init.indexOf('StealthUdpPeerRefused(') < init.indexOf('InitWithAddress('));
@@ -162,19 +162,19 @@ test('UDP: the only nsIUDPSocket created under netwerk/protocol is HttpConnectio
   assert.match(read('netwerk/base/nsSocketTransport2.cpp'), /case PR_NETWORK_UNREACHABLE_ERROR:[\s\S]*?rv = NS_ERROR_CONNECTION_REFUSED;/);
 });
 
-test('DNS: the two lines of the hook give the family along with the flags', () => {
+test('DNS: the two lines of the hook change the flags only, before the key takes the family', () => {
   const text = read('netwerk/dns/nsHostResolver.cpp');
   const resolve = between(text, 'nsresult nsHostResolver::ResolveHost(', 'nsAutoCString host(aHost);');
-  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  StealthApplySessionFlags\(aHost, aOriginAttributes, type, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(resolve, /nsResolveHostCallback\* aCallback\) \{\n  flags = StealthFlagsFollowSession\(aHost, aOriginAttributes, flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   const detach = between(text, 'void nsHostResolver::DetachCallback(', 'RefPtr<nsHostRecord> rec;');
-  assert.match(detach, /nsresult status\) \{\n  StealthApplySessionFlags\(host, aOriginAttributes, aType, &flags, &af\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
+  assert.match(detach, /nsresult status\) \{\n  flags = StealthFlagsFollowSession\(host, aOriginAttributes, flags\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  $/);
   // `af` is the parameter of both functions, and the record key is built from it after the hook.
   assert.match(resolve, /uint16_t af,\s+nsResolveHostCallback\* aCallback\)/);
   assert.match(detach, /uint16_t af, nsResolveHostCallback\* aCallback, nsresult status\)/);
-  assert.equal((text.match(/StealthApplySessionFlags\(/g) || []).length, 2);
+  assert.equal((text.match(/= StealthFlagsFollowSession\(/g) || []).length, 2);
   // The key: a lookup and its cancellation build it from the family the hook left, inside the same function.
-  for (const [hook, key] of [['StealthApplySessionFlags(aHost', 'nsHostKey key(host, aTrrServer, type, flags, af,'],
-    ['StealthApplySessionFlags(host', 'nsHostKey key(host, aTrrServer, aType, flags, af,']]) {
+  for (const [hook, key] of [['StealthFlagsFollowSession(aHost', 'nsHostKey key(host, aTrrServer, type, flags, af,'],
+    ['StealthFlagsFollowSession(host', 'nsHostKey key(host, aTrrServer, aType, flags, af,']]) {
     const at = text.indexOf(hook);
     const end = text.indexOf('\n}\n', at);
     const k = text.indexOf(key, at);
@@ -193,7 +193,7 @@ test('the two sockets ask the one fact; the order of the record of a lookup of t
   assert.deepEqual(readers, [2, 1]);
   const order = body(dns, 'already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(');
   assert.equal((codeLines(order).join('\n').match(/StealthContextHasIPv6\(/g) || []).length, 1);
-  for (const lookup of ['void StealthApplySessionFlags(', 'nsIDNSService::DNSFlags StealthFlagsFollowSession(', 'bool StealthLookupGoesToSessionDoH('])
+  for (const lookup of ['nsIDNSService::DNSFlags StealthFlagsFollowSession(', 'bool StealthLookupGoesToSessionDoH('])
     assert.doesNotMatch(body(dns, lookup), /StealthContextHasIPv6\(/, lookup);
   // The fact is defined once; the SOCKS hop has no context and takes the launch's.
   assert.equal((fact.match(/\bbool StealthContextHasIPv6\(/g) || []).length, 1);

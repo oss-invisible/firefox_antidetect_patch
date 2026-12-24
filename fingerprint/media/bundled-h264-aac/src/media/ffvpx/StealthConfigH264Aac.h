@@ -1,6 +1,6 @@
 #if defined(__linux__) && !defined(__ANDROID__) && defined(__x86_64__)
 // The H.264 and AAC decoders of ffvpx, built on Linux x86_64 only (not Android).
-// Sources: FFmpeg n9.0.1 (README_MOZILLA), LGPL 2.1 or later (COPYING.LGPLv2.1), decoders and parsers only.
+// Sources: FFmpeg n9.0.1 (README_STEALTH.md), LGPL 2.1 or later (COPYING.LGPLv2.1), decoders and parsers only.
 // Included from config_override.h, which is included after both config headers: no include guard.
 
 #undef CONFIG_H264_DECODER

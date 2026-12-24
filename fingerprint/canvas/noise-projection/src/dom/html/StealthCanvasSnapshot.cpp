@@ -19,12 +19,11 @@
 //
 // HTMLCanvasElement::GetSurfaceSnapshotAsDrawn (declared in HTMLCanvasElement.h)
 // is the same snapshot as DRAWN, for the browser's own readers that show the
-// canvas and never hand its bytes to a page: -moz-element, the drag image, the
-// taskbar preview, nsDOMWindowUtils. Its call of the display helper stays the
-// as-drawn one, or those readers would see the placeholder projected.
-// (Printing draws the canvas into a static clone that no page can read, so it
-// is left on the page road: a difference nothing can observe is not one to add
-// code for.)
+// canvas and never hand its bytes to a page. Its call of the display helper
+// stays the as-drawn one, or the snapshot would be projected twice.
+// (Printing, -moz-element, the drag image and the taskbar preview read the page
+// road: no page can read what they show, and a difference nothing can observe
+// is not one to add code for.)
 
 #include "CanvasUtils.h"
 #include "mozilla/Assertions.h"

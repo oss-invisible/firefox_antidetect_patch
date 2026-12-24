@@ -156,19 +156,6 @@ void SetRealmDeclaredLocale(JS::Realm* aRealm, const nsACString& aLanguage);
 void StealthSetRealmLocaleOverride(JS::Realm* aRealm, const char* aLanguage);
 
 /**
- * `aTime` exploded as the local time of a page in `aDocument`, with
- * `tm_params` filled: UTC when resistFingerprinting asks for it, else the
- * declared zone's wall clock at that instant (daylight saving included),
- * computed with ICU. It replaces PR_ExplodeTime with PR_LocalTimeParameters,
- * the C runtime's local time, which on Windows is the host's whatever `TZ`
- * says ([B339]), for document.lastModified and EXSLT's date:date-time; that
- * path remains only when nothing is declared. A zone ICU does not know is
- * exploded as UTC, never as the host's. Main thread only.
- */
-void ExplodeLocalTime(PRTime aTime, const Document* aDocument,
-                      PRExplodedTime* aExploded);
-
-/**
  * What Document::GetFormattedTimeString (document.lastModified) and EXSLT's
  * date:date-time() call in place of PR_ExplodeTime, with the parameters Mozilla
  * chose: PR_GMTParameters (resistFingerprinting asks for UTC) is exploded as

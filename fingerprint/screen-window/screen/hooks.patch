@@ -1,27 +1,5 @@
-diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index fe6c458c12c18c94b26cc387a9e827585199de97..0f208058f263093d4cc9fbd0adf19bb7dc555806 100644
---- a/toolkit/xre/nsAppRunner.cpp
-+++ b/toolkit/xre/nsAppRunner.cpp
-@@ -363,6 +363,8 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
- 
- #include "StealthIcePrefs.h"  // STEALTH-HOOK(network/proxy-udp)
- #include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
-+#include "mozilla/widget/StealthDeclaredScreen.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
-+
- #ifdef FUZZING
- #  include "FuzzerRunner.h"
- 
-@@ -6210,6 +6212,8 @@ nsresult XREMain::XRE_mainRun() {
-     StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
-     mozilla::gfx::StealthMarkUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
-     mozilla::widget::StealthFireHostGLProbeIfStock();  // STEALTH-HOOK(platform/declaration-gate)
-+    mozilla::widget::StealthRefreshScreensFromDeclaration();  // STEALTH-HOOK(fingerprint/screen-window/screen)
-+
-     // Now that preferences are loaded the profile service may be able to
-     // determine the correct startup profile.
-     mProfileSvc->UpdateCurrentProfile();
 diff --git a/widget/gtk/ScreenHelperGTK.cpp b/widget/gtk/ScreenHelperGTK.cpp
-index 7139efb9eda8707054be751e5e6b92dae0d494b6..065b99b0892ccb548a1452a9819f96b1d58543a0 100644
+index 7139efb9eda8707054be751e5e6b92dae0d494b6..28abbb9ae40ffeabe5eea7697812825232f07903 100644
 --- a/widget/gtk/ScreenHelperGTK.cpp
 +++ b/widget/gtk/ScreenHelperGTK.cpp
 @@ -28,6 +28,8 @@
@@ -42,40 +20,31 @@ index 7139efb9eda8707054be751e5e6b92dae0d494b6..065b99b0892ccb548a1452a9819f96b1
  }
  
  ScreenGetterGtk::ScreenGetterGtk(int aSerial, bool aHDRInfoOnly)
-@@ -845,7 +847,7 @@ ScreenHelperGTK::ScreenHelperGTK() {
-     screenList.AppendElement(
-         MakeScreenGtk(i, /* aIsHDR */ false, 80.0f, 80.0f));
-   }
--  ScreenManager::Refresh(std::move(screenList));
-+  ScreenManager::Refresh(StealthDeclaredScreens(std::move(screenList)));  // STEALTH-HOOK(fingerprint/screen-window/screen)
- 
- #ifdef MOZ_WAYLAND
-   if (GdkIsWaylandDisplay() && WaylandDisplayGet()->IsHDREnabled()) {
 diff --git a/widget/moz.build b/widget/moz.build
-index c069b4f161f5b11e3b0fe3265d3c86bfe5fcb80e..942beb5adf1f1a08a8911b4b68e0c393cd2fa07a 100644
+index 41d6fba602e3ffe8a5e0c253c7a5bbe28efb76c0..a752b7cf205f1be053515fc4d9249b93206b51da 100644
 --- a/widget/moz.build
 +++ b/widget/moz.build
-@@ -323,6 +323,8 @@ SOURCES += [
- UNIFIED_SOURCES += ["StealthFullscreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
- EXPORTS.mozilla.widget += ["StealthDeclaredFrame.h"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
- SOURCES += ["StealthDeclaredFrame.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
+@@ -321,6 +321,8 @@ SOURCES += [
+     "ScreenManager.cpp",
+ ]
+ include("StealthWindowGeometry.mozbuild")  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 +EXPORTS.mozilla.widget += ["StealthDeclaredScreen.h"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
 +SOURCES += ["StealthDeclaredScreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
  
  EXPORTS.ipc = [
      "nsGUIEventIPC.h",
 diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
-index 34a320f0f5fe34981fdc194cd07f0a02a7b79d69..b4005093f328c1770f8dc9d6202b402dc071c4d6 100644
+index f1f1485274e88c8b6d6d4ff3053798c7c49837db..cbb4418963c307e47ef6d822ee7f61752cd16052 100644
 --- a/widget/tests/gtest/moz.build
 +++ b/widget/tests/gtest/moz.build
-@@ -11,6 +11,7 @@ UNIFIED_SOURCES = [
+@@ -10,6 +10,7 @@ UNIFIED_SOURCES = [
+     "TestWidgetMouseEventCtors.cpp",
      "TestWidgetTouchEventCtors.cpp",
  ]
- UNIFIED_SOURCES += ["TestStealthFullscreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
 +UNIFIED_SOURCES += ["TestStealthDeclaredScreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
- UNIFIED_SOURCES += ["TestStealthClientToWindowMargin.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
+     UNIFIED_SOURCES += [
 diff --git a/widget/windows/ScreenHelperWin.cpp b/widget/windows/ScreenHelperWin.cpp
 index 26fa2d07f2f1ae5ea973df6d2412d3611590e226..e9c27a29bb229c6b9180662b432656bce8114301 100644
 --- a/widget/windows/ScreenHelperWin.cpp

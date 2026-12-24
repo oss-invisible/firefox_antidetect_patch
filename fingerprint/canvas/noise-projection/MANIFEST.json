@@ -1,12 +1,15 @@
 {
  "modified": [
+  "dom/canvas/CanvasRenderingContext2D.cpp",
   "dom/canvas/ClientWebGLContext.cpp",
   "dom/canvas/ClientWebGLContext.h",
   "dom/canvas/OffscreenCanvas.cpp",
   "dom/canvas/OffscreenCanvas.h",
   "dom/canvas/OffscreenCanvasDisplayHelper.cpp",
   "dom/canvas/OffscreenCanvasDisplayHelper.h",
+  "dom/canvas/gtest/moz.build",
   "dom/canvas/moz.build",
+  "dom/canvas/nsICanvasRenderingContextInternal.h",
   "dom/html/HTMLCanvasElement.cpp",
   "dom/html/HTMLCanvasElement.h",
   "dom/html/moz.build",
@@ -28,21 +31,43 @@
   "gfx/2d/StealthCanvasProjection.h": "100644",
   "gfx/2d/StealthRecordedProjection.h": "100644",
   "gfx/2d/StealthRecordingProjectedSurface.inc.h": "100644",
-  "gfx/tests/gtest/TestStealthCanvasProjection.cpp": "100644"
+  "gfx/tests/gtest/TestStealthCanvasProjection.cpp": "100644",
+  "gfx/thebes/StealthCanvasDeclaration.h": "100644"
  },
  "sha256": {
-  "dom/canvas/StealthCanvasNoise.cpp": "d1fc75d8d22aaa0502b11c1af506065d42c0ca713145e9919d836f26661061c4",
+  "dom/canvas/StealthCanvasNoise.cpp": "658810104a9d489c41ec077ddd6365217dd1059686020cc4d706b43a548c4af6",
   "dom/canvas/StealthCanvasUtils.h": "9c21900af77cd5a4f919144857e6a9de5d2853a85e04da715efdc85144fe0058",
-  "dom/canvas/StealthOffscreenSnapshot.cpp": "cbbc59dacc2d5f002c9c21f0a06b99b5d37e3eac07f64aa5d40ff2d0a5c3e564",
-  "dom/canvas/StealthWebGLReadback.h": "187ab20b067e7cb6e2fa0b588d7cf06eaa0288a8620a5528a61cb47fbcc985da",
-  "dom/html/StealthCanvasSnapshot.cpp": "e31e8a571aabbadeedee96abb1fe4c4050a53c166660063eeedaeb3a7f884cbc",
+  "dom/canvas/StealthOffscreenSnapshot.cpp": "f19d0ff311e516c63b2bf4233ca5041a591b74968c2022352a2a60615d4da784",
+  "dom/canvas/StealthWebGLReadback.h": "977851a948c3dd634d53b63bf97a08abaaf3987ea42212ebd8ed7529e054eec8",
+  "dom/html/StealthCanvasSnapshot.cpp": "05846142be6354a91e1f12f04340a4baf82832a45dc44b9bbb0864f9ae044cdb",
   "gfx/2d/StealthCanvasProjection.cpp": "67d7b4915ad2069448435a0e78504f454738a1066cb6a3b71903b5658c9372e2",
-  "gfx/2d/StealthCanvasProjection.h": "2174510459c2814537b5a2d02dc666dceb9a9304fbeb0d7d653831a0487e48c0",
+  "gfx/2d/StealthCanvasProjection.h": "cfc5df749439a95c94258f2a28d90d7d95a9f98af686f08067ced3d2d6ce6de3",
   "gfx/2d/StealthRecordedProjection.h": "8920c5f742db6482e2bad27719fc00cedbfc69c2e9950025c18062a125ee8b4e",
   "gfx/2d/StealthRecordingProjectedSurface.inc.h": "392014d9603e3be5f5630bd751e73ed84bb6bfe0c98daba5c81eebd61eb1f324",
-  "gfx/tests/gtest/TestStealthCanvasProjection.cpp": "d2436d572ee39a3d32e480e6ec9e44e94047f6b2b047143d142ee07e32764d66"
+  "gfx/tests/gtest/TestStealthCanvasProjection.cpp": "d2436d572ee39a3d32e480e6ec9e44e94047f6b2b047143d142ee07e32764d66",
+  "gfx/thebes/StealthCanvasDeclaration.h": "583c58a3a616a86b2ec35deb559f31e4b20f50f455b81466e0204acd58d1758e"
  },
  "inventory": [
+  {
+   "file": "dom/canvas/CanvasRenderingContext2D.cpp",
+   "category": "spoof",
+   "feature": "canvas-noise-projection",
+   "prefs": [],
+   "added": 2,
+   "removed": 2,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "movable",
+   "anchor": "CanvasRenderingContext2D::DrawOrMeasureText (TextMetrics return); also CreatePattern (2 hunks) and a comment-only block near GetImageBuffer",
+   "notes": "The DrawOrMeasureText hunk is about 45 logic lines (vertical metrics rounding, baseline switch, MakeUnique call). It can move into an own file taking a small input struct, leaving a one-line hook that returns a Maybe<TextMetrics>. The CreatePattern hunks (source snapshot read through the element) belong to canvas-noise-projection, not to text metrics. The 30-line comment block 'a 2D canvas reads back exactly as drawn' is documentation of a decision with no code; it and the removed coverage-ladder history should live in our files. Includes StealthDeclarationGate.h, StealthBundleFontList.h and StaticPrefs_zoom.h, but no pref is read in this diff; StealthEngineActive() (gfx/thebes/StealthDeclarationGate.h:42) reads zoom.stealth.fpp.hw_seed (> 0 means active); verified, not read in this diff itself.",
+   "verifier": {
+    "changed": [
+     "evidence",
+     "notes"
+    ],
+    "why": "Two evidence quotes had the wrong indentation (8 spaces, not 6); notes now say which pref StealthEngineActive() reads."
+   }
+  },
   {
    "file": "dom/canvas/ClientWebGLContext.cpp",
    "category": "spoof",
@@ -145,6 +170,19 @@
    }
   },
   {
+   "file": "dom/canvas/gtest/moz.build",
+   "category": "spoof",
+   "feature": "canvas-noise-projection",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES of dom/canvas/gtest (TestStealthCanvasPageSnapshot.cpp, after the list that ends with TestWebGLTextureUploadInit.cpp)",
+   "notes": "Registers the gtest TestStealthCanvasPageSnapshot.cpp: createPattern from a canvas takes the snapshot a page reads, and never the snapshot of the context itself when the context has an element."
+  },
+  {
    "file": "dom/canvas/moz.build",
    "category": "build",
    "feature": "canvas-noise-projection",
@@ -159,6 +197,23 @@
    "verifier": {
     "changed": [],
     "why": "Added with the 2026-10-29 hook move."
+   }
+  },
+  {
+   "file": "dom/canvas/nsICanvasRenderingContextInternal.h",
+   "category": "spoof",
+   "feature": "canvas-noise-projection",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "class nsICanvasRenderingContextInternal, after GetSurfaceSnapshot",
+   "notes": "Declares the member of the context through which createPattern takes the snapshot of the page's canvas (StealthCanvasTextMetrics); the definition is in our own file.",
+   "verifier": {
+    "changed": [],
+    "why": "Written from the diff against the tag."
    }
   },
   {

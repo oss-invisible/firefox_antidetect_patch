@@ -22,16 +22,9 @@ constexpr uint32_t kJugglerWindowExplicitSize = 1u << 1;
 
 /**
  * The chrome flags of a popup that a page asked for (ShouldOpenPopup was true):
- * CHROME_MINIMAL_POPUP, plus kJugglerWindowExplicitSize when the features
- * give a size. Called by nsWindowWatcher::CalculateChromeFlagsForContent only
- * on its popup branch.
- */
-uint32_t JugglerPopupChromeFlags(const dom::WindowFeatures& aFeatures);
-
-/**
- * The same, for a caller that already holds Mozilla's popup flags: returns
- * aPopupFlags, plus kJugglerWindowExplicitSize when the features give a size.
- * For the same aPopupFlags the result is the same as the overload above.
+ * aPopupFlags, Mozilla's own popup flags, plus kJugglerWindowExplicitSize when
+ * the features give a size. Called by
+ * nsWindowWatcher::CalculateChromeFlagsForContent only on its popup branch.
  */
 uint32_t JugglerPopupChromeFlags(const dom::WindowFeatures& aFeatures,
                                  uint32_t aPopupFlags);

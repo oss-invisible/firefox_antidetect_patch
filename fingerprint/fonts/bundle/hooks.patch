@@ -93,18 +93,6 @@ index 93bd8c8d01c3b5c339d6b4ff8e4ae670ceb313dc..a13c77ea75abfb74a98c1163de805a4b
    /**
     * Fonts listed in the registry as substitutes but for which no actual
     * font family is found.
-diff --git a/gfx/thebes/gfxFontEntry.h b/gfx/thebes/gfxFontEntry.h
-index b4bb5867fdf5dd6b25282b73e2d7d54d7e34b8f2..e35c491c1783f75c1f30e5a0781d69836e44d8c3 100644
---- a/gfx/thebes/gfxFontEntry.h
-+++ b/gfx/thebes/gfxFontEntry.h
-@@ -843,6 +843,7 @@ class gfxFontEntry {
-   // of the gfxFontEntry based on shared Face and Family records.
-   void InitializeFrom(mozilla::fontlist::Face* aFace,
-                       const mozilla::fontlist::Family* aFamily);
-+  bool ShouldPublishCharacterMap() const;  // STEALTH-HOOK(fingerprint/fonts/bundle)
- 
- #ifdef MOZ_FONTATIONS
-   // Set the Skrifa font ref and hold on to the memory mapping, unless the
 diff --git a/gfx/thebes/gfxFontUtils.cpp b/gfx/thebes/gfxFontUtils.cpp
 index e4e2d989e730b529bd226a419b7e6113934c055e..76b9b1d9b5190fcc4e25661c91e60699f09c6c59 100644
 --- a/gfx/thebes/gfxFontUtils.cpp
@@ -127,45 +115,20 @@ index e4e2d989e730b529bd226a419b7e6113934c055e..76b9b1d9b5190fcc4e25661c91e60699
    const TableDirEntry* dir = reinterpret_cast<const TableDirEntry*>(header + 1);
    return static_cast<TableDirEntry*>(
        bsearch(&aTableTag, dir, uint16_t(header->numTables),
-diff --git a/gfx/thebes/gfxFontUtils.h b/gfx/thebes/gfxFontUtils.h
-index ea64ad7a4cb46338a14d8df4312a603840174b5f..c636e2dd676e11ab5f6cd6e819aaea0d4f0ced75 100644
---- a/gfx/thebes/gfxFontUtils.h
-+++ b/gfx/thebes/gfxFontUtils.h
-@@ -566,11 +566,13 @@ class gfxFontUtils {
-   // helper to get family name from name table
-   static nsresult GetFamilyNameFromTable(hb_blob_t* aNameTable,
-                                          nsACString& aFamilyName);
-+  static const mozilla::SFNTHeader* FindSfntOffset(const void* aFontData, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)
- 
-   // Find the table directory entry for a given table tag, in a (validated)
-   // buffer of 'sfnt' data. Returns null if the tag is not present.
-   static mozilla::TableDirEntry* FindTableDirEntry(const void* aFontData,
-                                                    uint32_t aTableTag);
-+  static mozilla::TableDirEntry* FindTableDirEntry(const void* aFontData, uint32_t aTableTag, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)
- 
-   // Return a blob that wraps a table found within a buffer of font data.
-   // The blob does NOT own its data; caller guarantees that the buffer
-@@ -580,6 +582,7 @@ class gfxFontUtils {
-   // caller is responsible to do any sanitization/validation necessary.
-   static hb_blob_t* GetTableFromFontData(const void* aFontData,
-                                          uint32_t aTableTag);
-+  static hb_blob_t* GetTableFromFontData(const void* aFontData, uint32_t aTableTag, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)
- 
-   // create a new name table and build a new font with that name table
-   // appended on the end, returns true on success
 diff --git a/gfx/thebes/gfxPlatformGtk.cpp b/gfx/thebes/gfxPlatformGtk.cpp
-index fe44f518dfb2d62bc5a595c6d297383ed60088fc..aad669597dab0124b61cc81fdda5d7581b94a828 100644
+index de866d03d3a2be630a2bdab1e83963bf3740779c..4322200607bdfa6886cad92acc3a0baa96a4a1e3 100644
 --- a/gfx/thebes/gfxPlatformGtk.cpp
 +++ b/gfx/thebes/gfxPlatformGtk.cpp
-@@ -72,6 +72,7 @@
+@@ -72,6 +72,8 @@
  #  include "mozilla/widget/DMABufDevice.h"
  #endif
  
 +#include "StealthBundleFontList.h"  // STEALTH-HOOK(fingerprint/fonts/bundle)
- #include "StealthColorProfile.h"  // STEALTH-HOOK(fingerprint/canvas/color-profile)
- 
++
  #define GDK_PIXMAP_SIZE_MAX 32767
-@@ -430,6 +431,7 @@ static const char kFontNotoSansSymbols2[] = "Noto Sans Symbols2";
+ 
+ #define GFX_PREF_MAX_GENERIC_SUBSTITUTIONS \
+@@ -428,6 +430,7 @@ static const char kFontNotoSansSymbols2[] = "Noto Sans Symbols2";
  void gfxPlatformGtk::GetCommonFallbackFonts(uint32_t aCh, Script aRunScript,
                                              FontPresentation aPresentation,
                                              nsTArray<const char*>& aFontList) {

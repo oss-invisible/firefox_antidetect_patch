@@ -164,7 +164,7 @@ test('J4: what the old rule would give is not what the engine says (negative con
   assert.equal(has(newProxyInfoFor(namesOnly)), true, 'a road that sends the name: the pages\' proxy info has the flag now');
   assert.equal(old(socks4, true), true);
   assert.equal(has(newProxyInfoFor(socks4, true)), false, 'SOCKS4 never has the flag now (StaticPrefList.yaml:16027-16030)');
-  assert.equal(nameGoesToTheProxy('socks4,name,v6:2001:db8::1,udp', true), false);
+  assert.equal(nameGoesToTheProxy('socks4,name,v6:2001:db8::1', true), false);
 });
 
 test('J4: the same record gives the same object twice, and deriveRoad builds each of its two proxy infos once, whatever the number of calls', () => {

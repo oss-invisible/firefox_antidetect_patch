@@ -6,7 +6,6 @@
 #define mozilla_net_StealthSessionResolver_h
 
 #include "mozilla/DataMutex.h"
-#include "mozilla/FunctionRef.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/RefPtr.h"
 #include "nsError.h"
@@ -88,14 +87,18 @@ nsIDNSService::DNSFlags StealthResolverFlags(nsIDNSService::DNSFlags aFlags,
                                              bool aHostIsTRRServer);
 
 /**
- * The hook of nsHostResolver: reads the pref, asks the TRR service for its
- * server (when there is one) and returns the flags to resolve with. aAttrs are
- * the attributes of the lookup, which carry its user context. Any thread.
+ * The hook of nsHostResolver::ResolveHost and DetachCallback, the first thing
+ * both do with their flags: reads the pref, asks the TRR service for its server
+ * (when there is one) and returns the flags to resolve with. aAttrs are the
+ * attributes of the lookup, which carry its user context. The session sets the
+ * request mode only and never narrows the family of a lookup, which asks for the
+ * one its caller gave, as the retail does; whether the exit of the context has
+ * IPv6, or IPv4, orders only the finished record (StealthSessionOrderOfTheExit).
+ * Any thread.
  */
 nsIDNSService::DNSFlags StealthFlagsFollowSession(
     const nsACString& aHost, const OriginAttributes& aAttrs,
     nsIDNSService::DNSFlags aFlags);
-
 
 /**
  * Whether the host resolver sends this lookup to the DoH of the session: true
@@ -112,21 +115,6 @@ nsIDNSService::DNSFlags StealthFlagsFollowSession(
 bool StealthLookupGoesToSessionDoH(const nsACString& aHost,
                                    const OriginAttributes& aAttrs,
                                    nsIDNSService::DNSFlags aFlags);
-
-/**
- * What nsHostResolver::ResolveHost and DetachCallback do first with the flags
- * they were given: the lookup resolves by the proxy of its context (*aFlags =
- * StealthFlagsFollowSession(aHost, aAttrs, *aFlags)). The session never
- * narrows the family of a lookup: *aAf is never written, and a lookup asks for
- * the family its caller gave, as the retail does (TRRQuery asks for A and AAAA).
- * Whether the exit of the context has IPv6, or IPv4, orders only the finished
- * record of a lookup of the session (StealthSessionOrderOfTheExit), never what the lookup
- * asks. aType and aAf stay in the signature as the contract of the two lines of
- * the hook, which pass them.
- */
-void StealthApplySessionFlags(const nsACString& aHost,
-                              const OriginAttributes& aAttrs, uint16_t aType,
-                              nsIDNSService::DNSFlags* aFlags, uint16_t* aAf);
 
 /**
  * The context of a lookup of the session: its id when the lookup is the
@@ -243,18 +231,6 @@ bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,
                             nsresult aChannelStatus);
 
 /**
- * The hook of nsHostResolver::MaybeRetryTRRLookup: the answer of
- * StealthSessionRetriesAfterProxyAuth when it has one, else the rule above.
- * Some(false) ends the lookup, Some(the result of aRetry) is a new attempt,
- * Nothing leaves it to Mozilla's code.
- */
-Maybe<bool> StealthSessionRetryTRR(
-    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
-    const nsACString& aOriginSuffix, int32_t aTrrAttempts, uint16_t aAf,
-    DataMutex<RefPtr<TRRQuery>>& aQuery, nsresult aFirstAttemptStatus,
-    nsresult aChannelStatus, FunctionRef<bool()> aRetry);
-
-/**
  * What a 407 does to a lookup of the session. Nothing when aChannelStatus is
  * not a proxy authentication error or the lookup is not the session's; else
  * Some(true) for one new attempt, on the same thread, and Some(false) when the
@@ -266,6 +242,34 @@ Maybe<bool> StealthSessionRetriesAfterProxyAuth(
     nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
     const nsACString& aOriginSuffix, int32_t aTrrAttempts,
     nsresult aFirstAttemptStatus, nsresult aChannelStatus);
+
+/**
+ * The hook of nsHostResolver::MaybeRetryTRRLookup: the answer of
+ * StealthSessionRetriesAfterProxyAuth when it has one, else the rule above.
+ * Some(false) ends the lookup, Some(true or false) is the result of the new
+ * attempt (aResolver->*aRetry)(aRecord), Nothing leaves it to Mozilla's code.
+ * aRetry is &nsHostResolver::DoRetryTRR, which is private: the resolver names it
+ * in the hook, and the caller holds the queue lock it requires.
+ */
+template <class Resolver, class Record>
+Maybe<bool> StealthSessionRetryTRR(
+    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
+    const nsACString& aOriginSuffix, int32_t aTrrAttempts, uint16_t aAf,
+    DataMutex<RefPtr<TRRQuery>>& aQuery, nsresult aFirstAttemptStatus,
+    nsresult aChannelStatus, Resolver* aResolver,
+    bool (Resolver::*aRetry)(Record*), Record* aRecord) {
+  if (const Maybe<bool> again = StealthSessionRetriesAfterProxyAuth(
+          aMode, aTrrServer, aOriginSuffix, aTrrAttempts, aFirstAttemptStatus,
+          aChannelStatus)) {
+    return Some(*again && (aResolver->*aRetry)(aRecord));
+  }
+  if (StealthSessionRetryTRR(aMode, aTrrServer, aOriginSuffix, aTrrAttempts,
+                             aAf, aQuery, aFirstAttemptStatus,
+                             aChannelStatus)) {
+    return Some((aResolver->*aRetry)(aRecord));
+  }
+  return Nothing();
+}
 
 /**
  * The hook of nsHostResolver::Init, its first statement: the observer of the

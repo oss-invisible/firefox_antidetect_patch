@@ -18,14 +18,14 @@ namespace mozilla {
  * Callers: StealthBindMath below and idwr's gtest (gfx/idwr/tests/gtest).
  *
  * Declared here, outside gfx/idwr, so that a caller reads the declaration
- * without the closed directory; defined in gfx/idwr/IdwrHost.cpp, so a build
+ * without the closed directory; defined in the closed directory, so a build
  * that has no rebuilt library has no definition and no caller.
  */
 bool StealthUsesInvisibleLibraries();
 
 /**
  * Outside Windows libxul's sin, cos, tan, pow, exp, log and the other math names are
- * idwr's ports of ucrtbase.dll (gfx/idwr/libm_ucrt.c) from the moment libxul is loaded.
+ * the closed directory's ports of ucrtbase.dll from the moment libxul is loaded.
  * This points them at the system's libm when the answer above is false. Called once per
  * process as soon as its prefs are read, before any page; no-op on Windows.
  */

@@ -4,15 +4,9 @@
 
 #include "JugglerWindowSize.h"
 
-#include "nsIWebBrowserChrome.h"
 #include "nsWindowWatcher.h"
 
 namespace mozilla {
-
-uint32_t JugglerPopupChromeFlags(const dom::WindowFeatures& aFeatures) {
-  return JugglerPopupChromeFlags(aFeatures,
-                                 nsIWebBrowserChrome::CHROME_MINIMAL_POPUP);
-}
 
 uint32_t JugglerPopupChromeFlags(const dom::WindowFeatures& aFeatures,
                                  uint32_t aPopupFlags) {

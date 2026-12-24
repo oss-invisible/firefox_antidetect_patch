@@ -19,7 +19,6 @@
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Services.h"
 #include "mozilla/StaticMutex.h"
-#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/StaticPtr.h"
 #include "mozilla/dom/ScriptSettings.h"
 #include "mozilla/net/DNS.h"
@@ -116,11 +115,6 @@ static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
   if (!service) {
     return StealthLookupRoute::kNotOurs;
   }
-  nsAutoCString roads;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_roads();
-    roads = *declared;
-  }
   // Only the DoH request itself asks for "TRR disabled" for the name of its
   // server, so any other request is not worth reading the server's URI for.
   if ((aFlags & nsIDNSService::RESOLVE_TRR_MODE_MASK) ==
@@ -128,7 +122,8 @@ static StealthLookupRoute RouteOfLookup(const nsACString& aHost,
       HostIsTRRServer(service, aHost)) {
     return StealthLookupRoute::kTheDoHServer;
   }
-  return StealthContextHasProxy(aAttrs.mUserContextId, roads)
+  return StealthContextHasProxy(aAttrs.mUserContextId,
+                                StealthDeclaredRoads())
              ? StealthLookupRoute::kSessionDoH
              : StealthLookupRoute::kNativeResolver;
 }
@@ -150,17 +145,6 @@ bool StealthLookupGoesToSessionDoH(const nsACString& aHost,
                                    nsIDNSService::DNSFlags aFlags) {
   return RouteOfLookup(aHost, aAttrs, aFlags) ==
          StealthLookupRoute::kSessionDoH;
-}
-
-// The session never restricts the family of a lookup: aType and aAf are the
-// contract of the two lines of hook and are neither read nor written here. Only
-// the request mode is the session's. The gtest
-// TestStealthSessionResolver.AStandardLookupOfAContextWithoutIPv6KeepsItsFamily
-// protects this contract: it fails if the hook ever writes the family.
-void StealthApplySessionFlags(const nsACString& aHost,
-                              const OriginAttributes& aAttrs, uint16_t aType,
-                              nsIDNSService::DNSFlags* aFlags, uint16_t* aAf) {
-  *aFlags = StealthFlagsFollowSession(aHost, aAttrs, *aFlags);
 }
 
 // The reason is a connection failure that the server did not answer and the
@@ -189,7 +173,7 @@ bool StealthSessionShouldRetryTRR(nsIRequest::TRRMode aMode,
       aFirstAttemptStatus == NS_ERROR_DEFINITIVE_UNKNOWN_HOST) {
     return false;
   }
-  // Authentication of the proxy is Mozilla's own retry, right after the hook.
+  // The proxy authentication errors are StealthSessionRetriesAfterProxyAuth's, which the hook asks first.
   if (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
       aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) {
     return false;
@@ -226,15 +210,10 @@ Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,
   if (aMode != nsIRequest::TRR_ONLY_MODE || !aTrrServer.IsEmpty()) {
     return Nothing();
   }
-  nsAutoCString roads;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_roads();
-    roads = *declared;
-  }
   const Maybe<OriginAttributes> context =
       StealthTRRContextOfSuffix(aOriginSuffix);
   const uint32_t contextId = context ? context->mUserContextId : 0;
-  if (!StealthContextHasProxy(contextId, roads)) {
+  if (!StealthContextHasProxy(contextId, StealthDeclaredRoads())) {
     return Nothing();
   }
   return Some(contextId);
@@ -304,24 +283,6 @@ Maybe<bool> StealthSessionRetriesAfterProxyAuth(
               !(owner && StealthContextIsClosed(owner->mUserContextId)));
 }
 
-Maybe<bool> StealthSessionRetryTRR(
-    nsIRequest::TRRMode aMode, const nsACString& aTrrServer,
-    const nsACString& aOriginSuffix, int32_t aTrrAttempts, uint16_t aAf,
-    DataMutex<RefPtr<TRRQuery>>& aQuery, nsresult aFirstAttemptStatus,
-    nsresult aChannelStatus, FunctionRef<bool()> aRetry) {
-  if (const Maybe<bool> again = StealthSessionRetriesAfterProxyAuth(
-          aMode, aTrrServer, aOriginSuffix, aTrrAttempts, aFirstAttemptStatus,
-          aChannelStatus)) {
-    return Some(*again && aRetry());
-  }
-  if (StealthSessionRetryTRR(aMode, aTrrServer, aOriginSuffix, aTrrAttempts,
-                             aAf, aQuery, aFirstAttemptStatus,
-                             aChannelStatus)) {
-    return Some(aRetry());
-  }
-  return Nothing();
-}
-
 bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, uint32_t aUserContextId,
                              const nsACString& aRoads) {
   return aIsTRRServiceChannel ||
@@ -332,16 +293,11 @@ bool StealthProxyIsMandatory(bool aIsTRRServiceChannel, nsILoadInfo* aLoadInfo) 
   if (aIsTRRServiceChannel) {
     return true;
   }
-  nsAutoCString roads;
-  {
-    auto declared = StaticPrefs::network_trr_stealth_roads();
-    roads = *declared;
-  }
   // A load info is always there for a channel; a missing one is the default
   // context, which the registry answers for (the entry "*" or "0").
   return StealthProxyIsMandatory(
       false, aLoadInfo ? aLoadInfo->GetOriginAttributes().mUserContextId : 0,
-      roads);
+      StealthDeclaredRoads());
 }
 
 bool StealthTRRProxyAnswerRefused(nsIProxyInfo* aProxyInfo) {

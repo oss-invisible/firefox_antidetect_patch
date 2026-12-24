@@ -7,6 +7,7 @@
 #define mozilla_StealthInputEventBirth_h
 
 #include <cmath>
+#include <utility>
 
 #include "mozilla/Assertions.h"
 #include "mozilla/BasicEvents.h"  // WidgetEventTime
@@ -163,6 +164,34 @@ inline auto StealthSetInputEventBirth(WidgetEventTime& aEvent,
 }
 
 /**
+ * Stealthfox [B299] [B301]: the latency the caller of a Juggler door declared
+ * for the one event the door is about to hand to Mozilla's synthesizer. The
+ * door opens the scope around that call; the hook in the synthesizer takes the
+ * value (once: an event synthesized from inside the dispatch gets none). With
+ * no scope open there is no latency. The main thread only.
+ */
+class StealthDeclaredLatencyScope {
+ public:
+  explicit StealthDeclaredLatencyScope(double aLatencyMs)
+      : mPrevious(Current()) {
+    Current() = aLatencyMs;
+  }
+  ~StealthDeclaredLatencyScope() { Current() = mPrevious; }
+  StealthDeclaredLatencyScope(const StealthDeclaredLatencyScope&) = delete;
+  StealthDeclaredLatencyScope& operator=(const StealthDeclaredLatencyScope&) =
+      delete;
+
+  static double Take() { return std::exchange(Current(), 0.0); }
+
+ private:
+  static double& Current() {
+    static double sLatencyMs = 0;
+    return sLatencyMs;
+  }
+  const double mPrevious;
+};
+
+/**
  * The wheel of SendWheelEvent: its birth, as above, and, when it is in lines, the ticks of a mouse wheel: one tick for
  * each 3 lines, the notch of Windows (WinMouseScrollHandler builds the same event), so that a page reads wheelDelta
  * -120 a notch. A wheel in pixels keeps no ticks. The hook in nsDOMWindowUtils.cpp stays one line: this overload is
@@ -181,17 +210,25 @@ inline auto StealthSetInputEventBirth(WidgetWheelEvent& aEvent,
 }
 
 /**
- * Stealthfox [B299] [B301]: the hook of nsContentUtils::SynthesizeMouseEvent.
- * Reads the latency the caller declared (aData.mLatency, a member of the
- * dictionary of the call) and stamps the mouse or pointer event that is about
- * to be dispatched, for the page of aSource (the PresShell at hand). A
- * template on both, so the hook in Mozilla's file stays one line and passes the
- * parameters it has; the field is read here.
+ * Stealthfox [B299] [B301]: the hooks of the two synthesizers of Mozilla,
+ * nsContentUtils::SynthesizeMouseEvent and nsDOMWindowUtils::SendWheelEvent:
+ * stamp the event that is about to be dispatched with the birth for the latency
+ * the door declared (StealthDeclaredLatencyScope), for the page of aSource (the
+ * PresShell or the Document at hand). The wheel one also gives a wheel in lines
+ * its ticks, with or without a latency.
  */
-template <class Data, class Source>
+template <class Source>
 inline void StealthSetMouseEventBirth(WidgetEventTime& aEvent,
-                                      const Data& aData, Source* aSource) {
-  StealthSetInputEventBirth(aEvent, aData.mLatency, aSource);
+                                      Source* aSource) {
+  StealthSetInputEventBirth(aEvent, StealthDeclaredLatencyScope::Take(),
+                            aSource);
+}
+
+template <class Source>
+inline void StealthSetWheelEventBirth(WidgetWheelEvent& aEvent,
+                                      Source* aSource) {
+  StealthSetInputEventBirth(aEvent, StealthDeclaredLatencyScope::Take(),
+                            aSource);
 }
 
 /**

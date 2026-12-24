@@ -369,12 +369,6 @@ const Browser = {
         userAgent: t.Nullable(t.String),
       }
     },
-    'setBypassCSP': {
-      params: {
-        browserContextId: t.Optional(t.String),
-        bypassCSP: t.Nullable(t.Boolean),
-      }
-    },
     'setIgnoreHTTPSErrors': {
       params: {
         browserContextId: t.Optional(t.String),
@@ -959,6 +953,15 @@ const Page = {
     },
     'reload': {
       params: { },
+    },
+    'getContentSecurityPolicy': {
+      params: {
+        frameId: t.String,
+      },
+      returns: {
+        // The document's policies, as `document.cspJSON` writes them.
+        policy: t.String,
+      },
     },
     'adoptNode': {
       params: {

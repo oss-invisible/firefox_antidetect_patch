@@ -1196,6 +1196,9 @@ export class PageHandler {
   async ['Page.setCacheDisabled']({cacheDisabled}) {
     return await this._pageTarget.setCacheDisabled(cacheDisabled);
   }
+  async ['Page.getContentSecurityPolicy'](options) {
+    return await this._contentPage.send('getContentSecurityPolicy', options);
+  }
   async ['Page.adoptNode'](options) {
     return await this._contentPage.send('adoptNode', options);
   }
@@ -2397,12 +2400,7 @@ export class PageHandler {
           button,
           clickCount,
           modifiers,
-          0 /* pressure: a mouse has none; the engine makes the Pointer Events pressure from the buttons */,
-          1 /* inputSource: real mouse = MOZ_SOURCE_MOUSE (synthetic was 0 = automation tell) */,
-          true /* isDOMEventSynthesized */,
-          false /* isWidgetEventSynthesized */,
           buttons,
-          win.windowUtils.DEFAULT_MOUSE_POINTER_ID /* pointerIdentifier */,
           ticket.tagged ? ticket.latency() : (latency || 0) /* [B299] born this many ms before the dispatch */
         );
         // Id 0: the door consumed the press (an open popup took it); the events that follow it in this call are not sent.
@@ -2445,12 +2443,7 @@ export class PageHandler {
           button,
           clickCount,
           modifiers,
-          0 /* pressure: a mouse has none; the engine makes the Pointer Events pressure from the buttons */,
-          1 /* inputSource: real mouse = MOZ_SOURCE_MOUSE (synthetic was 0 = automation tell) */,
-          true /* isDOMEventSynthesized */,
-          false /* isWidgetEventSynthesized */,
           buttons,
-          win.windowUtils.DEFAULT_MOUSE_POINTER_ID /* pointerIdentifier */,
           latency || 0 /* [B299] born this many ms before the dispatch */
         );
         return;
@@ -2513,9 +2506,7 @@ export class PageHandler {
             const point = page.inBrowser(px, py);
             try {
               lastEventId = this._sendMouseEvent(win, 'mousemove', page.browser,
-                  point.x, point.y, button, clickCount, modifiers,
-                  0 /* pressure */, 1 /* inputSource: real mouse */, true, false, buttons,
-                  win.windowUtils.DEFAULT_MOUSE_POINTER_ID, latency || 0);
+                  point.x, point.y, button, clickCount, modifiers, buttons, latency || 0);
             } catch (e) { /* ignore per-step errors */ }
             // Jittered inter-sample delay: a real human's pointer dt is non-uniform;
             // a fixed stepMs was a behavioral tell. Gaussian around stepMs.

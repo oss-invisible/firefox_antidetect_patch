@@ -47,7 +47,7 @@ was not built) was not compiled here. The list is a report; the verdict is the e
 The errors are parsed out of the compilers' output (`file:line:col: error:` of clang, `file(line,col):
 error:` of clang-cl), listed by file in the job summary and as annotations, and the step fails
 if there is any, or if a mach run failed with none recognised (the last lines are then shown), but only with --strict
-(the compile-only candidate, stop_after=objects). Without it the step reports and exits 0: a whole candidate goes on to
+(a candidate that stops early, stop_after=objects or link). Without it the step reports and exits 0: a whole candidate goes on to
 the real build, which would find the same errors anyway, and never loses a leg to this step.
 
 A `-Wundefined-inline` warning is an error too (the include of an *Inlines.h is missing); the Build step reads this
@@ -279,7 +279,7 @@ def main(argv=None, mach=run_mach) -> int:
     ap.add_argument("--upstream", type=Path, default=Path(".series/UPSTREAM.json"))
     ap.add_argument("--base", default="", help="the commit to compare with (default: the Mozilla tag's)")
     ap.add_argument("--objdir", type=Path, default=Path("obj-rel"))
-    ap.add_argument("--strict", action="store_true", help="fail the step on any error (stop_after=objects); else report and exit 0")
+    ap.add_argument("--strict", action="store_true", help="fail the step on any error (a run with stop_after); else report and exit 0")
     a = ap.parse_args(argv)
     leg = os.environ.get("CI_LEG", "")
     phase.LOGS.mkdir(parents=True, exist_ok=True)
@@ -316,7 +316,7 @@ def main(argv=None, mach=run_mach) -> int:
     bad = bool(errors or failed or code)
     text = render(leg, dirs, errors, [d for d, _ in failed], outside, unparsed=lines, missing=missing)
     if bad and not a.strict:
-        text += "\n\nthis run goes on to the build (no stop_after=objects): the step does not fail the leg"
+        text += "\n\nthis run goes on to the build (no stop_after): the step does not fail the leg"
     say(text)
     phase.summary(text)
     for note in annotations(errors, "error" if a.strict else "warning"):

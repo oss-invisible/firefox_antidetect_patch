@@ -48,11 +48,14 @@ SUITES_FILE = HERE / "testdata" / "gtest-suites.json"
 SUITES = gtest_suites.load(SUITES_FILE)
 FILTER = gtest_suites.default_filter(SUITES)
 GTEST_JOBS = ("gtest-linux", "gtest-cross")
-COMPILE_ONLY_IF = "needs.plan.outputs.stop_after != 'objects'"
+COMPILE_ONLY_IF = "needs.plan.outputs.stop_after == ''"
 # The steps of a build leg that come after the objects, and are for the browser's build and its package: a compile-only run (stop_after=objects) runs none.
 AFTER_THE_OBJECTS = ("Build", "WebGPU's Vulkan driver (linux-x86_64) - done", "Package + validate", "Upload build artifact", "Build configuration",
                      "Upload build configuration", "Crash symbols (never shipped)", "The crash symbols describe the shipped binaries",
                      "Upload crash symbols")
+# Of those, the ones that build the browser up to the link of its binaries and libraries: a run with stop_after=link runs them, and none of the others.
+UP_TO_THE_LINK = ("Build", "WebGPU's Vulkan driver (linux-x86_64) - done")
+AFTER_THE_LINK = tuple(n for n in AFTER_THE_OBJECTS if n not in UP_TO_THE_LINK)
 OBJECTS_STEP = "Our objects first - every directory the series touches, compile only"
 # configure's files, for which options exist; the ones the tree has at the plan's stage too.
 CONFIGURE_FILES = ("moz.configure", "toolkit/moz.configure", "js/moz.configure", "browser/moz.configure", "build/moz.configure/*.configure")
@@ -298,15 +301,28 @@ def group_compile_only(doc) -> list:
                 and all(n + upload_rule.SECOND in steps and not e.step_runs(steps[n + upload_rule.SECOND], dict(on, steps={steps[n]["id"]: {"outcome": "skipped"}}))
                         for n in AFTER_THE_OBJECTS if n.startswith("Upload "))   # the second attempt of an upload that was skipped is skipped with it
                 and all(e.step_runs(steps[n], context("false", leg="linux-x86_64")) for n in ("Build", "Package + validate", "Upload build artifact"))))
+    linked = outcome(jobs, {}, gtests="false", kind="candidate", stop_after="link")
+    out.append(("link-only: the gate and the publish are skipped, the gtest jobs are green with no step run",
+                linked["gate"] == "skipped" and linked["publish"] == "skipped" and linked["hook-tests-judge"] == "skipped"
+                and all(linked[j] == "success" for j in GTEST_JOBS)))
+    link = context("false", stop_after="link")
+    after_build = {"steps": {"build": {"outcome": "success"}}}
+    out.append(("link-only: the objects step, the build and its link run, and lavapipe's wait; no step of the package does",
+                all(e.step_runs(steps[n], link) for n in (OBJECTS_STEP,) + UP_TO_THE_LINK)
+                and e.step_runs(steps["Build - the link"], dict(link, **after_build))
+                and not any(e.step_runs(steps[n], link) for n in AFTER_THE_LINK)))
+    out.append(("link-only: the objects step is strict, as in a compile-only run",
+                e.evaluate("needs.plan.outputs.stop_after != '' && '--strict' || ''", link) == "--strict"
+                and e.evaluate("needs.plan.outputs.stop_after == ''", link) is False))
     step = steps[OBJECTS_STEP]
-    strict = "${{ needs.plan.outputs.stop_after == 'objects' && '--strict' || '' }}"
+    strict = "${{ needs.plan.outputs.stop_after != '' && '--strict' || '' }}"
     out.append(("compile-only: the objects step fails the leg only with stop_after=objects (--strict), and in a whole candidate neither its exit nor a crash stops the leg",
                 "scripts/ci objects" in step["run"] and "$STRICT" in step["run"] and step["env"]["STRICT"] == strict
-                and step["continue-on-error"] == "${{ needs.plan.outputs.stop_after != 'objects' }}"
-                and e.evaluate("needs.plan.outputs.stop_after == 'objects' && '--strict' || ''", on) == "--strict"
-                and e.evaluate("needs.plan.outputs.stop_after == 'objects' && '--strict' || ''", off) == ""
-                and e.evaluate("needs.plan.outputs.stop_after != 'objects'", on) is False
-                and e.evaluate("needs.plan.outputs.stop_after != 'objects'", off) is True))
+                and step["continue-on-error"] == "${{ needs.plan.outputs.stop_after == '' }}"
+                and e.evaluate("needs.plan.outputs.stop_after != '' && '--strict' || ''", on) == "--strict"
+                and e.evaluate("needs.plan.outputs.stop_after != '' && '--strict' || ''", off) == ""
+                and e.evaluate("needs.plan.outputs.stop_after == ''", on) is False
+                and e.evaluate("needs.plan.outputs.stop_after == ''", off) is True))
     out.append(("compile-only: the compile cache is saved after the objects step even when the build never ran",
                 "steps.objects.outcome == 'success'" in steps["Compile cache - save this leg's"]["if"]
                 and "steps.objects.outcome == 'failure'" in steps["Compile cache - save this leg's"]["if"]))

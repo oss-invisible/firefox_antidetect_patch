@@ -7,11 +7,15 @@
  ],
  "added": {
   "dom/events/test/gtest/TestStealthPopupSizing.cpp": "100644",
+  "gfx/thebes/StealthPopupArithmetic.cpp": "100644",
+  "gfx/thebes/StealthPopupArithmetic.h": "100644",
   "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "100644",
   "toolkit/components/windowwatcher/StealthWindowPlacement.h": "100644"
  },
  "sha256": {
   "dom/events/test/gtest/TestStealthPopupSizing.cpp": "5d2fdb3f71aece1dfca0f5ccf568d6097b197c34d9f3fc61e1d73998b6609530",
+  "gfx/thebes/StealthPopupArithmetic.cpp": "70133b3cef5df92a751d36be1005b312750ed6af3643c928e01f7868203e60f3",
+  "gfx/thebes/StealthPopupArithmetic.h": "bc163eb23a6fb5081823ef40614a70670f0f6c8bb59dc52b0adea498a7ebd6d4",
   "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "b415c335a9b7b5e16eb3fbfefe62508e66e0dbc1f548c095c7dddba2652c65f2",
   "toolkit/components/windowwatcher/StealthWindowPlacement.h": "b3702e8a0b94ee0f1b475ead39a1b2243b61c5c89a49359eaf29b1189588d7e2"
  },

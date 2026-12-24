@@ -190,7 +190,7 @@ test('a bypass list that covers the lookup\'s name declares no proxy: it is judg
 
 test('a road that no record applies to is declared with no proxy info, and what that means is the engine\'s to say', async () => {
   // The proxy type of the session is read where the kind is made (netwerk/socket/StealthPcUdpRoad.cpp, StealthPcUdpRoadDeclare), not here:
-  // no source of Juggler names it (system_proxy_is_off_by_default.test.mjs).
+  // no source of Juggler names it. The default of the type is held by netwerk/test/unit/test_stealth_system_proxy_is_off.js.
   const { declared, Cc } = fakeService();
   const { registry, newContext } = session(Cc);
   await registry.setNoBrowserProxy(roadOf());

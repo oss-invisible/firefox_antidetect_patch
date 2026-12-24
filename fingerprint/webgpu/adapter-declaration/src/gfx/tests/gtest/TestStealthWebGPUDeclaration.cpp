@@ -16,15 +16,9 @@
 #include "mozilla/ScopeExit.h"
 #include "mozilla/dom/WebGPUBinding.h"
 #include "mozilla/gfx/gfxVars.h"
-#include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/webgpu/StealthWebGPUDeclaration.h"
 #include "mozilla/webgpu/SupportedLimits.h"
 #include "mozilla/webgpu/ffi/wgpu.h"
-#include "nsCOMPtr.h"
-#include "nsDirectoryServiceDefs.h"
-#include "nsDirectoryServiceUtils.h"
-#include "nsIDirectoryEnumerator.h"
-#include "nsIFile.h"
 #include "nsString.h"
 
 using namespace mozilla;
@@ -247,26 +241,6 @@ TEST(StealthWebGPUAdapter, AFoundCompositorAdapterIsLeftAlone)
   auto restore = MakeScopeExit([] { Preferences::ClearUser(kSeedPref); });
   Preferences::SetInt(kSeedPref, 7);
   EXPECT_EQ(stealth_wgpu_adapter_after_search(true), 4u);
-}
-
-// The server's wgpu instance without the host's WGPU_* variables
-// (gfx/wgpu_bindings/src/stealth_webgpu_env.rs). Stock Firefox reads seven of
-// them into the instance flags; with the engine on, the flags are the ones
-// built with no variable set, whatever the host's environment says.
-extern "C" uint64_t stealth_wgpu_instance_flags(bool aWithEnv);
-
-TEST(StealthWebGPUInstanceEnv, TheHostsVariablesDoNotReachTheInstance)
-{
-  auto restore = MakeScopeExit([] { Preferences::ClearUser(kSeedPref); });
-  Preferences::ClearUser(kSeedPref);
-  const uint64_t stock = stealth_wgpu_instance_flags(false);
-  // Stock reads the environment: the test's variables do change the flags.
-  EXPECT_NE(stealth_wgpu_instance_flags(true), stock);
-  Preferences::SetInt(kSeedPref, 7);
-  // Engine on: the same flags as stock with no variable set, so our copy of
-  // Mozilla's expression is still Mozilla's.
-  EXPECT_EQ(stealth_wgpu_instance_flags(true), stock);
-  EXPECT_EQ(stealth_wgpu_instance_flags(false), stock);
 }
 
 #endif  // XP_WIN
@@ -651,71 +625,3 @@ TEST(StealthWebGPUBundledVulkan, NoHostVulkanIsMapped)
 }
 
 #endif  // XP_LINUX && !ANDROID && __x86_64__
-
-#if defined(XP_WIN) ||     (defined(XP_LINUX) && !defined(ANDROID) && defined(__x86_64__))
-
-// WGPU_TRACE makes wgpu record every call of a device into the directory it
-// names (adapter_request_device in gfx/wgpu_bindings/src/server.rs): a slowdown
-// a page can time and files the host gets. With the engine on the variable is
-// never read. The server asks for an adapter (WARP on Windows, the bundled
-// Vulkan driver on Linux) and a device with the variable set to a fresh
-// directory; Firefox's code makes a numbered directory in it before it looks
-// at the device, whatever the device request answers.
-extern "C" uint32_t stealth_wgpu_request_device_with_trace(
-    const char* aTraceDir);
-
-namespace {
-
-// A request for a device with WGPU_TRACE set to a fresh directory. Whether
-// anything was created in it goes to *aCreated.
-void RequestDeviceWithTrace(bool aEngineOn, bool* aCreated) {
-  nsCOMPtr<nsIFile> dir;
-  ASSERT_NS_SUCCEEDED(NS_GetSpecialDirectory(NS_OS_TEMP_DIR, getter_AddRefs(dir)));
-  ASSERT_NS_SUCCEEDED(dir->AppendNative("stealth_wgpu_trace"_ns));
-  ASSERT_NS_SUCCEEDED(dir->CreateUnique(nsIFile::DIRECTORY_TYPE, 0700));
-  auto remove = MakeScopeExit([dir] { dir->Remove(true); });
-  nsAutoString wide;
-  ASSERT_NS_SUCCEEDED(dir->GetPath(wide));
-  const NS_ConvertUTF16toUTF8 path(wide);
-
-  if (aEngineOn) {
-    Preferences::SetInt(kSeedPref, 7);
-  } else {
-    Preferences::ClearUser(kSeedPref);
-  }
-  const uint32_t answer = stealth_wgpu_request_device_with_trace(path.get());
-  // 1 a device, 2 a refused request: either way the server went through the
-  // line that reads the variable. 0 would be no adapter, 3 another OS.
-  ASSERT_TRUE(answer == 1u || answer == 2u) << "answer " << answer;
-
-  nsCOMPtr<nsIDirectoryEnumerator> entries;
-  ASSERT_NS_SUCCEEDED(dir->GetDirectoryEntries(getter_AddRefs(entries)));
-  bool more = false;
-  ASSERT_NS_SUCCEEDED(entries->HasMoreElements(&more));
-  *aCreated = more;
-}
-
-}  // namespace
-
-TEST(StealthWebGPUInstanceEnv, WgpuTraceIsNeverRead)
-{
-  // The bare gtest process has no gfxVars, and the device request reads them.
-  gfxPlatform::GetPlatform();
-  auto restore = MakeScopeExit([] { Preferences::ClearUser(kSeedPref); });
-#  if defined(XP_LINUX)
-  ASSERT_TRUE(StealthWebGPUPreloadBundledVulkan());
-#  endif
-  // Negative control, engine off: Firefox's code reads the variable and makes
-  // the numbered directory, so this test would see a trace.
-  bool created = false;
-  RequestDeviceWithTrace(false, &created);
-  ASSERT_FALSE(HasFatalFailure());
-  EXPECT_TRUE(created);
-  // Engine on: the variable is not read, nothing is created in the directory.
-  created = true;
-  RequestDeviceWithTrace(true, &created);
-  ASSERT_FALSE(HasFatalFailure());
-  EXPECT_FALSE(created);
-}
-
-#endif  // XP_WIN || XP_LINUX x86_64

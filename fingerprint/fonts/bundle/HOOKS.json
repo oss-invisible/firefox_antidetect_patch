@@ -80,14 +80,6 @@
   "test": "wrapper:tests/test_the_font_list_is_the_bundle_e2e.py::test_the_font_list_is_the_bundle_and_nothing_else"
  },
  {
-  "file": "gfx/thebes/gfxFontEntry.h",
-  "function": "class gfxFontEntry {",
-  "kind": "add",
-  "form": "member",
-  "line": "  bool ShouldPublishCharacterMap() const;  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthFontListHooks.PublishCharacterMap"
- },
- {
   "file": "gfx/thebes/gfxFontUtils.cpp",
   "function": "",
   "kind": "add",
@@ -102,30 +94,6 @@
   "form": "wrap-expression",
   "line": "  const SFNTHeader* header = StealthSfntHeader(reinterpret_cast<const SFNTHeader*>(aFontData));  // STEALTH-HOOK(fingerprint/fonts/bundle)",
   "removed": "  const SFNTHeader* header = reinterpret_cast<const SFNTHeader*>(aFontData);",
-  "test": "gtest:StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection"
- },
- {
-  "file": "gfx/thebes/gfxFontUtils.h",
-  "function": "class gfxFontUtils {",
-  "kind": "add",
-  "form": "member",
-  "line": "  static const mozilla::SFNTHeader* FindSfntOffset(const void* aFontData, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection"
- },
- {
-  "file": "gfx/thebes/gfxFontUtils.h",
-  "function": "class gfxFontUtils {",
-  "kind": "add",
-  "form": "member",
-  "line": "  static mozilla::TableDirEntry* FindTableDirEntry(const void* aFontData, uint32_t aTableTag, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection"
- },
- {
-  "file": "gfx/thebes/gfxFontUtils.h",
-  "function": "class gfxFontUtils {",
-  "kind": "add",
-  "form": "member",
-  "line": "  static hb_blob_t* GetTableFromFontData(const void* aFontData, uint32_t aTableTag, uint32_t aFaceIndex);  // STEALTH-HOOK(fingerprint/fonts/bundle)",
   "test": "gtest:StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection"
  },
  {

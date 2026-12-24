@@ -26,7 +26,7 @@ class SourceSurface;
 
 /**
  * What the projection is told, by whoever decided the canvas is to be noised
- * (StealthCanvasNoiseDeclared in gfx/thebes/StealthDeclarationGate.h, and
+ * (StealthCanvasNoiseDeclared in gfx/thebes/StealthCanvasDeclaration.h, and
  * CanvasUtils::StealthNoise, which adds the canvas's principal).
  *
  * Built only two ways: Off() ("leave the pixels as drawn"), or with the seed
@@ -119,8 +119,8 @@ struct StealthStandIn {
 
 /**
  * The seed is not read here: callers pass StealthCanvasNoiseDeclared()
- * (gfx/thebes/StealthDeclarationGate.h), which is where "is the engine on"
- * lives. This layer stays a function of its arguments.
+ * (gfx/thebes/StealthCanvasDeclaration.h), and "is the engine on" is
+ * answered by gfx/thebes/StealthEngineActive.h. This layer stays a function of its arguments.
  *
  * Applies the projection to the pixels of aRect, reading neighbours from aSrc
  * and writing into aDst, whose first byte is the pixel at aRect's top-left and

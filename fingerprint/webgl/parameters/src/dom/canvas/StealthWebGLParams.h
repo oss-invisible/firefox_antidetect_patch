@@ -215,7 +215,12 @@ void StealthDeclareExtensions(const bool aIsWebGL2, Bits& aBits) {
   }
 }
 
+// The declared extension list and the declared narrowing of the limits that
+// size the context's own state (texture units, attributes, draw and uniform
+// buffer bindings) or bound its textures: done on what MakeLimits returns, so
+// Mozilla sizes everything from the narrowed numbers itself.
 void StealthDeclareLimits(const WebGLContext& aWebGL, webgl::Limits* aLimits);
+
 
 // IsExtensionSupported, in the case of WEBGL_provoking_vertex, after Mozilla's
 // check that the GL has the feature: the host serves the extension when the
@@ -293,7 +298,8 @@ uint32_t StealthEnforcedLimit(const webgl::StealthDeclaredLimits& aDeclared,
 void StealthNarrowLimit(webgl::StealthDeclaredLimits& aDeclared,
                         webgl::StealthLimit aLimit, uint32_t& aValue);
 
-// InitAndValidateGL, once the context holds the host's limits.
+// InitAndValidateGL, once the context holds the host's limits: the mGLMax*
+// constants that are not part of those limits.
 void StealthDeclareContextLimits(WebGLContext& aWebGL);
 
 // ValidateAfterTentativeLink: the transform feedback components of one buffer.
@@ -305,13 +311,18 @@ bool StealthSamplerUnitsExceeded(const webgl::StealthDeclaredLimits& aDeclared,
                                  size_t aVertSamplers, size_t aFragSamplers,
                                  std::string& aLog);
 
+// Mozilla's table of the sampler uniform types, handed in by the hook in
+// WebGLProgram.cpp, where it is private to the file.
+using StealthSamplerType = Maybe<webgl::TextureBaseType> (*)(GLenum);
+
 // ValidateForLink: ANGLE's linker refuses a shader with more samplers than the
 // declared units; a Linux driver with more units would link it. True when the
 // link fails, with aLog set to ANGLE's own line.
 bool StealthWebGLSamplerLimitExceeded(const WebGLContext& aWebGL,
                                       const WebGLShader& aVert,
                                       const WebGLShader& aFrag,
-                                      std::string& aLog);
+                                      std::string& aLog,
+                                      StealthSamplerType aSamplerType);
 
 }  // namespace mozilla
 

@@ -1,17 +1,17 @@
 diff --git a/dom/media/CubebUtils.cpp b/dom/media/CubebUtils.cpp
-index 6563b46ca130c106ad903ea13b5c174b8f775e53..20f26444e82f59d7e4bcfa4fbe9ec6b9f8eeaf1d 100644
+index 989b4ebf9e17cb532b2e6003782a5dc9a6c87045..da6be35a9671bf173e8a4a92220bd972e00a4d3c 100644
 --- a/dom/media/CubebUtils.cpp
 +++ b/dom/media/CubebUtils.cpp
-@@ -54,6 +54,8 @@
+@@ -53,6 +53,8 @@
+ #endif
  
  #include "StealthAudioContextValues.h"  // STEALTH-HOOK(fingerprint/audio/context-values)
- #include "StealthSampleRate.h"  // STEALTH-HOOK(fingerprint/audio/sample-rate)
 +#include "StealthSilentCubeb.h"  // STEALTH-HOOK(fingerprint/audio/silent-output)
 +
  #define AUDIOIPC_STACK_SIZE_DEFAULT (64 * 4096)
  
  #define PREF_VOLUME_SCALE "media.volume_scale"
-@@ -723,6 +725,7 @@ RefPtr<CubebHandle> GetCubebUnlocked() {
+@@ -721,6 +723,7 @@ RefPtr<CubebHandle> GetCubebUnlocked() {
    NS_WARNING_ASSERTION(rv == CUBEB_OK, "Could not get a cubeb context.");
    sCubebState =
        (rv == CUBEB_OK) ? CubebState::Initialized : CubebState::Uninitialized;
@@ -20,12 +20,12 @@ index 6563b46ca130c106ad903ea13b5c174b8f775e53..20f26444e82f59d7e4bcfa4fbe9ec6b9
    return sCubebHandle;
  }
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 589753e041623058c6b162d35b0fdfc388ce4881..ac3ab2d61a1faa14d8d95c98a353a1cb5167fe71 100644
+index 2797363f494731a1ce0c1f2a736808feb26e454d..eb4e1baa6a7385ed6185ad9f8252edcdded344b8 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -104,6 +104,7 @@ UNIFIED_SOURCES += [
+@@ -103,6 +103,7 @@ UNIFIED_SOURCES += [
+ ]
  UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
- UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/audio/noise)
  UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
 +UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
  

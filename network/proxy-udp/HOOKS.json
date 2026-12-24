@@ -578,6 +578,14 @@
   "why": "the warm-up needs the SOCKS version and the proxy address of the layer being built, and must run before `layer->secret` is set; the pm confirmed the line as on the base (nsSOCKSIOLayer.cpp 1440)"
  },
  {
+  "file": "netwerk/test/gtest/moz.build",
+  "function": "SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "include(\"stealth.build\")  # STEALTH-HOOK(network/proxy-udp)",
+  "test": ""
+ },
+ {
   "file": "toolkit/xre/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",

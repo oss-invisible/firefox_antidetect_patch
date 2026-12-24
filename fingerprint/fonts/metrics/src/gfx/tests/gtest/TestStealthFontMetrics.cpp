@@ -22,14 +22,18 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 #include <fontconfig/fontconfig.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include FT_TRUETYPE_TABLES_H
 
 #include "FontData.h"
+#include "StealthBundleFontList.h"
 #include "StealthDesignFontAccess.h"
 #include "StealthDesignMetrics.h"
 #include "StealthHBFace.h"
-#include "StealthSyntheticBold.h"
 #include "TestStealthBundledConsolas.h"
 #include "gfxFT2FontBase.h"
 #include "gfxFont.h"
@@ -44,8 +48,6 @@
 #include "mozilla/ScopeExit.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/StealthGlyphCoverage.h"
-#include "mozilla/gfx/StealthMultistrikeBold.h"
-#include "mozilla/webrender/WebRenderTypes.h"
 #include "nsCOMPtr.h"
 #include "nsDirectoryServiceDefs.h"
 #include "nsDirectoryServiceUtils.h"
@@ -324,49 +326,6 @@ TEST_F(StealthFontMetrics, DesignGlyphBoundsAreTheDesignBox)
                stock.Height() == declared.Height());
 }
 
-// ---------------------------------------------------------------------------
-// Synthetic bold on Linux (gfx/thebes/StealthSyntheticBold.h): with the engine
-// on the decision is the one gfxDWriteFont takes on Windows retail with
-// gfx.font_rendering.directwrite.bold_simulation = 1.
-// ---------------------------------------------------------------------------
-
-// The rule, from its facts.
-TEST(StealthSyntheticBoldRule, WebfontOrColrOnlyWhenBoldIsSynthesised)
-{
-  using mozilla::gfx::StealthMultistrikeBoldRule;
-  //                                 engine  needs  webfont colr
-  EXPECT_TRUE(StealthMultistrikeBoldRule(true, true, true, false));  // webfont
-  EXPECT_TRUE(StealthMultistrikeBoldRule(true, true, false, true));  // COLR
-  EXPECT_TRUE(StealthMultistrikeBoldRule(true, true, true, true));
-  // An installed font without COLR keeps the rasteriser's simulation.
-  EXPECT_FALSE(StealthMultistrikeBoldRule(true, true, false, false));
-  // No synthetic bold asked (the face has a bold, or the style is not bold).
-  EXPECT_FALSE(StealthMultistrikeBoldRule(true, false, true, true));
-  // Engine off: stock Linux, which never multi-strikes.
-  EXPECT_FALSE(StealthMultistrikeBoldRule(false, true, true, true));
-}
-
-// The answer is left in the render pattern: no FC_EMBOLDEN (so neither FreeType
-// nor idwr embolden the face) and the property the two readers look at.
-TEST(StealthSyntheticBoldRule, PatternCarriesTheAnswer)
-{
-  FcPattern* pattern = FcPatternCreate();
-  FcPatternAddBool(pattern, FC_EMBOLDEN, FcTrue);
-  FcBool embolden = FcFalse;
-
-  // Not multi-struck (installed font, or engine off): the pattern is as it was.
-  mozilla::gfx::StealthDeclareMultistrikeBold(pattern, false);
-  EXPECT_EQ(FcResultMatch, FcPatternGetBool(pattern, FC_EMBOLDEN, 0, &embolden));
-  EXPECT_TRUE(embolden);
-  EXPECT_FALSE(mozilla::gfx::StealthPatternMultistrikeBold(pattern));
-
-  mozilla::gfx::StealthDeclareMultistrikeBold(pattern, true);
-  EXPECT_EQ(FcResultNoMatch,
-            FcPatternGetBool(pattern, FC_EMBOLDEN, 0, &embolden));
-  EXPECT_TRUE(mozilla::gfx::StealthPatternMultistrikeBold(pattern));
-  FcPatternDestroy(pattern);
-}
-
 namespace {
 
 constexpr char kStealthCoverageLadderPref[] =
@@ -419,125 +378,6 @@ TEST(StealthGlyphCoverage, A8MaskIsOnTheLadder)
   EXPECT_EQ(255, mask[255]);
 }
 
-namespace {
-
-// ScaledFontFontconfig::InstanceData starts with its flags byte, whose bit 2 is
-// EMBOLDEN (private to the class; the layout is what GetFontInstanceData hands
-// to the other process).
-constexpr uint8_t kStealthInstanceEmbolden = 1 << 2;
-
-void StealthTakeFlagsByte(const uint8_t* aData, uint32_t aLength,
-                          const mozilla::wr::FontVariation*, uint32_t,
-                          void* aBaton) {
-  *static_cast<int*>(aBaton) = aLength ? aData[0] : -1;
-}
-
-// The flags byte of the instance data of aFont's scaled font; -1 when there is
-// none.
-int StealthInstanceFlags(gfxFont* aFont, bool* aWrSyntheticBold) {
-  RefPtr<mozilla::gfx::ScaledFont> scaled = aFont->GetScaledFont(nullptr);
-  if (!scaled) {
-    return -1;
-  }
-  int flags = -1;
-  if (!scaled->GetFontInstanceData(StealthTakeFlagsByte, &flags)) {
-    return -1;
-  }
-  mozilla::Maybe<mozilla::wr::FontInstanceOptions> options;
-  mozilla::Maybe<mozilla::wr::FontInstancePlatformOptions> platformOptions;
-  std::vector<mozilla::wr::FontVariation> variations;
-  *aWrSyntheticBold =
-      scaled->GetWRFontInstanceOptions(&options, &platformOptions,
-                                       &variations) &&
-      options.isSome() &&
-      bool(options->flags & mozilla::wr::FontInstanceFlags::SYNTHETIC_BOLD);
-  return flags;
-}
-
-already_AddRefed<gfxFont> StealthMakeConsolasAt(gfxFontEntry* aEntry,
-                                                bool aBold) {
-  gfxFontStyle style;
-  style.size = kStealthConsolasSize;
-  if (aBold) {
-    style.weight = mozilla::FontWeight::BOLD;
-  }
-  RefPtr<gfxFont> font = aEntry->FindOrMakeFont(&style);
-  return (font && font->Valid()) ? font.forget() : nullptr;
-}
-
-}  // namespace
-
-// A webfont that has only a regular face, asked for bold: Gecko strikes it
-// (mApplySyntheticBold), the metrics and the cluster advances grow by
-// GetSyntheticBoldOffset() once, and the glyph advance itself is the regular
-// one (stock Linux added the FreeType embolden strength to it, so that a bold
-// webfont was wider than on Windows). The scaled font carries no embolden, which
-// is what keeps FreeType's embolden off the same face.
-TEST_F(StealthFontMetrics, WebfontBoldIsMultistruckAsOnWindows)
-{
-  DeclareEngine(5, 0);
-  RefPtr<gfxFontEntry> fe = StealthMakeConsolasEntry(mData);
-  ASSERT_TRUE(fe);
-  RefPtr<gfxFont> regular = StealthMakeConsolasAt(fe, false);
-  RefPtr<gfxFont> bold = StealthMakeConsolasAt(fe, true);
-  ASSERT_TRUE(regular);
-  ASSERT_TRUE(bold);
-  ASSERT_NE(regular.get(), bold.get());
-
-  EXPECT_FALSE(regular->ApplySyntheticBold());
-  EXPECT_TRUE(bold->ApplySyntheticBold());
-
-  const double delta = bold->GetSyntheticBoldOffset();
-  EXPECT_GT(delta, 0.25);
-  const auto& r = regular->GetMetrics(nsFontMetrics::eHorizontal);
-  const auto& b = bold->GetMetrics(nsFontMetrics::eHorizontal);
-  EXPECT_DOUBLE_EQ(r.spaceWidth + delta, b.spaceWidth);
-  EXPECT_DOUBLE_EQ(r.aveCharWidth + delta, b.aveCharWidth);
-  EXPECT_DOUBLE_EQ(r.maxAdvance + delta, b.maxAdvance);
-  EXPECT_DOUBLE_EQ(r.zeroWidth + delta, b.zeroWidth);
-
-  // The advance of a glyph is not widened by the font: Gecko widens the cluster.
-  EXPECT_DOUBLE_EQ(regular->GetCharAdvance('H'), bold->GetCharAdvance('H'));
-
-  bool wrBold = false;
-  int flags = StealthInstanceFlags(bold, &wrBold);
-  ASSERT_NE(-1, flags);
-  EXPECT_EQ(0, flags & kStealthInstanceEmbolden);
-  EXPECT_TRUE(wrBold);  // WebRender, with no multi-strike on FreeType, still bolds
-  flags = StealthInstanceFlags(regular, &wrBold);
-  ASSERT_NE(-1, flags);
-  EXPECT_EQ(0, flags & kStealthInstanceEmbolden);
-  EXPECT_FALSE(wrBold);
-}
-
-// Engine off: stock Linux. The rasteriser embolden is asked for and the font
-// does not multi-strike.
-TEST_F(StealthFontMetrics, EngineOffBoldStaysStock)
-{
-  RefPtr<gfxFontEntry> fe = StealthMakeConsolasEntry(mData);
-  ASSERT_TRUE(fe);
-  RefPtr<gfxFont> bold = StealthMakeConsolasAt(fe, true);
-  ASSERT_TRUE(bold);
-  EXPECT_FALSE(bold->ApplySyntheticBold());
-  bool wrBold = false;
-  const int flags = StealthInstanceFlags(bold, &wrBold);
-  ASSERT_NE(-1, flags);
-  EXPECT_EQ(kStealthInstanceEmbolden, flags & kStealthInstanceEmbolden);
-  EXPECT_TRUE(wrBold);
-}
-
-// A webfont that does not need synthetic bold (the style is not bold) draws as
-// always, engine on.
-TEST_F(StealthFontMetrics, WebfontRegularIsNotMultistruck)
-{
-  DeclareEngine(5, 0);
-  RefPtr<gfxFontEntry> fe = StealthMakeConsolasEntry(mData);
-  ASSERT_TRUE(fe);
-  RefPtr<gfxFont> regular = StealthMakeConsolasAt(fe, false);
-  ASSERT_TRUE(regular);
-  EXPECT_FALSE(regular->ApplySyntheticBold());
-}
-
 // The web font a page can build with three different sets of vertical metrics
 // (hhea 700/-100/30, sTypo 600/-300/90, usWin 900/400): DirectWrite takes the
 // win pair, and the typo trio only when the font asks for it (bit 7).
@@ -585,4 +425,152 @@ TEST(StealthDWriteVerticalRule, TheLineGapIsAbsorbedByTheWinPair)
   os2 = {};
   EXPECT_FALSE(mozilla::gfx::StealthDWriteVerticalUnits(os2, &hhea, ascent,
                                                         descent, lineGap));
+}
+
+namespace {
+
+// The vertical metrics DirectWrite gives a face, from its own sfnt tables.
+bool StealthFaceVerticalUnits(FT_Face aFace, int32_t& aAscent,
+                              int32_t& aDescent, int32_t& aLineGap) {
+  const auto* os2 =
+      static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(aFace, ft_sfnt_os2));
+  const auto* hhea = static_cast<const TT_HoriHeader*>(
+      FT_Get_Sfnt_Table(aFace, ft_sfnt_hhea));
+  return os2 && mozilla::gfx::StealthDWriteVerticalUnits(*os2, hhea, aAscent,
+                                                         aDescent, aLineGap);
+}
+
+// The text glyphs of 'a', 'b' and 'g' of aFont drawn in opaque black with
+// grayscale antialiasing on a transparent surface, through Skia and so through
+// SkScalerContext::getImage: the alpha of every pixel.
+std::vector<uint8_t> StealthDrawnAlphas(gfxFont* aFont) {
+  constexpr int32_t kWidth = 64;
+  constexpr int32_t kHeight = 32;
+  std::vector<uint8_t> data(kWidth * kHeight * 4, 0);
+  RefPtr<mozilla::gfx::DrawTarget> dt =
+      mozilla::gfx::Factory::CreateDrawTargetForData(
+          mozilla::gfx::BackendType::SKIA, data.data(),
+          mozilla::gfx::IntSize(kWidth, kHeight), kWidth * 4,
+          mozilla::gfx::SurfaceFormat::B8G8R8A8);
+  RefPtr<mozilla::gfx::ScaledFont> scaled =
+      dt ? aFont->GetScaledFont(dt) : nullptr;
+  if (!scaled) {
+    return {};
+  }
+  mozilla::gfx::Glyph glyphs[3];
+  const char letters[] = {'a', 'b', 'g'};
+  for (int i = 0; i < 3; ++i) {
+    glyphs[i].mIndex = aFont->GetGlyph(letters[i], 0);
+    glyphs[i].mPosition = mozilla::gfx::Point(4.0f + 18.0f * i, 22.0f);
+  }
+  mozilla::gfx::GlyphBuffer buffer = {glyphs, 3};
+  dt->FillGlyphs(
+      scaled, buffer,
+      mozilla::gfx::ColorPattern(mozilla::gfx::DeviceColor(0, 0, 0, 1)),
+      mozilla::gfx::DrawOptions(1.0f, mozilla::gfx::CompositionOp::OP_OVER,
+                                mozilla::gfx::AntialiasMode::GRAY));
+  dt->Flush();
+  std::vector<uint8_t> alphas;
+  for (size_t i = 3; i < data.size(); i += 4) {
+    alphas.push_back(data[i]);
+  }
+  return alphas;
+}
+
+size_t StealthOffTheEnds(const std::vector<uint8_t>& aAlphas) {
+  return std::count_if(aAlphas.begin(), aAlphas.end(),
+                       [](uint8_t a) { return a != 0 && a != 255; });
+}
+
+}  // namespace
+
+// The glyph masks Skia rasterises are quantised to the declared ladder
+// (the hook in SkScalerContext::getImage). With the two-level ladder a drawn
+// glyph has no alpha between 0 and 255; with nothing declared it has. The two
+// sizes differ so the second draw cannot come from the glyph cache.
+TEST_F(StealthFontMetrics, DrawnGlyphCoverageIsOnTheLadder)
+{
+  RestoreStealthCoverageLadder restore;
+  RefPtr<gfxFont> stock = StealthMakeConsolasFont(mData, 13.0);
+  ASSERT_TRUE(stock);
+  const std::vector<uint8_t> antialiased = StealthDrawnAlphas(stock);
+  ASSERT_FALSE(antialiased.empty());
+  ASSERT_GT(StealthOffTheEnds(antialiased), 0u);
+
+  mozilla::Preferences::SetCString(kStealthCoverageLadderPref, "0,255"_ns);
+  RefPtr<gfxFont> declared = StealthMakeConsolasFont(mData, 14.0);
+  ASSERT_TRUE(declared);
+  const std::vector<uint8_t> quantised = StealthDrawnAlphas(declared);
+  ASSERT_FALSE(quantised.empty());
+  EXPECT_GT(std::count(quantised.begin(), quantised.end(), 255), 0);
+  EXPECT_EQ(0u, StealthOffTheEnds(quantised));
+}
+
+// A web font of the engine's browser takes its vertical metrics and its widest
+// advance from the DirectWrite rule, not from FreeType, which rounds the widest
+// advance to a whole pixel.
+TEST_F(StealthFontMetrics, VerticalMetricsAreDirectWritesOnADataFont)
+{
+  DeclareEngine(5, 0);
+  RefPtr<gfxFont> font = StealthMakeConsolasFont(mData, kStealthConsolasSize);
+  ASSERT_TRUE(font);
+  const gfxFont::Metrics& metrics =
+      font->GetMetrics(nsFontMetrics::eHorizontal);
+  auto* ft = static_cast<gfxFT2FontBase*>(font.get());
+  int32_t ascent = 0, descent = 0, lineGap = 0;
+  int32_t widest = -1;
+  FT_Face face = ft->LockFTFace();
+  ASSERT_TRUE(face);
+  const bool read = StealthFaceVerticalUnits(face, ascent, descent, lineGap);
+  if (const auto* hhea = static_cast<const TT_HoriHeader*>(
+          FT_Get_Sfnt_Table(face, ft_sfnt_hhea))) {
+    widest = hhea->advance_Width_Max;
+  }
+  ft->UnlockFTFace();
+  ASSERT_TRUE(read);
+  ASSERT_GE(widest, 0);
+  const float conv = float(kStealthConsolasSize / 2048);
+  // Not a whole number of pixels, so FreeType's value cannot equal it.
+  ASSERT_NE(widest * conv, floorf(widest * conv));
+  EXPECT_EQ(double(widest * conv), metrics.maxAdvance);
+  EXPECT_EQ(double(round(ascent * conv)), metrics.maxAscent);
+  EXPECT_EQ(double(round(descent * conv)), metrics.maxDescent);
+  EXPECT_EQ(double(ceil(lineGap * conv)), metrics.externalLeading);
+}
+
+// The manifest's ascent, descent and line gap of every bundled face, which
+// StealthImposeBundleVMetrics imposes, are the DirectWrite rule applied to the
+// face's own tables, which StealthDWriteVerticalMetrics applies too: the two
+// sources of the vertical metrics agree.
+TEST_F(StealthFontMetrics, ManifestVerticalMetricsAreTheFaceTables)
+{
+  StealthBundleFontList* bundle = StealthBundleFontList::Get();
+  FT_Library library = nullptr;
+  ASSERT_EQ(0, FT_Init_FreeType(&library));
+  auto done = mozilla::MakeScopeExit([&] { FT_Done_FreeType(library); });
+  size_t compared = 0;
+  for (const auto& family : bundle->Families()) {
+    nsTArray<mozilla::fontlist::Face::InitData> faces;
+    bundle->GetFaces(family.mName, faces);
+    for (const auto& data : faces) {
+      StealthBundleVMetrics manifest;
+      nsCString path;
+      if (!bundle->GetVMetrics(data.mDescriptor, data.mIndex, manifest) ||
+          !StealthBundleFontList::GetFacePath(data.mDescriptor, path)) {
+        continue;
+      }
+      FT_Face face = nullptr;
+      ASSERT_EQ(0, FT_New_Face(library, path.get(), data.mIndex, &face))
+          << path.get() << " index " << data.mIndex;
+      int32_t ascent = 0, descent = 0, lineGap = 0;
+      if (StealthFaceVerticalUnits(face, ascent, descent, lineGap)) {
+        ++compared;
+        EXPECT_EQ(manifest.mAscent, ascent) << path.get();
+        EXPECT_EQ(manifest.mDescent, descent) << path.get();
+        EXPECT_EQ(manifest.mLineGap, lineGap) << path.get();
+      }
+      FT_Done_Face(face);
+    }
+  }
+  EXPECT_GT(compared, 0u);
 }

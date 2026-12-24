@@ -333,11 +333,9 @@ TEST(TestStealthSessionResolver, OnlyADoHRequestIsRefusedAndAFailureKeepsItsStat
   EXPECT_EQ(StealthTRRProxyAnswer(NS_ERROR_ABORT, nullptr, true), NS_ERROR_ABORT);
 }
 
-// The hook of nsHostResolver::ResolveHost and DetachCallback: the flags they were given, put through the function of the
-// resolver from their address. A context with a proxy is DoH only, a context without one is native. Where the TRR service
-// does not exist in the test process the function leaves the flags as they are, and the first check still holds: the hook and
-// the function it wraps give the same flags.
-TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
+// The hook of nsHostResolver::ResolveHost and DetachCallback, with the registry read from the pref: a context with a proxy is DoH
+// only, a context without one is native. Where the TRR service does not exist in the test process the flags stay as they are.
+TEST(TestStealthSessionResolver, TheHookReadsTheRoadsFromThePref)
 {
   nsAutoCString old;
   const bool hadValue = NS_SUCCEEDED(Preferences::GetCString("network.trr.stealth.roads", old));
@@ -349,14 +347,8 @@ TEST(TestStealthSessionResolver, TheHookAppliesTheFlagsThroughTheirAddress)
   OriginAttributes plain;
   plain.mUserContextId = 3;
 
-  nsIDNSService::DNSFlags flags = given;
-  uint16_t af = PR_AF_UNSPEC;
-  StealthApplySessionFlags("a.test"_ns, proxied, nsIDNSService::RESOLVE_TYPE_DEFAULT, &flags, &af);
-  EXPECT_EQ(flags, StealthFlagsFollowSession("a.test"_ns, proxied, given));
-  nsIDNSService::DNSFlags other = given;
-  uint16_t otherAf = PR_AF_UNSPEC;
-  StealthApplySessionFlags("a.test"_ns, plain, nsIDNSService::RESOLVE_TYPE_DEFAULT, &other, &otherAf);
-  EXPECT_EQ(other, StealthFlagsFollowSession("a.test"_ns, plain, given));
+  const nsIDNSService::DNSFlags flags = StealthFlagsFollowSession("a.test"_ns, proxied, given);
+  const nsIDNSService::DNSFlags other = StealthFlagsFollowSession("a.test"_ns, plain, given);
   if (TRRService::Get()) {
     EXPECT_EQ(flags, WithMode(nsIRequest::TRR_ONLY_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE))
         << "a lookup of a context with a proxy is DoH only";
@@ -504,13 +496,10 @@ static nsCOMPtr<nsIDNSService> StartTheDNSServiceWithItsTRRService() {
   return dns;
 }
 
-// A standard lookup of a context whose exit has no IPv6 keeps the family its caller gave, as the retail asks for A and AAAA
-// (TRRQuery asks for both): the session sets the request mode only, and the fact that the exit has no IPv6 is met at the
-// connection. The lookup is the one of the hook of ResolveHost and DetachCallback, for the three families a caller gives (none,
-// IPv6 of the AAAA lookup of Happy Eyeballs, IPv4) and for a record of another type, and its flags stay the session's (DoH only).
-// The control is a context whose exit has IPv6, which gives the same families. A hook that gives the family of the exit turns the
-// family of the context without IPv6 into PR_AF_INET for the first two, and the assertion on the family fails.
-TEST(TestStealthSessionResolver, AStandardLookupOfAContextWithoutIPv6KeepsItsFamily)
+// A lookup of a context whose exit has no IPv6 is DoH only like any other: the session sets the request mode, whatever the exit
+// reaches, and the hook returns flags only, so the family a caller asks for cannot change (the retail asks for A and AAAA). The
+// fact that the exit has no IPv6 is met at the connection. The control is a context whose exit has IPv6.
+TEST(TestStealthSessionResolver, ALookupOfAContextWithoutIPv6IsDoHOnlyLikeAnyOther)
 {
   CStringPrefRestorer roads("network.trr.stealth.roads");
   ASSERT_EQ(Preferences::SetCString("network.trr.stealth.roads", "6=socks5,name,address,v4;7=socks5,name,address,v4,v6:2001:db8::1"_ns), NS_OK);
@@ -525,16 +514,9 @@ TEST(TestStealthSessionResolver, AStandardLookupOfAContextWithoutIPv6KeepsItsFam
   for (uint32_t context : {6u, 7u}) {
     OriginAttributes attrs;
     attrs.mUserContextId = context;
-    for (uint16_t type : {nsIDNSService::RESOLVE_TYPE_DEFAULT, nsIDNSService::RESOLVE_TYPE_HTTPSSVC}) {
-      for (uint16_t af : {PR_AF_UNSPEC, PR_AF_INET6, PR_AF_INET}) {
-        nsIDNSService::DNSFlags flags = given;
-        uint16_t family = af;
-        StealthApplySessionFlags("a.test"_ns, attrs, type, &flags, &family);
-        EXPECT_EQ(family, af) << "context " << context << " type " << type << " family " << af;
-        EXPECT_EQ(flags, WithMode(nsIRequest::TRR_ONLY_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE))
-            << "the flags of a lookup of a context with a proxy are the session's, context " << context;
-      }
-    }
+    EXPECT_EQ(StealthFlagsFollowSession("a.test"_ns, attrs, given),
+              WithMode(nsIRequest::TRR_ONLY_MODE, nsIDNSService::RESOLVE_BYPASS_CACHE))
+        << "the flags of a lookup of a context with a proxy are the session's, context " << context;
   }
 }
 

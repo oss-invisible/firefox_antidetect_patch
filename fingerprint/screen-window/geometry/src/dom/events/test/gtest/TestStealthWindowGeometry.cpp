@@ -4,7 +4,7 @@
 
 // The declared window: its outer rect, client offset and chrome offset, and the
 // request that a declared-space moveTo/resizeTo stands for. Pure functions of
-// the gate (gfx/thebes/StealthDeclarationGate), fed the DECLARED values of the
+// the window arithmetic (gfx/thebes/StealthWindowArithmetic), fed the DECLARED values of the
 // window frame as inputs, with the retail measurements of Firefox 159.0 on
 // Windows 11 build 26100 as expected values (RetailCaptures,
 // WINDOW_GEOMETRY_POPUP_FRAME.csv and WINDOW_GEOMETRY_FRAME_EARLY.csv, run
@@ -21,6 +21,7 @@
 #include "mozilla/ScopeExit.h"
 #include "mozilla/widget/InitData.h"
 #include "nsCOMPtr.h"
+#include "nsTArray.h"
 #include "nsDirectoryServiceDefs.h"
 #include "nsDirectoryServiceUtils.h"
 #include "nsIFile.h"
@@ -438,7 +439,7 @@ TEST(StealthWindowGeometry, FullscreenIsTheDeclaredScreen)
 // screen, 1600x1200 (RetailCaptures r14 dpr1.75/1600x1200/a, fullscreen_max_in:
 // window_rect [0, 0, 1600, 1200]; the page reads 907x680). This is the function
 // StealthDeclaredWindowDimensionsNow hands the declared screen to
-// (StealthDeclarationGate.cpp, StealthDeclaredScreenDeviceRect()->Size()).
+// (StealthDeclaredScreenValues.cpp, StealthDeclaredScreenDeviceRect()->Size()).
 // The old Now passed it the CSS screen times the nominal scale, 907 x 1.75 =
 // 1587 and 680 x 1.75 = 1190, so a window declared 1587x1190. This function
 // itself was not wrong and its signature is the same on the old code, so this
@@ -1303,6 +1304,37 @@ TEST(StealthWindowGeometry, TheSecondPopupStaggersByTheScreensScale)
   }
 }
 
+// Six popups kept open, one after the other: each staggers past the ones before
+// it, and the position is constrained with the size the popup's XUL window has
+// then, the stored main window (AppWindow::SizeShell), so the sixth wraps to
+// the top of the work area. Retail Firefox 159 on Windows 1920x1080 at scale 1
+// (test_popups_opened_together_sit_where_retail_puts_them_e2e, run
+// 51460697411): (4,4) (26,26) (48,48) (70,70) (92,92) (114,0).
+TEST(StealthWindowGeometry, SixPopupsKeptOpenSitWhereRetailPutsThem)
+{
+  const gfx::StealthWindowFrame frame{8, 1, 72, 31};
+  const LayoutDeviceIntRect avail(0, 0, 1920, 1032);
+  const LayoutDeviceIntPoint retail[] = {
+      LayoutDeviceIntPoint(4, 4),   LayoutDeviceIntPoint(26, 26),
+      LayoutDeviceIntPoint(48, 48), LayoutDeviceIntPoint(70, 70),
+      LayoutDeviceIntPoint(92, 92), LayoutDeviceIntPoint(114, 0)};
+  gfx::StealthPopupRequest request;
+  request.mWidth = Some(500);
+  request.mHeight = Some(400);
+  request.mWidthIsInner = true;
+  request.mHeightIsInner = true;
+  nsTArray<LayoutDeviceIntPoint> others;
+  others.AppendElement(LayoutDeviceIntPoint(-8, -8));
+  for (size_t i = 0; i < std::size(retail); i++) {
+    SCOPED_TRACE(i + 1);
+    const LayoutDeviceIntPoint position = gfx::StealthDeclaredPopupPosition(
+        request, frame, avail, 1.0f,
+        Span<const LayoutDeviceIntPoint>(others.Elements(), others.Length()));
+    EXPECT_EQ(position, retail[i]);
+    others.AppendElement(position);
+  }
+}
+
 // With no size and no position the popup is the maximized window (the work
 // area and a border on each side: 1626x1130 at 2x). A height alone sizes that
 // axis only and the width stays the stored window's (R(733 * 2) = 1466 at 2x);
@@ -1551,8 +1583,8 @@ class StealthTestWholeDeclaration {
         {"zoom.stealth.screen.device_height", aDeviceHeight},
         {"zoom.stealth.screen.width", aCssWidth},
         {"zoom.stealth.screen.height", aCssHeight},
-        {"zoom.stealth.pointer.primary", 1},
-        {"zoom.stealth.pointer.all", 1},
+        {"ui.primaryPointerCapabilities", 1},
+        {"ui.allPointerCapabilities", 1},
         {"zoom.stealth.hw_concurrency", 8},
         {"zoom.stealth.audio.sample_rate", 48000},
         {"zoom.stealth.audio.max_channel_count", 2},
@@ -1586,7 +1618,7 @@ class StealthTestWholeDeclaration {
           "zoom.stealth.screen.avail_device_height",
           "zoom.stealth.screen.device_width", "zoom.stealth.screen.device_height",
           "zoom.stealth.screen.width", "zoom.stealth.screen.height",
-          "zoom.stealth.pointer.primary", "zoom.stealth.pointer.all",
+          "ui.primaryPointerCapabilities", "ui.allPointerCapabilities",
           "zoom.stealth.hw_concurrency", "zoom.stealth.audio.sample_rate",
           "zoom.stealth.audio.max_channel_count",
           "zoom.stealth.audio.output_latency_ms", "layout.css.devPixelsPerPx"}) {

@@ -977,6 +977,10 @@ OriginAttributes StealthSpeculativeProxyAttributes(const OriginAttributes& aAttr
   return attributes;
 }
 
+// STEALTH-MIRROR(speculative-connect-info) nsHttpHandler::SpeculativeConnectInternal, nsHttpHandler.cpp at FIREFOX_159_0_RELEASE:
+// the same connection info, with the proxy.
+// STEALTH-MIRROR(beginconnect-altsvc-conditions) nsHttpChannel::BeginConnect, nsHttpChannel.cpp at FIREFOX_159_0_RELEASE: when a request
+// takes the Alt-Svc mapping of its origin.
 already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionInfo(nsIURI* aURI, nsProxyInfo* aProxy,
                                                                         const OriginAttributes& aAttributes, bool aAnonymous,
                                                                         nsHttpHandler* aHandler) {
@@ -1033,6 +1037,8 @@ already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionInfo(nsIURI* 
   return ci.forget();
 }
 
+// STEALTH-MIRROR(speculative-connect-attributes) nsHttpHandler::SpeculativeConnectInternal, nsHttpHandler.cpp at FIREFOX_159_0_RELEASE:
+// the attributes the connection is keyed under and the HSTS upgrade.
 already_AddRefed<nsHttpConnectionInfo> StealthSpeculativeConnectionOfTheProxy(nsIChannel* aChannel, nsIProxyInfo* aProxyInfo,
                                                                               nsresult aStatus, nsIInterfaceRequestor* aCallbacks,
                                                                               const Maybe<OriginAttributes>& aOriginAttributes) {

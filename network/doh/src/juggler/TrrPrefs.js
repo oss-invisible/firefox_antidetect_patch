@@ -26,7 +26,6 @@
  *           | name | address              the forms the proxy accepts
  *           | v4                         the exit has IPv4
  *           | v6:<address>               the exit has IPv6, and this is its address
- *           | udp                         the UDP of the exit is the one of its TCP
  *           | doh-none                    the DoH of the road did not answer its confirmation
  *
  * `*` is the road of the browser (the launch), every context without a proxy of
@@ -36,12 +35,12 @@
  * from the proxy (http and https: http; socks: socks5; socks4: socks4); the forms
  * come from `road.forms` (a token for `accepted`, none for `refused` and
  * `unmeasured`); `v4` and `v6:<address>` from `road.exit` (`v6` is the address
- * the core measured, or null for an exit with no IPv6: no token), `udp` when
- * `road.exit.udp` is `whole`. A typed entry with no form token (every form `refused` or
+ * the core measured, or null for an exit with no IPv6: no token). The UDP of the
+ * exit is no token: the datagrams follow the flag of the proxy info. A typed entry with no form token (every form `refused` or
  * `unmeasured`) is valid: it is the road nothing was measured on, and the
  * engine sends the NAME to the proxy, as the retail Firefox does. Only an entry
  * with no family is refused. The order is fixed (`*` first, then the ids
- * ascending; in an entry: type, name, address, v4, v6, udp, doh-none), so equal
+ * ascending; in an entry: type, name, address, v4, v6, doh-none), so equal
  * states give equal strings.
  * `doh-none` is the one token that is not a fact of the road the client measured: it is the outcome of the confirmation of the
  * DoH of THAT road (nsIJugglerExitReflex.confirmTheDoHOfAContext, as Mozilla confirms its DoH in mode 2), written when the DoH
@@ -162,8 +161,6 @@ export function roadEntry(proxy, road, doh) {
     tokens.push('v4');
   if (typeof road.exit.v6 === 'string')
     tokens.push(`v6:${road.exit.v6}`);
-  if (road.exit.udp === 'whole')
-    tokens.push('udp');
   if (proxy && doh === 'none')
     tokens.push('doh-none');
   return tokens.join(',');

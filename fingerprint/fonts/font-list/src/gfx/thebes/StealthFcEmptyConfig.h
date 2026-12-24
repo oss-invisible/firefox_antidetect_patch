@@ -65,24 +65,10 @@ FcConfig* StealthFcEmptyConfigForGtk();
 // `return UNICODE_BLACK_CIRCLE_CHAR;` with UNICODE_BLACK_CIRCLE_CHAR 0x25cf.
 inline constexpr char16_t kStealthWindowsPasswordCharacter = 0x25CF;
 
-// What a password field is masked with, from plain values: in bundle-only mode
-// (the font list is the bundle's and the configuration above is the empty one)
-// Windows' constant whatever aOtherCharacter is; otherwise aOtherCharacter, the
-// answer of stock Firefox.
-char16_t StealthPasswordCharacterCore(bool aBundleOnly,
-                                      char16_t aOtherCharacter);
-
-// True when the process answers Windows' constant: always, in this build.
-// gfxPlatformFontList::mStealthBundleOnly is a constant true that nothing
-// mutates, and the empty configuration is installed unconditionally; the font
-// list itself is not asked, because asking initializes it and the look and feel
-// is asked before it.
-bool StealthAnswersPasswordCharacter();
-
-// The answer of GetPasswordCharacterImpl, both the GTK one and the headless
-// one: StealthPasswordCharacterCore for this build. aHeldCharacter is what
-// Mozilla's look and feel holds (GTK's "invisible-char", which is 0 until the
-// theme is first read, or the headless bullet); it is never answered.
+// The answer of nsLookAndFeel::GetPasswordCharacterImpl (GTK): Windows'
+// constant. aHeldCharacter is what Mozilla's look and feel holds (GTK's
+// "invisible-char", which is 0 until the theme is first read); it is never
+// answered.
 char16_t StealthPasswordCharacter(char16_t aHeldCharacter);
 
 #endif  // GFX_STEALTHFCEMPTYCONFIG_H

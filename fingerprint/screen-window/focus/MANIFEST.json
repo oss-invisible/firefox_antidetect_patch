@@ -1,6 +1,7 @@
 {
  "modified": [
   "widget/gtk/nsWindow.cpp",
+  "widget/gtk/nsWindow.h",
   "xpfe/appshell/AppWindow.cpp"
  ],
  "added": {
@@ -8,7 +9,7 @@
   "xpfe/appshell/StealthAppWindowFocus.h": "100644"
  },
  "sha256": {
-  "widget/gtk/StealthWindowFocusGtk.h": "596810151c0c5d008be1e2c0a9055f5c9a35039acd287d3f20c9b6e1ab9fb6fb",
+  "widget/gtk/StealthWindowFocusGtk.h": "586b83dd07020753bc1f7efc919b12538d791a2bacc42d16064407806ae1622f",
   "xpfe/appshell/StealthAppWindowFocus.h": "13b0d80033225321a15850f2bf4e342682434447d54e54e4c78840d0be497dc5"
  },
  "inventory": [
@@ -26,6 +27,19 @@
    "hookable": "already-hook",
    "anchor": "nsWindow::SetFocus, the end of the Raise::Yes branch; nsWindow::OnContainerFocusOutEvent, the roll up of the menus",
    "notes": "With zoom.stealth.focus.ignore_os_deactivation a raised window is active before SetFocus returns, as on Windows; the late focus-out of the window that was left keeps the menus of the new one. The logic is in widget/gtk/StealthWindowFocusGtk.h."
+  },
+  {
+   "file": "widget/gtk/nsWindow.h",
+   "category": "spoof",
+   "feature": "focus-ignore-os-deactivation",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "",
+   "notes": ""
   },
   {
    "file": "xpfe/appshell/AppWindow.cpp",

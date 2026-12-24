@@ -76,7 +76,7 @@ test('the rule is declared in the header the channel already includes and define
   const code = read('netwerk/dns/StealthSessionResolver.cpp');
   assert.match(code, /bool StealthProxyIsMandatory\(bool aIsTRRServiceChannel, uint32_t aUserContextId,\s+const nsACString& aRoads\) \{\n  return aIsTRRServiceChannel \|\|\n\s+StealthContextHasProxy\(aUserContextId, aRoads\);\n\}/);
   const fn = code.match(/bool StealthProxyIsMandatory\(bool aIsTRRServiceChannel, nsILoadInfo\* aLoadInfo\) \{[\s\S]*?\n}\n/)[0];
-  assert.match(fn, /StaticPrefs::network_trr_stealth_roads\(\)/);
+  assert.match(fn, /StealthDeclaredRoads\(\)/);
   assert.match(fn, /aLoadInfo \? aLoadInfo->GetOriginAttributes\(\)\.mUserContextId : 0/);
   assert.match(code, /#include "mozilla\/net\/StealthTRRContext\.h"/);
 });

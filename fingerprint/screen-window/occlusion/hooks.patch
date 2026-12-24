@@ -1,5 +1,5 @@
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 45ab66e748d6b8b447e7bdfa0d488f33253b2f88..808151635b7f3a62cc79e2e0dd3ffab3b18ce73a 100644
+index 3ef5e1d99891c43e38bdc28de183889ac6695365..37cf273f469bb45e5923ed9de2bb4b5df0e3da1b 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -115,6 +115,7 @@

@@ -208,37 +208,17 @@ TEST(StealthFcEmptyConfig, IdempotentAndStaysEmpty)
 }
 
 // The password character (StealthFcEmptyConfig.h): Windows' U+25CF whatever the
-// look and feel holds. The cases call our functions with plain values, so no GDK
-// entry is needed; the answer through LookAndFeel::GetPasswordCharacter is
-// TestStealthPasswordCharacter.cpp.
-TEST(StealthPasswordCharacterCore, BundleOnlyAnswersWindows)
+// look and feel holds. The case calls our function with plain values, so no GDK
+// entry is needed. What GTK (or the headless bullet) holds does not change the
+// answer, so it is not read from the host and corrected.
+TEST(StealthPasswordCharacter, AnswersWindowsWhateverIsHeld)
 {
   EXPECT_EQ(char16_t(0x25CF), kStealthWindowsPasswordCharacter);
-  EXPECT_EQ(kStealthWindowsPasswordCharacter,
-            StealthPasswordCharacterCore(true, u'*'));
-}
-
-// The negative control: what GTK (or the headless bullet) holds does not change
-// the answer, so it is not read from the host and corrected.
-TEST(StealthPasswordCharacterCore, DoesNotDependOnTheHeldCharacter)
-{
   for (char16_t held : {u'*', char16_t(0x2022), char16_t(0x2731),
                         char16_t(0x25CF), char16_t(0)}) {
-    EXPECT_EQ(kStealthWindowsPasswordCharacter,
-              StealthPasswordCharacterCore(true, held))
-        << "held U+" << std::hex << unsigned(held);
     EXPECT_EQ(kStealthWindowsPasswordCharacter, StealthPasswordCharacter(held))
         << "held U+" << std::hex << unsigned(held);
   }
-}
-
-// Outside bundle-only mode the held character is the answer (stock Firefox),
-// so the two modes differ and the test fails if the condition is dropped.
-TEST(StealthPasswordCharacterCore, NotBundleOnlyIsStock)
-{
-  EXPECT_EQ(u'*', StealthPasswordCharacterCore(false, u'*'));
-  EXPECT_EQ(char16_t(0x2022), StealthPasswordCharacterCore(false, 0x2022));
-  EXPECT_TRUE(StealthAnswersPasswordCharacter());
 }
 
 // What GTK runs on (nsLookAndFeel's hook): the same configuration with exactly

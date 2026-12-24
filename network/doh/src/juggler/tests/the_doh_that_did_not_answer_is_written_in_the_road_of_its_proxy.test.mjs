@@ -691,18 +691,18 @@ test('an entry with no outcome is the text it was before the argument existed, b
   const socks = { type: 'socks' };
   const socks4 = { type: 'socks4' };
   // The literal text of each, written once here and equal to the one of the code before the change.
-  assert.equal(roadEntry(http, road), `http,name,v4,v6:${V6},udp`);
-  assert.equal(roadEntry(socks, road), `socks5,name,v4,v6:${V6},udp`);
-  assert.equal(roadEntry(socks4, road), `socks4,name,v4,v6:${V6},udp`);
-  assert.equal(roadEntry(null, road), `name,v4,v6:${V6},udp`);
+  assert.equal(roadEntry(http, road), `http,name,v4,v6:${V6}`);
+  assert.equal(roadEntry(socks, road), `socks5,name,v4,v6:${V6}`);
+  assert.equal(roadEntry(socks4, road), `socks4,name,v4,v6:${V6}`);
+  assert.equal(roadEntry(null, road), `name,v4,v6:${V6}`);
   for (const proxyRecord of [http, socks, socks4, null]) {
     for (const outcome of [undefined, null, '', 'ok', 'confirmed', true, false])
       assert.equal(roadEntry(proxyRecord, road, outcome), roadEntry(proxyRecord, road), `outcome ${String(outcome)} is no token`);
   }
   // The token, last, on every typed road; and not on the direct line (no proxy, no DoH through it).
-  assert.equal(roadEntry(http, road, 'none'), `http,name,v4,v6:${V6},udp,doh-none`);
-  assert.equal(roadEntry(socks, road, 'none'), `socks5,name,v4,v6:${V6},udp,doh-none`);
-  assert.equal(roadEntry(socks4, road, 'none'), `socks4,name,v4,v6:${V6},udp,doh-none`);
+  assert.equal(roadEntry(http, road, 'none'), `http,name,v4,v6:${V6},doh-none`);
+  assert.equal(roadEntry(socks, road, 'none'), `socks5,name,v4,v6:${V6},doh-none`);
+  assert.equal(roadEntry(socks4, road, 'none'), `socks4,name,v4,v6:${V6},doh-none`);
   assert.equal(roadEntry(null, road, 'none'), roadEntry(null, road));
   const bare = { forms: { name: 'unmeasured', address: 'unmeasured', port_80: 'unmeasured' }, exit: { v4: true, v6: null, udp: 'none' } };
   assert.equal(roadEntry(socks, bare, 'none'), 'socks5,v4,doh-none', 'the road nothing was measured on takes the token too, last');
@@ -712,17 +712,17 @@ test('an entry with no outcome is the text it was before the argument existed, b
   const browser = { ...socks, road };
   assert.equal(roadsFor(browser, road, withContexts), roadsFor(browser, road, withContexts, undefined));
   assert.equal(roadsFor(browser, road, withContexts), [
-    `*=socks5,name,v4,v6:${V6},udp`,
-    `2=http,name,v4,v6:${V6},udp`,
-    `4=socks5,name,v4,v6:${V6},udp`,
+    `*=socks5,name,v4,v6:${V6}`,
+    `2=http,name,v4,v6:${V6}`,
+    `4=socks5,name,v4,v6:${V6}`,
   ].join(';'));
   assert.equal(roadsFor(browser, road, withContexts, 'none'), [
-    `*=socks5,name,v4,v6:${V6},udp,doh-none`,
-    `2=http,name,v4,v6:${V6},udp`,
-    `4=socks5,name,v4,v6:${V6},udp`,
+    `*=socks5,name,v4,v6:${V6},doh-none`,
+    `2=http,name,v4,v6:${V6}`,
+    `4=socks5,name,v4,v6:${V6}`,
   ].join(';'));
   const marked = [{ userContextId: 4, proxy: { ...socks, road }, doh: 'none' }, { userContextId: 2, proxy: { ...http, road } }];
-  assert.equal(roadsFor(null, null, marked), `2=http,name,v4,v6:${V6},udp;4=socks5,name,v4,v6:${V6},udp,doh-none`);
+  assert.equal(roadsFor(null, null, marked), `2=http,name,v4,v6:${V6};4=socks5,name,v4,v6:${V6},doh-none`);
   assert.equal(trrStateFor(browser, road, withContexts).roads, roadsFor(browser, road, withContexts));
   assert.equal(trrStateFor(browser, road, withContexts, 'none').roads, roadsFor(browser, road, withContexts, 'none'));
   assert.equal(trrStateFor(null, road, [], 'none').writes.length, 0, 'no proxy at all: nothing is held, the token is no state of the direct line');

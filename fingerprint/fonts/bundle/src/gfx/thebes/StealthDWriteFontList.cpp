@@ -82,7 +82,7 @@
 // Suppressed only when the manifest actually carries aliases; against a
 // v1/v2 manifest the old behaviour stands, because removing the aliases
 // outright would suppress a signal a real Windows Firefox does emit.
-// (StealthBundleFontList::UsesHostSubstitutes decides it.)
+// (StealthSkipsHostSubstitutes decides it.)
 //
 // At the call sites in InitFontListForPlatform:
 // STEALTH: see the note at the shared-list call site above - under

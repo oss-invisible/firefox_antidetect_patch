@@ -650,6 +650,18 @@ index 74d705860f2021ada0044a9d1c90425ec3607162..468bc4bcebfbbd8131aac15104c6c248
    layer->secret = (PRFilePrivate*)infoObject;
  
    PRDescIdentity fdIdentity = PR_GetLayersIdentity(fd);
+diff --git a/netwerk/test/gtest/moz.build b/netwerk/test/gtest/moz.build
+index 9673b9265a2de02a81839676e9eb91b1e12e0c44..e004314d06e8ccb6116c581b0a39cc6c92b77c00 100644
+--- a/netwerk/test/gtest/moz.build
++++ b/netwerk/test/gtest/moz.build
+@@ -63,6 +63,7 @@ SOURCES += [
+     "TestHappyEyeballsConnectionAttempt.cpp",
+     "TestHappyEyeballsNetAddrArray.cpp",
+ ]
++include("stealth.build")  # STEALTH-HOOK(network/proxy-udp)
+ 
+ if CONFIG["OS_TARGET"] == "WINNT":
+     UNIFIED_SOURCES += [
 diff --git a/toolkit/xre/moz.build b/toolkit/xre/moz.build
 index e5ed9ceac0e287d3dfc33b2bf4eb4f48a75c0b04..ff7704be29dcc23b8c4ca94585e9b6ca14832aca 100644
 --- a/toolkit/xre/moz.build
@@ -663,7 +675,7 @@ index e5ed9ceac0e287d3dfc33b2bf4eb4f48a75c0b04..ff7704be29dcc23b8c4ca94585e9b6ca
  # nsAppRunner.cpp and ProfileReset.cpp cannot be built in unified mode because
  # they pull in OS X system headers.
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 5dd49d0f20f7282fc7baffaf672a247ce32bf0db..fe6c458c12c18c94b26cc387a9e827585199de97 100644
+index e279d10b0a41d2a131c42357c064ddf5b0255dfc..21b27a902283685b5526154076035dfcb6ec8397 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
 @@ -361,6 +361,7 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
@@ -671,14 +683,14 @@ index 5dd49d0f20f7282fc7baffaf672a247ce32bf0db..fe6c458c12c18c94b26cc387a9e82758
  #include "BinaryPath.h"
  
 +#include "StealthIcePrefs.h"  // STEALTH-HOOK(network/proxy-udp)
- #include "StealthGfxFeatureStatus.h"  // STEALTH-HOOK(platform/declaration-gate)
+ #include "StealthDeclarationGate.h"  // STEALTH-HOOK(platform/declaration-gate)
+ 
  #ifdef FUZZING
- #  include "FuzzerRunner.h"
-@@ -6206,6 +6207,7 @@ nsresult XREMain::XRE_mainRun() {
+@@ -6207,6 +6208,7 @@ nsresult XREMain::XRE_mainRun() {
      // ready in time for early consumers, such as the component loader.
      mDirProvider.InitializeUserPrefs();
  
 +    StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
-     mozilla::gfx::StealthMarkUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
-     mozilla::widget::StealthFireHostGLProbeIfStock();  // STEALTH-HOOK(platform/declaration-gate)
+     mozilla::gfx::StealthOnUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
+ 
      // Now that preferences are loaded the profile service may be able to

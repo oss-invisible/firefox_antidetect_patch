@@ -28,6 +28,8 @@
 #include "StealthClickCount.h"
 #include "StealthDeclarationGate.h"
 #include "StealthDragGesture.h"
+#include "StealthInputEventBirth.h"
+#include "StealthJugglerEventId.h"
 #include "StealthJugglerPoint.h"
 #include "StealthJugglerRollup.h"
 #include "Units.h"
@@ -251,18 +253,8 @@ NS_IMETHODIMP
 nsDOMWindowUtils::JugglerSendMouseEvent(
     const nsAString& aType, mozilla::dom::Element* aBrowser, float aX,
     float aY, int32_t aButton, int32_t aClickCount, int32_t aModifiers,
-    float aPressure, unsigned short aInputSourceArg,
-    bool aIsDOMEventSynthesized, bool aIsWidgetEventSynthesized,
-    int32_t aButtons, uint32_t aIdentifier, double aLatency,
-    uint32_t* aJugglerEventId) {
+    int32_t aButtons, double aLatency, uint32_t* aJugglerEventId) {
   *aJugglerEventId = StealthNextJugglerEventId();
-
-  // Stealthfox [B299]: aLatency took the place of aDisablePointerEvent, which
-  // this method accepted for FF146's signature and ignored (FF150's
-  // SynthesizeMouseEvent gates pointer dispatch on the event type). XPConnect
-  // takes 15 arguments at most, and a 16th failed the build. The <browser>
-  // (aBrowser) took the place of aIgnoreRootScrollFrame, which every caller
-  // passed as false: the option is false below.
 
   RefPtr<mozilla::PresShell> presShell = GetPresShell();
   if (!presShell) {
@@ -297,14 +289,12 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // The count of a mouse's events is the platform's, not the caller's
   // (StealthClickCount.h).
   static mozilla::StealthClickCounter sClicks;
-  const bool isMouse =
-      aInputSourceArg == mozilla::dom::MouseEvent_Binding::MOZ_SOURCE_MOUSE;
   const bool isPress = aType.EqualsLiteral("mousedown");
   const mozilla::TimeStamp when =
       mozilla::TimeStamp::Now() -
       mozilla::TimeDuration::FromMilliseconds(aLatency);
   const int32_t rollupCount =
-      isMouse && isPress &&
+      isPress &&
               sClicks.IsDoubleClickPress(widget.get(), refPoint, aButton, when)
           ? 2
           : aClickCount;
@@ -320,9 +310,7 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
             aButton, rollupCount, StealthPopupGeometryOf);
     StealthEndRollupTrace(trace, aType, screenPoint, rollup);
     if (rollup.mConsumed) {
-      if (isMouse) {
-        sClicks.NoteConsumedPress(widget.get(), refPoint, aButton, when);
-      }
+      sClicks.NoteConsumedPress(widget.get(), refPoint, aButton, when);
       *aJugglerEventId = 0;
       return NS_OK;
     }
@@ -332,34 +320,30 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
     }
   }
 
-  const int32_t clickCount =
-      isMouse ? sClicks.Count(
-                    isPress ? mozilla::StealthClickEvent::Press
-                    : aType.EqualsLiteral("mouseup")
-                        ? mozilla::StealthClickEvent::Release
-                    : aType.EqualsLiteral("mousemove")
-                        ? mozilla::StealthClickEvent::Move
-                        : mozilla::StealthClickEvent::Other,
-                    target.get(), refPoint, aButton, when, aClickCount)
-              : aClickCount;
+  const int32_t clickCount = sClicks.Count(
+      isPress ? mozilla::StealthClickEvent::Press
+      : aType.EqualsLiteral("mouseup") ? mozilla::StealthClickEvent::Release
+      : aType.EqualsLiteral("mousemove") ? mozilla::StealthClickEvent::Move
+                                         : mozilla::StealthClickEvent::Other,
+      target.get(), refPoint, aButton, when, aClickCount);
 
   mozilla::dom::SynthesizeMouseEventData mouseEventData;
-  mouseEventData.mIdentifier = aIdentifier;
+  // Every event of this door is the mouse's: its pointer id, its input source
+  // and no pressure of its own (the engine makes the Pointer Events pressure
+  // from the buttons).
+  mouseEventData.mIdentifier = nsIDOMWindowUtils::DEFAULT_MOUSE_POINTER_ID;
   mouseEventData.mButton = aButton;
   mouseEventData.mButtons.Construct(aButtons);
   mouseEventData.mClickCount.Construct(clickCount);
-  mouseEventData.mPressure.Construct(aPressure);
-  mouseEventData.mInputSource = aInputSourceArg;
+  mouseEventData.mPressure.Construct(0);
+  mouseEventData.mInputSource =
+      mozilla::dom::MouseEvent_Binding::MOZ_SOURCE_MOUSE;
   mouseEventData.mModifiers = aModifiers;
-  mouseEventData.mJugglerEventId = *aJugglerEventId;
-  // Stealthfox [B299]: born that many milliseconds before its dispatch; see
-  // nsContentUtils::SynthesizeMouseEvent.
-  mouseEventData.mLatency = aLatency;
 
   mozilla::dom::SynthesizeMouseEventOptions options;
   options.mIgnoreRootScrollFrame = false;
-  options.mIsDOMEventSynthesized = aIsDOMEventSynthesized;
-  options.mIsWidgetEventSynthesized = aIsWidgetEventSynthesized;
+  options.mIsDOMEventSynthesized = true;
+  options.mIsWidgetEventSynthesized = false;
   // Stealthfox [F6]: asynchronous means the APZ hit test: the event gets the
   // layers id of the process that owns the point (an iframe of another site
   // is handled in its own process), and EventStateManager sends it there. On
@@ -368,6 +352,10 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // Without the hit test a click on such an iframe never reaches it.
   options.mIsAsyncEnabled = true;
 
+  // The id of the event and its birth, aLatency milliseconds before the
+  // dispatch (Stealthfox [B299]): the hooks of SynthesizeMouseEvent take them.
+  const mozilla::StealthJugglerIdScope idScope(*aJugglerEventId);
+  const mozilla::StealthDeclaredLatencyScope latencyScope(aLatency);
   auto result = nsContentUtils::SynthesizeMouseEvent(
       presShell, target, aType, refPoint, mouseEventData, options,
       mozilla::dom::Optional<
@@ -427,9 +415,12 @@ nsDOMWindowUtils::JugglerSendWheelEvent(
       mozilla::ViewportUtils::VisualToLayout(visualPoint,
                                              presContext->PresShell()),
       offset);
+  // Born aLatency milliseconds before its dispatch (Stealthfox [B299]): the
+  // hook of SendWheelEvent takes it.
+  const mozilla::StealthDeclaredLatencyScope latencyScope(aLatency);
   return SendWheelEvent(cssPoint.x, cssPoint.y, aDeltaX, aDeltaY, aDeltaZ,
                         aDeltaMode, aModifiers, aLineOrPageDeltaX,
-                        aLineOrPageDeltaY, aOptions, aCallback, aLatency);
+                        aLineOrPageDeltaY, aOptions, aCallback);
 }
 
 // Playwright: whether the declared engine is on (the same answer as every

@@ -1,22 +1,21 @@
-diff --git a/dom/base/Navigator.cpp b/dom/base/Navigator.cpp
-index 20fc3905d5d22d00f0d644cc4713d66a7965eb27..8172551c31cdb390d4c95c083d965c2933ad573e 100644
---- a/dom/base/Navigator.cpp
-+++ b/dom/base/Navigator.cpp
-@@ -115,6 +115,8 @@
- #include "mozilla/intl/LocaleService.h"
- #include "mozilla/webgpu/Instance.h"
+diff --git a/widget/PuppetWidget.cpp b/widget/PuppetWidget.cpp
+index e154bcdfad04a8852a3c8cfd155c31bb30d38c9d..996ee5b20ea9b74e4aa8f089b16fa901cd48afe3 100644
+--- a/widget/PuppetWidget.cpp
++++ b/widget/PuppetWidget.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "PuppetWidget.h"
  
 +#include "StealthHardwareProfile.h"  // STEALTH-HOOK(fingerprint/hardware/profile)
-+
- namespace mozilla::dom {
+ #include "gfxPlatform.h"
+ #include "imgIContainer.h"
+ #include "mozilla/EventForwards.h"
+@@ -947,6 +948,8 @@ LayoutDeviceIntRect PuppetWidget::GetScreenBounds() {
+ }
  
- static const nsLiteralCString kVibrationPermissionType = "vibration"_ns;
-@@ -896,6 +898,8 @@ uint32_t Navigator::MaxTouchPoints(CallerType aCallerType) {
-     return bc->Top()->GetMaxTouchPointsOverride();
-   }
- 
-+  if (uint32_t stealthTouch; StealthMaxTouchPoints(aCallerType, &stealthTouch)) return stealthTouch;  // STEALTH-HOOK(fingerprint/hardware/profile)
+ uint32_t PuppetWidget::GetMaxTouchPoints() const {
++  if (uint32_t touch; widget::StealthMaxTouchPoints(&touch)) return touch;  // STEALTH-HOOK(fingerprint/hardware/profile)
 +
-   // The maxTouchPoints is going to reveal the detail of users' hardware. So,
-   // we will spoof it into 0 if fingerprinting resistance is on.
-   if (aCallerType != CallerType::System &&
+   return mBrowserChild ? mBrowserChild->MaxTouchPoints() : 0;
+ }
+ 

@@ -25,8 +25,10 @@ NS_IMETHODIMP nsExternalHelperAppService::SetDownloadInterceptor(
   return NS_OK;
 }
 
-// Same saver setup as nsExternalAppHandler::SetUpTempFile, but the target is
-// the file the interceptor chose and it is final: no ".part", no rename.
+// STEALTH-MIRROR(download-saver-setup) nsExternalAppHandler::SetUpTempFile,
+// nsExternalHelperAppService.cpp at FIREFOX_159_0_RELEASE. The saver setup is the
+// same, but the target is the file the interceptor chose and it is final: no
+// ".part", no rename.
 // static
 nsresult StealthDownloadIntercept::CreateSaver(
     nsExternalAppHandler* aHandler) {
@@ -93,7 +95,9 @@ bool StealthDownloadIntercept::Start(nsExternalAppHandler* aHandler,
     return true;
   }
 
-  // Same channel preparation OnStartRequest does after SetUpTempFile.
+  // STEALTH-MIRROR(download-channel-prep) nsExternalAppHandler::OnStartRequest,
+  // nsExternalHelperAppService.cpp at FIREFOX_159_0_RELEASE: the channel
+  // preparation it does after SetUpTempFile.
   nsCOMPtr<nsIChannel> channel = do_QueryInterface(aRequest);
   nsCOMPtr<nsIHttpChannelInternal> httpInternal = do_QueryInterface(channel);
   if (httpInternal) {

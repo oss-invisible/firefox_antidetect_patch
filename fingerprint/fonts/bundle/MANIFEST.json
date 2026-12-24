@@ -5,9 +5,7 @@
   "gfx/2d/UnscaledFontDWrite.h",
   "gfx/tests/gtest/moz.build",
   "gfx/thebes/gfxDWriteFontList.h",
-  "gfx/thebes/gfxFontEntry.h",
   "gfx/thebes/gfxFontUtils.cpp",
-  "gfx/thebes/gfxFontUtils.h",
   "gfx/thebes/gfxPlatformGtk.cpp",
   "gfx/thebes/gfxTextRun.cpp",
   "gfx/thebes/moz.build"
@@ -319,15 +317,15 @@
   "browser/fonts/webdings.ttf": "67461fabd8329d0d8ad62689cac642b34fac81c754ff9077ad211160ec62282d",
   "browser/fonts/wingding.ttf": "9bcd6064e3b52fa30a347edd6e82506e2ec8b1602930b423c629a82c10468a5b",
   "gfx/tests/gtest/StealthBundleTests.mozbuild": "43be1895967d027c1e93b9078d2e642cea1775869804205c2332aa8b9c931c17",
-  "gfx/tests/gtest/TestStealthBundleHooks.h": "3926e2d92a4dac4e362aab0c038242c187985d901d429aa71ef7fe0d39403e5e",
+  "gfx/tests/gtest/TestStealthBundleHooks.h": "08c9db927f3877100b77d52c7ed59c7982a3e0091ceace0e16091d6c2b57589e",
   "gfx/thebes/StealthBundleDWriteFile.cpp": "f56aa05a97d6b796612c804de0c25c04ee65b42c05d2659b6b24ab53e566a5c4",
   "gfx/thebes/StealthBundleDWriteFile.h": "d134054dd6298d848a8a641167c83c5924892daf0836c8981c075acaa9a33e4c",
   "gfx/thebes/StealthBundleFTFace.cpp": "c7704b81c1a7d458fb73a5a2a74b495b47bc2056fb83c68d0ddab23285d38be5",
   "gfx/thebes/StealthBundleFTFace.h": "2fffa719b224b5a71f4f810b605baeaa4dbf5318847b1026da3949b28c82b347",
-  "gfx/thebes/StealthBundleFontList.cpp": "ef3352035462434ba8e53f1075752e1a8141d32c89de47c7526b007a96a7c965",
-  "gfx/thebes/StealthBundleFontList.h": "f0748a0cbd7319a52063161fd359c7b2e97544a11687be692e0e713875ac5a36",
+  "gfx/thebes/StealthBundleFontList.cpp": "716461fb5c5b5cc731cbf5f863573c3b9e1234fd1907dafa956ab445d2860943",
+  "gfx/thebes/StealthBundleFontList.h": "8622e1bfdbfbc79a6219967e6c6517852e1415b1b59331f39b61cede770bc072",
   "gfx/thebes/StealthBundleFontList.mozbuild": "e085a3ecd7b2a9f926a38ef15611b4e7bffbe2505867ebc788eaa8d063c0f3b5",
-  "gfx/thebes/StealthDWriteFontList.cpp": "0140a9fd43932f539c28741286ef389cb2d67a2b38fb49f8c2cbc37fbc96d52d",
+  "gfx/thebes/StealthDWriteFontList.cpp": "8974bdff77b055fe13e66e87373332ebf464923d6a6276284fce278e9910fc21",
   "scripts/gen_windows_font_source.py": "80ee1b79554b6496fad5b8ddbe5d3bcfb3b210009962e65f233dd60c4d75d3fb",
   "scripts/put_windows_fonts.py": "5414c6e114d1057c22c11a00f73018f04b0204ca42113a94ee36944c376f8ecf",
   "scripts/windows-font-source.json": "c9a3e3fdcd75a382a0cb4dcc52d957d882ecee49200ab1813a4a4777800feec9"
@@ -415,25 +413,6 @@
    }
   },
   {
-   "file": "gfx/thebes/gfxFontEntry.h",
-   "category": "other",
-   "feature": "hb-face-lifetime",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "gfxFontEntry::AutoHBFace (conversion operator); gfxFontEntry (class, new ShouldPublishCharacterMap declaration)",
-   "notes": "Primary feature hb-face-lifetime: the conversion operator is ref-qualified (const&, and const&& deleted), so binding the result of GetHBFace() to a raw pointer becomes a compile error. This fixes a dangling pointer in the stealth GetDesignFont (gfxHarfBuzzShaper.cpp), not a Firefox upstream problem; the comment reports crashes before the fix. Also adds the ShouldPublishCharacterMap declaration (feature font-cmap-publish). The change alters the type of a Mozilla class, so it is not a hook; keep it inline or upstream the fix. Verifier: the dangling-pointer fix is confirmed in the tree (gfxHarfBuzzShaper.cpp:791 uses const auto face(...)); every other GetHBFace() caller found in gfx/ binds an lvalue (gfxFont.cpp:1394,2810,2849,5197; gfxFontEntry.cpp:257,795,852,927; gfxHarfBuzzShaper.cpp:1373; FontPaletteCache.cpp:25), so the deleted const&& conversion does not break them.",
-   "verifier": {
-    "changed": [
-     "notes"
-    ],
-    "why": "Checked callers of GetHBFace in gfx/ against the new ref-qualified conversion."
-   }
-  },
-  {
    "file": "gfx/thebes/gfxFontUtils.cpp",
    "category": "other",
    "feature": "font-ttc-face-index",
@@ -451,28 +430,11 @@
    }
   },
   {
-   "file": "gfx/thebes/gfxFontUtils.h",
-   "category": "other",
-   "feature": "font-ttc-face-index",
-   "prefs": [],
-   "added": 3,
-   "removed": 0,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "gfxFontUtils (static declarations FindSfntOffset, FindTableDirEntry, GetTableFromFontData)",
-   "notes": "Declarations match gfxFontUtils.cpp. aFaceIndex defaults to 0 on the two existing functions.",
-   "verifier": {
-    "changed": [],
-    "why": "Checked category, feature, prefs, anchor, evidence and notes against the diff; no correction needed."
-   }
-  },
-  {
    "file": "gfx/thebes/gfxPlatformGtk.cpp",
    "category": "spoof",
    "feature": "font-fallback-bundle",
    "prefs": [],
-   "added": 2,
+   "added": 3,
    "removed": 0,
    "hunks": 2,
    "inline_logic_lines": 0,

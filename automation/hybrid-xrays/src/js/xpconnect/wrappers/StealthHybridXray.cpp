@@ -347,6 +347,7 @@ bool HybridXrayWrapper<Traits>::get(JSContext* cx, HandleObject wrapper,
 
   // Everything after here follows [[Get]] for ordinary objects, on the
   // definition the rule picked.
+  // STEALTH-MIRROR(proxy-get-tail) SandboxProxyHandler::get, Sandbox.cpp at FIREFOX_159_0_RELEASE
   desc->assertComplete();
   if (desc->isDataDescriptor()) {
     vp.set(desc->value());
@@ -651,12 +652,6 @@ const js::Wrapper* StealthHybridWrapper(XrayType xrayType) {
 
 const js::Wrapper* StealthSelectedWrapper(JSContext* aCx,
                                           const js::Wrapper* aMozillaWrapper) {
-  // A caller's object read by the page it shares a principal with (the
-  // decision StealthNoteCallerObject made for this Rewrap, which the web-object
-  // case stepped aside for): the regular case ends here with its wrapper.
-  if (StealthCallerObjectApplies()) {
-    return StealthCallerObjectWrapper();
-  }
   if (!StealthTargetIsHybrid(aCx)) {
     return aMozillaWrapper;
   }
@@ -685,10 +680,6 @@ bool StealthRealmWantsXrays(JS::Realm* aRealm, bool aWantXrays) {
   return aWantXrays || CompartmentPrivate::Get(aRealm)->hybridXrays;
 }
 
-// The decision of StealthNoteCallerObject for the Rewrap that is running on this
-// thread, read by the condition of its branch.
-static thread_local bool sCallerObjectApplies = false;
-
 bool StealthCallerObjectDecision(bool aOriginHybrid, bool aTargetHybrid,
                                  bool aTargetWantsXrays, bool aTargetIsChrome,
                                  bool aTargetSubsumesOrigin) {
@@ -697,27 +688,21 @@ bool StealthCallerObjectDecision(bool aOriginHybrid, bool aTargetHybrid,
          aTargetSubsumesOrigin && !aTargetWantsXrays;
 }
 
-void StealthRecordCallerObject(bool aApplies) {
-  sCallerObjectApplies = aApplies;
-}
-
-void StealthNoteCallerObject(JS::Realm* origin, JS::Realm* target,
-                             bool targetIsChrome, bool targetSubsumesOrigin) {
-  CompartmentPrivate* originPrivate = CompartmentPrivate::Get(origin);
-  CompartmentPrivate* targetPrivate = CompartmentPrivate::Get(target);
-  StealthRecordCallerObject(StealthCallerObjectDecision(
-      originPrivate->hybridXrays, targetPrivate->hybridXrays,
-      targetPrivate->wantXrays, targetIsChrome, targetSubsumesOrigin));
-}
-
-bool StealthNotCallerObject(bool aMozillaCondition) {
-  return aMozillaCondition && !sCallerObjectApplies;
-}
-
-bool StealthCallerObjectApplies() {
-  const bool applies = sCallerObjectApplies;
-  sCallerObjectApplies = false;
-  return applies;
+const js::Wrapper* StealthPageViewOfCaller(JS::Realm* aOrigin,
+                                           JS::Realm* aTarget,
+                                           bool aTargetIsChrome,
+                                           bool aTargetSubsumesOrigin,
+                                           const js::Wrapper* aWrapper) {
+  if (aWrapper != &js::CrossCompartmentWrapper::singleton) {
+    return aWrapper;
+  }
+  CompartmentPrivate* target = CompartmentPrivate::Get(aTarget);
+  if (!StealthCallerObjectDecision(
+          CompartmentPrivate::Get(aOrigin)->hybridXrays, target->hybridXrays,
+          target->wantXrays, aTargetIsChrome, aTargetSubsumesOrigin)) {
+    return aWrapper;
+  }
+  return StealthCallerObjectWrapper();
 }
 
 }  // namespace mozilla

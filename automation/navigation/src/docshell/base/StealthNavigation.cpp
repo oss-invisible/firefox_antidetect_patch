@@ -7,33 +7,18 @@
 
 #include <inttypes.h>
 
-#include "MainThreadUtils.h"
+#include "StealthNavigationEvents.h"
 #include "mozilla/Assertions.h"
-#include "mozilla/Services.h"
 #include "nsCOMPtr.h"
 #include "nsDocLoader.h"
 #include "nsDocShell.h"
 #include "nsDocShellLoadState.h"
 #include "nsIContent.h"
-#include "nsIObserverService.h"
 #include "nsIURI.h"
 #include "nsPrintfCString.h"
 #include "nsString.h"
 
-// Sends aTopic with subject aSubject and the load identifier as a decimal
-// string payload.
-static void NotifyNavigationStarted(nsISupports* aSubject, const char* aTopic,
-                                    uint64_t aLoadIdentifier) {
-  MOZ_ASSERT(NS_IsMainThread());
-  nsCOMPtr<nsIObserverService> observerService =
-      mozilla::services::GetObserverService();
-  if (observerService) {
-    observerService->NotifyObservers(
-        aSubject, aTopic,
-        NS_ConvertASCIItoUTF16(nsPrintfCString("%" PRIu64, aLoadIdentifier))
-            .get());
-  }
-}
+using mozilla::dom::StealthNotifyObservers;
 
 StealthNavigationLoad::StealthNavigationLoad(nsDocShell* aDocShell,
                                              nsDocShellLoadState* aLoadState)
@@ -48,43 +33,31 @@ StealthNavigationLoad::StealthNavigationLoad(nsDocShell* aDocShell,
   // GetAsSupports is the static of nsDocLoader that nsDocShell inherits;
   // from outside nsDocShell it must be named through the class. Same pointer
   // as GetAsSupports(this) inside nsDocShell.
-  NotifyNavigationStarted(nsDocLoader::GetAsSupports(mDocShell),
-                          "juggler-navigation-started-renderer",
-                          mLoadState->GetLoadIdentifier());
+  StealthNotifyObservers(
+      nsDocLoader::GetAsSupports(mDocShell),
+      "juggler-navigation-started-renderer",
+      NS_ConvertASCIItoUTF16(
+          nsPrintfCString("%" PRIu64, mLoadState->GetLoadIdentifier()))
+          .get());
 }
 
 void StealthNavigationLoad::Failed(nsresult aStatus) {
   if (!mNotify) {
     return;
   }
-  MOZ_ASSERT(NS_IsMainThread());
-  nsCOMPtr<nsIObserverService> observerService =
-      mozilla::services::GetObserverService();
-  if (observerService) {
-    observerService->NotifyObservers(
-        nsDocLoader::GetAsSupports(mDocShell),
-        "juggler-navigation-failed-renderer",
-        NS_ConvertASCIItoUTF16(
-            nsPrintfCString("%" PRIu64 " %" PRIu32,
-                            mLoadState->GetLoadIdentifier(),
-                            static_cast<uint32_t>(aStatus)))
-            .get());
-  }
-}
-
-// The one place a link click topic is sent. Observer notifications: nothing a
-// page can see.
-static void NotifyLinkClick(nsIContent* aContent, const char* aTopic) {
-  MOZ_ASSERT(NS_IsMainThread());
-  if (nsCOMPtr<nsIObserverService> observerService =
-          mozilla::services::GetObserverService()) {
-    observerService->NotifyObservers(ToSupports(aContent), aTopic, nullptr);
-  }
+  StealthNotifyObservers(
+      nsDocLoader::GetAsSupports(mDocShell),
+      "juggler-navigation-failed-renderer",
+      NS_ConvertASCIItoUTF16(
+          nsPrintfCString("%" PRIu64 " %" PRIu32,
+                          mLoadState->GetLoadIdentifier(),
+                          static_cast<uint32_t>(aStatus)))
+          .get());
 }
 
 StealthPlannedNavigation::StealthPlannedNavigation(nsIContent* aContent)
     : mContent(aContent) {
-  NotifyLinkClick(mContent, "juggler-link-click");
+  StealthNotifyObservers(ToSupports(mContent), "juggler-link-click", nullptr);
 }
 
 void StealthPlannedNavigation::Done() {
@@ -92,5 +65,6 @@ void StealthPlannedNavigation::Done() {
     return;
   }
   mNotified = true;
-  NotifyLinkClick(mContent, "juggler-link-click-sync");
+  StealthNotifyObservers(ToSupports(mContent), "juggler-link-click-sync",
+                         nullptr);
 }

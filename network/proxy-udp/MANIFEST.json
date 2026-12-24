@@ -30,6 +30,7 @@
   "netwerk/protocol/http/moz.build",
   "netwerk/socket/moz.build",
   "netwerk/socket/nsSOCKSIOLayer.cpp",
+  "netwerk/test/gtest/moz.build",
   "toolkit/xre/moz.build",
   "toolkit/xre/nsAppRunner.cpp"
  ],
@@ -61,6 +62,8 @@
   "netwerk/socket/nsSOCKSUDPIOLayer.h": "100644",
   "netwerk/test/gtest/TestStealthHttp3Socks.cpp": "100644",
   "netwerk/test/gtest/TestStealthLookupLoadInfo.cpp": "100644",
+  "netwerk/test/gtest/TestStealthRefusedUdp.cpp": "100644",
+  "netwerk/test/gtest/TestStealthSocksUdp.cpp": "100644",
   "toolkit/xre/StealthIcePrefs.cpp": "100644",
   "toolkit/xre/StealthIcePrefs.h": "100644"
  },
@@ -69,7 +72,7 @@
   "dom/media/webrtc/transport/StealthNrSocketProxyConfig.inc.h": "cf3bfc9398c9eb00bbc7d8a88bef02b34b8af707da51c396e4b1e636a1d1ebe8",
   "dom/media/webrtc/transport/ipc/StealthWebrtcTcpSocket.h": "4bc5a04fe19efa25ede12e26fbf15af415ef4b4679f84d2910427ada0a747ba7",
   "dom/media/webrtc/transport/nr_stealth_proxy_udp.h": "70bf536eee4de360be53dfe73a19525bb6ac35a020fbd0047f19680d7b9b2bc4",
-  "dom/media/webrtc/transport/test/gtest/StealthTestProxyKit.cpp": "ffb325d74f6fc5a85b385490bd4e1e25fbdf9b50229b9aa4cd07d124ca16f9ed",
+  "dom/media/webrtc/transport/test/gtest/StealthTestProxyKit.cpp": "c2d4b473347d489c13c97ed1ead9c037768bb83904bf0a2849467dffc10f13ef",
   "dom/media/webrtc/transport/test/gtest/StealthTestProxyKit.h": "1cceaf6371e0a7d0716499de27bd422497bec74486a929ea99b88a2e0f845502",
   "dom/media/webrtc/transport/test/gtest/TestStealthNrSocketBirth.cpp": "2b5ed5651149cb4536014ec8b9d00be16e4ef152a2f5f77d6c73c083383af7af",
   "dom/media/webrtc/transport/test/gtest/TestStealthPcProxyConfig.cpp": "9c7fd6d7513c4d7e1e3f72834e2f3f13acbc2dcbc0f4159650fbfda5b09749e4",
@@ -78,7 +81,7 @@
   "dom/media/webrtc/transport/test/gtest/TestStealthTcpProxyRoad.cpp": "59dc19d26480e0fa538c854fdf0d07dc24072bf8630f1f460aeb06d7b3af6397",
   "dom/media/webrtc/transport/test/gtest/TestStealthUdpProxyBirth.cpp": "ef168713044a2fbf3a713dbd9c7a07506bde020c9950c36533db521995aa42cc",
   "juggler/tests/the_udp_of_a_socks5_proxy_is_a_flag_of_its_proxy_info.test.mjs": "a7e0c1d7b086d86095f6ff71ca4f9454745d3aaef27f2072c4a616b1b6f3b411",
-  "juggler/tests/the_udp_road_is_declared_where_juggler_decides_it.test.mjs": "a8a62c3af6fa5c9a5b1dcd985092e807c1d6a6cc7daf2dbcd066a218ee9d65bc",
+  "juggler/tests/the_udp_road_is_declared_where_juggler_decides_it.test.mjs": "e8e59b194e604b8ef4806b095f21963a041e9450640998d6464a67c65ceebf9c",
   "modules/libpref/test/test_stealth_ice_prefs_locked.py": "51f0e809ffd77f6c226579dc81b7d3257029065ac3d8fe75b204c4412c8a06ee",
   "netwerk/ipc/StealthDocumentChannel.cpp": "219f8673e640d0ac377f2095004779b5bb3ad346a4aea92664ebb20d46fc33e7",
   "netwerk/ipc/StealthDocumentChannel.h": "951fc426bd8d58d107bb670c2e8413f86b2c4e91295d18ad580bf4b216abe91a",
@@ -88,10 +91,12 @@
   "netwerk/socket/StealthPcUdpProxy.h": "f5d08571e95ea2293b851c058c838f5d78a0bb3f3c02d17dafa48dea653d8ef7",
   "netwerk/socket/StealthPcUdpRoad.cpp": "cc49f75624fde3eb8f7058042e5dedfe1492f5375e67fba0a3c0b83d9867b095",
   "netwerk/socket/StealthPcUdpRoad.h": "e833b63f9f9cfadaa8322113e447b56b8e7d3d99b6e4b9a44099618f0d5fbfa3",
-  "netwerk/socket/nsSOCKSUDPIOLayer.cpp": "82a0163ef8fb5525434d73ca05aaead88f3e20ff8079f73b073c81d900ceee20",
+  "netwerk/socket/nsSOCKSUDPIOLayer.cpp": "e99a9b246c21dc75b53e640a78c7f28473a06c79a6f1a4788b2a451c2ce0b08f",
   "netwerk/socket/nsSOCKSUDPIOLayer.h": "78e3cd38a69fceb2b4cebc3ad78707fb24d76f84dbb88fbd16916bbcc2deccd0",
   "netwerk/test/gtest/TestStealthHttp3Socks.cpp": "3e38454d2646a14b2957e8235e6d3b03f1b60ad246e228ee72f93eaa295cf749",
   "netwerk/test/gtest/TestStealthLookupLoadInfo.cpp": "8a88abb11e08b2c00e7db5632c9b1d1fa9165314e1a7085ffdd4221c49f21140",
+  "netwerk/test/gtest/TestStealthRefusedUdp.cpp": "1cc6904aa881099e31f3e37d6c303be78815645fdc0d3f4941e57a9ccf8016b2",
+  "netwerk/test/gtest/TestStealthSocksUdp.cpp": "0f2939b9cb65c953e042dc77415a5f83668326266ed3510a3683451f8871a750",
   "toolkit/xre/StealthIcePrefs.cpp": "33122bd89115328ea26f9fd01a16f6566d355a3e8f7ef9584e2122c09a4ecf0e",
   "toolkit/xre/StealthIcePrefs.h": "e078c0c005a9a2ae94d18960149a284e5c3deee0d9ca16a4c1f788a71c4ec9d3"
  },
@@ -600,6 +605,23 @@
    "verifier": {
     "changed": [],
     "why": "Written from the diff against the tag."
+   }
+  },
+  {
+   "file": "netwerk/test/gtest/moz.build",
+   "category": "build",
+   "feature": "proxy-udp-egress",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "hook added by the 2026-10-29 move to our files",
+   "notes": "Hook registering or calling our own code. Also registers TestStealthTRRContext.cpp (network/doh). Also registers TestStealthIPv6Literal.cpp (network/ipv6-literal).",
+   "verifier": {
+    "changed": [],
+    "why": "Added with the 2026-10-29 hook move."
    }
   },
   {

@@ -1,5 +1,5 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index ac3ab2d61a1faa14d8d95c98a353a1cb5167fe71..56890699506a9ef4d32bb95b8ce33c0628e20991 100644
+index eb4e1baa6a7385ed6185ad9f8252edcdded344b8..01cda20d4fd66319c33665325153fdb8540802ad 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
 @@ -101,6 +101,7 @@ UNIFIED_SOURCES += [
@@ -8,8 +8,8 @@ index ac3ab2d61a1faa14d8d95c98a353a1cb5167fe71..56890699506a9ef4d32bb95b8ce33c06
  ]
 +UNIFIED_SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
  UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
- UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/audio/noise)
  UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
 diff --git a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h b/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h
 index fa708553f0e0b37320a3044a75a4ae45ef9eeac6..10ddaa50da51332d074dee9950b9541dc109bd78 100644
 --- a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h
@@ -53,15 +53,15 @@ index 6aa246be207fb74a6b0418cda3a81e246a17e9f0..44db24a012be30f507cdbd8efe60725e
 +#include "StealthCodecList.h"  // STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
      NULL };
 diff --git a/media/ffvpx/libavcodec/moz.build b/media/ffvpx/libavcodec/moz.build
-index e067c996f20fee4cf510a4924f37130503335d73..b60637d8cf5f0fac8257946c01f665b515a54fe9 100644
+index e067c996f20fee4cf510a4924f37130503335d73..8cb8dcb6be2a949ac756dfe6402705d98d34f3bb 100644
 --- a/media/ffvpx/libavcodec/moz.build
 +++ b/media/ffvpx/libavcodec/moz.build
-@@ -210,3 +210,5 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
+@@ -209,4 +209,5 @@ if CONFIG['OS_TARGET'] != 'WINNT':
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
      OS_LIBS += ['android', 'mediandk']
  
- include("../ffvpxcommon.mozbuild")
-+
 +include("stealth.build")  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
+ include("../ffvpxcommon.mozbuild")
 diff --git a/media/ffvpx/libavcodec/parser_list.c b/media/ffvpx/libavcodec/parser_list.c
 index dc3d84603e0f8d5ccd4b16fb40b8d5add4e3d0e7..b526cf3ee720d51a6a62da1bc6adf4621b0088d2 100644
 --- a/media/ffvpx/libavcodec/parser_list.c
@@ -73,17 +73,19 @@ index dc3d84603e0f8d5ccd4b16fb40b8d5add4e3d0e7..b526cf3ee720d51a6a62da1bc6adf462
 +#include "StealthParserList.h"  // STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
      NULL };
 diff --git a/media/ffvpx/libavcodec/x86/moz.build b/media/ffvpx/libavcodec/x86/moz.build
-index dc854038c4caff08a7f0abfe2ee9d4e3f2bc78bc..0a928ef1c291d5a6b8526d16810d697d0c796bf3 100644
+index dc854038c4caff08a7f0abfe2ee9d4e3f2bc78bc..082ece0a75bacf2afbd85b90d790b0aa552ffa7f 100644
 --- a/media/ffvpx/libavcodec/x86/moz.build
 +++ b/media/ffvpx/libavcodec/x86/moz.build
-@@ -49,3 +49,5 @@ if CONFIG['TARGET_CPU'] == 'x86_64':
+@@ -46,6 +46,7 @@ if CONFIG['TARGET_CPU'] == 'x86':
+ if CONFIG['TARGET_CPU'] == 'x86_64':
+     SOURCES += [ 'simple_idct10.asm' ]
+ 
++include("stealth.build")  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
  FINAL_LIBRARY = 'mozavcodec'
  
  include('/media/ffvpx/ffvpxcommon.mozbuild')
-+
-+include("stealth.build")  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
 diff --git a/media/ffvpx/libavutil/moz.build b/media/ffvpx/libavutil/moz.build
-index 556b6892d92380c936da5f40f310fa9303af6ada..fc80bdbac87f723594622e689cb8a97378abfdd3 100644
+index 556b6892d92380c936da5f40f310fa9303af6ada..c55c1cfe7413234fb6590dbba96101c6b5c8a0f1 100644
 --- a/media/ffvpx/libavutil/moz.build
 +++ b/media/ffvpx/libavutil/moz.build
 @@ -123,7 +123,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
@@ -95,8 +97,9 @@ index 556b6892d92380c936da5f40f310fa9303af6ada..fc80bdbac87f723594622e689cb8a973
  NoVisibilityFlags()
  
  OS_LIBS += CONFIG['REALTIME_LIBS']
-@@ -136,3 +136,4 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
+@@ -135,4 +135,5 @@ OS_LIBS += CONFIG["LIBATOMIC_LIBS"]
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "android":
      OS_LIBS += ['android']
  
- include("../ffvpxcommon.mozbuild")
 +include("stealth.build")  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
+ include("../ffvpxcommon.mozbuild")

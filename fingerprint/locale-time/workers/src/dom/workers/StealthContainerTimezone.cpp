@@ -19,13 +19,50 @@
 
 namespace mozilla::dom::workerinternals {
 
+// What differs between the zones of the containers and their languages: the
+// pref Juggler writes, the ids that differ between two of its values, and what a
+// service worker of such a container takes.
+struct ContainerMap {
+  const char* mPref;
+  void (*mChanges)(const nsACString&, const nsACString&, nsTArray<uint32_t>&);
+  void (*mApply)(WorkerPrivate&, const nsACString& aMap);
+  // The value the callback saw last. Null until the call that registers it.
+  StaticAutoPtr<nsCString>* mSeen;
+};
+
+// The zone of the container's entry, or the session's when it has none.
+static void TakeContainerZone(WorkerPrivate& aWorker, const nsACString& aMap) {
+  nsAutoString zone;
+  if (!intl::ContainerTimezone(
+          aMap, aWorker.GetOriginAttributes().mUserContextId, zone)) {
+    intl::OrSessionTimezone(zone);
+  }
+  aWorker.UpdateTimezoneOverride(zone);
+}
+
+// The language of the container's entry, or the session's when it has none,
+// through the update the dedicated workers of a window go through: the list
+// they read and the one `languagechange` they say.
+static void TakeContainerLanguage(WorkerPrivate& aWorker,
+                                  const nsACString& aMap) {
+  nsAutoCString language;
+  if (!intl::ContainerLanguage(
+          aMap, aWorker.GetOriginAttributes().mUserContextId, language)) {
+    intl::OrSessionLanguage(language);
+  }
+  nsTArray<nsString> resolved;
+  Navigator::GetAcceptLanguages(resolved,
+                                language.IsEmpty() ? nullptr : &language);
+  aWorker.UpdateLanguageOverride(language, resolved);
+}
+
 // RuntimeService's friend (RuntimeService.h): the one door to the workers it
 // holds and to the mutex that guards them.
 class StealthContainerTimezone {
  public:
-  // The service workers of the containers in aChanged take the zone of their
-  // container in aMap, or the session's when it has none.
+  // The service workers of the containers in aChanged take their value in aMap.
   static void UpdateServiceWorkers(RuntimeService& aService,
+                                   const ContainerMap& aContainers,
                                    const nsACString& aMap,
                                    const nsTArray<uint32_t>& aChanged) {
     AssertIsOnMainThread();
@@ -35,110 +72,48 @@ class StealthContainerTimezone {
       aService.AddAllTopLevelWorkersToArray(workers);
     }
     for (WorkerPrivate* worker : workers) {
-      if (!worker->IsServiceWorker()) {
-        continue;
+      if (worker->IsServiceWorker() &&
+          aChanged.Contains(worker->GetOriginAttributes().mUserContextId)) {
+        aContainers.mApply(*worker, aMap);
       }
-      const uint32_t userContextId =
-          worker->GetOriginAttributes().mUserContextId;
-      if (!aChanged.Contains(userContextId)) {
-        continue;
-      }
-      nsAutoString zone;
-      if (!intl::ContainerTimezone(aMap, userContextId, zone)) {
-        intl::OrSessionTimezone(zone);
-      }
-      worker->UpdateTimezoneOverride(zone);
-    }
-  }
-
-  // The service workers of the containers in aChanged take the language of
-  // their container in aMap, or the session's when it has none, through the
-  // update the dedicated workers of a window go through
-  // (WorkerPrivate::UpdateLanguageOverride): the list they read, and the one
-  // `languagechange` they say (the scope of
-  // WorkerPrivate::UpdateLanguageOverrideInternal, which says none for a list
-  // that resolves to the same languages), come from the one place the window's
-  // and the other workers' come from: the language the context declares.
-  static void UpdateServiceWorkerLanguages(RuntimeService& aService,
-                                           const nsACString& aMap,
-                                           const nsTArray<uint32_t>& aChanged) {
-    AssertIsOnMainThread();
-    AutoTArray<WorkerPrivate*, 100> workers;
-    {
-      MutexAutoLock lock(aService.mMutex);
-      aService.AddAllTopLevelWorkersToArray(workers);
-    }
-    for (WorkerPrivate* worker : workers) {
-      if (!worker->IsServiceWorker()) {
-        continue;
-      }
-      const uint32_t userContextId =
-          worker->GetOriginAttributes().mUserContextId;
-      if (!aChanged.Contains(userContextId)) {
-        continue;
-      }
-      nsAutoCString language;
-      if (!intl::ContainerLanguage(aMap, userContextId, language)) {
-        intl::OrSessionLanguage(language);
-      }
-      nsTArray<nsString> resolved;
-      Navigator::GetAcceptLanguages(resolved,
-                                    language.IsEmpty() ? nullptr : &language);
-      worker->UpdateLanguageOverride(language, resolved);
     }
   }
 };
 
-// The map the callback saw last. Null until the call that registers it.
 static StaticAutoPtr<nsCString> sStealthContainerZonesSeen;
+static StaticAutoPtr<nsCString> sStealthContainerLanguagesSeen;
 static bool sStealthContainerZonesRegistered = false;
 
-static void StealthContainerTimezonesChanged(const char* /* aPrefName */,
-                                      void* /* aClosure */) {
+static ContainerMap sStealthContainerMaps[] = {
+    {"stealthfox.timezone.containers", intl::ContainerTimezoneChanges,
+     TakeContainerZone, &sStealthContainerZonesSeen},
+    {"stealthfox.language.containers", intl::ContainerLanguageChanges,
+     TakeContainerLanguage, &sStealthContainerLanguagesSeen},
+};
+
+static void StealthContainerMapChanged(const char* /* aPrefName */,
+                                       void* aClosure) {
   AssertIsOnMainThread();
+  const ContainerMap& containers = *static_cast<ContainerMap*>(aClosure);
+  StaticAutoPtr<nsCString>& seen = *containers.mSeen;
   // The pref itself, not its static mirror: the mirror is updated by a
   // callback of its own, and this one must not depend on which runs first.
   nsAutoCString now;
-  (void)Preferences::GetCString("stealthfox.timezone.containers", now);
-  if (!sStealthContainerZonesSeen) {
+  (void)Preferences::GetCString(containers.mPref, now);
+  if (!seen) {
     // The call that registers: nothing changed, and no worker needs it.
-    sStealthContainerZonesSeen = new nsCString(now);
+    seen = new nsCString(now);
     return;
   }
   nsTArray<uint32_t> changed;
-  intl::ContainerTimezoneChanges(*sStealthContainerZonesSeen, now, changed);
-  *sStealthContainerZonesSeen = now;
+  containers.mChanges(*seen, now, changed);
+  *seen = now;
   if (changed.IsEmpty()) {
     return;
   }
   if (RuntimeService* runtime = RuntimeService::GetService()) {
-    StealthContainerTimezone::UpdateServiceWorkers(*runtime, now, changed);
-  }
-}
-
-// The map of languages the callback saw last. Null until the call that
-// registers it.
-static StaticAutoPtr<nsCString> sStealthContainerLanguagesSeen;
-
-static void StealthContainerLanguagesChanged(const char* /* aPrefName */,
-                                             void* /* aClosure */) {
-  AssertIsOnMainThread();
-  nsAutoCString now;
-  (void)Preferences::GetCString("stealthfox.language.containers", now);
-  if (!sStealthContainerLanguagesSeen) {
-    // The call that registers: nothing changed, and no worker needs it.
-    sStealthContainerLanguagesSeen = new nsCString(now);
-    return;
-  }
-  nsTArray<uint32_t> changed;
-  intl::ContainerLanguageChanges(*sStealthContainerLanguagesSeen, now, changed);
-  *sStealthContainerLanguagesSeen = now;
-  if (changed.IsEmpty()) {
-    return;
-  }
-  if (RuntimeService* runtime = RuntimeService::GetService()) {
-    StealthContainerTimezone::UpdateServiceWorkerLanguages(*runtime, now,
-                                                           changed);
+    StealthContainerTimezone::UpdateServiceWorkers(*runtime, containers, now,
+                                                   changed);
   }
 }
 
@@ -148,10 +123,11 @@ void StealthRegisterContainerTimezone() {
     return;
   }
   sStealthContainerZonesRegistered = true;
-  (void)Preferences::RegisterCallbackAndCall(
-      StealthContainerTimezonesChanged, "stealthfox.timezone.containers");
-  (void)Preferences::RegisterCallbackAndCall(
-      StealthContainerLanguagesChanged, "stealthfox.language.containers");
+  for (ContainerMap& containers : sStealthContainerMaps) {
+    (void)Preferences::RegisterCallbackAndCall(
+        StealthContainerMapChanged, nsDependentCString(containers.mPref),
+        &containers);
+  }
 }
 
 void StealthUnregisterContainerTimezone() {
@@ -160,12 +136,12 @@ void StealthUnregisterContainerTimezone() {
     return;
   }
   sStealthContainerZonesRegistered = false;
-  (void)Preferences::UnregisterCallback(StealthContainerTimezonesChanged,
-                                        "stealthfox.timezone.containers");
-  sStealthContainerZonesSeen = nullptr;
-  (void)Preferences::UnregisterCallback(StealthContainerLanguagesChanged,
-                                        "stealthfox.language.containers");
-  sStealthContainerLanguagesSeen = nullptr;
+  for (ContainerMap& containers : sStealthContainerMaps) {
+    (void)Preferences::UnregisterCallback(
+        StealthContainerMapChanged, nsDependentCString(containers.mPref),
+        &containers);
+    *containers.mSeen = nullptr;
+  }
 }
 
 }  // namespace mozilla::dom::workerinternals

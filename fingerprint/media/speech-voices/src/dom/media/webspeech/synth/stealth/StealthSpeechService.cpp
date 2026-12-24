@@ -50,7 +50,7 @@ class OwnNotifyScope {
 bool IsListDeclared() {
   nsAutoCString list;
   return NS_SUCCEEDED(
-             Preferences::GetCString("zoom.stealth.voices.list", list)) &&
+             Preferences::GetCString(kListPref.get(), list)) &&
          StealthListIsDeclared(list);
 }
 
@@ -202,7 +202,7 @@ StealthSpeechService::~StealthSpeechService() {
 
 void StealthSpeechService::OnListChanged(const char*, void* aClosure) {
   nsAutoCString list;
-  Preferences::GetCString("zoom.stealth.voices.list", list);
+  Preferences::GetCString(kListPref.get(), list);
   static_cast<StealthSpeechService*>(aClosure)->ApplyList(list);
 }
 
@@ -214,7 +214,7 @@ void StealthSpeechService::Init() {
   mInitialized = true;
   Preferences::RegisterCallback(OnListChanged, kListPref, this);
   nsAutoCString list;
-  Preferences::GetCString("zoom.stealth.voices.list", list);
+  Preferences::GetCString(kListPref.get(), list);
   ApplyList(list);
 }
 
@@ -294,7 +294,7 @@ StealthSpeechService::Observe(nsISupports* aSubject, const char* aTopic,
     // a list is declared: with none the engine is stock Firefox, the registry
     // and the services of the host are born at the first use, as in the retail.
     nsAutoCString list;
-    Preferences::GetCString("zoom.stealth.voices.list", list);
+    Preferences::GetCString(kListPref.get(), list);
     if (StealthListIsDeclared(list)) {
       RefPtr<nsSynthVoiceRegistry> registry =
           nsSynthVoiceRegistry::GetInstance();

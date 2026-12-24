@@ -24,6 +24,7 @@ class nsISocketTransport;
 namespace mozilla::net {
 
 class nsHttpConnectionInfo;
+class TRRLoadInfo;
 
 /**
  * Behind a proxy the DNS-over-HTTPS request leaves by the proxy of the browser
@@ -402,6 +403,23 @@ class StealthLookupContextScope final {
  * .userContextId). NS_ERROR_INVALID_POINTER for a null out parameter.
  */
 nsresult StealthLookupContextOut(uint32_t aContext, uint32_t* aOut);
+
+// TRRLoadInfo::SetOriginAttributes keeps what it is given (Mozilla's refuses),
+// so a DNS-over-HTTPS request carries the context of the lookup that caused it
+// and its proxy filter sees it. aField is TRRLoadInfo's member; *aRv is the
+// result of the setter. Always true.
+bool StealthTRRSetOriginAttributes(OriginAttributes& aField,
+                                   const OriginAttributes& aValue,
+                                   nsresult* aRv);
+
+// TRRLoadInfo::Clone: the clone of a load info that carries a context carries
+// it too (a redirect of the DoH request is made on a clone, and stays in the
+// same context, so it leaves by the same proxy). aClone is the object Clone has
+// just made, handed back for Clone to own; the attributes of aFrom are read
+// through StealthLoadInfoAccess (a friend of TRRLoadInfo) and set by the setter
+// of aClone (the one above).
+TRRLoadInfo* StealthTRRCloneContext(const TRRLoadInfo* aFrom,
+                                    TRRLoadInfo* aClone);
 
 }  // namespace mozilla::net
 

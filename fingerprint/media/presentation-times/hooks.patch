@@ -1,8 +1,8 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index dce4d917087573ec851fcda7639034a76d6d8057..7239634cccc6547dd6c1bce44a1930a2a7aad069 100644
+index e1f0b78a86822841a6de53df87fc6917fcfd89a4..422565a2db8b3f1c89ada2817d0d4c2c5f523512 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -107,6 +107,7 @@ UNIFIED_SOURCES += ["TestStealthAudioNoise.cpp"]  # STEALTH-HOOK(fingerprint/aud
+@@ -106,6 +106,7 @@ UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerp
  UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
  UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
  UNIFIED_SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)

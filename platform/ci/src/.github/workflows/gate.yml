@@ -1122,7 +1122,7 @@ jobs:
           - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, controls: only, suffix: "-controls" }
           - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: apart }
           - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: only, suffix: "-controls" }
-          # the stock twin, one row and one file per test (dnd, select, tooltip, intersection, bodies): Playwright's own Firefox driven by stock Playwright as the
+          # the stock twin, one row and one file per test (dnd, select, tooltip, intersection, bodies, worker_canvas, orb): Playwright's own Firefox driven by stock Playwright as the
           # reference, next to ours, in the same tests; each row that needs it says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read
           # that flag. The retail Firefox reference (INVPW_RETAIL_FIREFOX) is read by .select, .tooltip, .bodies and .fonts only (.bodies has no other reference), by wrapper.e2e.doh and wrapper.e2e.doh_native, by the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner; the Linux leg does not read it), and by wrapper.e2e.suite.windows.6, which runs the same test file
           - { suite: wrapper.e2e.stock_twin.dnd, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
@@ -1140,6 +1140,8 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.fonts, leg: win-x86_64, runner: windows-11-arm, kind: win, os: windows, timeout: 40 }
           - { suite: wrapper.e2e.stock_twin.worker_canvas, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.worker_canvas, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.orb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.orb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # EVERY e2e TEST OF THE WRAPPER on the candidate's binary (the wrapper's e2e.yml runs them on the published engine; these rows are the same tests
           # on the engine under test, so that the candidate is judged by what the published one is). The files of a row are the wrapper's list
           # (ci/required-suites.json, rows wrapper.e2e.suite.*), run by scripts/ci_suite_run.py in the two passes of scripts/run_e2e.py. Six parts on each

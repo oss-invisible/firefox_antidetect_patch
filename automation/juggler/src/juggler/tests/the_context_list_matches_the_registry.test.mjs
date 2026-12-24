@@ -539,12 +539,14 @@ test('every event that changes a proxy is wired to the one sync, and nothing els
   const text = read('TargetRegistry.js');
   const between = (from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
   for (const [from, to] of [
-    ['  setBrowserProxy(proxy) {', '  setNoBrowserProxy(road) {'],
-    ['  setNoBrowserProxy(road) {', '  // The proxy records present'],
+    ['  _decideRoad(proxy, road, doh) {', '  // Whether the proxy of the default context'],
     ['  setProxy(proxy) {', '  setIgnoreHTTPSErrors('],
     ['  async destroy() {', '  async setServiceWorkersBlocked('],
   ])
     assert.match(between(from, to), /_deriveRoad\(\)/, from);
+  // The two commands of the browser's road go through the one that derives it.
+  assert.match(between('  setBrowserProxy(proxy) {', '  setNoBrowserProxy(road) {'), /this\._decideRoad\(proxy, proxy\.road, /);
+  assert.match(between('  setNoBrowserProxy(road) {', '  _decideRoad(proxy, road, doh) {'), /this\._decideRoad\(null, road, undefined\)/);
   // _proxy is assigned in the constructor (null), in setProxy and in its roll back: nowhere else.
   const assigns = text.match(/\._proxy\s*=[^=]/g) || [];
   assert.equal(assigns.length, 3, `${assigns.length} assignments of ._proxy`);

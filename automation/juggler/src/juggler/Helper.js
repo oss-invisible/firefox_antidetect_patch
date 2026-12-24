@@ -59,13 +59,11 @@ export class Helper {
   }
 
   // What a docShell is told by the client, written to every docShell of the page that is in this process: the
-  // flags live on the docShell, and the code that reads them (the CSP bypass, the file chooser of an <input>)
+  // flags live on the docShell, and the code that reads them (the file chooser of an <input>)
   // reads the docShell of the document it runs for, not the root's. `settings` names only what it sets.
   applyDocShellSettings(docShell, settings) {
     if (!docShell)
       return;
-    if (settings.bypassCSP !== undefined)
-      docShell.bypassCSPEnabled = !!settings.bypassCSP;
     if (settings.interceptFileChooser !== undefined)
       docShell.fileInputInterceptionEnabled = !!settings.interceptFileChooser;
   }
@@ -161,19 +159,6 @@ export class Helper {
   generateId() {
     const string = uuidGen.generateUUID().toString();
     return string.substring(1, string.length - 1);
-  }
-
-  getLoadContext(channel) {
-    let loadContext = null;
-    try {
-      if (channel.notificationCallbacks)
-        loadContext = channel.notificationCallbacks.getInterface(Ci.nsILoadContext);
-    } catch (e) {}
-    try {
-      if (!loadContext && channel.loadGroup)
-        loadContext = channel.loadGroup.notificationCallbacks.getInterface(Ci.nsILoadContext);
-    } catch (e) { }
-    return loadContext;
   }
 
   getNetworkErrorStatusText(status) {

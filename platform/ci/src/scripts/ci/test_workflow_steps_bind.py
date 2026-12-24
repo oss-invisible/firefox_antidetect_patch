@@ -42,6 +42,87 @@ CHECK_STEPS = ("Check asset names match the version this tree builds",
                "Check the declared upstream source matches the version this tree builds",
                "Juggler's tests without a browser",
                "The release scripts refuse what they must")
+# The steps of checks.yml that only check: {job: {the id of the one step that gives them what they read: the starts of their names}}. Each runs after a red step of its
+# job too (`runs_after_red`), so one round shows every red. A step that is named here and in no job, or a `run` step of a job that is in neither list, is a FAIL.
+AFTER_A_RED = {
+    "rules": {"packages": ("The repo's tests", "The series' rules", "No hook is still deferred"),
+              "judge_core": ("The series' registry of regression tests only grows",)},
+    "regressions-prove-linux": {"judge_core": ("The series' rows at this commit",)},
+    "regressions-prove-windows": {"judge_core": ("The series' rows at this commit",)},
+    "churn": {"tags_present": ("tools/churn.json is what the series gives now", "The real series, against the first measurement")},
+    "rebuilds": {"materialize": ("The birth points", "The vendored backports", "No hook passes a local", "Pre-build static checks",
+                                 "The core's dev set and the core"),
+                 "core_installed": ("The core's checks, against this tree",)},
+    "noreply-identity": {"main_pinned": ("every address is a GitHub noreply one", "export commits are named export:")},
+    "tree": {"materialize": ("Our python tests of the tree", "The junit holds a test that ran", "The tree's juggler/", "The plan's own tests",
+                             "Check asset names", "Check the declared upstream source", "Our sources and our build files",
+                             "Juggler's tests without a browser", "The release scripts refuse"),
+             "wrapper_list": ("Every suite of the list has its legs",)},
+}
+# The `run` steps of those jobs that are not of that kind: they give the others what they read, or are the first thing their job does.
+GIVES = ("The packages", "Main's budgets", "Prove the rows", "The key of the commits", "The tags that are not there", "The Mozilla tag from Mozilla",
+         "The closed directories", "main of the series", "The source tree", "The plan's titles and floors")
+SEVERAL_COMMANDS = ("The plan's own tests", "Our sources and our build files", "The release scripts refuse what they must")
+
+
+def guard_of(setup, step_name):
+    cond = "!cancelled() && steps.%s.outcome == 'success'" % setup
+    if step_name.startswith("No hook is still deferred"):
+        cond += " && contains(github.workflow_ref, '/release.yml@')"
+    return "${{ %s }}" % cond
+
+
+def runs_after_red(steps, red) -> tuple:
+    """GitHub's rule for one job, for the `if`s these steps have: (the names that run, the job's conclusion) when the step `red` fails. A step with no `if`, or whose `if`
+    names no status function, runs only while the job has not failed; `!cancelled()` runs after a failure and reads the outcome of the step it names."""
+    failed, outcomes, ran = False, {}, []
+    for step in steps:
+        cond = str(step.get("if", ""))
+        needed = re.findall(r"steps\.([A-Za-z0-9_]+)\.outcome == 'success'", cond)
+        runs = all(outcomes.get(n) == "success" for n in needed) and ("!cancelled()" in cond or "always()" in cond or not failed)
+        name = str(step.get("name") or step.get("uses"))
+        outcome = "skipped" if not runs else "failure" if name == red else "success"
+        if runs:
+            ran.append(name)
+        if outcome == "failure" and "continue-on-error" not in step:
+            failed = True
+        if step.get("id"):
+            outcomes[step["id"]] = outcome
+    return ran, "failure" if failed else "success"
+
+
+def red_problems(doc) -> list:
+    """What keeps one round from showing every red of checks.yml's jobs, and a red from turning its job red."""
+    out = []
+    for job, groups in AFTER_A_RED.items():
+        steps = doc["jobs"][job]["steps"]
+        checks = []
+        for setup, starts in groups.items():
+            for start in starts:
+                step = step_of(doc, job, start)
+                checks.append(str(step["name"]))
+                why = binding(step, guard_of(setup, start))
+                if why:
+                    out.append("%s/%s: %s" % (job, start, why))
+        for step in steps:
+            name = str(step.get("name", ""))
+            if "run" in step and name not in checks and not name.startswith(GIVES):
+                out.append("%s/%s: a `run` step in neither list (AFTER_A_RED, GIVES)" % (job, name))
+        for red in checks:
+            ran, conclusion = runs_after_red(steps, red)
+            if conclusion != "failure":
+                out.append("%s: a red %r leaves the job %s" % (job, red, conclusion))
+            # a step that reads what the red one gives is the only one that may not run
+            gives = step_of(doc, job, red).get("id")
+            hidden = [c for c in checks if c not in ran and not (gives and "steps.%s.outcome" % gives in str(step_of(doc, job, c).get("if")))]
+            if hidden:
+                out.append("%s: a red %r hides %s" % (job, red, ", ".join(hidden)))
+    for name in SEVERAL_COMMANDS:
+        run = step_of(doc, "tree", name).get("run", "")
+        lines = [x for x in run.strip().splitlines()]
+        if lines[0] != "rc=0" or lines[-1] != 'exit "$rc"' or not all(x.endswith(" || rc=1") for x in lines[1:-1]):
+            out.append("tree/%s: a red command does not let the next one run, or does not turn the step red" % name)
+    return out
 
 
 def load(name):
@@ -135,7 +216,21 @@ def _cases() -> list:
 
     # --- checks.yml: the job `tree`; release.yml: the guard, the reuse ---------------------------------------------------------------------------------
     for name in CHECK_STEPS:
-        add("checks: the step %r binds (no continue-on-error, no `if`, no `|| true`)" % name, binding(step_of(checks_yml, "tree", name)))
+        add("checks: the step %r binds (no continue-on-error, the `if` that only asks for the tree, no `|| true`)" % name,
+            binding(step_of(checks_yml, "tree", name), guard_of("materialize", name)) == "")
+    problems = red_problems(checks_yml)
+    add("checks: a red step hides no other check of its job, and the job is red (%s)" % ("; ".join(problems) or "every job"), not problems)
+    for what, job, start, edit in (
+            ("its `if` is removed", "tree", "Check asset names", lambda st: st.pop("if", None)),
+            ("it has continue-on-error", "tree", "Juggler's tests without a browser", lambda st: st.update({"continue-on-error": True})),
+            ("its `if` is `always()` alone", "rules", "The repo's tests", lambda st: st.update({"if": "always()"})),
+            ("its commands stop at the first red one", "tree", "The release scripts refuse", lambda st: st.update({"run": "python3 a.py\npython3 b.py\n"}))):
+        doc = copy.deepcopy(checks_yml)
+        edit(step_of(doc, job, start))
+        add("checks: red when the step %r of the job %s loses the rule: %s" % (start, job, what), bool(red_problems(doc)))
+    bare = [{"name": "a", "run": "x"}, {"name": "b", "run": "x"}]
+    add("checks: the model of GitHub's rule skips a step with no `if` after a red one, and runs it with `!cancelled()`",
+        runs_after_red(bare, "a") == (["a"], "failure") and runs_after_red([bare[0], dict(bare[1], **{"if": "!cancelled()"})], "a") == (["a", "b"], "failure"))
     guard = step_of(release, "still-head", GUARD_STEP)
     # the guard's script reads the exit code of still_head.py after `set +e`, so `binding` is not asked about that line: the rest of it is
     run = guard["run"]

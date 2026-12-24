@@ -1,5 +1,5 @@
 diff --git a/docshell/base/CanonicalBrowsingContext.cpp b/docshell/base/CanonicalBrowsingContext.cpp
-index 86b2939a83873627e79ec19b87d13008e2e2109d..6ef207fb4a9a5ec3a85e5068c925f7479a0c5ea2 100644
+index 86b2939a83873627e79ec19b87d13008e2e2109d..3866748fb1c6af6b010b14af09c4eaa5ccbbe691 100644
 --- a/docshell/base/CanonicalBrowsingContext.cpp
 +++ b/docshell/base/CanonicalBrowsingContext.cpp
 @@ -75,6 +75,8 @@
@@ -12,14 +12,6 @@ index 86b2939a83873627e79ec19b87d13008e2e2109d..6ef207fb4a9a5ec3a85e5068c925f747
  
  extern mozilla::LazyLogModule gAutoplayPermissionLog;
 @@ -2200,6 +2202,7 @@ void CanonicalBrowsingContext::LoadURI(nsIURI* aURI,
-     (void)SetIsCaptivePortalTab(true);
-   }
- 
-+  StealthNotifyNavigationStarted(this, loadState);  // STEALTH-HOOK(automation/navigation)
-   LoadURI(loadState, true);
- }
- 
-@@ -2225,6 +2228,7 @@ void CanonicalBrowsingContext::FixupAndLoadURIString(
      (void)SetIsCaptivePortalTab(true);
    }
  
@@ -40,7 +32,7 @@ index 20bb1e1a0a5022fa28b753c9c7d6ef6d0354e700..ad4e0ce200ecc5cf0407de06c5fbf63e
  TEST_DIRS += ["test/gtest"]
  
 diff --git a/docshell/base/nsDocShell.cpp b/docshell/base/nsDocShell.cpp
-index 9890b717e687329386006642e8c536f4dd094bd9..3489e83fdcb66de19d94b04994c7e3efd5dea3ea 100644
+index 9890b717e687329386006642e8c536f4dd094bd9..2a3414510ed9f4fef8f18657c6b9ad33fa955fac 100644
 --- a/docshell/base/nsDocShell.cpp
 +++ b/docshell/base/nsDocShell.cpp
 @@ -262,6 +262,8 @@
@@ -68,28 +60,15 @@ index 9890b717e687329386006642e8c536f4dd094bd9..3489e83fdcb66de19d94b04994c7e3ef
      nsCOMPtr<nsIChannel> chan(do_QueryInterface(req));
      UnblockEmbedderLoadEventForFailure();
  
-@@ -12113,9 +12117,12 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
-       if (!mLoadState->HasSourceElement()) {
-         mLoadState->SetSourceElement(mContent->AsElement());
-       }
-+      mStealth.StealthSetRunning(true);  // STEALTH-HOOK(automation/navigation)
+@@ -12116,6 +12120,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
        mHandler->OnLinkClickSync(mContent, mLoadState, mNoOpenerImplied,
                                  mTriggeringPrincipal);
-+      mStealth.StealthSetRunning(false);  // STEALTH-HOOK(automation/navigation)
      }
 +    mStealth.Done();  // STEALTH-HOOK(automation/navigation)
      return NS_OK;
    }
  
-@@ -12124,6 +12131,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
-     // Don't clear mLoadState, etc. here since this can be called
-     // from the OnLinkClickSync() above, and we might be holding
-     // the last references to them.
-+    mStealth.StealthCancelled();  // STEALTH-HOOK(automation/navigation)
-     return NS_OK;
-   }
- 
-@@ -12133,6 +12141,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
+@@ -12133,6 +12138,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
    RefPtr<nsDocShellLoadState> mLoadState;
    nsCOMPtr<nsIPrincipal> mTriggeringPrincipal;
    bool mNoOpenerImplied;
@@ -142,7 +121,7 @@ index a6a44ac715a637ddf1cc5c23ff0dd8440dd45eaf..c484cfb3a4ac79deac613c8c711b8b71
    bool mSkipHTTPSUpgrade = false;
  };
 diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
-index 1f5553d78dbb096c57b5577c7e04f0cc8c23e434..55bb76ab77a0b5b3a1d8e62b3accc35579a9e55a 100644
+index 5a37880838ae3e4cdd658ca18743c733204013e3..872ee7d0c0b1b5cfd2d3ad895533e42e9798a3b5 100644
 --- a/netwerk/base/moz.build
 +++ b/netwerk/base/moz.build
 @@ -258,6 +258,7 @@ UNIFIED_SOURCES += [
@@ -150,9 +129,9 @@ index 1f5553d78dbb096c57b5577c7e04f0cc8c23e434..55bb76ab77a0b5b3a1d8e62b3accc355
  ]
  UNIFIED_SOURCES += ["StealthExitFamily.cpp", "StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
 +UNIFIED_SOURCES += ["StealthLoadInfo.cpp"]  # STEALTH-HOOK(automation/navigation)
- UNIFIED_SOURCES += ["StealthSocksCredentials.cpp"]  # STEALTH-HOOK(network/socks)
  UNIFIED_SOURCES += ["StealthRoute.cpp"]  # STEALTH-HOOK(network/route)
  EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
+ 
 diff --git a/netwerk/base/nsILoadInfo.idl b/netwerk/base/nsILoadInfo.idl
 index a3e7384515b976681d9e12318cbc1156415a9a50..58ff528d032b9da7fd40c0031e06a306b3786f87 100644
 --- a/netwerk/base/nsILoadInfo.idl

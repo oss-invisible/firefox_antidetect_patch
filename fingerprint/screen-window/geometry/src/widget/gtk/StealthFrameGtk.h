@@ -34,7 +34,7 @@ bool StealthDisplayHasNoWindowManager();
 
 // Whether the declared frame answers for aWindow: the engine is on, the window
 // is a top-level window or a dialog, and nobody else draws its frame
-// (StealthDisplayIsCoreOwned, or nsWindow::StealthNoWindowManager, settled for the
+// (StealthDisplayIsCoreOwned, or StealthGtkWindow::StealthNoWindowManager, settled for the
 // life of the window).
 bool StealthGtkHasDeclaredFrame(nsWindow* aWindow);
 

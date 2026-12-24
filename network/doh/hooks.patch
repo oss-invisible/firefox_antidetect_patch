@@ -76,14 +76,14 @@ index 744ed1808b299c2c166177c2580b6cfb51c3f5b1..e887755479048a936f89395198c7738d
    nsCOMPtr<nsIDNSService> dns_;
  #ifdef DEBUG
 diff --git a/netwerk/base/TRRLoadInfo.cpp b/netwerk/base/TRRLoadInfo.cpp
-index 0cba54550072adc8a0ad11b1c9a502ff97a7bd7e..fa9009c7118bd3989a1e59470f9b54a533844b29 100644
+index 0cba54550072adc8a0ad11b1c9a502ff97a7bd7e..d50ba55943bf3b8012b8eebd2baaa407009ebd55 100644
 --- a/netwerk/base/TRRLoadInfo.cpp
 +++ b/netwerk/base/TRRLoadInfo.cpp
 @@ -12,6 +12,7 @@
  #include "nsIRedirectHistoryEntry.h"
  
  using namespace mozilla::dom;
-+#include "StealthLoadInfo.h"  // STEALTH-HOOK(network/doh)
++#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
  
  namespace mozilla {
  namespace net {
@@ -274,7 +274,7 @@ index b3d05f1bb29708f3d3b5b69c9f7a5e61c421a14b..2774c7b3557244313e1e5776b25224f5
    if (mTrrService) {
      *aMode = mTrrService->Mode();
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 23157693bdac3696520c19e8ee34b8bb6c3e35e6..b44956f0599503530401050b419f4bf80d24da70 100644
+index 23157693bdac3696520c19e8ee34b8bb6c3e35e6..742a2809f64dd23c219279a72a3bab737abcfe2b 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -49,6 +49,8 @@
@@ -298,7 +298,7 @@ index 23157693bdac3696520c19e8ee34b8bb6c3e35e6..b44956f0599503530401050b419f4bf8
                                       const OriginAttributes& aOriginAttributes,
                                       nsIDNSService::DNSFlags flags, uint16_t af,
                                       nsResolveHostCallback* aCallback) {
-+  StealthApplySessionFlags(aHost, aOriginAttributes, type, &flags, &af);  // STEALTH-HOOK(network/doh)
++  flags = StealthFlagsFollowSession(aHost, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)
    nsAutoCString host(aHost);
    NS_ENSURE_TRUE(!host.IsEmpty(), NS_ERROR_UNEXPECTED);
  
@@ -306,7 +306,7 @@ index 23157693bdac3696520c19e8ee34b8bb6c3e35e6..b44956f0599503530401050b419f4bf8
      const nsACString& host, const nsACString& aTrrServer, uint16_t aType,
      const OriginAttributes& aOriginAttributes, nsIDNSService::DNSFlags flags,
      uint16_t af, nsResolveHostCallback* aCallback, nsresult status) {
-+  StealthApplySessionFlags(host, aOriginAttributes, aType, &flags, &af);  // STEALTH-HOOK(network/doh)
++  flags = StealthFlagsFollowSession(host, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)
    RefPtr<nsHostRecord> rec;
    RefPtr<nsResolveHostCallback> callback(aCallback);
  
@@ -314,7 +314,7 @@ index 23157693bdac3696520c19e8ee34b8bb6c3e35e6..b44956f0599503530401050b419f4bf8
  bool nsHostResolver::MaybeRetryTRRLookup(
      AddrHostRecord* aAddrRec, nsresult aFirstAttemptStatus,
      TRRSkippedReason aFirstAttemptSkipReason, nsresult aChannelStatus) {
-+  if (auto done = StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus, [&] { mQueue.mLock.AssertCurrentThreadOwns(); return DoRetryTRR(aAddrRec); })) return *done;  // STEALTH-HOOK(network/doh)
++  if (auto done = StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus, this, &nsHostResolver::DoRetryTRR, aAddrRec)) return *done;  // STEALTH-HOOK(network/doh)
    if (NS_FAILED(aFirstAttemptStatus) &&
        (aChannelStatus == NS_ERROR_PROXY_UNAUTHORIZED ||
         aChannelStatus == NS_ERROR_PROXY_AUTHENTICATION_FAILED) &&

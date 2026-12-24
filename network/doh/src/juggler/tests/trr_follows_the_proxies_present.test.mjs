@@ -742,12 +742,14 @@ test('the registry calls the one function at each event, before the hold lifts',
   const text = read('TargetRegistry.js');
   assert.match(text, /importESModule\('resource:\/\/gre\/modules\/juggler\/SessionRoute\.js'\)/);
   const between = (from, to) => text.slice(text.indexOf(from), text.indexOf(to, text.indexOf(from)));
-  const browserProxy = between('  setBrowserProxy(proxy) {', '  get browserProxyDecided()');
-  assert.ok(browserProxy.indexOf('this._deriveRoad()') > 0);
-  assert.ok(browserProxy.indexOf('this._deriveRoad()') < browserProxy.indexOf('this._decideBrowserProxy()'));
-  const noProxy = between('  setNoBrowserProxy(road) {', '  get browserProxyDecided()');
-  assert.ok(noProxy.indexOf('this._deriveRoad()') > 0);
-  assert.ok(noProxy.indexOf('this._deriveRoad()') < noProxy.indexOf('this._decideBrowserProxy()'));
+  for (const [from, to] of [
+    ['  setBrowserProxy(proxy) {', '  setNoBrowserProxy(road) {'],
+    ['  setNoBrowserProxy(road) {', '  _decideRoad(proxy, road, doh) {'],
+  ])
+    assert.ok(between(from, to).indexOf('this._decideRoad(') > 0, from);
+  const decideRoad = between('  _decideRoad(proxy, road, doh) {', '  // Whether the proxy of the default context');
+  assert.ok(decideRoad.indexOf('this._deriveRoad()') > 0);
+  assert.ok(decideRoad.indexOf('this._deriveRoad()') < decideRoad.indexOf('this._decideBrowserProxy()'));
   const contextProxy = between('  setProxy(proxy) {', '  setIgnoreHTTPSErrors(');
   assert.match(contextProxy, /this\._registry\._deriveRoad\(\)/);
   const destroy = between('  async destroy() {', '  async setServiceWorkersBlocked(');

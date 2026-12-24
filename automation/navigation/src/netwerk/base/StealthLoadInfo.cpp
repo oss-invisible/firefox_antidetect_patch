@@ -6,38 +6,13 @@
 
 #include "LoadInfo.h"
 #include "TRRLoadInfo.h"
-#include "mozilla/OriginAttributes.h"
 #include "nsError.h"
 #include "nsILoadInfo.h"
 
 namespace mozilla::net {
 
-// The access `friend struct StealthLoadInfoAccess;` in TRRLoadInfo.h gives: the
-// member is read as it is, through a const reference, so no const_cast of ours
-// stands in for the missing const of the XPIDL getter.
-struct StealthLoadInfoAccess {
-  static const OriginAttributes& OriginAttributesOf(const TRRLoadInfo* aFrom) {
-    return aFrom->mOriginAttributes;
-  }
-};
-
 void StealthLoadInfoCopied(LoadInfo* aThis, const uint64_t& aRhsIdentifier) {
   (void)aThis->SetJugglerLoadIdentifier(aRhsIdentifier);
-}
-
-bool StealthTRRSetOriginAttributes(OriginAttributes& aField,
-                                   const OriginAttributes& aValue,
-                                   nsresult* aRv) {
-  aField = aValue;
-  *aRv = NS_OK;
-  return true;
-}
-
-TRRLoadInfo* StealthTRRCloneContext(const TRRLoadInfo* aFrom,
-                                    TRRLoadInfo* aClone) {
-  (void)aClone->SetOriginAttributes(
-      StealthLoadInfoAccess::OriginAttributesOf(aFrom));
-  return aClone;
 }
 
 // nsILoadInfo.jugglerLoadIdentifier of LoadInfo: the member holds the
