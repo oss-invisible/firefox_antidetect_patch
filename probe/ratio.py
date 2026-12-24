@@ -113,5 +113,7 @@ def summary(folder):
 if __name__ == "__main__":
     if sys.argv[1] == "summary":
         summary(sys.argv[2])
+    elif sys.argv[1] == "open":
+        open_page(sys.argv[2], sys.argv[3])
     else:
         run(int(sys.argv[2]), sys.argv[3], dict(a.split("=", 1) for a in sys.argv[4:]))
