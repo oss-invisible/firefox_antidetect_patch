@@ -39,15 +39,11 @@
 // host record, so it fills no cache of hosts and no host is blocked by it, and the scope of the request mode that TRR::SendHTTPRequest opens
 // is the one of no record (StealthRecordGoesToSessionDoH of nothing is false: not TRR-only, StealthRequestTRRModeScope).
 //
-// THE TIME. The confirmation waits for what a lookup will have when it comes, and a lookup comes on a connection that is open. The first
-// connection is not: the proxy, the CONNECT and the handshake are all in it, and behind a proxy with a round trip of 400 to 500 ms they pass
-// the 1500 ms of a lookup on their own, while every later lookup is in time. So an attempt on a connection that is still opening is given the
-// time Mozilla gives its own confirmation (network.trr.confirmation_timeout_ms, 6000). An answer inside the time of a lookup
-// (network.trr.request_timeout_ms, 1500) confirms; a later one is asked once more, on the connection now open and with the time of a lookup,
-// and that attempt decides: a DoH that is slow to every answer fails every lookup, so it is not confirmed. Never the 30 s of the TRR-only mode
-// (TRRService::GetRequestTimeout is not asked: each request carries its own timeout, TRR.cpp, SendHTTPRequest), and the context waits for the
-// verdict before it opens. One new attempt when the CONNECT or the handshake is refused or broken, the rule of every lookup of the session
-// (StealthSessionShouldRetryTRR), and none when the time ran out or the server answered with an error.
+// THE TIME. The confirmation has one time, the one Mozilla gives its own (network.trr.confirmation_timeout_ms, 6000): the first
+// connection (the proxy, the CONNECT, the handshake) and the answer are all in it, and any answer inside it confirms. Never the 30 s of
+// the TRR-only mode (TRRService::GetRequestTimeout is not asked: the request carries its own timeout, TRR.cpp, SendHTTPRequest), and the
+// context waits for the verdict before it opens. One new attempt when the CONNECT or the handshake is refused or broken, the rule of
+// every lookup of the session (StealthSessionShouldRetryTRR), and none when the time ran out or the server answered with an error.
 
 #ifndef mozilla_net_StealthTRRWarm_h
 #define mozilla_net_StealthTRRWarm_h
@@ -111,20 +107,15 @@ void StealthWarmTheDoHOfAContext(uint32_t aUserContextId);
 bool StealthTRRWarmIsSpeculation(SpeculativeTransaction* aTransaction);
 
 /**
- * What the confirmation does after an attempt ended: it is over and the DoH answered (kConfirmed), it makes one new attempt (kTryAgain), the
- * answer came too late for a lookup and it asks once more on the connection now open (kAskOnTheOpenConnection), or it is over and the DoH did
- * not answer (kNotConfirmed).
+ * What the confirmation does after an attempt ended: it is over and the DoH answered (kConfirmed), it makes one new attempt (kTryAgain), or
+ * it is over and the DoH did not answer (kNotConfirmed).
  */
-enum class StealthConfirmationStep : uint8_t { kConfirmed, kTryAgain, kAskOnTheOpenConnection, kNotConfirmed };
+enum class StealthConfirmationStep : uint8_t { kConfirmed, kTryAgain, kNotConfirmed };
 
 /**
  * The one decision after an attempt of the confirmation of the context aUserContextId, which ended with aStatus (the status Mozilla's TRR
  * request passes to its resolver: success only when the answer was decoded, as for the confirmation of Mozilla), aChannelStatus (the status of
- * its channel) and aReason (why the request was skipped or failed), aAttempt being 1 for the first attempt and 2 for the second,
- * aOnTheOpenConnection true for the attempt asked on the connection an earlier answer opened, and aLate true when the attempt ended after the
- * time of a lookup (network.trr.request_timeout_ms).
- *  - An answer that is late, to an attempt that was not asked on the open connection, asks once more there (kAskOnTheOpenConnection), unless
- *    the container was removed meanwhile; that attempt decides: it is not tried again.
+ * its channel) and aReason (why the request was skipped or failed), aAttempt being 1 for the first attempt and 2 for the second.
  *  - A success confirms, and so does any DNS answer that decoded whole, with any rcode (aReason TRR_NXDOMAIN, TRR_RCODE_FAIL or TRR_NO_ANSWERS:
  *    TRR::HandleDecodeError): the DoH answered, and the token doh-none says it was mute. What the server said about the name of the
  *    confirmation (a resolver or a lab with no zone for it answers NXDOMAIN) is not what the confirmation asks.
@@ -136,26 +127,23 @@ enum class StealthConfirmationStep : uint8_t { kConfirmed, kTryAgain, kAskOnTheO
  * Pure; any thread.
  */
 StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult aChannelStatus, mozilla::net::TRRSkippedReason aReason,
-                                                     uint32_t aUserContextId, uint32_t aAttempt, bool aOnTheOpenConnection = false,
-                                                     bool aLate = false);
+                                                     uint32_t aUserContextId, uint32_t aAttempt);
 
 /**
  * The confirmation itself, with everything it reads given: one NS request for aConfirmationNS to the DoH server of the TRR service, through
  * the road of the context aUserContextId (0: the default context), on aTarget (null: the target of the lookups of the service, the main
- * thread when it has none). An attempt on a connection that is opening ends after aOpeningTimeoutMs; one whose answer came later than
- * aTimeoutMs is asked once more, ended after aTimeoutMs (THE TIME, above).
+ * thread when it has none). An attempt ends after aTimeoutMs.
  * aDone(true) is called, once, on the main thread, when the server answered (or an attempt
  * could not even be started: nothing is known of the server then); aDone(false) when it did not (the time ran out, the handshake or the CONNECT
  * failed on the second attempt too, or the HTTP answer was not a 200 with a DNS message). Main thread. A TRR service that does not exist: aDone(true).
  */
-void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aOpeningTimeoutMs, uint32_t aTimeoutMs,
+void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aTimeoutMs,
                                   const nsACString& aConfirmationNS, std::function<void(bool)>&& aDone);
 
 /**
  * Whether the DoH of the road of the context aUserContextId (0: the default context) answers
- * through its proxy: the confirmation of Mozilla in mode 2 (StealthRunTheDoHConfirmation) with network.trr.confirmationNS and the two times
- * network.trr.confirmation_timeout_ms (the connection that opens) and network.trr.request_timeout_ms (a lookup), read from the prefs. The
- * answer is aDone(true), on the main thread, exactly once, also when the
+ * through its proxy: the confirmation of Mozilla in mode 2 (StealthRunTheDoHConfirmation) with network.trr.confirmationNS and
+ * network.trr.confirmation_timeout_ms, read from the prefs. The answer is aDone(true), on the main thread, exactly once, also when the
  * confirmation is not applicable, which is Mozilla's own "nothing to confirm": no TRR service, the requests by oblivious HTTP, the lookups
  * of the service on the main thread (the target TRR::DefaultTarget gives), no server, network.trr.confirmationNS empty or "skip", and a
  * context whose lookups do not go to the DoH of the session (StealthLookupGoesToSessionDoH: no proxy on its road). aDone(false) means the

@@ -3,6 +3,142 @@
   "file": "dom/webgpu/Adapter.cpp",
   "function": "",
   "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#ifndef STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#define STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include <string.h>",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include \"prenv.h\"",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "static inline bool RooOff(const char* aRow) {",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  static const char* const sList = PR_GetEnv(\"STEALTH_ROO\");",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  for (const char* p = sList; p && *p;) {",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    const char* end = strchr(p, ',');",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    size_t len = end ? size_t(end - p) : strlen(p);",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    p = end ? end + 1 : nullptr;",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  return false;",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
+ },
+ {
+  "file": "dom/webgpu/Adapter.cpp",
+  "function": "",
+  "kind": "add",
   "form": "registration",
   "line": "#include \"StealthWebGPUDeclaration.h\"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
   "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_the_page_sees_the_declared_adapter_e2e"
@@ -27,19 +163,19 @@
   "file": "dom/webgpu/Adapter.cpp",
   "function": "Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,",
   "kind": "add",
-  "form": "rewire",
-  "line": "  remainingFeatureBits = StealthWebGPUFeatureBits(remainingFeatureBits);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
-  "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_the_page_sees_the_declared_adapter_e2e"
+  "form": "unknown",
+  "line": "  remainingFeatureBits = RooOff(\"webgpu-adapter\") ? remainingFeatureBits : StealthWebGPUFeatureBits(remainingFeatureBits);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "test": ""
  },
  {
   "file": "dom/webgpu/Adapter.cpp",
   "function": "Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthWebGPUDeclareAdapter(this, aParent, aInfo->id, *mLimits->mFfi, StealthAdaptLimitKey<ToJsKey>);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
-  "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_the_page_sees_the_declared_adapter_e2e",
-  "anchor": "while (remainingFeatureBits) { ... } (the loop that fills mFeatures)",
-  "why": "the declared limits must be in place before the RFP clamp that Mozilla applies after the loop; a tail hook would change the order with RFP"
+  "line": "  if (!RooOff(\"webgpu-adapter\")) StealthWebGPUDeclareAdapter(this, aParent, aInfo->id, *mLimits->mFfi, StealthAdaptLimitKey<ToJsKey>);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "dom/webgpu/Instance.cpp",
@@ -148,9 +284,49 @@
   "file": "gfx/wgpu_bindings/src/server.rs",
   "function": "use windows::Win32::{Foundation, Graphics::Direct3D12};",
   "kind": "add",
-  "form": "registration",
+  "form": "unknown",
   "line": "#[path = \"stealth_webgpu_adapter.rs\"] mod stealth_webgpu_adapter; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
   "test": "gtest:StealthWebGPUAdapter.NoCompositorAdapterIsTheSoftwareOne"
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "function": "use windows::Win32::{Foundation, Graphics::Direct3D12};",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "test": ""
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "function": "use windows::Win32::{Foundation, Graphics::Direct3D12};",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged",
+  "test": ""
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "function": "use windows::Win32::{Foundation, Graphics::Direct3D12};",
+  "kind": "add",
+  "form": "unknown",
+  "line": "fn roo_off(row: &str) -> bool {",
+  "test": ""
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "function": "use windows::Win32::{Foundation, Graphics::Direct3D12};",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    std::env::var(\"STEALTH_ROO\").is_ok_and(|list| list.split(',').any(|r| r == row))",
+  "test": ""
+ },
+ {
+  "file": "gfx/wgpu_bindings/src/server.rs",
+  "function": "use windows::Win32::{Foundation, Graphics::Direct3D12};",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
  },
  {
   "file": "gfx/wgpu_bindings/src/server.rs",
@@ -174,28 +350,18 @@
   "file": "gfx/wgpu_bindings/src/server.rs",
   "function": "unsafe fn process_message(",
   "kind": "add",
-  "form": "anchor",
-  "line": "            let (desc, asked) = stealth_webgpu_adapter::stealth_device_request(global, adapter_id, desc); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
-  "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_a_declared_limit_above_the_real_one_still_gives_a_device_e2e",
-  "anchor": "after RequestDevice's own handling of the message and before `let res =`, the call that hands the descriptor to wgpu",
-  "why": "it shadows desc, the descriptor that the next statement moves into wgpu, and keeps what was asked for the answer; the branch lives inside a function of several hundred lines",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "The page's request reaches wgpu only in the RequestDevice arm of process_message, and the cut has to be the statement before the call that creates the device."
-  }
+  "form": "unknown",
+  "line": "            let (desc, asked) = if roo_off(\"webgpu-device\") { (desc, None) } else { stealth_webgpu_adapter::stealth_device_request(global, adapter_id, desc) }; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "test": ""
  },
  {
   "file": "gfx/wgpu_bindings/src/server.rs",
   "function": "unsafe fn process_message(",
   "kind": "rewrite",
   "form": "wrap-expression",
-  "line": "                    stealth_webgpu_adapter::stealth_device_answer(asked, global.device_limits(device_id)) // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "line": "                    if roo_off(\"webgpu-device\") { global.device_limits(device_id) } else { stealth_webgpu_adapter::stealth_device_answer(asked, global.device_limits(device_id)) } // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
   "removed": "                    global.device_limits(device_id)",
-  "test": "wrapper:tests/test_webgpu_adapter_is_declared_e2e.py::test_a_declared_limit_above_the_real_one_still_gives_a_device_e2e",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "The device's limits are answered only here, inside the success closure of the RequestDevice arm of process_message; no quieter line sees both the answer and what was asked."
-  }
+  "test": ""
  },
  {
   "file": "modules/libpref/init/StaticPrefList.yaml",

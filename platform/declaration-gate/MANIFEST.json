@@ -22,15 +22,15 @@
   "gfx/2d/StealthRefuse.h": "554b107d9b9b1ba184f022b40ae84408dcb76c37cf46cb2c6da4e6510fbfc710",
   "gfx/thebes/StealthCoreOwnedDisplay.cpp": "e67e17aeb629092676e3cae97bc36398306bd6382fef0fd7244f0983cd1f8d54",
   "gfx/thebes/StealthCoreOwnedDisplay.h": "14d8d089b5434d4db94dc4f1ba9deb8f20d6ce720fc40e44ec343506ea1e9f48",
-  "gfx/thebes/StealthDeclarationGate.cpp": "3e22a37e1d2cb07e3a5b226bb967943994df1be7fe109e6bf17119b0945f73f8",
-  "gfx/thebes/StealthDeclarationGate.h": "98a430244fddf780ebd92fb5bf59001b7c22d9ed35ab9c8bd588da84b39aa2fb",
+  "gfx/thebes/StealthDeclarationGate.cpp": "eb29437ddd453f86436dd39f779b27e7f20b1d143c6a73bec826b613b5a2fddf",
+  "gfx/thebes/StealthDeclarationGate.h": "b4dff4b63c838f7106f3ab014ddfce2827d30499b5c3b4c51ebc5dd3dfb4e15d",
   "gfx/thebes/StealthDeclarationGate.mozbuild": "cb14f6251ee3c12d28335b0b8bc2b327d09fae123a342010cf90eebbf0b969dd",
-  "gfx/thebes/StealthDeclaredPopup.h": "669faed727712414e642c97310d784d58648d7ad5c11e042c0c5e3b09965af5b",
+  "gfx/thebes/StealthDeclaredPopup.h": "eb41bb9d67c926bbf6998297c6c92363ccd6c559d811d1245c1181b951ebb6e2",
   "gfx/thebes/StealthEngineActive.h": "f6b1525cd9a765238a75a2a73522b255999f80aa093732003571c58a8669d2ca",
   "gfx/thebes/gtest/StealthTestDeclarations.h": "3c1e3275d0f2cc0f08b418a468f1eb958cde3aa6ab464bb7e2c25b9d20fbe4f6",
   "gfx/thebes/gtest/TestStealthCoreOwnedDisplay.cpp": "f9c81836d23c7192fe654352d058782082485595d845fca4531037bf6af07f38",
   "gfx/thebes/gtest/TestStealthScaleDeclaration.cpp": "e3ebe2c90a7f1a1861376badbd4a25530a79631463e3e2d8227d4ea39ba1c474",
-  "gfx/thebes/gtest/moz.build": "39c3934cd3abd06c7a41f9f0f993af1675b5cb19a91b5cf8063520f98b9e1a8c"
+  "gfx/thebes/gtest/moz.build": "252c5d11bcbeb41ca3222894400f1151bb0b3e75af98aa899a128ccf436d18fb"
  },
  "inventory": [
   {

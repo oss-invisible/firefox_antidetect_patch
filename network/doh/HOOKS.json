@@ -128,6 +128,142 @@
   "file": "netwerk/dns/TRR.cpp",
   "function": "",
   "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(network/doh)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#ifndef STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#define STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include <string.h>",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include \"prenv.h\"",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "static inline bool RooOff(const char* aRow) {",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  static const char* const sList = PR_GetEnv(\"STEALTH_ROO\");",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  for (const char* p = sList; p && *p;) {",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    const char* end = strchr(p, ',');",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    size_t len = end ? size_t(end - p) : strlen(p);",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    p = end ? end + 1 : nullptr;",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  return false;",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
+ },
+ {
+  "file": "netwerk/dns/TRR.cpp",
+  "function": "",
+  "kind": "add",
   "form": "registration",
   "line": "#include \"StealthTRRRequest.h\"  // STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext"
@@ -145,11 +281,10 @@
   "function": "nsresult TRR::SendHTTPRequest() {",
   "kind": "add",
   "form": "anchor",
-  "line": "  if (StealthTRRApplyContext(mOriginSuffix, channel, &rv, &mTimeoutMs)) return rv;  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075",
-  "anchor": "if (NS_FAILED(rv) || !channel) {...}  (the check of the channel Mozilla makes)",
-  "why": "the channel is made in two places (ohttpService->NewChannel or DNSUtils::CreateChannelHelper), so no expression wrap covers both; the load info to change exists only after, and Mozilla's AsyncOpen uses it"
+  "line": "  if (!RooOff(\"39\") && StealthTRRApplyContext(mOriginSuffix, channel, &rv, &mTimeoutMs)) return rv;  // STEALTH-HOOK(network/doh)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "netwerk/dns/TRR.cpp",
@@ -258,30 +393,6 @@
   "form": "notice",
   "line": "  StealthSessionClosedObserve();  // STEALTH-HOOK(network/doh)",
   "test": "gtest:TestStealthSessionClosed.TheLookupOfAContainerThatWasRemovedIsNotRetriedAndTheOneOfAContainerThatStaysIs"
- },
- {
-  "file": "netwerk/dns/nsHostResolver.cpp",
-  "function": "nsresult nsHostResolver::ResolveHost(const nsACString& aHost,",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  flags = StealthFlagsFollowSession(aHost, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
- },
- {
-  "file": "netwerk/dns/nsHostResolver.cpp",
-  "function": "void nsHostResolver::DetachCallback(",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  flags = StealthFlagsFollowSession(host, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionResolver.ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce"
- },
- {
-  "file": "netwerk/dns/nsHostResolver.cpp",
-  "function": "bool nsHostResolver::MaybeRetryTRRLookup(",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (auto done = StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus, this, &nsHostResolver::DoRetryTRR, aAddrRec)) return *done;  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",

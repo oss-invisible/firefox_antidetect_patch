@@ -1,13 +1,12 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
-index 0986f712c9246d9dee01a95237eb1b69e4b8349e..c2c85504b2d8320a9a521c653dd8725a3a47764a 100644
+index 0986f712c9246d9dee01a95237eb1b69e4b8349e..294883f2ae989f380fde3cd56bfb54ba50d01eff 100644
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
-@@ -3613,6 +3613,8 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
+@@ -3613,6 +3613,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
        }
      }
    });
-+  StealthAnnounceDeclaredLanguage(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)
-+  StealthAnnounceLanguageChange(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)
++  if (!RooOff("language")) StealthAnnounceLanguageOfTheContext(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)
  }
  
  void BrowsingContext::DidSet(FieldIndex<IDX_MediumOverride>,

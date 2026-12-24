@@ -17,6 +17,7 @@
 #include "mozilla/StaticPrefs_zoom.h"
 #include "nsString.h"
 #include "nsPoint.h"
+#include "nsTArray.h"
 
 namespace mozilla {
 namespace gfx {
@@ -48,6 +49,20 @@ namespace gfx {
  * not an incomplete declaration, it is the absence of one.
  */
 void StealthAssertDeclarationsComplete();
+
+// One pref the gate requires: a text one is missing when empty, a number one
+// when below mFloor.
+struct StealthGateDeclaration {
+  const char* mName;
+  bool mIsText;
+  int32_t mFloor;
+};
+
+/**
+ * Every pref StealthAssertDeclarationsComplete requires, from the tables it
+ * checks, so that a test declaring a whole machine cannot fall behind them.
+ */
+nsTArray<StealthGateDeclaration> StealthGateDeclarations();
 
 /**
  * Everything of ours that must run once the user preferences, and so the

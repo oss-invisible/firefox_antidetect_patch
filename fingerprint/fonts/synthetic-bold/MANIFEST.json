@@ -1,7 +1,6 @@
 {
  "modified": [
   "gfx/2d/ScaledFontFontconfig.cpp",
-  "gfx/2d/moz.build",
   "gfx/thebes/gfxFT2FontBase.cpp",
   "gfx/thebes/gfxFcPlatformFontList.cpp",
   "gfx/thebes/moz.build"
@@ -15,10 +14,10 @@
  },
  "sha256": {
   "gfx/2d/StealthMultistrikeBold.h": "0fb6b20e230436c4cca183af85beea004a2a528eca2e0945f7a4f7f4d4ae2fe3",
-  "gfx/tests/gtest/TestStealthSyntheticBold.cpp": "a6e780fe4b62a7ab6c94727dd02faa8c5d119f3845b1cf9ae2a00efebe350351",
-  "gfx/thebes/StealthSyntheticBold.cpp": "a6f1974218b6545b3dc0de42efa2ea83295138092d73860f15cf449c7b44c9ba",
-  "gfx/thebes/StealthSyntheticBold.h": "19dfae3c6d80d17a86bc10a2ab812efe903a89055d00ca4bdf293d5937bec01b",
-  "gfx/thebes/StealthSyntheticBold.mozbuild": "78f1d5d5b89c595a057940f04335e329796a1dd148fdcae3571b2e98547d0578"
+  "gfx/tests/gtest/TestStealthSyntheticBold.cpp": "d23e16ae9740a057ac0d49ada11ef049be1ab2564ffffee022e6a7d3839a8449",
+  "gfx/thebes/StealthSyntheticBold.cpp": "907f87a5584da49cd495891f2b0805e0d906ff58ff405bc956ce3a090c2bb967",
+  "gfx/thebes/StealthSyntheticBold.h": "c3801bfce1e8b1668a46438daeeae6d013663d79bb723437f94a3c808cb9f45e",
+  "gfx/thebes/StealthSyntheticBold.mozbuild": "f82118d8c04d315a1db899c6d77cf521159d7e7d525a5dd2dbe670c5f2e487eb"
  },
  "inventory": [
   {
@@ -32,19 +31,6 @@
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "ScaledFontFontconfig glyph drawing",
-   "notes": "Synthetic bold is decided and drawn as Windows retail does it."
-  },
-  {
-   "file": "gfx/2d/moz.build",
-   "category": "spoof",
-   "feature": "font-synthetic-bold",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "EXPORTS.mozilla.gfx",
    "notes": "Synthetic bold is decided and drawn as Windows retail does it."
   },
   {

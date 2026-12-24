@@ -240,7 +240,7 @@ already_AddRefed<AddrInfo> StealthSessionOrderOfTheExit(
 // The DoH of the road of a context did not answer a lookup that is not tried again: Juggler is told, and confirms the road again
 // (TargetRegistry.js, confirmTheDoHOfARoadThatFailed), as Mozilla confirms its DoH again after a failure (RetryTRRConfirm). The
 // lookup is completed on the resolver's thread, the observers are of the main one.
-static void TellTheDoHFailed(uint32_t aContextId) {
+void TellTheDoHFailed(uint32_t aContextId) {
   NS_DispatchToMainThread(NS_NewRunnableFunction(
       "mozilla::net::TellTheDoHFailed", [aContextId]() {
         if (nsCOMPtr<nsIObserverService> observers =

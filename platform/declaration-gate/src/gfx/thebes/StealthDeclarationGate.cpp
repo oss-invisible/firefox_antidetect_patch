@@ -16,6 +16,7 @@
 #include "mozilla/gfx/StealthRefuse.h"
 #include "mozilla/Preferences.h"
 #include "nsXULAppAPI.h"
+#include "mozilla/StaticPrefs_dom.h"
 #include "mozilla/StaticPrefs_layout.h"
 #include "mozilla/StaticPrefs_media.h"
 #include "mozilla/StaticPrefs_zoom.h"
@@ -63,7 +64,240 @@ struct IntDeclaration {
   int32_t mFloor;  // a value below this means "not declared"
 };
 
+const StringDeclaration kStrings[] = {
+    {"zoom.stealth.fonts.manifest", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_fonts_manifest();
+       return lock->IsEmpty();
+     }},
+    {"zoom.stealth.media.decode_support", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_media_decode_support();
+       return lock->IsEmpty();
+     }},
+    {"zoom.stealth.media.decoding_info", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_media_decoding_info();
+       return lock->IsEmpty();
+     }},
+    // The WebRTC encode set, added 2026-11-01. Missing, encodingInfo's
+    // H.264 row would follow the OpenH264 plugin and the host's platform
+    // encoders, and the H.264 gate the GPU blocklist.
+    {"zoom.stealth.media.encode_support", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_media_encode_support();
+       return lock->IsEmpty();
+     }},
+    // The WebGPU adapter, added 2026-10-31. Missing, a page would read the
+    // host's adapter: its backend, its features, its limits, and on a
+    // machine with no GPU an isFallbackAdapter of true.
+    {"zoom.stealth.webgpu.adapter", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_webgpu_adapter();
+       return lock->IsEmpty();
+     }},
+    // The graphics feature decisions, added 2026-11-01. Missing, Mozilla
+    // would decide WebGL2, ANGLE, WebGPU and the video paths from this
+    // machine's adapter. Validated in full by StealthGfxFeatureStatus.cpp.
+    {"zoom.stealth.gfx.feature_status", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_gfx_feature_status();
+       return lock->IsEmpty();
+     }},
+    // The WebGL renderer and vendor, added 2026-11-01, now two lines of the
+    // one pref that carries the GPU a page reads (StealthReadWebGLPersona).
+    // Empty, ClientWebGLContext reports the host's own GL strings.
+    {"zoom.stealth.webgl.persona", []() -> bool {
+       const StealthWebGLPersona persona = StealthReadWebGLPersona();
+       return persona.mRenderer.IsEmpty() || persona.mVendor.IsEmpty();
+     }},
+    {"zoom.stealth.webgpu.features", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_webgpu_features();
+       return lock->IsEmpty();
+     }},
+    {"zoom.stealth.webgpu.limits", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_webgpu_limits();
+       return lock->IsEmpty();
+     }},
+    {"zoom.stealth.text.coverage_ladder", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_text_coverage_ladder();
+       return lock->IsEmpty();
+     }},
+    // The speech-synthesis voice list, added 2026-08-09 with the six ints
+    // below. When it is empty SpeechSynthesis::GetVoices falls through to
+    // nsSynthVoiceRegistry, i.e. the OS TTS registry - which names the real
+    // operating system and every language pack installed on it, in one
+    // `speechSynthesis.getVoices()`.
+    {"zoom.stealth.voices.list", []() -> bool {
+       auto lock = StaticPrefs::zoom_stealth_voices_list();
+       return lock->IsEmpty();
+     }},
+    // The branding a page reads, added 2026-10-16. Missing, it would serve
+    // the build's own brand: the compiled fallback this gate exists against.
+    // "Not declared" here also means "not usable": the same predicate the
+    // content sandbox uses to open the archive, so a launch this gate lets
+    // through is one whose content processes can read the files.
+    {"zoom.stealth.branding.archive", []() -> bool {
+       nsCOMPtr<nsIFile> archive =
+           mozilla::net::StealthBrandingDeclaredArchive();
+       return !archive;
+     }},
+};
+
+const IntDeclaration kInts[] = {
+    {"zoom.stealth.screen.taskbar_px",
+     []() { return StaticPrefs::zoom_stealth_screen_taskbar_px(); }, 0},
+    {"zoom.stealth.screen.color_depth",
+     []() { return StaticPrefs::zoom_stealth_screen_color_depth(); }, 1},
+    // Firefox's own pref, which the core declares: BrowserParent hands its
+    // value to every content process (-1, Mozilla's default, asks the host).
+    {"dom.maxtouchpoints.testing.value",
+     []() { return StaticPrefs::dom_maxtouchpoints_testing_value(); }, 0},
+    // The FreeType hinting style and antialias, added 2026-08-16. Without
+    // them `PrepareFontOptions` goes back to asking the fontconfig pattern,
+    // that is, the machine: same binary, same page, different pixel hash as
+    // `/etc/fonts` varies - 3842037683 with the host (which here is
+    // `hintslight`), 1512591551 with an empty configuration, 2489286717 with
+    // `hintnone`, measured through the product.
+    //
+    // The floor is 0 and the sentinel is -1, because 0 is a legal value for
+    // both: `FC_HINT_NONE` is 0 and so is antialias off.
+    //
+    // They are read only by the GTK branch, and the gate requires them on
+    // every platform on purpose: a declaration that holds for one build only
+    // is a declaration somebody will forget to ship, and the build that
+    // forgets it is not the one that notices.
+    // The Windows text quality, added 2026-10-19 ([B362]): read by
+    // gfxDWriteFonts' GetSystemTextQuality instead of SystemParametersInfo.
+    // Required on both platforms, like the cleartype_params it gates: a
+    // profile is complete or it is not. The floor refuses the undeclared -1;
+    // a value outside 0/4/5 is refused where it is read.
+    {"zoom.stealth.text.system_quality",
+     []() { return StaticPrefs::zoom_stealth_text_system_quality(); }, 0},
+    {"zoom.stealth.text.freetype_hintstyle",
+     []() { return StaticPrefs::zoom_stealth_text_freetype_hintstyle(); }, 0},
+    {"zoom.stealth.text.freetype_antialias",
+     []() { return StaticPrefs::zoom_stealth_text_freetype_antialias(); }, 0},
+    // The window geometry, in DEVICE pixels since firefox-38 (B258, B261).
+    // Until then four CSS integers - window_x, window_y, chrome_w, chrome_h -
+    // added 2026-08-09 after screenX + outerWidth came to 1924 on a 1920
+    // screen. The group is still declared whole or not at all, for the same
+    // reason. Floors: a maximized window and a popup always have UI above
+    // their content, a work area narrower than 320 is a bug; the border and
+    // the popup position may be 0, so the sentinel is -1.
+    {"zoom.stealth.screen.frame_border",
+     []() { return StaticPrefs::zoom_stealth_screen_frame_border(); }, 0},
+    {"zoom.stealth.screen.maximized_ui",
+     []() { return StaticPrefs::zoom_stealth_screen_maximized_ui(); }, 1},
+    {"zoom.stealth.screen.popup_ui",
+     []() { return StaticPrefs::zoom_stealth_screen_popup_ui(); }, 1},
+    // The bar of a restored main window at the two UI densities.
+    {"zoom.stealth.screen.normal_ui",
+     []() { return StaticPrefs::zoom_stealth_screen_normal_ui(); }, 1},
+    {"zoom.stealth.screen.compact_ui",
+     []() { return StaticPrefs::zoom_stealth_screen_compact_ui(); }, 1},
+    // The popup's client top, added with the out-of-process frame's
+    // pre-matrix origin: a popup's client area always starts below its top.
+    {"zoom.stealth.screen.popup_client_top",
+     []() { return StaticPrefs::zoom_stealth_screen_popup_client_top(); }, 1},
+    // Windows' minimum window size at the declared scale.
+    {"zoom.stealth.screen.min_track_width",
+     []() { return StaticPrefs::zoom_stealth_screen_min_track_width(); }, 1},
+    {"zoom.stealth.screen.min_track_height",
+     []() { return StaticPrefs::zoom_stealth_screen_min_track_height(); }, 1},
+    {"zoom.stealth.screen.avail_device_width",
+     []() { return StaticPrefs::zoom_stealth_screen_avail_device_width(); },
+     320},
+    {"zoom.stealth.screen.avail_device_height",
+     []() { return StaticPrefs::zoom_stealth_screen_avail_device_height(); },
+     240},
+    // The declared screen in device pixels.
+    {"zoom.stealth.screen.device_width",
+     []() { return StaticPrefs::zoom_stealth_screen_device_width(); }, 320},
+    {"zoom.stealth.screen.device_height",
+     []() { return StaticPrefs::zoom_stealth_screen_device_height(); }, 240},
+    // The CSS interaction media features, added 2026-08-09. Floor 1 rather
+    // than 0: PointerCapabilities::None is a legal value of the enum and a
+    // nonsensical value for a machine somebody is browsing from, so a zero
+    // here is a bug rather than a persona.
+    {"ui.primaryPointerCapabilities",
+     []() { return Preferences::GetInt("ui.primaryPointerCapabilities", -1); }, 1},
+    {"ui.allPointerCapabilities",
+     []() { return Preferences::GetInt("ui.allPointerCapabilities", -1); }, 1},
+    // Six that this gate did NOT cover until 2026-08-09, and every one of
+    // them is declared unconditionally by the core. That is exactly
+    // what made the hole invisible: nothing is broken in normal operation,
+    // so no measurement could see it. What it costs is the refusal - if any
+    // of these six ever went missing (a refactor dropping a line from
+    // prefs.py, an older launcher, a direct launch), the engine would not
+    // stop. It would read the REAL MACHINE and carry on:
+    //
+    //   screen.width / height  -> the Screen objects (StealthDeclaredScreens)
+    //                             stay the real monitor's, and nsScreen,
+    //                             the media features and GetOuterSize
+    //                             read it
+    //   hw_concurrency         -> the real CPU core count, on the main
+    //                             thread AND inside every Worker
+    //   force_sample_rate      -> the real device rate through cubeb
+    //   audio.max_channel_count-> the real sound card's channel count
+    //   voices.list            -> the OS TTS registry, which names the
+    //                             installed language packs
+    //
+    // The floors say what "declared" means for each: a screen narrower than
+    // 320 or a machine with no cores is a bug, not a persona.
+    {"zoom.stealth.screen.width",
+     []() { return StaticPrefs::zoom_stealth_screen_width(); }, 320},
+    {"zoom.stealth.screen.height",
+     []() { return StaticPrefs::zoom_stealth_screen_height(); }, 240},
+    {"zoom.stealth.hw_concurrency",
+     []() { return StaticPrefs::zoom_stealth_hw_concurrency(); }, 1},
+    {"media.cubeb.force_sample_rate",
+     []() {
+       return static_cast<int32_t>(
+           StaticPrefs::media_cubeb_force_sample_rate());
+     },
+     8000},
+    {"zoom.stealth.audio.max_channel_count",
+     []() { return StaticPrefs::zoom_stealth_audio_max_channel_count(); }, 1},
+    {"zoom.stealth.audio.output_latency_ms",
+     []() { return StaticPrefs::zoom_stealth_audio_output_latency_ms(); }, 1},
+};
+
+// The rasterisation parameters are checked here too, and they are the reason
+// this list is worth keeping rather than trusting the callers.
+// gfxDWriteFont::UpdateClearTypeVars opens with five hard-coded values -
+// ClearType level 1.0, contrast 1.0, gamma 2.2, RGB geometry, DEFAULT
+// rendering mode - and only then lets these prefs override them, each on a
+// -1 sentinel. With the engine on and one pref missing, the compiled value
+// wins in silence, which is the second source of truth engine rule 7
+// forbids. It is not hypothetical: the core declares rendering_mode 5 while
+// the compiled default is DWRITE_RENDERING_MODE_DEFAULT, which is 0, so the
+// two answers were never even the same number.
+//
+// Plain Preferences rather than StaticPrefs because that is how the
+// rasteriser reads them, and a gate has to check the value the code will
+// actually see. Both platforms' sets are required on both platforms: a
+// profile is complete or it is not, and which half the host happens to use
+// is not the profile's business.
+const char* const kRasterInts[] = {
+    "gfx.font_rendering.cleartype_params.gamma",
+    "gfx.font_rendering.cleartype_params.enhanced_contrast",
+    "gfx.font_rendering.cleartype_params.cleartype_level",
+    "gfx.font_rendering.cleartype_params.pixel_structure",
+    "gfx.font_rendering.cleartype_params.rendering_mode",
+    "gfx.font_rendering.freetype.gamma",
+    "gfx.font_rendering.freetype.enhanced_contrast",
+};
+
 }  // namespace
+
+nsTArray<StealthGateDeclaration> StealthGateDeclarations() {
+  nsTArray<StealthGateDeclaration> all;
+  for (const auto& d : kStrings) {
+    all.AppendElement(StealthGateDeclaration{d.mName, true, 0});
+  }
+  for (const char* name : kRasterInts) {
+    all.AppendElement(StealthGateDeclaration{name, false, 0});
+  }
+  for (const auto& d : kInts) {
+    all.AppendElement(StealthGateDeclaration{d.mName, false, d.mFloor});
+  }
+  return all;
+}
 
 void StealthAssertDeclarationsComplete() {
   // Stock behaviour when the engine is off: no seed, no declarations, nothing
@@ -101,228 +335,12 @@ void StealthAssertDeclarationsComplete() {
     return;
   }
 
-  const StringDeclaration kStrings[] = {
-      {"zoom.stealth.fonts.manifest", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_fonts_manifest();
-         return lock->IsEmpty();
-       }},
-      {"zoom.stealth.media.decode_support", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_media_decode_support();
-         return lock->IsEmpty();
-       }},
-      {"zoom.stealth.media.decoding_info", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_media_decoding_info();
-         return lock->IsEmpty();
-       }},
-      // The WebRTC encode set, added 2026-11-01. Missing, encodingInfo's
-      // H.264 row would follow the OpenH264 plugin and the host's platform
-      // encoders, and the H.264 gate the GPU blocklist.
-      {"zoom.stealth.media.encode_support", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_media_encode_support();
-         return lock->IsEmpty();
-       }},
-      // The WebGPU adapter, added 2026-10-31. Missing, a page would read the
-      // host's adapter: its backend, its features, its limits, and on a
-      // machine with no GPU an isFallbackAdapter of true.
-      {"zoom.stealth.webgpu.adapter", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_webgpu_adapter();
-         return lock->IsEmpty();
-       }},
-      // The graphics feature decisions, added 2026-11-01. Missing, Mozilla
-      // would decide WebGL2, ANGLE, WebGPU and the video paths from this
-      // machine's adapter. Validated in full by StealthGfxFeatureStatus.cpp.
-      {"zoom.stealth.gfx.feature_status", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_gfx_feature_status();
-         return lock->IsEmpty();
-       }},
-      // The WebGL renderer and vendor, added 2026-11-01, now two lines of the
-      // one pref that carries the GPU a page reads (StealthReadWebGLPersona).
-      // Empty, ClientWebGLContext reports the host's own GL strings.
-      {"zoom.stealth.webgl.persona", []() -> bool {
-         const StealthWebGLPersona persona = StealthReadWebGLPersona();
-         return persona.mRenderer.IsEmpty() || persona.mVendor.IsEmpty();
-       }},
-      {"zoom.stealth.webgpu.features", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_webgpu_features();
-         return lock->IsEmpty();
-       }},
-      {"zoom.stealth.webgpu.limits", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_webgpu_limits();
-         return lock->IsEmpty();
-       }},
-      {"zoom.stealth.text.coverage_ladder", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_text_coverage_ladder();
-         return lock->IsEmpty();
-       }},
-      // The speech-synthesis voice list, added 2026-08-09 with the six ints
-      // below. When it is empty SpeechSynthesis::GetVoices falls through to
-      // nsSynthVoiceRegistry, i.e. the OS TTS registry - which names the real
-      // operating system and every language pack installed on it, in one
-      // `speechSynthesis.getVoices()`.
-      {"zoom.stealth.voices.list", []() -> bool {
-         auto lock = StaticPrefs::zoom_stealth_voices_list();
-         return lock->IsEmpty();
-       }},
-      // The branding a page reads, added 2026-10-16. Missing, it would serve
-      // the build's own brand: the compiled fallback this gate exists against.
-      // "Not declared" here also means "not usable": the same predicate the
-      // content sandbox uses to open the archive, so a launch this gate lets
-      // through is one whose content processes can read the files.
-      {"zoom.stealth.branding.archive", []() -> bool {
-         nsCOMPtr<nsIFile> archive =
-             mozilla::net::StealthBrandingDeclaredArchive();
-         return !archive;
-       }},
-  };
-
   for (const auto& d : kStrings) {
     if (d.mIsEmpty()) {
       RefuseUndeclared(d.mName);
     }
   }
 
-  const IntDeclaration kInts[] = {
-      {"zoom.stealth.screen.taskbar_px",
-       []() { return StaticPrefs::zoom_stealth_screen_taskbar_px(); }, 0},
-      {"zoom.stealth.screen.color_depth",
-       []() { return StaticPrefs::zoom_stealth_screen_color_depth(); }, 1},
-      {"zoom.stealth.max_touch_points",
-       []() { return StaticPrefs::zoom_stealth_max_touch_points(); }, 0},
-      // The FreeType hinting style and antialias, added 2026-08-16. Without
-      // them `PrepareFontOptions` goes back to asking the fontconfig pattern,
-      // that is, the machine: same binary, same page, different pixel hash as
-      // `/etc/fonts` varies - 3842037683 with the host (which here is
-      // `hintslight`), 1512591551 with an empty configuration, 2489286717 with
-      // `hintnone`, measured through the product.
-      //
-      // The floor is 0 and the sentinel is -1, because 0 is a legal value for
-      // both: `FC_HINT_NONE` is 0 and so is antialias off.
-      //
-      // They are read only by the GTK branch, and the gate requires them on
-      // every platform on purpose: a declaration that holds for one build only
-      // is a declaration somebody will forget to ship, and the build that
-      // forgets it is not the one that notices.
-      // The Windows text quality, added 2026-10-19 ([B362]): read by
-      // gfxDWriteFonts' GetSystemTextQuality instead of SystemParametersInfo.
-      // Required on both platforms, like the cleartype_params it gates: a
-      // profile is complete or it is not. The floor refuses the undeclared -1;
-      // a value outside 0/4/5 is refused where it is read.
-      {"zoom.stealth.text.system_quality",
-       []() { return StaticPrefs::zoom_stealth_text_system_quality(); }, 0},
-      {"zoom.stealth.text.freetype_hintstyle",
-       []() { return StaticPrefs::zoom_stealth_text_freetype_hintstyle(); }, 0},
-      {"zoom.stealth.text.freetype_antialias",
-       []() { return StaticPrefs::zoom_stealth_text_freetype_antialias(); }, 0},
-      // The window geometry, in DEVICE pixels since firefox-38 (B258, B261).
-      // Until then four CSS integers - window_x, window_y, chrome_w, chrome_h -
-      // added 2026-08-09 after screenX + outerWidth came to 1924 on a 1920
-      // screen. The group is still declared whole or not at all, for the same
-      // reason. Floors: a maximized window and a popup always have UI above
-      // their content, a work area narrower than 320 is a bug; the border and
-      // the popup position may be 0, so the sentinel is -1.
-      {"zoom.stealth.screen.frame_border",
-       []() { return StaticPrefs::zoom_stealth_screen_frame_border(); }, 0},
-      {"zoom.stealth.screen.maximized_ui",
-       []() { return StaticPrefs::zoom_stealth_screen_maximized_ui(); }, 1},
-      {"zoom.stealth.screen.popup_ui",
-       []() { return StaticPrefs::zoom_stealth_screen_popup_ui(); }, 1},
-      // The bar of a restored main window at the two UI densities.
-      {"zoom.stealth.screen.normal_ui",
-       []() { return StaticPrefs::zoom_stealth_screen_normal_ui(); }, 1},
-      {"zoom.stealth.screen.compact_ui",
-       []() { return StaticPrefs::zoom_stealth_screen_compact_ui(); }, 1},
-      // The popup's client top, added with the out-of-process frame's
-      // pre-matrix origin: a popup's client area always starts below its top.
-      {"zoom.stealth.screen.popup_client_top",
-       []() { return StaticPrefs::zoom_stealth_screen_popup_client_top(); }, 1},
-      // Windows' minimum window size at the declared scale.
-      {"zoom.stealth.screen.min_track_width",
-       []() { return StaticPrefs::zoom_stealth_screen_min_track_width(); }, 1},
-      {"zoom.stealth.screen.min_track_height",
-       []() { return StaticPrefs::zoom_stealth_screen_min_track_height(); }, 1},
-      {"zoom.stealth.screen.avail_device_width",
-       []() { return StaticPrefs::zoom_stealth_screen_avail_device_width(); },
-       320},
-      {"zoom.stealth.screen.avail_device_height",
-       []() { return StaticPrefs::zoom_stealth_screen_avail_device_height(); },
-       240},
-      // The declared screen in device pixels.
-      {"zoom.stealth.screen.device_width",
-       []() { return StaticPrefs::zoom_stealth_screen_device_width(); }, 320},
-      {"zoom.stealth.screen.device_height",
-       []() { return StaticPrefs::zoom_stealth_screen_device_height(); }, 240},
-      // The CSS interaction media features, added 2026-08-09. Floor 1 rather
-      // than 0: PointerCapabilities::None is a legal value of the enum and a
-      // nonsensical value for a machine somebody is browsing from, so a zero
-      // here is a bug rather than a persona.
-      {"ui.primaryPointerCapabilities",
-       []() { return Preferences::GetInt("ui.primaryPointerCapabilities", -1); }, 1},
-      {"ui.allPointerCapabilities",
-       []() { return Preferences::GetInt("ui.allPointerCapabilities", -1); }, 1},
-      // Six that this gate did NOT cover until 2026-08-09, and every one of
-      // them is declared unconditionally by the core. That is exactly
-      // what made the hole invisible: nothing is broken in normal operation,
-      // so no measurement could see it. What it costs is the refusal - if any
-      // of these six ever went missing (a refactor dropping a line from
-      // prefs.py, an older launcher, a direct launch), the engine would not
-      // stop. It would read the REAL MACHINE and carry on:
-      //
-      //   screen.width / height  -> the Screen objects (StealthDeclaredScreens)
-      //                             stay the real monitor's, and nsScreen,
-      //                             the media features and GetOuterSize
-      //                             read it
-      //   hw_concurrency         -> the real CPU core count, on the main
-      //                             thread AND inside every Worker
-      //   force_sample_rate      -> the real device rate through cubeb
-      //   audio.max_channel_count-> the real sound card's channel count
-      //   voices.list            -> the OS TTS registry, which names the
-      //                             installed language packs
-      //
-      // The floors say what "declared" means for each: a screen narrower than
-      // 320 or a machine with no cores is a bug, not a persona.
-      {"zoom.stealth.screen.width",
-       []() { return StaticPrefs::zoom_stealth_screen_width(); }, 320},
-      {"zoom.stealth.screen.height",
-       []() { return StaticPrefs::zoom_stealth_screen_height(); }, 240},
-      {"zoom.stealth.hw_concurrency",
-       []() { return StaticPrefs::zoom_stealth_hw_concurrency(); }, 1},
-      {"media.cubeb.force_sample_rate",
-       []() {
-         return static_cast<int32_t>(
-             StaticPrefs::media_cubeb_force_sample_rate());
-       },
-       8000},
-      {"zoom.stealth.audio.max_channel_count",
-       []() { return StaticPrefs::zoom_stealth_audio_max_channel_count(); }, 1},
-      {"zoom.stealth.audio.output_latency_ms",
-       []() { return StaticPrefs::zoom_stealth_audio_output_latency_ms(); }, 1},
-  };
-
-  // The rasterisation parameters are checked here too, and they are the reason
-  // this list is worth keeping rather than trusting the callers.
-  // gfxDWriteFont::UpdateClearTypeVars opens with five hard-coded values -
-  // ClearType level 1.0, contrast 1.0, gamma 2.2, RGB geometry, DEFAULT
-  // rendering mode - and only then lets these prefs override them, each on a
-  // -1 sentinel. With the engine on and one pref missing, the compiled value
-  // wins in silence, which is the second source of truth engine rule 7
-  // forbids. It is not hypothetical: the core declares rendering_mode 5 while
-  // the compiled default is DWRITE_RENDERING_MODE_DEFAULT, which is 0, so the
-  // two answers were never even the same number.
-  //
-  // Plain Preferences rather than StaticPrefs because that is how the
-  // rasteriser reads them, and a gate has to check the value the code will
-  // actually see. Both platforms' sets are required on both platforms: a
-  // profile is complete or it is not, and which half the host happens to use
-  // is not the profile's business.
-  static const char* const kRasterInts[] = {
-      "gfx.font_rendering.cleartype_params.gamma",
-      "gfx.font_rendering.cleartype_params.enhanced_contrast",
-      "gfx.font_rendering.cleartype_params.cleartype_level",
-      "gfx.font_rendering.cleartype_params.pixel_structure",
-      "gfx.font_rendering.cleartype_params.rendering_mode",
-      "gfx.font_rendering.freetype.gamma",
-      "gfx.font_rendering.freetype.enhanced_contrast",
-  };
   for (const char* name : kRasterInts) {
     if (Preferences::GetInt(name, -1) < 0) {
       RefuseUndeclared(name);

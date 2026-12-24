@@ -83,6 +83,142 @@
   "file": "netwerk/ipc/DocumentLoadListener.cpp",
   "function": "",
   "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(automation/navigation)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#ifndef STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#define STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include <string.h>",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include \"prenv.h\"",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "static inline bool RooOff(const char* aRow) {",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  static const char* const sList = PR_GetEnv(\"STEALTH_ROO\");",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  for (const char* p = sList; p && *p;) {",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    const char* end = strchr(p, ',');",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    size_t len = end ? size_t(end - p) : strlen(p);",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    p = end ? end + 1 : nullptr;",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  return false;",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
+ },
+ {
+  "file": "netwerk/ipc/DocumentLoadListener.cpp",
+  "function": "",
+  "kind": "add",
   "form": "registration",
   "line": "#include \"../../docshell/base/StealthNavigationEvents.h\"  // STEALTH-HOOK(automation/navigation)",
   "test": "wrapper:tests/test_a_navigation_that_moved_is_told_by_the_engine_e2e.py::test_a_cross_site_goto_is_told_moved_by_the_engine_with_the_process_it_left"
@@ -92,10 +228,10 @@
   "function": "auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthSetLoadIdentifier(mChannel, mIsDocumentLoad, mLoadIdentifier);  // STEALTH-HOOK(automation/navigation)",
-  "test": "wrapper:tests/test_navigation_response.py::test_navigation_answers_with_a_real_response",
-  "anchor": "if (!nsDocShell::CreateAndConfigureRealChannelForLoadState(...)) {...} (the channel creation in DocumentLoadListener::Open)",
-  "why": "the property is written on the channel that line creates, before AsyncOpen, and every channel Mozilla copies it to inherits it; the channel does not exist on an earlier line"
+  "line": "  if (!RooOff(\"navigation\")) StealthSetLoadIdentifier(mChannel, mIsDocumentLoad, mLoadIdentifier);  // STEALTH-HOOK(automation/navigation)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "netwerk/ipc/DocumentLoadListener.cpp",

@@ -4,11 +4,10 @@
   "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthAnnounceLanguageOfTheContext(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
-  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler",
-   "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075",
-  "anchor": "the last statement of BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>), after the loop that sets the realm locale override of each window",
-  "why": "The languagechange event is said after the field has changed, once per change of the languages a page resolves, and after the sandboxes of the automation have moved; a guard or a wrapped function would run before the field is set or on every call, and a wrapped expression has no later statement to ride on, so the announcement is its own last statement."
+  "line": "  if (!RooOff(\"language\")) StealthAnnounceLanguageOfTheContext(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "dom/base/nsGlobalWindowInner.cpp",

@@ -76,8 +76,8 @@
   "line": "        for addr in stealth_interface::stealth_speak_through_first(&socket, addrs) {  // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
   "removed": "        for addr in addrs {",
   "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_hears_its_own_query",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51523222451",
-  "why": "one wrap of the loop's expression sets the multicast interface as the list goes into Mozilla's join loop (kind rewrite, form wrap-expression); the second hook after the loop is gone"
+  "why": "one wrap of the loop's expression sets the multicast interface as the list goes into Mozilla's join loop (kind rewrite, form wrap-expression); the second hook after the loop is gone",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51523222451"
  },
  {
   "file": "dom/media/webrtc/transport/mdns_service/src/lib.rs",

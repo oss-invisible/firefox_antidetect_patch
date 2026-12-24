@@ -85,10 +85,34 @@ index f4c9fc969b977f32b16eaadc4fcef71c32c02d7a..3dd20cf14b30db36da931de1f3f274cf
    void BroadcastAllWorkers(const Func& aFunc);
  };
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
-index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686a5916028 100644
+index dc8cf215235fa3866072ffcf62404bb31c304956..01e963141b4c80d8e1abd3dbb9a3feaf7d5e9489 100644
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
-@@ -122,6 +122,7 @@
+@@ -3,6 +3,23 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "WorkerPrivate.h"
++// STEALTH-HOOK(fingerprint/locale-time/workers)
++#ifndef STEALTH_ROO_OFF_DEFINED
++#define STEALTH_ROO_OFF_DEFINED
++#include <string.h>
++#include "prenv.h"
++// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off
++static inline bool RooOff(const char* aRow) {
++  static const char* const sList = PR_GetEnv("STEALTH_ROO");
++  for (const char* p = sList; p && *p;) {
++    const char* end = strchr(p, ',');
++    size_t len = end ? size_t(end - p) : strlen(p);
++    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;
++    p = end ? end + 1 : nullptr;
++  }
++  return false;
++}
++#endif
+ 
+ #include <utility>
+ 
+@@ -122,6 +139,7 @@
  #include "nsThreadUtils.h"
  #include "nsUTF8Utils.h"
  
@@ -96,7 +120,7 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686
  #ifdef XP_WIN
  #  undef PostMessage
  #endif
-@@ -2982,6 +2983,7 @@ WorkerPrivate::WorkerPrivate(
+@@ -2982,6 +3000,7 @@ WorkerPrivate::WorkerPrivate(
    } else {
      AssertIsOnMainThread();
  
@@ -104,7 +128,7 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686
      RuntimeService::GetDefaultJSSettings(mJSSettings);
  
      {
-@@ -6341,6 +6343,7 @@ void WorkerPrivate::UpdateContextOptionsInternal(
+@@ -6341,6 +6360,7 @@ void WorkerPrivate::UpdateContextOptionsInternal(
  void WorkerPrivate::UpdateLanguageOverrideInternal(
      const nsCString& aLanguageOverride,
      const nsTArray<nsString>& aResolvedLanguages) {
@@ -112,16 +136,16 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686
    mLoadInfo.mLanguageOverrideLocale = aLanguageOverride;
    if (aLanguageOverride.IsEmpty()) {
      mLoadInfo.mLanguageOverride.Clear();
-@@ -6357,7 +6360,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
+@@ -6357,7 +6377,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
          if (aLanguageOverride.IsEmpty()) {
            JS::SetRealmLocaleOverride(realm, nullptr);
          } else {
 -          JS::SetRealmLocaleOverride(realm, aLanguageOverride.get());
-+          JS::SetRealmLocaleOverride(realm, intl::StealthPrimaryLanguageTag(aLanguageOverride).get());  // STEALTH-HOOK(fingerprint/locale-time/workers)
++          JS::SetRealmLocaleOverride(realm, RooOff("15") ? aLanguageOverride.get() : intl::StealthPrimaryLanguageTag(aLanguageOverride).get());  // STEALTH-HOOK(fingerprint/locale-time/workers)
          }
        }
      }
-@@ -6403,6 +6406,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
+@@ -6403,6 +6423,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
  
  void WorkerPrivate::UpdateLanguagesInternal(
      const nsTArray<nsString>& aLanguages) {

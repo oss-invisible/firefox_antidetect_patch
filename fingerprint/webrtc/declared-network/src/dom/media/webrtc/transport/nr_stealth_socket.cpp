@@ -1,0 +1,105 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* STEALTH-HOOK(fingerprint/webrtc/declared-network): see nr_stealth_socket.h. */
+
+#include "prerror.h"
+#include "prio.h"
+#include "prnetdb.h"
+
+// nICEr is C++: its headers are not wrapped in extern "C". The config header first: the definitions nICEr is built with.
+// clang-format off
+#include "nr_stealth_nicer_config.h"
+#include <csi_platform.h>
+#include "nr_api.h"
+#include "transport_addr.h"
+#include "nr_stealth_network.h"
+#include "nr_stealth_socket.h"
+// clang-format on
+
+namespace mozilla {
+
+namespace {
+
+/* The wildcard of the family of `aAddr` on its port, same protocol. False when the port cannot be read or the address set.
+ * An address that cannot be converted is left as it is, so that Mozilla's create fails on it with its own answer. */
+bool WildcardOnThePortOf(const nr_transport_addr* aAddr, nr_transport_addr* aWildcard) {
+  PRNetAddr naddr;
+  if (nr_transport_addr_to_praddr(aAddr, &naddr)) {
+    return !nr_transport_addr_copy(aWildcard, aAddr);
+  }
+  uint16_t port = 0;
+  return !nr_transport_addr_get_port(aAddr, &port) &&
+         PR_SetNetAddr(PR_IpAddrAny, naddr.raw.family, port, &naddr) == PR_SUCCESS &&
+         !nr_praddr_to_transport_addr(&naddr, aWildcard, aAddr->protocol, 0);
+}
+
+}  // namespace
+
+int StealthNrSocket::create(nr_transport_addr* addr) {
+  const bool declared = !nr_stealth_addr_is_wildcard_ip(addr) && !nr_transport_addr_is_loopback(addr);
+  nr_transport_addr wildcard;
+  if (declared && !WildcardOnThePortOf(addr, &wildcard)) {
+    return R_INTERNAL;
+  }
+
+  // Mozilla's create answers R_INTERNAL for a failed bind and logs it, neither of which changes the NSPR error of this
+  // thread: the error read here is the bind's. Cleared first, so that a later step that fails without one is not taken
+  // for a busy port.
+  PR_SetError(0, 0);
+  int r = NrSocket::create(declared ? &wildcard : addr);
+  if (r == R_INTERNAL && (PR_GetError() == PR_ADDRESS_IN_USE_ERROR || PR_GetError() == PR_NO_ACCESS_RIGHTS_ERROR)) {
+    return R_ALREADY;
+  }
+  const bool udp = addr->protocol == IPPROTO_UDP;
+  // Tests only (StealthFailNextSocketAttachForTests): the last step of create fails, before the port is one of ours.
+  if (!r && udp && StealthTakeFailNextSocketAttachForTests()) {
+    NrSocket::close();
+    return R_INTERNAL;
+  }
+  if (r || !declared) {
+    return r;
+  }
+
+  // The declared address with the port the socket holds. Same thread as every reader of my_addr_, and nothing has run on
+  // it since the create above.
+  uint16_t port = 0;
+  if ((r = nr_transport_addr_get_port(&my_addr_, &port)) || (r = nr_transport_addr_copy(&my_addr_, addr)) ||
+      (r = nr_transport_addr_set_port(&my_addr_, port))) {
+    NrSocket::close();
+    return r;
+  }
+  if (udp) {
+    mOwnPort = port;
+    StealthOwnPortsOfThisProcess().Add(my_addr_.ip_version, mOwnPort);
+  }
+  return 0;
+}
+
+int StealthNrSocket::sendto(const void* msg, size_t len, int flags, const nr_transport_addr* to) {
+  nr_transport_addr peer;
+  if (!nr_transport_addr_copy(&peer, to) &&
+      nr_stealth_own_peer_to_kernel(&my_addr_, StealthOwnPortsOfThisProcess(), &peer)) {
+    to = &peer;
+  }
+  return NrSocket::sendto(msg, len, flags, to);
+}
+
+int StealthNrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags, nr_transport_addr* from) {
+  const int r = NrSocket::recvfrom(buf, maxlen, len, flags, from);
+  if (!r) {
+    (void)nr_stealth_own_peer_from_kernel(&my_addr_, StealthOwnPortsOfThisProcess(), from);
+  }
+  return r;
+}
+
+void StealthNrSocket::close() {
+  if (mOwnPort) {
+    StealthOwnPortsOfThisProcess().Remove(my_addr_.ip_version, mOwnPort);
+    mOwnPort = 0;
+  }
+  NrSocket::close();
+}
+
+}  // namespace mozilla

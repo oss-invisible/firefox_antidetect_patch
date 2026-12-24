@@ -89,8 +89,19 @@ test('the SNI, the certificate name and the Host of the request are not touched:
     assert.doesNotMatch(read(HTTP + rel), /STEALTH-HOOK|StealthConnect/, rel);
   }
   const target = read(`${HTTP}StealthConnectTarget.cpp`) + read(`${HTTP}StealthConnectTarget.h`);
-  assert.doesNotMatch(target, /OriginDns|StealthConnectTiming|StealthConnectHoldTransaction|TimingStruct/);
-  const phase = body(read(`${HTTP}StealthConnectTarget.cpp`), 'void StealthConnectDnsPhase(');
+  assert.doesNotMatch(target, /OriginDns|StealthConnectTiming|StealthConnectHoldTransaction/);
+  // The times of a connect that a caller hands over are read for the cost of the tunnel and for nothing else: that overload writes no
+  // timing and goes on to the phase.
+  const impl = read(`${HTTP}StealthConnectTarget.cpp`);
+  const measured = body(impl, 'void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,');
+  assert.deepEqual(measured.split('\n').slice(2, -2).map(l => l.trim()).filter(l => !l.startsWith('//')), [
+    'const TimingStruct connect = aNullTrans ? aNullTrans->Timings() : aObserved;',
+    'StealthTunnelCostRecordConnect(aTrans->ConnectionInfo(), connect.connectStart, connect.tcpConnectEnd);',
+    'StealthConnectDnsPhase(aConn, aTrans);',
+  ]);
+  assert.equal(impl.match(/TimingStruct/g).length, 2, 'the parameter and the copy of it');
+  assert.equal(read(`${HTTP}StealthConnectTarget.h`).match(/TimingStruct/g).length, 2, 'the forward declaration and the parameter');
+  const phase = body(impl, 'void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans) {');
   assert.equal(target.split(phase).length, 2, 'the phase is defined once');
   assert.doesNotMatch(target.replace(phase, ''), /SetDomainLookup|SetDnsBootstrapTimings/);
   // It writes the two instants of the lookup and nothing else: no clock of its own, no name, no header of the request.
@@ -105,7 +116,7 @@ test('the SNI, the certificate name and the Host of the request are not touched:
   // the socket: the include, the one condition and the one call.
   const socket = read(`${HTTP}DnsAndConnectSocket.cpp`);
   assert.equal(socket.match(/StealthConnect/g).length, 3, 'the include, the condition and the DNS phase');
-  assert.match(body(socket, 'nsresult DnsAndConnectSocket::TransportSetup::SetupConn('), /conn->BootstrapTimings\(nullTrans \? nullTrans->Timings\(\)\s+: dnsAndSock->mObservedTimings\);\s+StealthConnectDnsPhase\(conn, transaction\);  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
+  assert.match(body(socket, 'nsresult DnsAndConnectSocket::TransportSetup::SetupConn('), /conn->BootstrapTimings\(nullTrans \? nullTrans->Timings\(\)\s+: dnsAndSock->mObservedTimings\);\s+StealthConnectDnsPhase\(conn, transaction, nullTrans, dnsAndSock->mObservedTimings\);  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
   assert.match(socket, /\n#include "StealthConnectTarget\.h"  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
   assert.ok(socket.includes('  if (StealthConnectDisablesRfc1918(dnsAndSock->mConnInfo, !dnsAndSock->Allow1918())) {  // STEALTH-HOOK(network/doh)\n    tmpFlags |= nsISocketTransport::DISABLE_RFC1918;'));
   // The plain-text request through an HTTP proxy takes the absolute form where the road does not accept the CONNECT to port 80 (no tunnel flag, SessionRoute.js tunnelFlagFor), and keeps its absolute URI; the channel does not take part.
@@ -286,7 +297,10 @@ test('the lookup is the browser\'s own: the flags and the attributes of the conn
   // empty literal (the CONNECT names the origin) before any is resumed, so a resumed transaction finds it settled and is not held again; every
   // other road closes with the error of the lookup. The held speculative connections get the same answer as the transactions: where the lookup fails for good they drop, and a
   // held fallback connection is given its callback.
-  assert.match(finish, /nsresult forTransactions = aStatus;\s+if \(NS_FAILED\(aStatus\) && aCi->StealthConnectLiteralOf\(\)\.mState != StealthConnectState::kDone &&\s+StealthRouteOfConnection\(aCi\)\.mNameToProxy\) \{\s+StealthConnectSettle\(aCi, EmptyCString\(\)\);\s+forTransactions = NS_OK;\s+\}/);
+  // Which failures go on by name: a road that tells the proxy the name, or an HTTP road that also sends it when the lookup had no
+  // answer (never a name the server said does not exist, never a family the road lacks).
+  assert.match(finish, /const auto takesTheName = \[aCi, aStatus\]\(\) \{\s+const StealthRoute route = StealthRouteOfConnection\(aCi\);\s+return route\.mNameToProxy \|\| \(route\.mNameFallback && aStatus == NS_ERROR_UNKNOWN_HOST\);\s+\};/);
+  assert.match(finish, /nsresult forTransactions = aStatus;\s+if \(NS_FAILED\(aStatus\) && aCi->StealthConnectLiteralOf\(\)\.mState != StealthConnectState::kDone &&\s+takesTheName\(\)\) \{\s+StealthConnectSettle\(aCi, EmptyCString\(\)\);\s+forTransactions = NS_OK;\s+\}/);
   const settleAt = finish.indexOf('StealthConnectSettle(aCi, EmptyCString())');
   assert.ok(settleAt >= 0 && settleAt < finish.indexOf('for (const StealthConnectHeld& one : held)'), 'settled before any is resumed');
   assert.match(finish, /if \(NS_FAILED\(forTransactions\)\) \{\s+aClose\(one\.mTransaction, forTransactions\);\s+continue;/);
@@ -365,7 +379,9 @@ test('the literal lives in the connection info, which is neither in the hash key
 });
 
 test('the build lists the source, and the gtest runs in a suite the candidate filter selects', () => {
-  assert.match(read(`${HTTP}moz.build`), /UNIFIED_SOURCES \+= \["StealthConnectTarget\.cpp", "StealthTunnelSpeculation\.cpp"\]  # STEALTH-HOOK\(network\/doh\)/);
+  const hooked = read(`${HTTP}moz.build`).split('\n').filter(l => /^UNIFIED_SOURCES \+= .*# STEALTH-HOOK\(network\/doh\)$/.test(l)).join('\n');
+  for (const name of ['StealthConnectTarget.cpp', 'StealthTunnelCost.cpp', 'StealthTunnelSpeculation.cpp'])
+    assert.ok(hooked.includes(`"${name}"`), name);
   assert.match(read('netwerk/test/gtest/moz.build'), /include\("stealth\.build"\)/);
   assert.match(read('netwerk/test/gtest/stealth.build'), /SOURCES \+= \["TestStealthConnectTarget\.cpp"\]  # STEALTH-HOOK\(network\/doh\)/);
   assert.match(read('netwerk/test/gtest/stealth.build'), /SOURCES \+= \["TestStealthTunnelSpeculation\.cpp"\]  # STEALTH-HOOK\(network\/doh\)/);

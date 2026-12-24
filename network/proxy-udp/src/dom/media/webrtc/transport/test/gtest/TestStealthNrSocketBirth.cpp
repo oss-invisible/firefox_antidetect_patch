@@ -47,6 +47,7 @@
 #include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/SyncRunnable.h"
 #include "nr_socket_prsock.h"
+#include "nr_stealth_socket.h"
 #include "nr_socket_proxy_config.h"
 #include "nsCOMPtr.h"
 #include "nsIEventTarget.h"
@@ -62,10 +63,10 @@
 namespace mozilla {
 namespace {
 
-// The socket of a PeerConnection as NrSocketBase::CreateSocket makes it: Mozilla's own `new NrSocket()`, given the proxy config
-// before create() is called (NrSocket has no constructor that takes it).
+// The socket of a PeerConnection as NrSocketBase::CreateSocket makes it: a `new StealthNrSocket()`, given the proxy config
+// before create() is called (by its constructor).
 RefPtr<NrSocket> NrSocketOf(const std::shared_ptr<NrSocketProxyConfig>& aConfig) {
-  return StealthNrSocketOf(aConfig, new NrSocket());
+  return new StealthNrSocket(aConfig);
 }
 
 // Runs aFn on the socket transport thread and returns when it has run.
@@ -177,9 +178,9 @@ bool DatagramOfANrSocketArrives(const std::shared_ptr<NrSocketProxyConfig>& aCon
 }
 
 // A NrSocket whose file descriptor the test can ask the layer about.
-class NrSocketWithItsFd final : public NrSocket {
+class NrSocketWithItsFd final : public StealthNrSocket {
  public:
-  explicit NrSocketWithItsFd(const std::shared_ptr<NrSocketProxyConfig>& aConfig) { StealthNrSocketAccess::SetProxyConfig(this, aConfig); }
+  explicit NrSocketWithItsFd(const std::shared_ptr<NrSocketProxyConfig>& aConfig) : StealthNrSocket(aConfig) {}
   PRFileDesc* Fd() const { return fd_; }
 };
 
@@ -316,8 +317,8 @@ TEST(StealthNrSocketBirth, APortAnotherSocketHoldsIsAlreadyAndTheNextOneIsBorn)
 
   nr_transport_addr busyAddr = UdpAddr("0.0.0.0", busy);
   nr_transport_addr freeAddr = UdpAddr("0.0.0.0", freePort);
-  RefPtr<NrSocket> refused = new NrSocket();
-  RefPtr<NrSocket> born = new NrSocket();
+  RefPtr<NrSocket> refused = new StealthNrSocket();
+  RefPtr<NrSocket> born = new StealthNrSocket();
   int busyResult = -1;
   int freeResult = -1;
   OnSocketThread([&] {
@@ -345,8 +346,8 @@ TEST(StealthNrSocketBirth, AnAccessDeniedBindIsAlreadyAndThePortAfterItIsBorn)
 
   nr_transport_addr denied = UdpAddr("0.0.0.0", deniedPort);
   nr_transport_addr next = UdpAddr("0.0.0.0", nextPort);
-  RefPtr<NrSocket> refused = new NrSocket();
-  RefPtr<NrSocket> born = new NrSocket();
+  RefPtr<NrSocket> refused = new StealthNrSocket();
+  RefPtr<NrSocket> born = new StealthNrSocket();
   int refusedResult = -1;
   int bornResult = -1;
   StealthFailNextBindForTests(PR_NO_ACCESS_RIGHTS_ERROR);
@@ -378,7 +379,7 @@ TEST(StealthNrSocketBirth, OnlyAPortThatIsNotAvailableIsAlreadyAnyOtherBindFailu
                         {PR_NO_ACCESS_RIGHTS_ERROR, R_ALREADY, "a port the system keeps from this user"},
                         {PR_INVALID_ARGUMENT_ERROR, R_INTERNAL, "an error that is not about the port"}};
   for (const Case& c : cases) {
-    RefPtr<NrSocket> nrSocket = new NrSocket();
+    RefPtr<NrSocket> nrSocket = new StealthNrSocket();
     int result = -1;
     StealthFailNextBindForTests(c.error);
     OnSocketThread([&] { result = nrSocket->create(&addr); });
@@ -386,7 +387,7 @@ TEST(StealthNrSocketBirth, OnlyAPortThatIsNotAvailableIsAlreadyAnyOtherBindFailu
     EXPECT_EQ(c.expected, result) << c.why;
   }
   // The injection is spent: with none pending the same port binds.
-  RefPtr<NrSocket> control = new NrSocket();
+  RefPtr<NrSocket> control = new StealthNrSocket();
   int controlResult = -1;
   OnSocketThread([&] { controlResult = control->create(&addr); });
   EXPECT_EQ(0, controlResult) << "a bind failure was left pending for a create that asked for none";
@@ -408,7 +409,7 @@ TEST(StealthNrSocketBirth, APortTheSystemKeepsFromThisUserIsAlreadyToo)
   }
   GTEST_LOG_(INFO) << "#12: asserted on port " << kept;
   nr_transport_addr addr = UdpAddr("0.0.0.0", kept);
-  RefPtr<NrSocket> nrSocket = new NrSocket();
+  RefPtr<NrSocket> nrSocket = new StealthNrSocket();
   int result = -1;
   OnSocketThread([&] { result = nrSocket->create(&addr); });
   EXPECT_EQ(R_ALREADY, result) << "'access denied' for port " << kept
@@ -463,8 +464,8 @@ TEST(StealthNrSocketBirth, ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind
   const uint16_t heardPort = ports[1];
   nr_transport_addr senderAddr = UdpAddr(kDeclared, senderPort);
   nr_transport_addr heardAddr = UdpAddr(kDeclared, heardPort);
-  RefPtr<NrSocket> sender = new NrSocket();
-  RefPtr<NrSocket> heard = new NrSocket();
+  RefPtr<NrSocket> sender = new StealthNrSocket();
+  RefPtr<NrSocket> heard = new StealthNrSocket();
   int senderResult = -1;
   int heardResult = -1;
   OnSocketThread([&] {
@@ -493,13 +494,15 @@ TEST(StealthNrSocketBirth, ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind
   // A create whose last step fails.
   const uint16_t refusedPort = ports[2];
   nr_transport_addr refusedAddr = UdpAddr(kDeclared, refusedPort);
-  RefPtr<NrSocket> refused = new NrSocket();
+  RefPtr<NrSocket> refused = new StealthNrSocket();
   int refusedResult = 0;
   StealthFailNextSocketAttachForTests(true);
   OnSocketThread([&] { refusedResult = refused->create(&refusedAddr); });
   StealthFailNextSocketAttachForTests(false);
   EXPECT_EQ(R_INTERNAL, refusedResult) << "the socket transport service refused the socket and create went on (or failed for another reason)";
-  refused = nullptr;  // closes its file descriptor: the port is free again
+  refused = nullptr;  // the socket is closed: the socket transport service lets it go and its file descriptor is closed
+  OnSocketThread([] {});
+  OnSocketThread([] {});  // two round trips to the socket thread (a poll iteration runs between them): the port is free again
 
   // Someone else takes that port. A datagram of ours to the declared address and that port must NOT be taken for a datagram to one of ours.
   PRFileDesc* other = PR_NewUDPSocket();

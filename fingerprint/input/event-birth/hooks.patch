@@ -85,10 +85,34 @@ index f94e5a88fcbd5d22d9cbce9d308c01bfadaa10f3..222e26b30adee294e42d6bcabff2268b
  if CONFIG["FUZZING"]:
      UNIFIED_SOURCES += [
 diff --git a/dom/base/nsContentUtils.cpp b/dom/base/nsContentUtils.cpp
-index 76da0a77241f8e1257b6d6d8dabaf0caf55a548f..08d32283a38388dc780952563841b487a4396488 100644
+index 76da0a77241f8e1257b6d6d8dabaf0caf55a548f..ff100c2cbe563e9534becbce1cd415c23d57c418 100644
 --- a/dom/base/nsContentUtils.cpp
 +++ b/dom/base/nsContentUtils.cpp
-@@ -425,6 +425,7 @@
+@@ -5,6 +5,23 @@
+ /* A namespace class for static layout utilities. */
+ 
+ #include "nsContentUtils.h"
++// STEALTH-HOOK(fingerprint/input/event-birth)
++#ifndef STEALTH_ROO_OFF_DEFINED
++#define STEALTH_ROO_OFF_DEFINED
++#include <string.h>
++#include "prenv.h"
++// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off
++static inline bool RooOff(const char* aRow) {
++  static const char* const sList = PR_GetEnv("STEALTH_ROO");
++  for (const char* p = sList; p && *p;) {
++    const char* end = strchr(p, ',');
++    size_t len = end ? size_t(end - p) : strlen(p);
++    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;
++    p = end ? end + 1 : nullptr;
++  }
++  return false;
++}
++#endif
+ 
+ #include <fmt/format.h>
+ 
+@@ -425,6 +442,7 @@
  #include "xpcprivate.h"
  #include "xpcpublic.h"
  
@@ -96,19 +120,43 @@ index 76da0a77241f8e1257b6d6d8dabaf0caf55a548f..08d32283a38388dc780952563841b487
  #include "StealthJugglerEventId.h"  // STEALTH-HOOK(automation/input)
  
  #if defined(XP_WIN)
-@@ -10545,6 +10546,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
+@@ -10545,6 +10563,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
                                            aMouseEventData.mMovementY.Value());
    }
  
-+  StealthSetMouseEventBirth(mouseOrPointerEvent, aPresShell);  // STEALTH-HOOK(fingerprint/input/event-birth)
++  if (!RooOff("7")) StealthSetMouseEventBirth(mouseOrPointerEvent, aPresShell);  // STEALTH-HOOK(fingerprint/input/event-birth)
    nsEventStatus status = nsEventStatus_eIgnore;
    if (aOptions.mToWindow) {
      nsresult rv = aPresShell->HandleEvent(aPresShell->GetRootFrame(),
 diff --git a/dom/base/nsDOMWindowUtils.cpp b/dom/base/nsDOMWindowUtils.cpp
-index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..8d3ee8f35c5d78c20ce4a8243602ebbb0ca3901f 100644
+index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..692e032ed8bd8e9b52923414ab988b60a65a89cc 100644
 --- a/dom/base/nsDOMWindowUtils.cpp
 +++ b/dom/base/nsDOMWindowUtils.cpp
-@@ -145,6 +145,7 @@
+@@ -3,6 +3,23 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "nsDOMWindowUtils.h"
++// STEALTH-HOOK(fingerprint/input/event-birth)
++#ifndef STEALTH_ROO_OFF_DEFINED
++#define STEALTH_ROO_OFF_DEFINED
++#include <string.h>
++#include "prenv.h"
++// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off
++static inline bool RooOff(const char* aRow) {
++  static const char* const sList = PR_GetEnv("STEALTH_ROO");
++  for (const char* p = sList; p && *p;) {
++    const char* end = strchr(p, ',');
++    size_t len = end ? size_t(end - p) : strlen(p);
++    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;
++    p = end ? end + 1 : nullptr;
++  }
++  return false;
++}
++#endif
+ 
+ #include <algorithm>
+ 
+@@ -145,6 +162,7 @@
  #  undef GetClassName
  #endif
  
@@ -116,11 +164,11 @@ index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..8d3ee8f35c5d78c20ce4a8243602ebbb
  #include "StealthJugglerInput.h"  // STEALTH-HOOK(automation/input)
  
  using namespace mozilla;
-@@ -760,6 +761,7 @@ nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,
+@@ -760,6 +778,7 @@ nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,
    wheelEvent.mCallbackId = notifier.SaveCallback();
    wheelEvent.mFlags.mIsSynthesizedForTests = true;
  
-+  StealthSetWheelEventBirth(wheelEvent, GetDocument());  // STEALTH-HOOK(fingerprint/input/event-birth)
++  if (!RooOff("8")) StealthSetWheelEventBirth(wheelEvent, GetDocument());  // STEALTH-HOOK(fingerprint/input/event-birth)
    nsPresContext* presContext = GetPresContext();
    NS_ENSURE_TRUE(presContext, NS_ERROR_FAILURE);
  

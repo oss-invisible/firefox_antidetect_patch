@@ -47,9 +47,9 @@
   "form": "anchor",
   "line": "  if (!StealthHostDevicesMayBeAsked()) return;  // STEALTH-HOOK(fingerprint/media/enumeration)",
   "test": "wrapper:tests/test_the_device_enumeration_takes_the_declared_time_e2e.py::test_the_engine_waits_the_declared_time_and_never_asks_the_host",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144",
   "anchor": "AssertIsOnOwningThread();",
-  "why": "the guard of a constructor whose first statement is the owning-thread assertion: it follows the assertion so that it stays checked, and a function or an expression cannot be wrapped to skip the rest of the body"
+  "why": "the guard of a constructor whose first statement is the owning-thread assertion: it follows the assertion so that it stays checked, and a function or an expression cannot be wrapped to skip the rest of the body",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144"
  },
  {
   "file": "dom/media/webrtc/MediaEngineWebRTC.cpp",
@@ -58,8 +58,8 @@
   "form": "anchor",
   "line": "  if (!StealthHostSpeakersMayBeAsked()) return;  // STEALTH-HOOK(fingerprint/media/enumeration)",
   "test": "wrapper:tests/test_the_device_enumeration_takes_the_declared_time_e2e.py::test_the_camera_only_enumeration_never_asks_the_host_speakers",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144",
   "anchor": "AssertIsOnOwningThread();",
-  "why": "follows the owning-thread assertion so that it stays checked; every caller of the host audio outputs passes through this function, so wrapping a caller would leave the others asking the host"
+  "why": "follows the owning-thread assertion so that it stays checked; every caller of the host audio outputs passes through this function, so wrapping a caller would leave the others asking the host",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51525311144"
  }
 ]

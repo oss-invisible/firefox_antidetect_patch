@@ -170,11 +170,10 @@ TEST(StealthDeclaredScreen, TheEngineOffKeepsMozillasScreens)
 // the host's first screen has (a HiDPI GTK host: 2 here, RED on the old code).
 TEST(StealthDeclaredScreen, ThePrimaryScreenIsTheDeclaredScreen)
 {
-  const ScreenDeclared declared(kPersonas[3]);
   const RestoreScreens restore;
+  const ScreenDeclared declared(kPersonas[3]);
 
-  widget::ScreenManager::Refresh(
-      widget::StealthDeclaredScreens(HostScreens(2.0f)));
+  widget::ScreenManager::Refresh(HostScreens(2.0f));
   RefPtr<widget::Screen> primary =
       widget::ScreenManager::GetSingleton().GetPrimaryScreen();
   ASSERT_TRUE(primary);
@@ -201,14 +200,12 @@ TEST(StealthDeclaredScreen, ThePrimaryScreenIsTheDeclaredScreen)
 // high; on the declared screen it is 800x552, as retail's.
 TEST(StealthDeclaredScreen, TheWindowOpenClampReadsTheDeclaredWorkArea)
 {
-  const ScreenDeclared declared(kPersonas[3]);
   const RestoreScreens restore;
+  const ScreenDeclared declared(kPersonas[3]);
 
   // The host's own screen, at the scale the page reads through (the pref).
-  widget::ScreenManager::Refresh(HostScreens());
-  RefPtr<widget::Screen> host =
-      widget::ScreenManager::GetSingleton().GetPrimaryScreen();
-  ASSERT_TRUE(host);
+  const nsTArray<RefPtr<widget::Screen>> hostList = HostScreens();
+  const RefPtr<widget::Screen> host = hostList[0];
   // Read through nsIScreen, as nsWindowWatcher::SizeOpenedWindow does: Screen
   // declares the out-parameter GetAvailRectDisplayPix, which hides nsIScreen's
   // overload that returns the rectangle.
@@ -218,8 +215,7 @@ TEST(StealthDeclaredScreen, TheWindowOpenClampReadsTheDeclaredWorkArea)
   EXPECT_FLOAT_EQ(hostCss.width, 960);
   EXPECT_FLOAT_EQ(hostCss.height, 520);
 
-  widget::ScreenManager::Refresh(
-      widget::StealthDeclaredScreens(HostScreens()));
+  widget::ScreenManager::Refresh(HostScreens());
   RefPtr<widget::Screen> primary =
       widget::ScreenManager::GetSingleton().GetPrimaryScreen();
   ASSERT_TRUE(primary);
@@ -239,11 +235,10 @@ TEST(StealthDeclaredScreen, TheScreenOverTheScaleIsTheDeclaredCssScreen)
 {
   for (const Persona& persona : kPersonas) {
     SCOPED_TRACE(persona.mScale);
-    const ScreenDeclared declared(persona);
     const RestoreScreens restore;
+    const ScreenDeclared declared(persona);
 
-    widget::ScreenManager::Refresh(
-        widget::StealthDeclaredScreens(HostScreens()));
+    widget::ScreenManager::Refresh(HostScreens());
     RefPtr<widget::Screen> primary =
         widget::ScreenManager::GetSingleton().GetPrimaryScreen();
     ASSERT_TRUE(primary);

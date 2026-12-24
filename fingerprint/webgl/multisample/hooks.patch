@@ -68,7 +68,7 @@ index 3f7d3e9ef874998cd64e3a2d1f748766c633375e..ef0ed60a6168d57508f2cf0d2f1e74f2
  
    switch (pname.get()) {
 diff --git a/gfx/gl/GLContext.cpp b/gfx/gl/GLContext.cpp
-index d6c5caf5691f63252ce75c69a091c18351a330a9..4d662fb2a4f59bbfc9566f2283be6d1febbd18b8 100644
+index d6c5caf5691f63252ce75c69a091c18351a330a9..8abbc0243bdd27df84e76db16018094fb197fb13 100644
 --- a/gfx/gl/GLContext.cpp
 +++ b/gfx/gl/GLContext.cpp
 @@ -55,6 +55,8 @@
@@ -80,24 +80,8 @@ index d6c5caf5691f63252ce75c69a091c18351a330a9..4d662fb2a4f59bbfc9566f2283be6d1f
  namespace mozilla {
  namespace gl {
  
-@@ -759,6 +761,7 @@ bool GLContext::InitImpl() {
-   }
- 
-   InitFeatures();
-+  StealthNoteReportedMultisample(this, mStealthReportedMultisample);  // STEALTH-HOOK(fingerprint/webgl/multisample)
- 
-   ////
- 
-@@ -794,6 +797,7 @@ bool GLContext::InitImpl() {
-       MarkUnsupported(GLFeature::invalidate_framebuffer);
-     }
-   }
-+  StealthRestoreMultisample(mAvailableFeatures, mStealthReportedMultisample);  // STEALTH-HOOK(fingerprint/webgl/multisample)
- 
-   if (IsExtensionSupported(GLContext::ARB_pixel_buffer_object)) {
-     MOZ_ASSERT(
 diff --git a/gfx/gl/GLContext.h b/gfx/gl/GLContext.h
-index ce29f324407ed76ca985662acf85e015b87bc688..e0092f2637ef28b25cd89aba35849619d033b78e 100644
+index ce29f324407ed76ca985662acf85e015b87bc688..fa3e0b3aeec6635484a077896d78b005f9967343 100644
 --- a/gfx/gl/GLContext.h
 +++ b/gfx/gl/GLContext.h
 @@ -43,6 +43,7 @@
@@ -108,15 +92,7 @@ index ce29f324407ed76ca985662acf85e015b87bc688..e0092f2637ef28b25cd89aba35849619
  template <class ElemT, class... More>
  constexpr inline std::array<ElemT, 1 + sizeof...(More)> make_array(
      ElemT&& arg1, More&&... more) {
-@@ -573,6 +574,7 @@ class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {
- 
-  private:
-   std::bitset<size_t(GLFeature::EnumMax)> mAvailableFeatures;
-+  bool mStealthReportedMultisample = false;  // STEALTH-HOOK(fingerprint/webgl/multisample)
- 
-   /**
-    * Init features regarding OpenGL extension and context version and profile
-@@ -2793,6 +2795,7 @@ class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {
+@@ -2793,6 +2794,7 @@ class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {
   public:
    void fGetInternalformativ(GLenum target, GLenum internalformat, GLenum pname,
                              GLsizei bufSize, GLint* params) {

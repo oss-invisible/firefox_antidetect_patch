@@ -289,7 +289,16 @@ void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
                                      const nsCString& aOldValue,
                                      const nsCString& aResolved);
 
-// How many times the two above have walked those windows (the gtest).
+// What BrowsingContext::DidSet(LanguageOverride) says once its realms, caches
+// and workers hold the new list: StealthAnnounceDeclaredLanguage, then
+// StealthAnnounceLanguageChange, in that order, so that the sandboxes of the
+// automation have moved when the page hears the event. Main thread only.
+void StealthAnnounceLanguageOfTheContext(BrowsingContext* aTop,
+                                         const nsCString& aOldValue,
+                                         const nsCString& aResolved);
+
+// How many times StealthAnnounceDeclaredTimezone and
+// StealthAnnounceDeclaredLanguage have walked those windows (the gtest).
 uint32_t StealthKeptWindowWalksForTests();
 
 // Computes the document's language again; when it changed and the document is

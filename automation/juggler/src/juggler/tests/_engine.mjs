@@ -578,7 +578,6 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     '@mozilla.org/security/certoverride;1': { getService: () => certOverride },
     '@mozilla.org/juggler/body-tee;1': { getService: () => bodyTee },
     '@mozilla.org/network/protocol-proxy-service;1': { getService: () => proxyService },
-    '@mozilla.org/uriloader/external-helper-app-service;1': { getService: () => ({ setDownloadInterceptor() {} }) },
     // convertString (NetworkObserver.js): a string input stream, a stream loader and the stream converter service. The converter
     // is the decoder of node for the encodings a response says (gzip, deflate, br); it hands the bytes to the loader at the stop.
     '@mozilla.org/io/string-input-stream;1': { createInstance: () => ({ setByteStringData(data) { this.data = data; } }) },
@@ -605,8 +604,15 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     // (a build with no screencast service); no page here starts a screencast.
   };
 
+  // nsIComponentRegistrar, as far as Juggler uses it: what it registered, by contract id.
+  const componentRegistrar = {
+    factories: new Map(),
+    QueryInterface() { return this; },
+    registerFactory(cid, name, contractID, factory) { this.factories.set(contractID, factory); },
+  };
+
   const Components = {
-    classes: Cc, interfaces: Ci, results: Cr, utils: { reportError() {}, printStderr() {} }, manager: {},
+    classes: Cc, interfaces: Ci, results: Cr, utils: { reportError() {}, printStderr() {} }, manager: componentRegistrar,
   };
 
   // ---- the modules, in dependency order ----
@@ -736,6 +742,10 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
         channelId: nextChannelId++,
         isMainDocumentChannel: false,
         URI: { spec: url, host: new URL(url).hostname },
+        // nsIPropertyBag2 of an http channel: a test sets the properties the engine sets on the channel.
+        properties: new Map(),
+        hasKey(key) { return this.properties.has(key); },
+        getPropertyAsACString(key) { return this.properties.get(key); },
         requestMethod: 'GET',
         loadInfo: {
           frameBrowsingContext: browsingContext,
@@ -793,5 +803,5 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     exit: { v4: true, v6: '2001:db8::1', udp: 'whole' },
   });
 
-  return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee };
+  return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee, componentRegistrar };
 }

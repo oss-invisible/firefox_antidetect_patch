@@ -146,47 +146,114 @@ TEST(StealthWebGPUDeclaration, FeaturesAreFirefoxsOwnNames)
                   .isNothing());
 }
 
-// Adapter::RequestDevice hands wgpu a descriptor clamped to the host adapter
-// (StealthWebGPUClampToReal): the page may ask for a declared maximum the host
-// lacks and still gets a device. Every "max" limit goes down to the host's,
-// every "min" limit up to it, and the features are cut to the host's.
+namespace {
+// Adapter.cpp's FeatureImplementationStatus in miniature: each name has a bit.
+struct FakeStatus {
+  enum class Tag { Implemented, NotImplemented } tag;
+  struct {
+    struct {
+      uint64_t wgpuBit;
+    } implemented;
+  } value;
+  static FakeStatus fromDomFeature(const dom::GPUFeatureName aName) {
+    return {Tag::Implemented, {{uint64_t(1) << uint8_t(aName)}}};
+  }
+};
+}  // namespace
+
+// adapter.features is a setlike a page iterates: the constructor's loop inserts
+// in the order of the bits, so the declaration reaches it as bits and the order
+// of the lines in the pref does not reach the page.
+TEST(StealthWebGPUDeclaration, TheDeclaredOrderDoesNotReachThePage)
+{
+  const auto one = StealthParseWebGPUFeatures(
+      "timestamp-query\ndepth-clip-control\nshader-f16\n"_ns);
+  const auto other = StealthParseWebGPUFeatures(
+      "depth-clip-control\nshader-f16\ntimestamp-query\n"_ns);
+  ASSERT_TRUE(one.isSome() && other.isSome());
+  const uint64_t bits = StealthWebGPUBitsOf<FakeStatus>(*one);
+  EXPECT_EQ(bits, StealthWebGPUBitsOf<FakeStatus>(*other));
+  EXPECT_EQ(bits, FakeStatus::fromDomFeature((*one)[0]).value.implemented.wgpuBit |
+                      FakeStatus::fromDomFeature((*one)[1]).value.implemented.wgpuBit |
+                      FakeStatus::fromDomFeature((*one)[2]).value.implemented.wgpuBit);
+}
+
+// In the server, RequestDevice hands wgpu a request cut to the host adapter and
+// answers with the one the page made
+// (gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs): the page may ask for a
+// declared maximum the host lacks, still gets a device, and reads that maximum
+// on it. Every "max" limit goes down to the host's, every "min" limit up to it,
+// and the features are cut to the host's.
+extern "C" bool stealth_wgpu_cut_device_request(
+    uint64_t* aFeatures, ffi::WGPULimits* aLimits, uint64_t aHostFeatures,
+    const ffi::WGPULimits* aHostLimits, ffi::WGPULimits* aAnswer);
+
 TEST(StealthWebGPUDeclaration, RequestDeviceIsClampedToTheRealAdapter)
 {
   auto restore =
       MakeScopeExit([] { Preferences::ClearUser("zoom.stealth.fpp.hw_seed"); });
-  ffi::WGPUAdapterInformation real = {};
-  real.features = 0x5;
-  SetLimit(&real.limits, Limit::MaxTextureDimension2D, 8192);
-  SetLimit(&real.limits, Limit::MinUniformBufferOffsetAlignment, 64);
+  constexpr uint64_t kHostFeatures = 0x5;
+  ffi::WGPULimits host = {};
+  SetLimit(&host, Limit::MaxTextureDimension2D, 8192);
+  SetLimit(&host, Limit::MinUniformBufferOffsetAlignment, 64);
   const auto asked = [] {
-    ffi::WGPUFfiDeviceDescriptor desc = {};
-    desc.required_features = 0x7;
-    SetLimit(&desc.required_limits, Limit::MaxTextureDimension2D, 16384);
-    SetLimit(&desc.required_limits, Limit::MinUniformBufferOffsetAlignment,
-             32);
-    return desc;
+    ffi::WGPULimits limits = {};
+    SetLimit(&limits, Limit::MaxTextureDimension2D, 16384);
+    SetLimit(&limits, Limit::MinUniformBufferOffsetAlignment, 32);
+    return limits;
   };
 
-  // Engine on: the descriptor is the AND of the features, the lower "max" and
-  // the higher "min".
+  // Engine on: wgpu gets the AND of the features, the lower "max" and the
+  // higher "min"; the answer is what was asked for.
   Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);
-  ffi::WGPUFfiDeviceDescriptor desc = asked();
-  StealthWebGPUClampToReal(desc, real, Key);
-  EXPECT_EQ(desc.required_features, real.features);
-  EXPECT_EQ(GetLimit(desc.required_limits, Limit::MaxTextureDimension2D),
-            8192u);
-  EXPECT_EQ(GetLimit(desc.required_limits, Limit::MinUniformBufferOffsetAlignment),
-            64u);
+  uint64_t features = 0x7;
+  ffi::WGPULimits limits = asked();
+  ffi::WGPULimits answer = {};
+  EXPECT_TRUE(stealth_wgpu_cut_device_request(&features, &limits, kHostFeatures,
+                                              &host, &answer));
+  EXPECT_EQ(features, kHostFeatures);
+  EXPECT_EQ(GetLimit(limits, Limit::MaxTextureDimension2D), 8192u);
+  EXPECT_EQ(GetLimit(limits, Limit::MinUniformBufferOffsetAlignment), 64u);
+  EXPECT_EQ(GetLimit(answer, Limit::MaxTextureDimension2D), 16384u);
+  EXPECT_EQ(GetLimit(answer, Limit::MinUniformBufferOffsetAlignment), 32u);
 
-  // Negative control, engine off: Firefox's descriptor is left as it is.
+  // Negative control, engine off: Firefox's request is left as it is.
   Preferences::ClearUser("zoom.stealth.fpp.hw_seed");
-  desc = asked();
-  StealthWebGPUClampToReal(desc, real, Key);
-  EXPECT_EQ(desc.required_features, asked().required_features);
-  EXPECT_EQ(GetLimit(desc.required_limits, Limit::MaxTextureDimension2D),
-            16384u);
-  EXPECT_EQ(GetLimit(desc.required_limits, Limit::MinUniformBufferOffsetAlignment),
-            32u);
+  features = 0x7;
+  limits = asked();
+  EXPECT_FALSE(stealth_wgpu_cut_device_request(&features, &limits,
+                                               kHostFeatures, &host, &answer));
+  EXPECT_EQ(features, 0x7u);
+  EXPECT_EQ(GetLimit(limits, Limit::MaxTextureDimension2D), 16384u);
+  EXPECT_EQ(GetLimit(limits, Limit::MinUniformBufferOffsetAlignment), 32u);
+}
+
+// The answer follows the specification's steps for a new device, as a device
+// made from the uncut request would: the per-stage storage limits are the
+// largest of the three asked, whatever the host has.
+TEST(StealthWebGPUDeclaration, DeviceStageLimitsAreTheLargestAsked)
+{
+  auto restore =
+      MakeScopeExit([] { Preferences::ClearUser("zoom.stealth.fpp.hw_seed"); });
+  Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);
+  uint64_t features = 0;
+  ffi::WGPULimits host = {};
+  SetLimit(&host, Limit::MaxStorageBuffersPerShaderStage, 4);
+  SetLimit(&host, Limit::MaxStorageBuffersInVertexStage, 4);
+  SetLimit(&host, Limit::MaxStorageBuffersInFragmentStage, 4);
+  ffi::WGPULimits limits = {};
+  SetLimit(&limits, Limit::MaxStorageBuffersPerShaderStage, 8);
+  SetLimit(&limits, Limit::MaxStorageBuffersInVertexStage, 10);
+  SetLimit(&limits, Limit::MaxStorageBuffersInFragmentStage, 8);
+  ffi::WGPULimits answer = {};
+  ASSERT_TRUE(stealth_wgpu_cut_device_request(&features, &limits, 0, &host,
+                                              &answer));
+  EXPECT_EQ(GetLimit(limits, Limit::MaxStorageBuffersInVertexStage), 4u);
+  for (const auto limit : {Limit::MaxStorageBuffersPerShaderStage,
+                           Limit::MaxStorageBuffersInVertexStage,
+                           Limit::MaxStorageBuffersInFragmentStage}) {
+    EXPECT_EQ(GetLimit(answer, limit), 10u);
+  }
 }
 
 #if defined(XP_WIN) ||     (defined(XP_LINUX) && !defined(ANDROID) && defined(__x86_64__))

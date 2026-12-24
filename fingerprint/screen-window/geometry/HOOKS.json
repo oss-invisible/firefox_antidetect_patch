@@ -339,11 +339,10 @@
   "function": "void nsWindow::Show(bool aState) {",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthGtkWindow::StealthDeferredSizeMode(this, false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075",
-  "anchor": "mIsShown = aState",
-  "why": "a maximize asked before the window was shown is applied once mIsShown says the window is shown, so it runs after that assignment; a guard at the top of Show would still read the old value"
+  "line": "  if (!RooOff(\"26\")) StealthGtkWindow::StealthDeferredSizeMode(this, false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -357,20 +356,19 @@
   "file": "widget/gtk/nsWindow.cpp",
   "function": "void nsWindow::SetSizeMode(nsSizeMode aMode) {",
   "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "      StealthGtkWindow::StealthMaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "form": "wrap-expression",
+  "line": "      if (RooOff(\"24\")) gtk_window_maximize(GTK_WINDOW(mShell)); else StealthGtkWindow::StealthMaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "      gtk_window_maximize(GTK_WINDOW(mShell));",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075"
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
   "function": "void nsWindow::SetSizeMode(nsSizeMode aMode) {",
   "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "        StealthGtkWindow::StealthUnmaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "form": "wrap-expression",
+  "line": "        if (RooOff(\"25\")) gtk_window_unmaximize(GTK_WINDOW(mShell)); else StealthGtkWindow::StealthUnmaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "        gtk_window_unmaximize(GTK_WINDOW(mShell));",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -410,8 +408,144 @@
   "function": "nsresult nsWindow::MakeFullScreen(bool aFullScreen) {",
   "kind": "add",
   "form": "guard",
-  "line": "  if (StealthGtkWindow::StealthMakeFullScreenWithoutWM(this, aFullScreen)) return NS_OK;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_fullscreen_without_wm_e2e.py::test_fullscreen_without_a_window_manager_is_the_declared_screen"
+  "line": "  if (!RooOff(\"23\") && StealthGtkWindow::StealthMakeFullScreenWithoutWM(this, aFullScreen)) return NS_OK;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#ifndef STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#define STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include <string.h>",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include \"prenv.h\"",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "static inline bool RooOff(const char* aRow) {",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  static const char* const sList = PR_GetEnv(\"STEALTH_ROO\");",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  for (const char* p = sList; p && *p;) {",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    const char* end = strchr(p, ',');",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    size_t len = end ? size_t(end - p) : strlen(p);",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    p = end ? end + 1 : nullptr;",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  return false;",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.h",
@@ -429,10 +563,10 @@
   "file": "widget/gtk/nsWindow.h",
   "function": "class nsWindow : public nsIWidget {",
   "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  bool PersistClientBounds() const override { return StealthGtkWindow::StealthPersistClientBounds(this, true); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "form": "unknown",
+  "line": "  bool PersistClientBounds() const override { return RooOff(\"27\") ? true : StealthGtkWindow::StealthPersistClientBounds(this, true); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "  bool PersistClientBounds() const override { return true; }",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.h",
@@ -634,16 +768,6 @@
   "test": "gtest:StealthDeclaredFrameWin.AMaximizedWindowIsTheDeclaredWorkAreaInflated",
   "anchor": "the clamp of mmi->ptMaxTrackSize in the WM_GETMINMAXINFO case of nsWindow::ProcessMessageInternal (the statements just before), after the fullscreen hook",
   "why": "the maximized size and position must be set after Mozilla has clamped the track size to its own constraints, on the same MINMAXINFO; a guard would skip Mozilla's clamp and a wrap has no call to wrap"
- },
- {
-  "file": "widget/windows/nsWindow.cpp",
-  "function": "bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "      mozilla::widget::StealthReleaseDeclaredMaximized(*this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.TheWindowPositionOfAZoomedWindowIsTheDeclaredMaximizedWindow",
-  "anchor": "OnWindowPosChanged(wp);",
-  "why": "the two tool window bits come off when Windows has applied the change of position and before OnWindowPosChanged reads the window; the site is a case of the message dispatcher, with no function head to guard and Mozilla's call left as it is"
  },
  {
   "file": "widget/windows/nsWindow.cpp",

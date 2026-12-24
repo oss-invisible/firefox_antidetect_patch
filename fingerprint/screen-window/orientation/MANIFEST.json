@@ -15,7 +15,7 @@
   "dom/base/StealthOrientationBranch.h": "65877342374e29f09d7638b8434cacc980b2f692dcb5556691393d9580a764e9",
   "hal/windows/StealthOrientationLock.h": "3b411d615ec6035f24bec55734c990ab7ac5c2141802182afa79557483bf7a03",
   "widget/windows/StealthTabletMode.h": "42dc4ca8f21797701192ef2e46a21e030c540b436e94b98852cb49b1214311d4",
-  "widget/windows/tests/gtest/TestStealthDeclaredDevice.cpp": "99b51eb280e2b67a2317f4fe4d85007d35b4d54c65f957b640da501c0cf1421e"
+  "widget/windows/tests/gtest/TestStealthDeclaredDevice.cpp": "f2692f806406c409e71357cd8813cfc110a89aefbad43d5f2cf045baa43370fe"
  },
  "inventory": [
   {

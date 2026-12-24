@@ -19,10 +19,34 @@ index a88b18c4d436b598d63522526534a0ea7297a7d4..81587a331a44d33387db633f8cfeb358
  if CONFIG["MOZ_BUILD_APP"] == "browser":
      DEFINES["MOZ_BUILD_APP_IS_BROWSER"] = True
 diff --git a/uriloader/exthandler/nsExternalHelperAppService.cpp b/uriloader/exthandler/nsExternalHelperAppService.cpp
-index ccebdcc8fee746d1c869f0de5308bf830fba1a04..a495c10cc35947c24e12ac4699c71c308008ec0e 100644
+index ccebdcc8fee746d1c869f0de5308bf830fba1a04..8eb9968a7fb0f450faf628e39f698a6a8e90e238 100644
 --- a/uriloader/exthandler/nsExternalHelperAppService.cpp
 +++ b/uriloader/exthandler/nsExternalHelperAppService.cpp
-@@ -119,6 +119,8 @@
+@@ -3,6 +3,23 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "base/basictypes.h"
++// STEALTH-HOOK(automation/downloads)
++#ifndef STEALTH_ROO_OFF_DEFINED
++#define STEALTH_ROO_OFF_DEFINED
++#include <string.h>
++#include "prenv.h"
++// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off
++static inline bool RooOff(const char* aRow) {
++  static const char* const sList = PR_GetEnv("STEALTH_ROO");
++  for (const char* p = sList; p && *p;) {
++    const char* end = strchr(p, ',');
++    size_t len = end ? size_t(end - p) : strlen(p);
++    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;
++    p = end ? end + 1 : nullptr;
++  }
++  return false;
++}
++#endif
+ 
+ /* This must occur *after* base/basictypes.h to avoid typedefs conflicts. */
+ #include "mozilla/Base64.h"
+@@ -119,6 +136,8 @@
  #include "mozilla/Preferences.h"
  #include "mozilla/ipc/URIUtils.h"
  
@@ -31,16 +55,16 @@ index ccebdcc8fee746d1c869f0de5308bf830fba1a04..a495c10cc35947c24e12ac4699c71c30
  using namespace mozilla;
  using namespace mozilla::ipc;
  using namespace mozilla::dom;
-@@ -1753,6 +1755,8 @@ NS_IMETHODIMP nsExternalAppHandler::OnStartRequest(nsIRequest* request) {
+@@ -1753,6 +1772,8 @@ NS_IMETHODIMP nsExternalAppHandler::OnStartRequest(nsIRequest* request) {
      return NS_OK;
    }
  
-+  if (StealthDownloadIntercept::Start(this, request)) return NS_OK;  // STEALTH-HOOK(automation/downloads)
++  if (!RooOff("downloads") && StealthDownloadIntercept::Start(this, request)) return NS_OK;  // STEALTH-HOOK(automation/downloads)
 +
    rv = SetUpTempFile(aChannel);
    if (NS_FAILED(rv)) {
      nsresult transferError = rv;
-@@ -2341,6 +2345,7 @@ nsExternalAppHandler::OnSaveComplete(nsIBackgroundFileSaver* aSaver,
+@@ -2341,6 +2362,7 @@ nsExternalAppHandler::OnSaveComplete(nsIBackgroundFileSaver* aSaver,
      NotifyTransfer(aStatus);
    }
  
@@ -48,7 +72,7 @@ index ccebdcc8fee746d1c869f0de5308bf830fba1a04..a495c10cc35947c24e12ac4699c71c30
    return NS_OK;
  }
  
-@@ -2837,6 +2842,7 @@ NS_IMETHODIMP nsExternalAppHandler::Cancel(nsresult aReason) {
+@@ -2837,6 +2859,7 @@ NS_IMETHODIMP nsExternalAppHandler::Cancel(nsresult aReason) {
    // observer of the listener).
    mDialogProgressListener = nullptr;
  
@@ -57,24 +81,10 @@ index ccebdcc8fee746d1c869f0de5308bf830fba1a04..a495c10cc35947c24e12ac4699c71c30
  }
  
 diff --git a/uriloader/exthandler/nsExternalHelperAppService.h b/uriloader/exthandler/nsExternalHelperAppService.h
-index 477afd0a414b35af6b4acc13fa0321d826ae7d65..7484f5c9bcc10b76adbe6be9ee0f58519c954f1c 100644
+index 477afd0a414b35af6b4acc13fa0321d826ae7d65..5173ec166a97e00564a31fa4abc0c93491b922e4 100644
 --- a/uriloader/exthandler/nsExternalHelperAppService.h
 +++ b/uriloader/exthandler/nsExternalHelperAppService.h
-@@ -286,11 +286,13 @@ class nsExternalHelperAppService : public nsIExternalHelperAppService,
-    * Array for the files that should be deleted
-    */
-   nsCOMArray<nsIFile> mTemporaryFilesList;
-+  nsCOMPtr<nsIDownloadInterceptor> mInterceptor;  // STEALTH-HOOK(automation/downloads)
-   /**
-    * Array for the files that should be deleted (for the temporary files
-    * added during the private browsing mode)
-    */
-   nsCOMArray<nsIFile> mTemporaryPrivateFilesList;
-+  friend class StealthDownloadIntercept;  // STEALTH-HOOK(automation/downloads)
-   /*
-    * Array for files downloaded in private browsing that should be deleted
-    */
-@@ -591,8 +593,10 @@ class nsExternalAppHandler final : public nsIStreamListener,
+@@ -591,8 +591,10 @@ class nsExternalAppHandler final : public nsIStreamListener,
     * has been canceled or completes.
     */
    nsCOMPtr<nsITransfer> mTransfer;
@@ -85,24 +95,3 @@ index 477afd0a414b35af6b4acc13fa0321d826ae7d65..7484f5c9bcc10b76adbe6be9ee0f5851
  
    /**
  
-diff --git a/uriloader/exthandler/nsIExternalHelperAppService.idl b/uriloader/exthandler/nsIExternalHelperAppService.idl
-index f5c40986adad5a9354d1ef1b86e058c83064a7f6..8b2a443297dc980db5bc6959231f105084f28ece 100644
---- a/uriloader/exthandler/nsIExternalHelperAppService.idl
-+++ b/uriloader/exthandler/nsIExternalHelperAppService.idl
-@@ -5,6 +5,8 @@
- 
- #include "nsICancelable.idl"
- 
-+#include "StealthDownloadInterceptor.idl" // STEALTH-HOOK(automation/downloads)
-+
- interface nsIURI;
- interface nsIChannel;
- interface nsIStreamListener;
-@@ -74,6 +76,7 @@ interface nsIExternalHelperAppService : nsISupports
-    */
-   boolean applyDecodingForExtension(in AUTF8String aExtension,
-                                     in ACString aEncodingType);
-+  void setDownloadInterceptor(in nsIDownloadInterceptor interceptor); // STEALTH-HOOK(automation/downloads)
- 
-   /**
-    * Returns the current downloads directory, given the current preferences. May

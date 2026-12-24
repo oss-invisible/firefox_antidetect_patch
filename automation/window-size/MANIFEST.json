@@ -1,34 +1,14 @@
 {
  "modified": [
-  "toolkit/components/windowwatcher/moz.build",
   "toolkit/components/windowwatcher/nsWindowWatcher.cpp"
  ],
  "added": {
-  "toolkit/components/windowwatcher/JugglerWindowSize.cpp": "100644",
   "toolkit/components/windowwatcher/JugglerWindowSize.h": "100644"
  },
  "sha256": {
-  "toolkit/components/windowwatcher/JugglerWindowSize.cpp": "3ed77c91d452f29a1d037af290dc49a5e778b01b1e4b5768c93a09450b443d55",
-  "toolkit/components/windowwatcher/JugglerWindowSize.h": "166e99cacbafc1c93d3fa090ed503eec075895870da40317efcc5a592248b02b"
+  "toolkit/components/windowwatcher/JugglerWindowSize.h": "c1d91c7463ce6ef6027a98308482b14e51ad766d6716fda12a490bc439a2308d"
  },
  "inventory": [
-  {
-   "file": "toolkit/components/windowwatcher/moz.build",
-   "category": "build",
-   "feature": "juggler-popup-explicit-size",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "hook added by the 2026-10-29 move to our files",
-   "notes": "Hook registering or calling our own code.",
-   "verifier": {
-    "changed": [],
-    "why": "Added with the 2026-10-29 hook move."
-   }
-  },
   {
    "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
    "category": "spoof",
