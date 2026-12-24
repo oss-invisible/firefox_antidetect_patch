@@ -513,6 +513,17 @@ test('the engine never writes or clears the provider the core declared', () => {
   assert.equal(prefs.user.get('network.trr.bootstrapAddr'), BOOTSTRAP);
 });
 
+// The hosts file of the machine is read as retail Firefox reads it: the pref that says so keeps Mozilla's default.
+test('the engine never writes or clears network.trr.exclude-etc-hosts', () => {
+  const { registry, prefs, newContext } = session();
+  registry.setBrowserProxy(launch('gw.example'));
+  newContext('ctx-1').setProxy(proxy('ctx.example'));
+  registry.setNoBrowserProxy(roadOf());
+  registry.setNoBrowserProxy(roadOf());
+  assert.ok(prefs.log.length > 0, 'the engine wrote nothing: the log does not see its writes');
+  assert.deepEqual(prefs.log.filter(([, name]) => name === 'network.trr.exclude-etc-hosts'), []);
+});
+
 test('with every proxy gone the names are cleared, the roads say the direct line and the provider stays', () => {
   const { registry, prefs } = session();
   registry.setBrowserProxy(launch('gw.example'));

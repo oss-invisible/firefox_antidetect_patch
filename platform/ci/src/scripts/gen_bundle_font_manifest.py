@@ -29,11 +29,15 @@ WHICH NAMES. Every name comes from a rule, never from a list written here:
   * a family per nameID 1 that differs from it, with only its own faces, which
     is what a page gets for "Segoe UI Semibold" or "Calibri Light";
   * an alias per FontSubstitutes entry and per Mozilla's sDirectWriteSubs;
-  * an alias for the default optical size of a variable font (the STAT value
-    of axis `opsz` at the fvar default): "<family> <its name>" resolves to the
-    family. Retail Firefox resolves only that one of the two such families
-    Windows installs ("Segoe UI Variable Text", "Sitka Text"), not the other
-    sizes (159.0 on Windows 11 26200 and Windows Server 26100).
+  * an alias per optical size of a variable font (STAT axis `opsz`):
+    "<family> <optical size name>" resolves to the family. Retail Firefox
+    resolves such a name in a page that asks for it before the family, and
+    draws the fallback in a page that asked for the family first (159.0 on
+    Windows 11 26200); the alias answers it in both;
+  * an alias per localized family name: every nameID 1 or 16 record of the
+    Windows platform that is not ASCII, the names Mozilla's
+    ReadOtherFamilyNamesForFace gives a face once the font loader has read its
+    name table. As an alias it is there from the first page.
 
 Usage: python gen_bundle_font_manifest.py
 Writes: browser/fonts/bundle-fonts.list
@@ -420,8 +424,7 @@ def build_aliases(substitutes, gfx_dir: str, opsz=(), families=()):
     table = {}
     for alias, target in pairs:
         key = alias.lower()
-        # The manifest is ASCII (the C++ reader is a getline + split on '|').
-        # The non-ASCII entries are the Japanese GDI spellings, which target
+        # The non-ASCII entries of these two tables are the Japanese GDI spellings, which target
         # families of the same spelling that this list does not declare.
         if not (alias.isascii() and target.isascii()):
             continue
@@ -440,12 +443,11 @@ def build_aliases(substitutes, gfx_dir: str, opsz=(), families=()):
 
 
 def _optical_size_aliases(tt, family):
-    """("<family> <value name>", family) for the value of the STAT axis `opsz`
-    at the fvar default of that axis, of a variable font with one."""
+    """("<family> <value name>", family) for every value of the STAT axis
+    `opsz` of a variable font with that axis."""
     if "fvar" not in tt or "STAT" not in tt:
         return []
-    default = {a.axisTag: a.defaultValue for a in tt["fvar"].axes}.get("opsz")
-    if default is None:
+    if "opsz" not in [a.axisTag for a in tt["fvar"].axes]:
         return []
     stat = tt["STAT"].table
     if not stat.AxisValueArray:
@@ -455,13 +457,36 @@ def _optical_size_aliases(tt, family):
     for value in stat.AxisValueArray.AxisValue:
         if value.Format == 4 or tags[value.AxisIndex] != "opsz":
             continue
-        at = value.NominalValue if value.Format == 2 else value.Value
-        if at != default:
-            continue
         name = _windows_name(tt["name"], value.ValueNameID)
         if name:
             out.append(("%s %s" % (family, name), family))
     return out
+
+
+def _localized_names(tt, name_id):
+    """The non-ASCII Windows records `name_id` of a face, every language."""
+    out = []
+    for record in tt["name"].names:
+        if record.nameID == name_id and record.platformID == 3:
+            value = record.toUnicode()
+            if not value.isascii():
+                out.append(value)
+    return out
+
+
+def _localized_aliases(found, declared):
+    """(alias, target) per localized name. A name that two families carry has no
+    single answer and stops the generator."""
+    table = {}
+    for name, target in found:
+        if name.lower() in declared:
+            continue
+        assert "|" not in name and name.isprintable(), name
+        other = table.setdefault(name.lower(), (name, target))
+        if other[1] != target:
+            raise SystemExit("gen_bundle_font_manifest: %r names both %s and %s"
+                             % (name, other[1], target))
+    return [table[k] for k in sorted(table)]
 
 
 def _script_enum_values(intl_dir: str) -> dict[str, int]:
@@ -630,6 +655,7 @@ def build_manifest(fonts_dir: str, gfx_dir: str | None = None,
     # nameID 1 -> the faces that carry it and are filed under another family.
     legacy: dict[str, list[dict]] = {}
     opsz: dict[str, str] = {}
+    localized: list[tuple[str, str]] = []
 
     def add_face(name, face):
         families.setdefault(name, []).append(face)
@@ -667,6 +693,9 @@ def build_manifest(fonts_dir: str, gfx_dir: str | None = None,
 
         add_face(family, face)
         opsz.update(_optical_size_aliases(tt, family))
+        if file_name not in _FIREFOX_SUPPLIED_FILES:
+            localized += [(n, gdi_name) for n in _localized_names(tt, 1)]
+            localized += [(n, family) for n in _localized_names(tt, 16)]
         if family != gdi_name and file_name not in _FIREFOX_SUPPLIED_FILES:
             legacy.setdefault(gdi_name, []).append(face)
 
@@ -697,7 +726,8 @@ def build_manifest(fonts_dir: str, gfx_dir: str | None = None,
     return {"families": result_families,
             "aliases": build_aliases(source["substitutes"], gfx_dir,
                                      sorted(opsz.items()),
-                                     [f["name"] for f in result_families]),
+                                     [f["name"] for f in result_families])
+            + _localized_aliases(localized, declared | {n.lower() for n in families}),
             "script_fallback": build_script_fallback(gfx_dir, intl_dir)}
 
 
@@ -713,7 +743,8 @@ def emit_manifest(manifest: dict) -> str:
         "# A|alias|target  - Windows font substitutes, applied on EVERY OS in place of",
         "#   the per-host lookup of HKLM\\...\\FontSubstitutes. Sources: that table of the",
         "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs,",
-        "#   and the optical sizes of the bundled variable fonts.",
+        "#   the optical sizes of the bundled variable fonts and their localized names",
+        "#   (name table, UTF-8).",
         "# f|file|index|w_min|w_max|stretch_min|stretch_max|style|psname"
         "|upem|ascent|descent|lineGap|xHeight|capHeight"
         "|underlineOffset|underlineSize|strikeoutOffset|strikeoutSize",
@@ -771,7 +802,7 @@ def main():
     fonts_dir = os.path.normpath(os.path.join(scripts_dir, "..", "browser", "fonts"))
     manifest = build_manifest(fonts_dir)
     out_path = os.path.join(fonts_dir, "bundle-fonts.list")
-    with open(out_path, "w", encoding="ascii", newline="\n") as f:
+    with open(out_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(emit_manifest(manifest))
     print(f"wrote {out_path} ({len(manifest['families'])} families)")
 

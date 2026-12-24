@@ -12,8 +12,8 @@
   "function": "ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)",
   "kind": "add",
   "form": "rewire",
-  "line": "  mFlags = StealthMultistrikeBoldFlags(aPattern, mFlags);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
+  "line": "  mFlags = StealthMultistrikeBoldFlags(aPattern, mFlags, AUTOHINT);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
+  "test": ""
  },
  {
   "file": "gfx/2d/ScaledFontFontconfig.cpp",

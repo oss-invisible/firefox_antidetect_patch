@@ -34,6 +34,14 @@ def _gate(*pairs) -> dict:
     return {"jobs": {"wrapper-e2e": {"strategy": {"matrix": {"include": [{"suite": s, "os": o} for s, o in pairs]}}}}}
 
 
+def _host_gate_legs(gate: dict) -> bool:
+    """The legs the `host-gate` job expects a dump of are the legs of the `gate` matrix, each once."""
+    matrix = [row["leg"] for row in gate["jobs"]["gate"]["strategy"]["matrix"]["include"]]
+    expected = [step["env"]["HOST_GATE_LEGS"].split() for step in gate["jobs"]["host-gate"]["steps"]
+                if "ci_host_gate.py compare" in str(step.get("run", "")) and "HOST_GATE_LEGS" in step.get("env", {})]
+    return len(expected) == 1 and sorted(expected[0]) == sorted(matrix) and len(matrix) > 1
+
+
 def _row(suite_id, os_list=("linux", "windows")) -> dict:
     return {"id": suite_id, "os": list(os_list), "min_tests": 1, "tests": ["tests/x.py"]}
 
@@ -49,6 +57,13 @@ def cases() -> list:
 
     def add(name, ok):
         out.append((name, bool(ok)))
+
+    # the host gate expects every leg of the matrix: a leg that left no dump was compared with no one, and passed
+    real = yaml.safe_load((WORKFLOWS / "gate.yml").read_text(encoding="utf-8"))
+    add("gate legs: the host gate expects the dump of every leg of the gate matrix", _host_gate_legs(real))
+    more = yaml.safe_load((WORKFLOWS / "gate.yml").read_text(encoding="utf-8"))
+    more["jobs"]["gate"]["strategy"]["matrix"]["include"].append({"leg": "linux-arm64"})
+    add("gate legs: a leg of the matrix the host gate does not expect is reported", not _host_gate_legs(more))
 
     # the known bad: the run that taught this
     want = FAKEWEB + "/linux has no leg in gate.yml's wrapper-e2e matrix"

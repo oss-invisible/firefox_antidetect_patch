@@ -87,7 +87,7 @@ def test_checked_in_manifest_matches_the_generator():
     edit or a stale copy after a font file changes would be invisible until it
     showed up as a rendering difference.
     """
-    with open(MANIFEST, "r", encoding="ascii", newline="") as f:
+    with open(MANIFEST, "r", encoding="utf-8", newline="") as f:
         on_disk = f.read()
     regenerated = emit_manifest(build_manifest(FONTS))
     assert on_disk == regenerated, (
@@ -102,7 +102,7 @@ def test_a_static_face_has_the_weight_directwrite_gives_it():
     with open(os.path.join(os.path.dirname(__file__),
                            "windows-font-source.json"), encoding="utf-8") as f:
         weights = {r["file"]: r["weights"] for r in json.load(f)["files"]}
-    with open(MANIFEST, "r", encoding="ascii") as f:
+    with open(MANIFEST, "r", encoding="utf-8") as f:
         faces = [line.split("|")[1:5] for line in f if line.startswith("f|")]
     static = [(name, index, int(w)) for name, index, w, top in faces
               if w == top and name in weights]
@@ -126,7 +126,7 @@ def test_names_are_read_by_the_generators_rule_not_the_librarys():
         "the file no longer has two different PostScript names: this test "
         "needs another face that does")
     assert _name(himalaya, 6) == "MicrosoftHimalaya"
-    with open(MANIFEST, "r", encoding="ascii") as f:
+    with open(MANIFEST, "r", encoding="utf-8") as f:
         assert "|normal|MicrosoftHimalaya|" in f.read()
 
     windows_only = newTable("name")
@@ -137,7 +137,7 @@ def test_names_are_read_by_the_generators_rule_not_the_librarys():
 
 
 def test_every_face_record_has_the_v2_field_count():
-    with open(MANIFEST, "r", encoding="ascii") as f:
+    with open(MANIFEST, "r", encoding="utf-8") as f:
         for n, line in enumerate(f, 1):
             if line.startswith("f|"):
                 got = len(line.rstrip("\n").split("|"))
@@ -202,37 +202,37 @@ def test_alias_table_is_present_and_canonical():
     there: they are why this exists (raw_fonts_n was 8 on Windows and 6 on
     Linux, measured 2026-08-07 on the shipped firefox-18).
 
-    31 rows: the FontSubstitutes of the reference registry, sDirectWriteSubs and
-    the one default optical size that is not a family ("Segoe UI Variable
-    Text"). Retail Firefox 159.0 (BuildID 20261022150525) resolves that name and
-    not the other sizes: the 7 rows for Segoe UI Variable Display and Small and
-    Sitka Banner, Display, Heading, Small and Subheading measured there as the
-    fallback font, on Windows 11 26200 and Windows Server 26100. A name that is
-    a family of its own ("Sitka Text") is not an alias.
+    55 rows: the 17 localized names of the bundled fonts, and 38 of the
+    FontSubstitutes of the reference registry, sDirectWriteSubs and the optical
+    sizes, the set the retail comparison of 2026-12-22 ran on. The
+    22 rows written by hand are gone: a name that is now a family of its own
+    ("Sitka Text") is not an alias.
     """
     manifest = build_manifest(FONTS)
     aliases = dict((a.lower(), t) for a, t in manifest["aliases"])
     families = {f["name"].lower() for f in manifest["families"]}
-    assert len(aliases) == 31, f"{len(aliases)} aliases"
+    assert len(aliases) == 55, f"{len(aliases)} aliases"
     assert aliases.get("helv") == "Microsoft Sans Serif"
     assert aliases.get("tms rmn") == "Times New Roman"
     assert aliases.get("small fonts") == "Arial"
-    assert aliases.get("segoe ui variable text") == "Segoe UI Variable"
-    for name in ("segoe ui variable display", "segoe ui variable small",
-                 "sitka banner", "sitka display", "sitka heading",
-                 "sitka small", "sitka subheading"):
-        assert name not in aliases, f"retail does not resolve: {name}"
+    assert aliases.get("sitka banner") == "Sitka"
     for a, t in aliases.items():
         # Never at itself, never a declared family, never a chain.
         assert a != t.lower(), f"self-referencing alias: {a}"
         assert a not in families, f"alias of a declared family: {a}"
         assert t.lower() not in aliases, f"unfollowed chain: {a} -> {t}"
-        # ASCII only: the C++ reader is a getline + split.
-        assert a.isascii() and t.isascii(), f"non-ASCII: {a} -> {t}"
+        # A target is always a family of the list, and those are ASCII.
+        assert t.isascii(), f"non-ASCII target: {a} -> {t}"
+    # The names retail gives these five families in their own language.
+    assert aliases["\u5b8b\u4f53"] == "SimSun"
+    assert aliases["\u5fae\u8edf\u6b63\u9ed1\u9ad4"] == "Microsoft JhengHei"
+    assert aliases["\u5fae\u8f6f\u96c5\u9ed1"] == "Microsoft YaHei"
+    assert aliases["\u6e38\u30b4\u30b7\u30c3\u30af"] == "Yu Gothic"
+    assert aliases["\ub9d1\uc740 \uace0\ub515"] == "Malgun Gothic"
 
 
 def test_alias_records_round_trip_through_the_manifest():
-    with open(MANIFEST, "r", encoding="ascii") as f:
+    with open(MANIFEST, "r", encoding="utf-8") as f:
         on_disk = [l.rstrip("\n") for l in f if l.startswith("A|")]
     assert on_disk, "no A| record in the manifest"
     for line in on_disk:
@@ -313,9 +313,8 @@ def test_families_and_aliases_come_from_the_files_and_the_registry():
                         "Probe Flow": ["var.ttf"]}, families
     aliases = dict(manifest["aliases"])
     assert aliases["Probe Old"] == "Probe Sans", "the chain is not followed"
-    assert aliases["Probe Flow Text"] == "Probe Flow"    # the axis default
-    assert "Probe Flow Small" not in aliases
-    assert "Probe Flow Banner" not in aliases
+    assert aliases["Probe Flow Small"] == "Probe Flow"
+    assert aliases["Probe Flow Banner"] == "Probe Flow"
     assert "Probe Sans" not in aliases, "a declared family was aliased"
     assert "@Probe Vertical" not in aliases
 

@@ -1,5 +1,5 @@
 diff --git a/gfx/2d/ScaledFontFontconfig.cpp b/gfx/2d/ScaledFontFontconfig.cpp
-index 207ce25f97401bcb87e256c3350aedc03f468938..44df51bde3469fc442c2a4229bb0b8bf661bb0f8 100644
+index 207ce25f97401bcb87e256c3350aedc03f468938..0e2123ee4258aee130f714dcb3973079c8b382a5 100644
 --- a/gfx/2d/ScaledFontFontconfig.cpp
 +++ b/gfx/2d/ScaledFontFontconfig.cpp
 @@ -16,6 +16,8 @@
@@ -15,7 +15,7 @@ index 207ce25f97401bcb87e256c3350aedc03f468938..44df51bde3469fc442c2a4229bb0b8bf
        embolden) {
      mFlags |= EMBOLDEN;
    }
-+  mFlags = StealthMultistrikeBoldFlags(aPattern, mFlags);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)
++  mFlags = StealthMultistrikeBoldFlags(aPattern, mFlags, AUTOHINT);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)
  
    // For printer fonts, Cairo hint metrics and hinting will be disabled.
    // For other fonts, allow hint metrics and hinting.

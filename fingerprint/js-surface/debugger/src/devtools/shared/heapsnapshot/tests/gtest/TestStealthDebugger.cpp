@@ -250,6 +250,33 @@ TEST_F(StealthDebugger, RemovingTheDebuggeeLeavesNothingInEitherMode) {
   }
 }
 
+// A stealth Debugger has no entry in the debuggee realm's list, so its removal
+// must erase none: without that question the erase drops the last entry, another
+// Debugger's, and that one stops hearing from its debuggee.
+TEST_F(StealthDebugger, RemovingAStealthDebuggeeLeavesTheRealmItsOtherDebugger) {
+  ASSERT_TRUE(_initialized);
+  AutoJSAPI jsapi;
+  ASSERT_TRUE(jsapi.Init(xpc::PrivilegedJunkScope()));
+  ASSERT_TRUE(SetUpGlobals());
+  ASSERT_TRUE(Attach(false)) << mLastError;
+  int32_t count = -1;
+  ASSERT_TRUE(EvalInt(
+      "var seen = 0; dbg.onDebuggerStatement = () => { seen++; };"
+      "var hidden = new Debugger(); hidden.stealthMode = true;"
+      "hidden.addDebuggee(target); hidden.removeDebuggee(target);"
+      "hidden.getDebuggees().length;",
+      &count))
+      << mLastError;
+  EXPECT_EQ(count, 0);
+  {
+    JSAutoRealm ar(cx, mTarget.get());
+    JS::Rooted<JS::Value> rv(cx);
+    ASSERT_TRUE(Eval("debugger;", &rv));
+  }
+  ASSERT_TRUE(EvalInt("seen;", &count)) << mLastError;
+  EXPECT_EQ(count, 1);
+}
+
 TEST_F(StealthDebugger, ACollectedDebuggerLeavesNothingInEitherMode) {
   ASSERT_TRUE(_initialized);
   AutoJSAPI jsapi;

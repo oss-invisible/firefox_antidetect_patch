@@ -86,7 +86,7 @@
   "gfx/thebes/StealthWindowArithmetic.cpp": "761640fb881514031ba8e96e64cd855a3a128b3d77f03e4ef25f5566a6585436",
   "gfx/thebes/StealthWindowArithmetic.h": "7a8675f6bea1da97b2c43e62fb36448da7fb9d4cd2dda5b6af45eef6bab6729c",
   "gfx/thebes/gtest/StealthTestWholeDeclaration.h": "0c3506579835fea158c0e1b1eaeb26654af755fc29c1ab2461b9644c3fdedb8d",
-  "juggler/tests/a_viewport_resize_lets_the_declared_size_of_a_popup_follow.test.mjs": "df35b08f66830d78b7040865279d023d13ea6f545835b3d8713ec5f3da8187aa",
+  "juggler/tests/a_viewport_resize_lets_the_declared_size_of_a_popup_follow.test.mjs": "7fd4df399bdc9804039ab46cdb249163786c1de27ade33c9ced0e66411d9d201",
   "juggler/tests/every_parent_site_of_a_screen_coordinate_passes_the_map.test.mjs": "32f332d9370f697f97dd189780eef305d09162425f5e9a0757384bbc78b18378",
   "juggler/tests/no_stealth_line_in_a_contentaccessible_chrome_file.test.mjs": "411a1463e9c5349f5e99cf301a585e81ed86014dfe6d5d550191c7f9007eae90",
   "juggler/tests/the_screen_map_of_the_parent_is_chrome_only.test.mjs": "9d82834675d6a1d2f07097ebce90212c63166d3fb0de60262b7ca878fffcddb8",

@@ -680,7 +680,11 @@ async function caseNeverAsked(fixture) {
   const owned = StealthSecurityState.ownsSync();
   Services.obs.notifyObservers(null, "remote-settings:changes-poll-start");
   Services.obs.notifyObservers(null, "remote-settings:changes-poll-end");
-  await new Promise(resolve => setTimeout(resolve, 1500));
+  // The observers ran inside the calls above: a poll that found the data stale left in _caching the promise that ends in the hand-back.
+  const watched = StealthSecurityState._watching === true && "_caching" in StealthSecurityState;
+  if ((await settlesWithin(Promise.resolve(StealthSecurityState._caching), 60000)) === "pending") {
+    throw new Error("stuck: waiting for the cache of the intermediates that the poll started");
+  }
   const stillOwned = StealthSecurityState.ownsSync();
   Services.prefs.clearUserPref(PREF_GENERATED_AT);
   setPrefs(filesPrefs(fixture));
@@ -701,7 +705,7 @@ async function caseNeverAsked(fixture) {
     "resource://gre/modules/psm/RemoteSecuritySettings.sys.mjs",
   ].filter(url => Cu.isESModuleLoaded(url));
   return {
-    ok: owned && stillOwned && status === 0 && result.ok && !requests.length && !loaded.length,
+    ok: owned && watched && stillOwned && status === 0 && result.ok && !requests.length && !loaded.length,
     detail:
       "sync owned with six days old data: " + owned + ", after a poll: " + stillOwned +
       "; generate exit " + status +

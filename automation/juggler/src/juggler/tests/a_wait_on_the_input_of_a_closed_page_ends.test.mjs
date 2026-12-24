@@ -32,6 +32,7 @@ function page() {
   const h = make(helper, PageTarget);
   const nothing = {clear() {}, dispose() {}};
   Object.assign(h, {
+    _repliesHeld: new Set(),
     _pageTarget: {dialogs: () => []},
     _frameLifecycle: nothing, _frameEventsBeforeFrame: nothing, _workers: new Map(), _workersNotToldYet: nothing,
     _contentPage: nothing, _hitWaiters: nothing, _landingVerdicts: nothing, _pendingEventWatchers: [],

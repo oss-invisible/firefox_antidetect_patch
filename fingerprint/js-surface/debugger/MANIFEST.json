@@ -11,7 +11,7 @@
   "juggler/tests/the_removal_of_a_debuggee_asks_the_realm_list_before_it_erases.test.mjs": "100644"
  },
  "sha256": {
-  "devtools/shared/heapsnapshot/tests/gtest/TestStealthDebugger.cpp": "3f11bda9a3f96633e306a245de590640b6f221e458b5c33c84b2158644f035a5",
+  "devtools/shared/heapsnapshot/tests/gtest/TestStealthDebugger.cpp": "2da9370989cebe52d729d7ffc334db524b6cce6a8fd5155ddd12d2b9e9aea718",
   "js/src/debugger/StealthDebugger.h": "fa8071bf0a4cff3b4dd65606d539439257d7d0698bdb9250406b5e0a67ebd245",
   "juggler/tests/a_forced_detach_returns_before_the_thread_attaches.test.mjs": "b326b65efe335a68bf49ee8f283b0571802c8dfaea27546a40be8fb363a78e44",
   "juggler/tests/the_removal_of_a_debuggee_asks_the_realm_list_before_it_erases.test.mjs": "b8148cb8b5966c46e5399ef1d597f26c6bd5421da2fac737ad6ec6797e0f8194"

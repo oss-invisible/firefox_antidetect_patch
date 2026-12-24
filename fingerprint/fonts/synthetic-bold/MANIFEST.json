@@ -13,7 +13,7 @@
   "gfx/thebes/StealthSyntheticBold.mozbuild": "100644"
  },
  "sha256": {
-  "gfx/2d/StealthMultistrikeBold.h": "0fb6b20e230436c4cca183af85beea004a2a528eca2e0945f7a4f7f4d4ae2fe3",
+  "gfx/2d/StealthMultistrikeBold.h": "42c0e3cfc7bcda7f93307f2896c700a060c5e250494e2e0dd4c512ff10c70e48",
   "gfx/tests/gtest/TestStealthSyntheticBold.cpp": "d23e16ae9740a057ac0d49ada11ef049be1ab2564ffffee022e6a7d3839a8449",
   "gfx/thebes/StealthSyntheticBold.cpp": "907f87a5584da49cd495891f2b0805e0d906ff58ff405bc956ce3a090c2bb967",
   "gfx/thebes/StealthSyntheticBold.h": "c3801bfce1e8b1668a46438daeeae6d013663d79bb723437f94a3c808cb9f45e",

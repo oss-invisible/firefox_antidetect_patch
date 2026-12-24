@@ -6,7 +6,8 @@
 # A|alias|target  - Windows font substitutes, applied on EVERY OS in place of
 #   the per-host lookup of HKLM\...\FontSubstitutes. Sources: that table of the
 #   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs,
-#   and the optical sizes of the bundled variable fonts.
+#   the optical sizes of the bundled variable fonts and their localized names
+#   (name table, UTF-8).
 # f|file|index|w_min|w_max|stretch_min|stretch_max|style|psname|upem|ascent|descent|lineGap|xHeight|capHeight|underlineOffset|underlineSize|strikeoutOffset|strikeoutSize
 # v2 adds the vertical metrics, in FONT UNITS (scale by size/upem).
 # They exist so no platform backend (DWrite/FreeType/CoreText) computes
@@ -190,7 +191,14 @@ A|MS Shell Dlg|Microsoft Sans Serif
 A|MS Shell Dlg 2|Tahoma
 A|Roman|Times New Roman
 A|Script|Mistral
+A|Segoe UI Variable Display|Segoe UI Variable
+A|Segoe UI Variable Small|Segoe UI Variable
 A|Segoe UI Variable Text|Segoe UI Variable
+A|Sitka Banner|Sitka
+A|Sitka Display|Sitka
+A|Sitka Heading|Sitka
+A|Sitka Small|Sitka
+A|Sitka Subheading|Sitka
 A|Small Fonts|Arial
 A|Tahoma Armenian|Tahoma
 A|Times|Times New Roman
@@ -200,6 +208,23 @@ A|Times New Roman CYR|Times New Roman
 A|Times New Roman Greek|Times New Roman
 A|Times New Roman TUR|Times New Roman
 A|Tms Rmn|Times New Roman
+A|宋体|SimSun
+A|微軟正黑體|Microsoft JhengHei
+A|微軟正黑體 Light|Microsoft JhengHei Light
+A|微软雅黑|Microsoft YaHei
+A|微软雅黑 Light|Microsoft YaHei Light
+A|新宋体|NSimSun
+A|新細明體-ExtB|PMingLiU-ExtB
+A|游ゴシック|Yu Gothic
+A|游ゴシック Light|Yu Gothic Light
+A|游ゴシック Medium|Yu Gothic Medium
+A|細明體-ExtB|MingLiU-ExtB
+A|細明體_HKSCS-ExtB|MingLiU_HKSCS-ExtB
+A|細明體_MSCS-ExtB|MingLiU_MSCS-ExtB
+A|맑은 고딕|Malgun Gothic
+A|맑은 고딕 Semilight|Malgun Gothic Semilight
+A|ＭＳ ゴシック|MS Gothic
+A|ＭＳ Ｐゴシック|MS PGothic
 F|Arial
 f|arial.ttf|0|400|400|100|100|normal|ArialMT|2048|1854|434|67|1062|1467|-217|150|530|102
 f|arialbd.ttf|0|700|700|100|100|normal|Arial-BoldMT|2048|1854|434|67|1062|1466|-217|215|530|102

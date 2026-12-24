@@ -1,7 +1,8 @@
 // Mozilla names a script run through the debugger "debugger eval code" when the
 // caller gives no url, and a page reads the name through Error.stack. Juggler
-// gives the url of ordinary eval code at every call: no call of the debugger's
-// evaluation in Juggler's scripts comes without it.
+// gives the url of ordinary eval code at every call: there is one way in to the
+// debugger's evaluation, and it is with _STEALTH_EVAL_OPTIONS. This is a check of
+// that single way in, over every script of Juggler; it runs none of them.
 //
 // Run: node --test juggler/tests/*.test.mjs
 
@@ -56,13 +57,10 @@ function evaluations() {
   return calls;
 }
 
-test('no evaluation of Juggler comes without the url of ordinary eval code', () => {
+test('every evaluation of Juggler goes in with the options whose url is "eval code"', () => {
   const calls = evaluations();
   assert.ok(calls.length > 0, 'no evaluation found: the search no longer sees Juggler\'s calls');
   assert.deepEqual(calls.filter(call => !call.args.includes(OPTIONS)).map(call => call.where), []);
-});
-
-test('the url given is "eval code"', () => {
   const runtime = fs.readFileSync(path.join(ROOT, 'content', 'Runtime.js'), 'utf8');
   assert.match(runtime, /^const _STEALTH_EVAL_OPTIONS = \{url: 'eval code'\};\r?$/m);
 });

@@ -34,8 +34,43 @@ inline bool StealthPatternMultistrikeBold(FcPattern* aPattern) {
 // above the bits of Mozilla's own enum.
 constexpr uint8_t kStealthMultistrikeBoldFlag = 1 << 6;
 
-inline uint8_t StealthMultistrikeBoldFlags(FcPattern* aPattern,
-                                           uint8_t aFlags) {
+// The names of Mozilla's enum, listed once: the switch of
+// StealthKnowsMozillaFlag and the OR of the check below are both written from
+// this list. The switch has no default, so a name added to the enum is an error
+// until it is in the list, and then the check sees its bit.
+#define STEALTH_MOZILLA_INSTANCE_FLAGS(F) \
+  F(AUTOHINT)                             \
+  F(EMBEDDED_BITMAP)                      \
+  F(EMBOLDEN)                             \
+  F(HINT_METRICS)                         \
+  F(LCD_VERTICAL)                         \
+  F(SUBPIXEL_BGR)
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic error "-Wswitch"
+template <typename MozillaFlag>
+constexpr bool StealthKnowsMozillaFlag(MozillaFlag aFlag) {
+  switch (aFlag) {
+#define STEALTH_CASE(aName) case MozillaFlag::aName:
+    STEALTH_MOZILLA_INSTANCE_FLAGS(STEALTH_CASE)
+#undef STEALTH_CASE
+    return true;
+  }
+  return false;
+}
+#pragma GCC diagnostic pop
+
+// aMozillaFlag is any name of the enum of InstanceData, which is private: its
+// type is how the names are seen here.
+template <typename MozillaFlag>
+inline uint8_t StealthMultistrikeBoldFlags(FcPattern* aPattern, uint8_t aFlags,
+                                           MozillaFlag aMozillaFlag) {
+#define STEALTH_OR(aName) | MozillaFlag::aName
+  static_assert((kStealthMultistrikeBoldFlag &
+                 (0 STEALTH_MOZILLA_INSTANCE_FLAGS(STEALTH_OR))) == 0,
+                "Mozilla's InstanceData enum uses the multi-strike bit");
+#undef STEALTH_OR
+  (void)StealthKnowsMozillaFlag(aMozillaFlag);
   return StealthPatternMultistrikeBold(aPattern)
              ? uint8_t(aFlags | kStealthMultistrikeBoldFlag)
              : aFlags;
