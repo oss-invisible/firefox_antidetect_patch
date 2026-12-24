@@ -12,14 +12,14 @@ The outer size of the popup is the sizing arithmetic on the declared frame and t
 
 The real popup window goes to the declared position, which is the same number on both sides: the headless screen is the declared screen (fingerprint/screen-window/screen) and its desktop pixel is its device pixel. Mozilla's own clamp, not a copy of ours, keeps it inside: SizeOpenedWindow clamps left and top into the work area of that screen, the declared one, right after our hook (nsWindowWatcher.cpp:2430-2452), and leaves a window the declared rule already placed inside it. The gtest `StealthWindowGeometry.TheRealPopupIsAskedForTheDeclaredPositionAndMozillasClampLeavesIt` is red until the two agree.
 
-The logic is `StealthPlacePopupAtDefault` in `toolkit/components/windowwatcher/StealthWindowPlacement.{h,cpp}`. The file `nsWindowWatcher.cpp` also carries the hook of `automation/window-size` (the flag of an explicit popup size, `JugglerPopupChromeFlags` in `JugglerWindowSize.{h,cpp}`); this folder owns the file.
+The logic is `StealthPlacePopupAtDefault` in `toolkit/components/windowwatcher/StealthWindowPlacement.{h,cpp}`. The file `nsWindowWatcher.cpp` also carries the hook of `automation/window-size` (the flag of an explicit popup size, `JugglerPopupChromeFlags` in `JugglerWindowSize.h`); this folder owns the file.
 
 ## Hooks in Mozilla files
 
 All in `toolkit/components/windowwatcher/nsWindowWatcher.cpp`:
 
 - Registration: two includes in a block of ours after `#include "ReferrerInfo.h"`: `JugglerWindowSize.h` (marker of automation/window-size) and `StealthWindowPlacement.h`.
-- `nsWindowWatcher::CalculateChromeFlagsForContent`, the popup branch of the ternary: wrap-expression `mozilla::JugglerPopupChromeFlags(aFeatures, nsIWebBrowserChrome::CHROME_MINIMAL_POPUP)` around Mozilla's operand (marker of automation/window-size, comment line above as at its branch): the function ORs our bit into Mozilla's flags and follows them if Mozilla changes them. The function is in `JugglerWindowSize.{h,cpp}` of automation/window-size.
+- `nsWindowWatcher::CalculateChromeFlagsForContent`, the popup branch of the ternary: wrap-expression `mozilla::JugglerPopupChromeFlags(aFeatures, nsIWebBrowserChrome::CHROME_MINIMAL_POPUP)` around Mozilla's operand (marker of automation/window-size, comment line above as at its branch): the function ORs our bit into Mozilla's flags and follows them if Mozilla changes them. The function is inline in `JugglerWindowSize.h` of automation/window-size.
 - `SizeOpenedWindow`, one anchor right after Mozilla's `bool positionSpecified = aSizeSpec.PositionSpecified();`: `mozilla::StealthPlacePopupAtDefault(aIsCallerChrome, treeOwnerAsWin, aSizeSpec, left, top, positionSpecified);`. It writes left/top only when absent and, when it placed the popup, sets `positionSpecified` through its `bool&` parameter, so the caller treats the declared position as specified; Mozilla's line is untouched. It needs `left`, `top`, `treeOwnerAsWin` and `positionSpecified`, locals of Mozilla's function, so a guard at the head of the function finds them unborn. The code between the left/top set-up and the anchor (the width/height set-up) reads and writes only width, height and the chrome sizes.
 
 - `dom/events/test/gtest/moz.build`: registration of `TestStealthPopupSizing.cpp`.

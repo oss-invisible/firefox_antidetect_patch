@@ -2,7 +2,7 @@
 
 Category: juggler
 Prefs: none read directly
-Test: juggler/tests/download_complete_follows_the_idl.test.mjs; end to end in the wrapper (tests/test_download_is_intercepted_e2e.py)
+Test: juggler/tests/download_complete_follows_the_idl.test.mjs; juggler/tests/the_download_interceptor_is_the_service_the_engine_asks_for.test.mjs; end to end in the wrapper (tests/test_download_is_intercepted_e2e.py)
 
 ## What it does
 
@@ -14,17 +14,17 @@ downloads UI, and exactly one onDownloadComplete follows (from OnSaveComplete
 or Cancel; the error name is empty on success). With no interceptor, or one that
 declines or throws, Firefox behaves as stock.
 
-Juggler installs the interceptor at startup with
-nsIExternalHelperAppService.setDownloadInterceptor. The method is declared in
-nsIExternalHelperAppService.idl because an XPIDL method can only be declared
-inside its own interface.
+Juggler registers the interceptor at startup as the XPCOM service
+`@mozilla.org/juggler/download-interceptor;1`; StealthDownloadIntercept asks for that
+service each time. With no registration the request for the service fails and Firefox
+behaves as stock. No Mozilla interface changes.
 
 ## Our files
 
 - `uriloader/exthandler/StealthDownloadInterceptor.idl`: nsIDownloadInterceptor
   (interceptDownloadRequest, onDownloadComplete).
 - `uriloader/exthandler/StealthDownloadIntercept.h/.cpp`: Start, Complete, the
-  saver setup and `nsExternalHelperAppService::SetDownloadInterceptor`.
+  saver setup and the lookup of the interceptor service.
 
 ## Copies of Mozilla code
 
@@ -41,10 +41,8 @@ Both are in StealthDownloadIntercept.cpp and declared in the mirror ledger:
   the early returns (spam, forbidden download, content process), because it reads
   mSourceUrl and mBrowsingContext which the function sets up above; `Complete` at
   the end of OnSaveComplete and of Cancel.
-- `nsExternalHelperAppService.h`: `mInterceptor`, `mStealthIntercepted` and a
-  friend declaration in each of the two classes.
-- `nsIExternalHelperAppService.idl`: the include of our IDL and
-  `setDownloadInterceptor`.
+- `nsExternalHelperAppService.h`: `mStealthIntercepted` and a friend declaration in
+  nsExternalAppHandler.
 
 ## Tests
 
@@ -58,3 +56,13 @@ Both are in StealthDownloadIntercept.cpp and declared in the mirror ledger:
 
 `juggler/tests/download_complete_follows_the_idl.test.mjs`: onDownloadComplete
 takes the arguments the IDL gives.
+
+`juggler/tests/the_download_interceptor_is_the_service_the_engine_asks_for.test.mjs`:
+the interceptor the engine asks for is the one Juggler registered.
+
+## Shape
+
+chosen: hooks=8 files=3 removed=0 conflicts=0; the interceptor set through a method added to nsIExternalHelperAppService: hooks=12 files=4 removed=0 conflicts=0; why an XPCOM service that our own code registers needs no change of a Mozilla interface.
+
+The other shape also touches `uriloader/exthandler/nsIExternalHelperAppService.idl` (an include and `setDownloadInterceptor`) and adds the interceptor member and a friend declaration to `nsExternalHelperAppService` in `nsExternalHelperAppService.h`.
+`Components.manager` (`nsIComponentRegistrar.registerFactory`) lets Juggler register the object under a contract id, and `StealthDownloadIntercept` asks for that service; with no registration the request fails and Firefox behaves as stock.

@@ -639,7 +639,7 @@
   "linux_only": false
  },
  {
-  "suite": "TestStealthLoadInfo",
+  "suite": "TestStealthLoadIdentifier",
   "windows_only": false,
   "linux_only": false
  },
