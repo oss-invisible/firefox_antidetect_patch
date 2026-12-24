@@ -83,6 +83,7 @@ function pageHandlerWithNames() {
   h._frameEventsBeforeFrame = new Map(); h._contextFrame = new Map(); h._contextsOfFrame = new Map();
   h.said = new Map(); h._heldBackFrames = new Map();
   h._pageNetwork = null; h._frameLifecycle = { reannounceBelow() {}, framesBelow: () => [] };
+  h._pageTarget = {};
   h._frameNavigations = new FrameNavigations(h._onFrameNavigationEvent.bind(h));
   return { h, events };
 }

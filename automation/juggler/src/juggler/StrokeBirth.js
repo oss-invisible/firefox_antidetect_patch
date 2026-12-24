@@ -103,6 +103,11 @@ class StrokeTicket {
     this._whenReleased = null;
   }
 
+  // The instant the client's plan gives the event; null for a command with no stroke.
+  born() {
+    return this.tagged ? this._birth : null;
+  }
+
   // Must the command wait before it is handed over: something before it has not passed the gate, or it is early.
   mustWait() {
     if (this._previous && !this._previous._released)

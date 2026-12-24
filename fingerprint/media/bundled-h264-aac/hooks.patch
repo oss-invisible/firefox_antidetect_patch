@@ -1,15 +1,15 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index eb4e1baa6a7385ed6185ad9f8252edcdded344b8..01cda20d4fd66319c33665325153fdb8540802ad 100644
+index 734150344b55ef85c6453b0592dad88a974e60e2..f32f080ffb0a866d7a02ad37a6ae83cbe2a5f4c9 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
 @@ -101,6 +101,7 @@ UNIFIED_SOURCES += [
      "TestYUVBufferGenerator.cpp",
      "YUVBufferGenerator.cpp",
  ]
-+UNIFIED_SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
- UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
- UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
- UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
++SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
+ SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
 diff --git a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h b/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h
 index fa708553f0e0b37320a3044a75a4ae45ef9eeac6..10ddaa50da51332d074dee9950b9541dc109bd78 100644
 --- a/dom/media/platforms/ffmpeg/FFmpegDecoderModule.h

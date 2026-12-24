@@ -706,6 +706,7 @@ export class PageHandler {
         this._leaveForTheClient(protocolEventName, payload);
     }
     this._frameNavigations.forget(frameId);
+    this._toldDocuments().delete(frameId);
     for (const contextId of this._contextsOfFrame.get(frameId) || [])
       this._contextFrame.delete(contextId);
     this._contextsOfFrame.delete(frameId);
@@ -849,6 +850,63 @@ export class PageHandler {
     return this._pageTarget.nameSaidByTheEmbedder(browsingContext.id);
   }
 
+  // frameId -> the innerWindowId the parent had for the frame when its last commit was told. A frame that detaches
+  // takes its entry; a frame a commit above dropped keeps it, for a restore from the cache brings the same document.
+  _toldDocuments() {
+    if (!this._toldDocumentOfFrame)
+      this._toldDocumentOfFrame = new Map();
+    return this._toldDocumentOfFrame;
+  }
+
+  // The frames below `frameId`, in another process (root), whose document the parent already has and whose process
+  // has not said it: the parent learns of a window global before the `load` of its embedder's process can be told
+  // that the frame loaded, so a script of the embedder may have seen a document the client was not told of. The
+  // initial about:blank is no commit; a frame that is only navigating still has the document that was told.
+  _framesWithAnUntoldDocument(frameId) {
+    // A page in one process, which is nearly every page, has nothing to order: no walk of its tree.
+    if (frameId === undefined || this._contentChannel.hasOnlyTheMainRoot())
+      return [];
+    const context = this._pageTarget.frameIdToBrowsingContext(frameId);
+    if (!context)
+      return [];
+    const mine = this._contentChannel.frameRootOf(context);
+    const untold = [];
+    // One walk of the subtree: a lookup by id for each frame would walk the whole tree each time.
+    for (const browsingContext of helper.collectAllBrowsingContexts(context)) {
+      const id = helper.browsingContextToFrameId(browsingContext);
+      const document = browsingContext.currentWindowGlobal;
+      if (browsingContext === context || !this._liveFrameIds.has(id) || !document || document.isInitialDocument ||
+          this._toldDocuments().get(id) === document.innerWindowId)
+        continue;
+      // In the process of `frameId` the commit comes on the same channel as the answer, before it.
+      if (mine !== null && this._contentChannel.frameRootOf(browsingContext) === mine)
+        continue;
+      untold.push({frameId: id, innerWindowId: document.innerWindowId});
+    }
+    return untold;
+  }
+
+  // An answer of a script of `executionContextId` waits for the commits the processes below have still to say: a
+  // barrier to each of those frames, answered after what that process said before, or refused when it is gone.
+  // After it the document counts as told: all its process had to say has arrived, and one the parent discarded
+  // (FrameNavigations.onDocumentInserted) is never told, so it would be asked for at every answer. A process that
+  // has no root element yet has not had its say: it is asked again.
+  async _afterTheCommitsBelow(executionContextId, reply) {
+    const frameId = this._contextFrame.get(executionContextId);
+    const answer = await reply;
+    if (this._disposed)
+      return answer;
+    const untold = this._framesWithAnUntoldDocument(frameId);
+    if (!untold.length)
+      return answer;
+    const barriers = await Promise.allSettled(untold.map(frame => this._contentPage.send('barrier', {frameId: frame.frameId})));
+    barriers.forEach((barrier, i) => {
+      if (barrier.value?.documentInserted !== false)
+        this._toldDocuments().set(untold[i].frameId, untold[i].innerWindowId);
+    });
+    return answer;
+  }
+
   _commitNow(params) {
     // `newDocument`: the commit is of a document that replaces the frame's (a navigation's, or one restored from the
     // cache); false for a document the frame is said to have already (FrameNavigations.onFrameKnown), which takes no frame
@@ -861,6 +919,9 @@ export class PageHandler {
     // message was dropped (the new actor was already bound), the release below sent it after the commit.
     if (newDocument)
       this._endWorkersBelow(params.frameId);
+    const document = this._pageTarget?.frameIdToBrowsingContext?.(params.frameId)?.currentWindowGlobal;
+    if (document)
+      this._toldDocuments().set(params.frameId, document.innerWindowId);
     // The top has another document, a navigation's or one restored from the cache: a restore can bring back a
     // frameLoader already seen painted, so the next gesture asks again (_awaitFirstPaint).
     if (newDocument && typeof params.frameId === 'string' && params.frameId.startsWith('mainframe-'))
@@ -1030,6 +1091,7 @@ export class PageHandler {
     const live = this._liveFrameIds.delete(frameId);
     this._parentOfFrame.delete(frameId);
     this._frameNavigations.forget(frameId);
+    this._toldDocuments().delete(frameId);
     // The workers of the frame end with it, then its contexts, then the frame: the order the content process kept
     // when it was the only voice. If the process says it later, what it says finds nothing to end.
     this._releaseFrame(frameId, {tellClient: live});
@@ -1104,11 +1166,11 @@ export class PageHandler {
     await this._pageTarget.setViewportSize(viewportSize === null ? undefined : viewportSize);
   }
   async ['Runtime.evaluate'](options) {
-    return await this._contentPage.send('evaluate', options);
+    return await this._afterTheCommitsBelow(options.executionContextId, this._contentPage.send('evaluate', options));
   }
 
   async ['Runtime.callFunction'](options) {
-    return await this._contentPage.send('callFunction', options);
+    return await this._afterTheCommitsBelow(options.executionContextId, this._contentPage.send('callFunction', options));
   }
 
   async ['Runtime.getObjectProperties'](options) {
@@ -1555,29 +1617,35 @@ export class PageHandler {
       }
       return;
     }
-    // [B299] After the mouse and the wheel of the page that wait (the key itself is ordered and born in the content
-    // process, which delivers it).
-    await this._passInputGate();
+    // [B299] After the mouse and the wheel of the page that wait, and, for an event of a stroke, at its instant (the key
+    // itself is born in the content process, which delivers it). The instant says who receives a release: the command's
+    // own turn comes after the handler of the keydown, when a popup it opened is already in front.
+    const born = await this._passInputGate({stroke, at, latency});
     // Inside activateAndRun: the window is focused and the tab chosen, so the focused context is read after the
     // activation. The root is decided once, before the key's own latency, as the key is already on its way to the
     // frame that had the focus when it was sent.
     // A release brings nothing to the front.
     const release = type === 'keyup';
-    return await this._pageTarget.activateAndRun(broughtForward => {
+    return await this._pageTarget.activateAndRun(async (broughtForward, cameForward) => {
       // The release stays behind only when another page of the client really is in front: with none there (a window
       // just born, no active window for a moment) this page gets its keyup as ever.
-      const front = release && !broughtForward && !this._pageTarget.isInFront() ? this._pageTarget.pageInFront() : null;
+      // Who had the front at the instant of the release; with no instant, or before every turn known, who has it now.
+      const then = release && born != null ? this._pageTarget.pageInFrontAt(born) : undefined;
+      const front = !release || broughtForward ? null
+          : then !== undefined ? (then === this._pageTarget ? null : then)
+          : this._pageTarget.isInFront() ? null : this._pageTarget.pageInFront();
       if (front)
         return this._releaseBehind(front, code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at});
-      return this._contentChannel.sendTo(this._focusedRootId(), 'page', 'dispatchKeyEvent',
-          this._heldKey(code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
+      const root = await this._rootForInput(cameForward);
+      return this._contentChannel.sendTo(root, 'page', 'dispatchKeyEvent',
+          this._heldKey(code, root, {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
     }, {goesOn: release});
   }
 
   /** The root a key went down in is where its release goes when the page is no longer in front. */
-  _heldKey(code, event) {
+  _heldKey(code, root, event) {
     if (event.type !== 'keyup')
-      this._keyRoots.set(code, this._focusedRootId());
+      this._keyRoots.set(code, root);
     return event;
   }
 
@@ -1586,8 +1654,13 @@ export class PageHandler {
   // Firefox on Windows: the popup of window.open gets it once it has the focus). The process that took the keydown
   // lets the key go with no event.
   async _releaseBehind(front, code, event) {
-    await this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
-        {...event, behind: true});
+    // The page that took the keydown may have closed: there is then no key to let go there.
+    try {
+      await this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
+          {...event, behind: true});
+    } catch (e) {
+      tracePageHandler('page-handler', 'the page of the keydown took no release', {error: String(e)});
+    }
     const {type, keyCode, key, repeat, location, latency} = event;
     // A page that is being born or is closing receives nothing, and the release has not failed.
     try {
@@ -1596,6 +1669,71 @@ export class PageHandler {
           {type, keyCode, code, key, repeat, location, latency});
     } catch (e) {
       tracePageHandler('page-handler', 'the page in front took no release', {error: String(e)});
+    }
+  }
+
+  /**
+   * The root that receives the input of a command. Right after the command has brought the page in front, the parent
+   * knows only the top of its window: the focus of a frame of another process comes back a round trip later, and a key
+   * sent meanwhile went to the document of the top. So the processes are asked, from the top down, where the focus is,
+   * and the one that has it answers when its document has the focus. No time is waited.
+   */
+  async _rootForInput(cameForward) {
+    const root = cameForward ? await this._settledFocusRoot() : null;
+    return root ?? this._focusedRootId();
+  }
+
+  /**
+   * Null when there is nothing to wait for, or no answer can come: the parent's own view then decides. The bound of the
+   * activation closes the race too: this runs in the one activation chain of every window, so a question that is never
+   * answered (a request the channel keeps for an actor that never comes, a hung process, a document that never gets the
+   * focus) would stop the commands of all of them.
+   */
+  async _settledFocusRoot() {
+    const page = this._pageTarget;
+    const channel = this._contentChannel;
+    const window = page._window;
+    const browser = page.linkedBrowser();
+    // A turn of the parent: after "activate" the window still gives the focus back to what had it.
+    await new Promise(resolve => Services.tm.dispatchToMainThread(resolve));
+    // Not in front, the focus in the browser's own chrome, or behind a dialog: no document of the page gets the focus.
+    if (Services.focus.activeWindow !== window || browser.ownerDocument.activeElement !== browser || page.dialogs().length)
+      return null;
+    let lose;
+    const lost = new Promise(resolve => { lose = () => resolve(null); });
+    const stops = [
+      helper.addEventListener(window, 'deactivate', lose),
+      helper.addEventListener(window, 'unload', lose),
+      helper.on(page, PageTarget.Events.DialogOpened, lose),
+    ];
+    let timer;
+    const expired = new Promise(resolve => {
+      timer = setTimeout(() => {
+        dump(`juggler: no document said it has the focus within ${PageTarget.ACTIVATION_WAIT_MS} ms: the key goes by what the parent sees\n`);
+        resolve(null);
+      }, PageTarget.ACTIVATION_WAIT_MS);
+    });
+    const walk = async () => {
+      let rootId = channel.mainRootId();
+      // A process that goes away or changes document rejects or answers `lost`: the wait ends there.
+      for (;;) {
+        const answer = await channel.sendTo(rootId, 'page', 'focusHere', {});
+        if (!answer || answer.lost)
+          return null;
+        if (!answer.remote)
+          return rootId;
+        const context = helper.collectAllBrowsingContexts(browser.browsingContext).find(bc => bc.id === answer.remote);
+        rootId = context ? channel.frameRootOf(context) : null;
+        if (rootId === null)
+          return null;
+      }
+    };
+    try {
+      return await Promise.race([walk().catch(() => null), lost, expired]);
+    } finally {
+      clearTimeout(timer);
+      for (const stop of stops)
+        stop();
     }
   }
 
@@ -2349,12 +2487,13 @@ export class PageHandler {
   }
 
   // A command that is not delivered here (a key, insertText: the content process does) still takes its place after the
-  // mouse and the wheel of the page that wait. Nothing waits for it.
-  async _passInputGate() {
-    const ticket = this._inputGate().enter();
+  // mouse and the wheel of the page that wait. Answers with the instant of its stroke, or null.
+  async _passInputGate(options) {
+    const ticket = this._inputGate().enter(options);
     try {
       if (ticket.mustWait())
         await ticket.due();
+      return ticket.born();
     } finally {
       ticket.release();
     }
@@ -2719,8 +2858,8 @@ export class PageHandler {
   // input reaching the page, so it must find the window focused.
   async ['Page.insertText'](options) {
     await this._passInputGate();
-    return await this._pageTarget.activateAndRun(() =>
-      this._contentChannel.sendTo(this._focusedRootId(), 'page', 'insertText', options));
+    return await this._pageTarget.activateAndRun(async (activated, cameForward) =>
+      this._contentChannel.sendTo(await this._rootForInput(cameForward), 'page', 'insertText', options));
   }
 
   async ['Page.handleDialog']({dialogId, accept, promptText}) {

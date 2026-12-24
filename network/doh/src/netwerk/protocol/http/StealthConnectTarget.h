@@ -22,6 +22,7 @@
 #include "nsTArray.h"
 
 #include "StealthProxyName.h"
+#include "StealthTunnelCost.h"
 
 /*
  * What the proxy of a connection is told, and what the connection waits for, is the road's (StealthRoute.h: StealthRouteFor, asked for the road
@@ -102,6 +103,7 @@ class nsHttpTransaction;
 class nsProxyInfo;
 class SpeculativeTransaction;
 struct StealthRoute;
+struct TimingStruct;
 
 enum class StealthConnectState : uint8_t {
   kNone,       // nobody asked yet
@@ -289,6 +291,9 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
 // with no such lookup is left as it is. With no aConn (StealthConnectTargetPending, at the new tunnel of an HTTP/2 proxy) the times go
 // to the transaction of aTrans, since a tunnel hands it no connect phase.
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans);
+// The same for the hook of SetupConn, which has the connect phase of the connection too: it records the cost of the tunnel of its SOCKS5 proxy
+// (StealthTunnelCost.h) first.
+void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, const TimingStruct& aConnect);
 
 // nsHttpConnectionMgr::DoSpeculativeConnectionInternal, first statement. A speculative connection that would CONNECT to a name takes
 // the way of a transaction: with no literal yet the origin is resolved (StealthConnectResolve: the attributes and the flags of the

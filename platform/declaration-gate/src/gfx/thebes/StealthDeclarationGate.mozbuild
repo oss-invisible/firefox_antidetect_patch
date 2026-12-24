@@ -5,7 +5,6 @@
 # Read by gfx/thebes/moz.build (one include line).
 
 EXPORTS += [
-    "StealthCanvasDeclaration.h",
     "StealthCoreOwnedDisplay.h",
     "StealthDeclarationGate.h",
     "StealthDeclaredPopup.h",

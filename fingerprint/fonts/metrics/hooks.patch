@@ -1,19 +1,19 @@
 diff --git a/gfx/2d/moz.build b/gfx/2d/moz.build
-index a26bf6ee94c6c06d908726b8d134ba09ca645743..27446880d193b1d4a9ec8fbeb40e2953d2a51d4c 100644
+index d9dc5f24154bb4bae503efff2af0b268315ec4aa..2236718a4a82ab13109111223a7ae923b4ae1e1f 100644
 --- a/gfx/2d/moz.build
 +++ b/gfx/2d/moz.build
-@@ -62,6 +62,7 @@ EXPORTS.mozilla.gfx += [
+@@ -60,6 +60,7 @@ EXPORTS.mozilla.gfx += [
+     "Types.h",
+     "UserData.h",
  ]
- EXPORTS.mozilla.gfx += ["StealthCanvasProjection.h"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
- EXPORTS.mozilla.gfx += ["StealthRecordedProjection.h"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
 +EXPORTS.mozilla.gfx += ["StealthGlyphCoverage.h"]  # STEALTH-HOOK(fingerprint/fonts/metrics)
  EXPORTS.mozilla.gfx += ["StealthRefuse.h"]  # STEALTH-HOOK(platform/declaration-gate)
  EXPORTS.mozilla.gfx += ["StealthBundleFontFile.h"]  # STEALTH-HOOK(fingerprint/fonts/font-list)
  
-@@ -175,6 +176,7 @@ UNIFIED_SOURCES += [
+@@ -172,6 +173,7 @@ UNIFIED_SOURCES += [
+     "Swizzle.cpp",
      "Types.cpp",
  ]
- UNIFIED_SOURCES += ["StealthCanvasProjection.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
 +UNIFIED_SOURCES += ["StealthGlyphCoverage.cpp"]  # STEALTH-HOOK(fingerprint/fonts/metrics)
  
  SOURCES += [
@@ -41,10 +41,10 @@ index 85edc26a3f7930ec9ffff752141ffacb881e7e23..fc723ae64a416c7f067590a156a983ff
          // k3D_Format should not be mask filtered.
          SkASSERT(SkMask::k3D_Format != unfilteredGlyph->fMaskFormat);
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index 822f57435337fa5f3281cf3fb607efc4c351a5e7..227af79e468910110659d9aa542b51cda0527c6a 100644
+index 6f1d45fecc137ddbac6c4898df9ab26242ed1e1a..68c584b52c91bdbc2ec72db99a9e14d3f243789f 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -46,6 +46,8 @@ if CONFIG["OS_TARGET"] != "Android":
+@@ -45,6 +45,8 @@ if CONFIG["OS_TARGET"] != "Android":
  
  include("StealthFcFontListTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)
  include("StealthBundleTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)

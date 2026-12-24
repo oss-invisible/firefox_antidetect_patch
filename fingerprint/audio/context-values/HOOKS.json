@@ -38,15 +38,15 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthAudioContextValues.cpp\"]  # STEALTH-HOOK(fingerprint/audio/context-values)",
-  "test": "gtest:StealthAudioOutput.TheOutputDeviceHasTheDeclaredChannels"
+  "line": "SOURCES += [\"TestStealthAudioContextValues.cpp\"]  # STEALTH-HOOK(fingerprint/audio/context-values)",
+  "test": ""
  },
  {
   "file": "dom/media/gtest/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthAudioOutputLatency.cpp\"]  # STEALTH-HOOK(fingerprint/audio/context-values)",
-  "test": "gtest:StealthAudioOutput.AStartedStreamHasTheDeclaredLatency"
+  "line": "SOURCES += [\"TestStealthAudioOutputLatency.cpp\"]  # STEALTH-HOOK(fingerprint/audio/context-values)",
+  "test": ""
  }
 ]

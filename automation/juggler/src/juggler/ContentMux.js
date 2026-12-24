@@ -75,6 +75,7 @@ export const ROUTES = {
   // the main root, until the input steps route them by focus and by gesture
   dispatchKeyEvent: toMain,
   insertText: toMain,
+  focusHere: toMain,
   effectiveZoom: toMain,
   // the document of the top, which the first gesture on a frameLoader waits to be painted (PageHandler._awaitFirstPaint)
   firstPaint: toMain,
@@ -325,6 +326,15 @@ export class ContentMux {
       current = current.parent;
     }
     return current.id;
+  }
+
+  // No frame of the page is in a process of its own.
+  hasOnlyTheMainRoot() {
+    for (const endpoint of this._endpoints.values()) {
+      if (!endpoint.isMain)
+        return false;
+    }
+    return true;
   }
 
   rootOf(frameId) {

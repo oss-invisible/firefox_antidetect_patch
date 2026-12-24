@@ -80,21 +80,6 @@
   "linux_only": false
  },
  {
-  "suite": "StealthCanvasPageSnapshot",
-  "windows_only": false,
-  "linux_only": false
- },
- {
-  "suite": "StealthCanvasProjection",
-  "windows_only": false,
-  "linux_only": false
- },
- {
-  "suite": "StealthCanvasUtils",
-  "windows_only": false,
-  "linux_only": false
- },
- {
   "suite": "StealthChromeOffset",
   "windows_only": false,
   "linux_only": false
@@ -319,6 +304,11 @@
  },
  {
   "suite": "StealthInputEventBirth",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthInterpolatorNoise",
   "windows_only": false,
   "linux_only": false
  },
@@ -548,6 +538,11 @@
  {
   "suite": "StealthTtcFace",
   "windows_only": true,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthTunnelCost",
+  "windows_only": false,
   "linux_only": false
  },
  {

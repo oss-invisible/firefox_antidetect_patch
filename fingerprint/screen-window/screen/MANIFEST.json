@@ -1,5 +1,6 @@
 {
  "modified": [
+  "gfx/thebes/SoftwareVsyncSource.cpp",
   "widget/gtk/ScreenHelperGTK.cpp",
   "widget/moz.build",
   "widget/tests/gtest/moz.build",
@@ -20,6 +21,23 @@
   "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "6b556df7f2035e5908c5b410d38e31c9b328b32ead473fef3e79619436b284b5"
  },
  "inventory": [
+  {
+   "file": "gfx/thebes/SoftwareVsyncSource.cpp",
+   "category": "spoof",
+   "feature": "screen-metrics",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 1,
+   "hookable": "already-hook",
+   "anchor": "SoftwareVsyncSource::ScheduleNextVsync, before PostDelayedTask",
+   "notes": "The software vsync wakes on or after its grid point: the delay is rounded up to the millisecond the message loop takes, not down (F102).",
+   "verifier": {
+    "changed": [],
+    "why": "Written with the hook, 2026-12-24."
+   }
+  },
   {
    "file": "widget/gtk/ScreenHelperGTK.cpp",
    "category": "spoof",

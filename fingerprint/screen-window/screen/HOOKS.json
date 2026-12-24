@@ -1,5 +1,13 @@
 [
  {
+  "file": "gfx/thebes/SoftwareVsyncSource.cpp",
+  "function": "void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  delay = TimeDuration::FromMilliseconds(std::ceil(delay.ToMilliseconds()));  // STEALTH-HOOK(fingerprint/screen-window/screen)",
+  "test": ""
+ },
+ {
   "file": "widget/gtk/ScreenHelperGTK.cpp",
   "function": "",
   "kind": "add",

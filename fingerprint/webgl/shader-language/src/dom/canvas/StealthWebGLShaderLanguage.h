@@ -11,6 +11,7 @@
 #include <string>
 
 #include "GLSLANG/ShaderLang.h"
+#include "GLSLANG/StealthInterpolatorNoiseScope.h"
 #include "mozilla/Maybe.h"
 
 namespace mozilla {
@@ -45,15 +46,21 @@ Maybe<ShShaderOutput> StealthDeclaredShaderOutput();
 // the pref, even on the driver path, so that the warning for an unknown name
 // fires at every construction of the validator. `aForPage` is the field
 // `WebGLContext::mStealthPerPage`, true only while
-// `WebGLShader::StealthSetObjectCodeForPage` builds the validator of the second
+// `WebGLShader::ObjectCodeForPage` builds the validator of the page's
 // translation.
 ShShaderOutput StealthShaderOutputLanguage(gl::GLContext* gl,
                                            bool aForPage);
 
+// fingerprint/webgl/interpolator-noise: the seed the translator gets while
+// `WebGLShader::CompileShader` compiles for the driver, 0 when the shader must
+// be translated as written: no seed declared, noise declared off, engine off, or
+// no dFdx and dFdy in `gl`.
+uint64_t StealthInterpolatorNoiseSeed(const gl::GLContext& gl);
+
 // What the PAGE reads as the translated code of a shader
 // (`WebGLContext::GetCompileResult`): the rendering in the declared language if
-// `aShader` has one, otherwise the driver's (`aDriverObjectCode`).
-// Pure: no side effects, no pref read.
+// `aShader` has one, otherwise the driver's (`aDriverObjectCode`). The first
+// read of a shader makes the page's translation.
 const std::string& StealthPageObjectCode(const WebGLShader& aShader,
                                          const std::string& aDriverObjectCode);
 

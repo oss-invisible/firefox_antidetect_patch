@@ -33,8 +33,7 @@
 //    context (BrowsingContext::DidSet(LanguageOverride)), once, and only if the list changed. That is why the prefs are
 //    written BEFORE the fields: the handler of the event reads the new header, and the new floors.
 //  - zoom.stealth.hw_concurrency, fpp.hw_seed, media.enumeration_ms: read at every use by the engine
-//    (RuntimeService.cpp ClampedHardwareConcurrency, StealthCanvasDeclaration.h StealthCanvasNoiseDeclared,
-//    StealthMediaEnumeration.h).
+//    (RuntimeService.cpp ClampedHardwareConcurrency, the canvas noise of WebGL, StealthMediaEnumeration.h).
 //  - zoom.stealth.storage.disk_capacity_kib: the quota manager computes its limit again when the pref changes
 //    (dom/quota/StealthDiskCapacity.h).
 //  - ui.prefersReducedMotion, ui.prefersReducedTransparency: read by LookAndFeel at every use, with the retail's own

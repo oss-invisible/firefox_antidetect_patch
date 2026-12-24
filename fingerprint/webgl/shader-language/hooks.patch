@@ -24,10 +24,10 @@ index 00fa0ad9e4f2416c990ab376465926563b85a51a..37208292f03d4e035909482e1dfb5d6d
    std::unique_ptr<webgl::ShaderValidator> CreateShaderValidator(
        GLenum shaderType) const;
 diff --git a/dom/canvas/WebGLShader.cpp b/dom/canvas/WebGLShader.cpp
-index 2969307257181915e675a4d1b23a40282b619e48..51e9fe1250e85c41f70283a5d5c683b14e9b82de 100644
+index 3d55a7f06467841e80bbf60254437bd84a0dd137..9e0ee1020d3d6d57962813012a705f2831e89ab3 100644
 --- a/dom/canvas/WebGLShader.cpp
 +++ b/dom/canvas/WebGLShader.cpp
-@@ -106,6 +106,7 @@ void WebGLShader::CompileShader() {
+@@ -108,6 +108,7 @@ void WebGLShader::CompileShader() {
      printf_stderr("\n==== end ====\n");
    }
  
@@ -36,7 +36,7 @@ index 2969307257181915e675a4d1b23a40282b619e48..51e9fe1250e85c41f70283a5d5c683b1
  
    const std::array<const char*, 1> parts = {
 diff --git a/dom/canvas/WebGLShader.h b/dom/canvas/WebGLShader.h
-index 2fbffc4442274b679c8849643341b445b6060d08..0e42e0c42d4bf3e6a217451635017b449dc18b62 100644
+index 2faa9e32bba65cc9d368c34e52e32880a4a3c1a5..ab954730d1d9c3a25494d7dfe14a71097fb19808 100644
 --- a/dom/canvas/WebGLShader.h
 +++ b/dom/canvas/WebGLShader.h
 @@ -42,11 +42,13 @@ class WebGLShader final : public WebGLContextBoundObject {
@@ -57,10 +57,10 @@ index 2fbffc4442274b679c8849643341b445b6060d08..0e42e0c42d4bf3e6a217451635017b44
    std::unique_ptr<const webgl::ShaderValidatorResults>
        mCompileResults;  // Never null.
    bool mCompilationSuccessful = false;
-+  std::string mObjectCodeForPage;  // STEALTH-HOOK(fingerprint/webgl/shader-language)
++  mutable std::string mObjectCodeForPage;  // STEALTH-HOOK(fingerprint/webgl/shader-language)
+   mutable std::string mStealthPageSource;  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)
    std::string mCompilationLog;
  };
- 
 diff --git a/dom/canvas/WebGLShaderValidator.cpp b/dom/canvas/WebGLShaderValidator.cpp
 index dca28d797ca1dd44b0eec5b7747739051e62c5b0..8e06185905ca789dc3ac524ef2ee344c39dff755 100644
 --- a/dom/canvas/WebGLShaderValidator.cpp
@@ -97,10 +97,10 @@ index 1f16b1042ebf1759056be5cecc1aae85faca9546..6a8603a857835daa932ab012791cd9dc
  
  class ShaderValidatorResults final {
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
-index 6635d1ba060ea11a60e04518114cac9a5f569c14..a72e9efd8b1851e1772a8d12b18b9f90eea3e82b 100644
+index c5976d2bc325d5a985331e9e1322271505a4e88f..a4085dc9c1bf5b406135554fe86dffdee10b62e0 100644
 --- a/dom/canvas/moz.build
 +++ b/dom/canvas/moz.build
-@@ -168,6 +168,7 @@ UNIFIED_SOURCES += [
+@@ -165,6 +165,7 @@ UNIFIED_SOURCES += [
      "WebGLVertexArrayGL.cpp",
  ]
  UNIFIED_SOURCES += ["StealthWebGLParams.cpp"]  # STEALTH-HOOK(fingerprint/webgl/parameters)

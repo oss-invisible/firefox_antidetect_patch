@@ -2465,6 +2465,44 @@ TEST(StealthConnectTarget, ThePreconnectBehindTheSocks5ProxyOfTheSessionHasHappy
   }
 }
 
+// The cost of the tunnel (StealthTunnelCost.h) reaches the delay of Happy Eyeballs only for a connection info that has Happy Eyeballs through
+// the SOCKS5 proxy of the session, and only for the time of the scope. Red on the old code: stealth_tunnel_cost_ms did not exist.
+TEST(StealthConnectTarget, TheCostOfTheTunnelIsReadInTheScopeOfARoadThroughTheSocks5ProxyOfTheSessionOnly)
+{
+  StartTheDNSServiceWithItsTRRService();
+  nsCOMPtr<nsIDNSService> dns = do_GetService(NS_DNSSERVICE_CONTRACTID);
+  ASSERT_TRUE(dns);
+  DohServerGuard server(dns, "https://doh.strategy.test/dns-query"_ns);
+  PrefGuard contexts("network.trr.stealth.roads", "6=socks5,name,address,v4"_ns);
+  Kit k;
+
+  nsHttpConnectionInfo* socks = k.ConnInContext(k.Proxy("socks", "cost.gw.test"), "origin.test", 6);
+  nsProxyInfo* proxy = socks->ProxyInfo();
+  StealthTunnelCostRecord(proxy->Host(), proxy->Port(), proxy->Username(), 70);
+  {
+    const StealthTunnelCostScope scope(socks);
+    EXPECT_EQ(stealth_tunnel_cost_ms(), 70u);
+  }
+  EXPECT_EQ(stealth_tunnel_cost_ms(), 0u) << "after the scope";
+  // A connection is recorded from its own connect times, behind a SOCKS5 proxy only.
+  const TimeStamp start = TimeStamp::Now();
+  const TimeStamp end = start + TimeDuration::FromMilliseconds(120);
+  StealthTunnelCostRecordConnect(socks, start, end);
+  EXPECT_EQ(StealthTunnelCostOf(proxy->Host(), proxy->Port(), proxy->Username()), 120u);
+  nsHttpConnectionInfo* web = k.ConnInContext(k.Proxy("http", "web.cost.gw.test"), "origin.test", 6);
+  StealthTunnelCostRecordConnect(web, start, end);
+  EXPECT_EQ(StealthTunnelCostOf(web->ProxyInfo()->Host(), web->ProxyInfo()->Port(), web->ProxyInfo()->Username()), 0u);
+  // The same proxy, host, port and user, on the roads where the delay stays Mozilla's: a context outside the list, the name left to the proxy, and
+  // the direct line.
+  for (nsHttpConnectionInfo* other :
+       {k.ConnInContext(k.Proxy("socks", "cost.gw.test"), "origin.test", 9),
+        k.ConnInContext(k.Proxy("socks", "cost.gw.test", nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST), "origin.test", 6),
+        k.ConnInContext(nullptr, "origin.test", 6)}) {
+    const StealthTunnelCostScope scope(other);
+    EXPECT_EQ(stealth_tunnel_cost_ms(), 0u);
+  }
+}
+
 // The truth table of the one decision, and of the three functions that the hooks of Mozilla's files call with it.
 TEST(StealthConnectTarget, HappyEyeballsThroughAProxyIsOneDecisionTheSocks5ProxyOfTheSession)
 {

@@ -1,0 +1,70 @@
+[
+ {
+  "file": "dom/canvas/WebGLShader.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthWebGLShaderLanguage.h\"  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": ""
+ },
+ {
+  "file": "dom/canvas/WebGLShader.cpp",
+  "function": "void WebGLShader::CompileShader() {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    const sh::StealthInterpolatorNoiseScope stealthNoise(StealthInterpolatorNoiseSeed(*gl));  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "dom/canvas/WebGLShader.h",
+  "function": "class WebGLShader final : public WebGLContextBoundObject {",
+  "kind": "add",
+  "form": "member",
+  "line": "  mutable std::string mStealthPageSource;  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": ""
+ },
+ {
+  "file": "dom/canvas/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "LOCAL_INCLUDES += [\"/third_party/angle/include\"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": ""
+ },
+ {
+  "file": "dom/canvas/gtest/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthInterpolatorNoise.cpp\"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": ""
+ },
+ {
+  "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"compiler/translator/tree_ops/StealthInterpolatorNoise.h\"  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": ""
+ },
+ {
+  "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
+  "function": "bool TCompiler::checkAndSimplifyAST(TIntermBlock *root,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    if (!StealthInterpolatorNoise(this, root, &mExtensionBehavior)) return false;  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "third_party/angle/translator_gn/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "SOURCES += [\"/third_party/angle/src/compiler/translator/tree_ops/StealthInterpolatorNoise.cpp\"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": ""
+ }
+]

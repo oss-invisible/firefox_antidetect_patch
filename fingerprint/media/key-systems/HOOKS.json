@@ -34,10 +34,10 @@
  },
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [\"TestStealthAudioOutputLatency.cpp\"]  # STEALTH-HOOK(fingerp",
+  "function": "SOURCES += [\"TestStealthAudioOutputLatency.cpp\"]  # STEALTH-HOOK(fingerprint/aud",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthPlayReadyNames.cpp\"]  # STEALTH-HOOK(fingerprint/media/key-systems)",
+  "line": "SOURCES += [\"TestStealthPlayReadyNames.cpp\"]  # STEALTH-HOOK(fingerprint/media/key-systems)",
   "test": ""
  }
 ]

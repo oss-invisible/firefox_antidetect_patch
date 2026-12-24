@@ -179,7 +179,7 @@
   "dom/media/platforms/ffmpeg/StealthFfvpxDecodes.h": "17a5f8ebe372e5467863f36f141e40ca29e697d739ead45b03a285ef1a75e2af",
   "media/ffvpx/LICENSE.ffvpx.txt": "615fb20f10e2fcc0a34e296f8e28b84c5755931e149e56426b01a321507757bc",
   "media/ffvpx/README_STEALTH.md": "71935911422e0faa63b939add37edb8301e9b6cb9d03cee1815451681f73a5b7",
-  "media/ffvpx/StealthConfigH264Aac.h": "0f5a66fa809143017995d8c93e01817006136ad0ec7cb2f4b5e6e8d098597650",
+  "media/ffvpx/StealthConfigH264Aac.h": "f6f0fb0052691dd82de8095c4d0146234ee3af948224021734983258d9e3f341",
   "media/ffvpx/config_components.asm": "b7580dafa29ac36e1a84fa610b94d6f4d67690fc121077a6694bbee42c4d9249",
   "media/ffvpx/libavcodec/StealthCodecList.h": "f25cc840e3f4269ba047cc022109f47c919625c6718bcfb6f70f1c708deca62e",
   "media/ffvpx/libavcodec/StealthParserList.h": "70e09b14f1ab1ac21246df944b85b300ddcef08df323f23f627224319fb83543",

@@ -47,12 +47,16 @@
 #undef CONFIG_H264_D3D12VA_HWACCEL
 #define CONFIG_H264_D3D12VA_HWACCEL 0
 // The math override of libavcodec (modules/fdlibm/inexact-math-override) renames cbrtf and log2f to fdlibm_* names that fdlibm
-// does not define: the AAC decoder takes them from fdlibm's double functions, the same bytes on every machine.
+// does not define, and has no line for atan2f (the PS tables of AAC, aacps_tablegen.h, would take the host's): the AAC decoder
+// takes the three from fdlibm's double functions, the same bytes on every machine. math.h first, so its atan2f is not renamed.
 #if defined(STEALTH_FFVPX_FDLIBM_FLOAT) && !defined(STEALTH_FFVPX_FDLIBM_FLOAT_DONE)
 #define STEALTH_FFVPX_FDLIBM_FLOAT_DONE
 #include <fdlibm.h>
 static inline float fdlibm_cbrtf(float x) { return (float)fdlibm_cbrt((double)x); }
 static inline float fdlibm_log2f(float x) { return (float)fdlibm_log2((double)x); }
+#include <math.h>
+static inline float fdlibm_atan2f(float y, float x) { return (float)fdlibm_atan2((double)y, (double)x); }
+#define atan2f fdlibm_atan2f
 #endif
 #ifndef CONFIG_HEVC_SEI
 #define CONFIG_HEVC_SEI 0

@@ -20,14 +20,14 @@ index 989b4ebf9e17cb532b2e6003782a5dc9a6c87045..da6be35a9671bf173e8a4a92220bd972
    return sCubebHandle;
  }
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 2797363f494731a1ce0c1f2a736808feb26e454d..eb4e1baa6a7385ed6185ad9f8252edcdded344b8 100644
+index 156f7a5b161eb1fae0cb2564cfcb1d10b2eb657b..734150344b55ef85c6453b0592dad88a974e60e2 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
 @@ -103,6 +103,7 @@ UNIFIED_SOURCES += [
  ]
- UNIFIED_SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
- UNIFIED_SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
-+UNIFIED_SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
+ SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
++SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
  
  if CONFIG["MOZ_WEBRTC"]:
      LOCAL_INCLUDES += [

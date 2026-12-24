@@ -10,16 +10,16 @@
 #include "mozilla/Preferences.h"
 #include "mozilla/dom/MediaKeySystemAccess.h"
 #include "mozilla/dom/MediaKeySystemAccessManager.h"
+#include "nsString.h"
 
 using mozilla::Preferences;
 using mozilla::dom::MediaKeySystemAccess;
 using mozilla::dom::MediaKeySystemAccessRequest;
 using mozilla::dom::MediaKeySystemConfiguration;
 using mozilla::dom::MediaKeySystemStatus;
-using mozilla::dom::Sequence;
 
 static MediaKeySystemStatus StatusOf(const char16_t* aKeySystem) {
-  Sequence<MediaKeySystemConfiguration> configs;
+  mozilla::dom::Sequence<MediaKeySystemConfiguration> configs;
   MediaKeySystemAccessRequest request(nsDependentString(aKeySystem), configs);
   nsAutoCString message;
   return MediaKeySystemAccess::GetKeySystemStatus(request, message);

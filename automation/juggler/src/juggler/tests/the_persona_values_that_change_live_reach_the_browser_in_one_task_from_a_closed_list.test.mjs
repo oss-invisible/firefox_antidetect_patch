@@ -235,7 +235,7 @@ test('every other zoom.stealth.* pref of the engine, and the other values that s
   assert.equal(live.size, 12, 'the table that decides what is fixed is the real one');
   const fixed = stealth.filter(name => !live.has(name));
   // The ones the decision names, besides the whole yaml: the screen, the scale, the text, the codecs, the GPU.
-  const named = ['zoom.stealth.screen.width', 'zoom.stealth.screen.height', 'zoom.stealth.canvas.substitute_pixels', 'zoom.stealth.canvas.edge_tolerance',
+  const named = ['zoom.stealth.screen.width', 'zoom.stealth.screen.height',
     'zoom.stealth.fonts.manifest', 'zoom.stealth.webgl.extensions', 'zoom.stealth.webgl.float_params'];
   for (const name of named)
     assert.ok(stealth.includes(name), `the yaml declares ${name}`);

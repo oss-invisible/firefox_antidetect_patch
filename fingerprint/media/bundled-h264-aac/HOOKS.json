@@ -4,8 +4,8 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthBundledCodecs.cpp\"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
-  "test": "gtest:StealthBundledCodecs.FfvpxDecodesH264AndAac"
+  "line": "SOURCES += [\"TestStealthBundledCodecs.cpp\"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
+  "test": ""
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",

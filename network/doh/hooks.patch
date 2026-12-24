@@ -472,8 +472,28 @@ index 91cc428d47b2e389e6fb0db437db4c5e3d3152b5..71ed55ff48208316178529c12d7ec3cb
             .SetPrivate(mPrivate)
             .Finalize();
    ci.forget(outCI);
+diff --git a/netwerk/protocol/http/ConnectionEstablisher.cpp b/netwerk/protocol/http/ConnectionEstablisher.cpp
+index e08fb4a1b300eab4c4c840d9d401bd1b76b90fe4..62955bc642d78660a66f03e594942111363fe897 100644
+--- a/netwerk/protocol/http/ConnectionEstablisher.cpp
++++ b/netwerk/protocol/http/ConnectionEstablisher.cpp
+@@ -8,6 +8,7 @@
+ #include "HappyEyeballsConnectionAttempt.h"
+ #include "HttpConnectionUDP.h"
+ #include "HttpLog.h"
++#include "StealthTunnelCost.h"  // STEALTH-HOOK(network/doh)
+ #include "mozilla/Components.h"
+ #include "nsHttpConnectionMgr.h"
+ #include "nsHttpHandler.h"
+@@ -332,6 +333,7 @@ void ConnectionEstablisher::FinishInternal(nsresult aResult) {
+     if (NS_SUCCEEDED(aResult) && connUsable) {
+       if (!mConnectStart.IsNull()) {
+         mResultConn->SetConnectBootstrapTimings(mConnectStart, mTcpConnectEnd);
++        StealthTunnelCostRecordConnect(mConnInfo, mConnectStart, mTcpConnectEnd);  // STEALTH-HOOK(network/doh)
+       }
+       cb(std::move(mResultConn));
+     } else {
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..4c709074febab4a8766d4e5944fbad48d848f600 100644
+index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..7fa4ab5d08a8945d252707bd00858ed1b28b2fff 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 @@ -28,6 +28,7 @@
@@ -506,7 +526,7 @@ index 4d572c6f2a90d42081dc7c2fd171c3e11910e9ac..4c709074febab4a8766d4e5944fbad48
    NullHttpTransaction* nullTrans = transaction->QueryNullTransaction();
    conn->BootstrapTimings(nullTrans ? nullTrans->Timings()
                                     : dnsAndSock->mObservedTimings);
-+  StealthConnectDnsPhase(conn, transaction);  // STEALTH-HOOK(network/doh)
++  StealthConnectDnsPhase(conn, transaction, nullTrans ? nullTrans->Timings() : dnsAndSock->mObservedTimings);  // STEALTH-HOOK(network/doh)
  
    // Some capabilities are needed before a transaction actually gets
    // scheduled (e.g. how to negotiate false start)
@@ -560,7 +580,7 @@ index c386832e56668731e68808bbd7eab3e190d40693..a51ca8721f894c21516284617f70592d
    }
  
 diff --git a/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp b/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp
-index e499817a90e7ffaf9aa98ed184e04e5bf5fb18b4..8680f2fe1fe1268abd4f9ebf00234d84523e038b 100644
+index e499817a90e7ffaf9aa98ed184e04e5bf5fb18b4..1ab49024d09e3b273b0da40eeebb961dac6e9f8a 100644
 --- a/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp
 +++ b/netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp
 @@ -187,7 +187,7 @@ nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(
@@ -572,6 +592,14 @@ index e499817a90e7ffaf9aa98ed184e04e5bf5fb18b4..8680f2fe1fe1268abd4f9ebf00234d84
      ipPref = happy_eyeballs::IpPreference::DualStackPreferV4;
    }
  
+@@ -235,6 +235,7 @@ nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(
+     altSvcArray.AppendElement(std::move(altsvc));
+   }
+ 
++  const StealthTunnelCostScope stealthCost(mConnInfo);  // STEALTH-HOOK(network/doh)
+   return HappyEyeballs::Init(getter_AddRefs(mHappyEyeballs), mHost, originPort,
+                              &altSvcArray, ipPref, httpVersions);
+ }
 diff --git a/netwerk/protocol/http/Http2StreamTunnel.cpp b/netwerk/protocol/http/Http2StreamTunnel.cpp
 index bd08af53b44633bb82c2d766ed50b4ee20276496..a26f5f88db6cc5f50e2d2322f301d9615eaba426 100644
 --- a/netwerk/protocol/http/Http2StreamTunnel.cpp
@@ -703,15 +731,27 @@ index 1abb0ab4fcdeb302ce1314301103e5d90048785b..d6b9b233d4c1b9757750add06fa2cd20
    if (mSecureConnectionStartReported) {
      return;
    }
+diff --git a/netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs b/netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs
+index c02ca3f640944cc00c82caf860890b94b7be6227..dc1d457d0ad29b25964e0026358ba4a89211846f 100644
+--- a/netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs
++++ b/netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs
+@@ -104,6 +104,7 @@ pub unsafe extern "C" fn happy_eyeballs_create(
+         10,
+         static_prefs::pref!("network.http.happy_eyeballs_connection_attempt_delay"),
+     );
++    let connection_attempt_delay_ms = connection_attempt_delay_ms.saturating_add(unsafe { extern "C" { fn stealth_tunnel_cost_ms() -> u32; } stealth_tunnel_cost_ms() });  // STEALTH-HOOK(network/doh)
+     let connection_attempt_delay_multiplier = NonZeroU32::new(static_prefs::pref!(
+         "network.http.happy_eyeballs_connection_attempt_delay_multiplier"
+     ) as u32)
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
-index 1b8068f235e421e97fc316f218efc14e551a07a5..388f2aa1be4b4fd0349432adde39ad31733eb9ca 100644
+index 1b8068f235e421e97fc316f218efc14e551a07a5..84b64083cb691b4034a2cfd3c0e8d2ba69e70097 100644
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
 @@ -190,6 +190,7 @@ UNIFIED_SOURCES += [
      "WebTransportStreamBase.cpp",
      "ZeroRttHandle.cpp",
  ]
-+UNIFIED_SOURCES += ["StealthConnectTarget.cpp", "StealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
++UNIFIED_SOURCES += ["StealthConnectTarget.cpp", "StealthTunnelCost.cpp", "StealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
      UNIFIED_SOURCES += [
