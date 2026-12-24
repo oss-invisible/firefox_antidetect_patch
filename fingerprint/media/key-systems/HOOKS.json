@@ -30,7 +30,8 @@
   "form": "wrap-expression",
   "line": "      !StealthKnowsKeySystem(aRequest->mKeySystem, IsClearkeyKeySystem(aRequest->mKeySystem))) {  // STEALTH-HOOK(fingerprint/media/key-systems)",
   "removed": "      !IsClearkeyKeySystem(aRequest->mKeySystem)) {",
-  "test": "wrapper:tests/test_playready_names_answer_like_windows_e2e.py::test_the_playready_names_answer_like_windows"
+  "test": "wrapper:tests/test_playready_names_answer_like_windows_e2e.py::test_the_playready_names_answer_like_windows",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51522371622"
  },
  {
   "file": "dom/media/gtest/moz.build",

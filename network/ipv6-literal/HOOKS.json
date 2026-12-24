@@ -58,6 +58,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthUdpRefusedActivate(mConnInfo, !!mHttp3Session, mErrorBeforeConnect, trans)) return NS_OK;  // STEALTH-HOOK(network/ipv6-literal)",
-  "test": "gtest:StealthDeclaredNetwork.ARefusedIPv6PeerLeavesNothingOfTheAttempt"
+  "test": "gtest:StealthDeclaredNetwork.ARefusedIPv6PeerLeavesNothingOfTheAttempt",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51431255117"
  }
 ]
