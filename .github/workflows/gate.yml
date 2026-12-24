@@ -2438,11 +2438,33 @@ jobs:
           WHOLE=suite-parts/wrapper.e2e.doh.windows.xml
           PART="$(python engine-ci/platform/ci/src/scripts/ci/suite_parts.py join --dir suite-parts/doh-windows --parts 2 \
             --junit wrapper.e2e.doh.windows.xml --out "$WHOLE")"
+          # The joined junit and the verdict are the suite's result, kept below as every suite's: `result-<suite>-<os>`, what the hook tests judge reads.
+          rm -rf results/result-wrapper.e2e.doh-windows  # a re-run downloads the one of the attempt before: two results of a suite are red
+          mkdir -p results/joined-doh-windows
+          cp "$WHOLE" results/joined-doh-windows/wrapper.e2e.doh.windows.xml
           GEOIP=()
           if grep -q -- '--geoip-pin' "$JUDGE"; then GEOIP=(--geoip "$PART/geoip-evidence.json" --geoip-pin "$GEOIP_PIN"); fi
           python "$JUDGE" judge --required ci/required-suites.json --suite wrapper.e2e.doh --os windows --junit "$WHOLE" \
             --binary "$PART/binary" --seal "$PART/seal.json" --commit "$(git rev-parse HEAD)" "${MAIN[@]}" "${GEOIP[@]}" \
             --out results/joined-doh-windows/wrapper.e2e.doh.windows.json
+      - name: Keep the result of the DoH suite on Windows
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_doh
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: result-wrapper.e2e.doh-windows
+          path: results/joined-doh-windows
+          retention-days: 14
+      - name: Keep the result of the DoH suite on Windows (second attempt)
+        if: always() && steps.upload_doh.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: result-wrapper.e2e.doh-windows
+          path: results/joined-doh-windows
+          retention-days: 14
+          overwrite: true
       - name: The list and the verdicts agree
         shell: bash
         run: |

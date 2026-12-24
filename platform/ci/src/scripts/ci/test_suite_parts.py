@@ -3,12 +3,43 @@
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from suite_parts import join, record, split
+
+GATE = Path(__file__).resolve().parents[2] / ".github" / "workflows" / "gate.yml"
+
+
+def gate_problems(text: str) -> tuple:
+    """A suite that the gate runs in several legs comes out as one result-<suite>-<os> with its junit: the hook tests judge downloads `result-*` and nothing else
+    of a leg. A leg with a suffix keeps a `part-result-*` when no leg of its suite is whole, and wrapper-e2e-complete then uploads the joined one; when one leg
+    keeps the suffix-less `result-*` of a split suite, the verdict is an oracle's join (scripts/ci_<oracle>.py ab-join) over all the parts.
+    -> (the (suite, os) judged from a joined result, the problems)."""
+    legs = {}
+    for row in re.findall(r"^ +- \{ (suite: wrapper\.e2e\.[^}]*)\}", text, re.M):
+        suite, system = re.match(r"suite: ([\w.]+),", row).group(1), re.search(r" os: (\w+)", row).group(1)
+        legs.setdefault((suite, system), []).append(row)
+    job = text[text.index("\n  wrapper-e2e-complete:\n"):]
+    job = job[:re.search(r"\n  [\w-]+:\n", job[3:]).start() + 3]
+    joined, problems = [], []
+    for (suite, system), rows in sorted(legs.items()):
+        suffixed = [r for r in rows if "suffix:" in r]
+        if not suffixed or all("controls: only" in r for r in suffixed):
+            continue
+        if len(suffixed) < len(rows):
+            if "scripts/ci_%s.py ab-join" % suite.rsplit(".", 1)[1] not in job:
+                problems.append("%s on %s: split, and no join of an oracle judges its parts" % (suite, system))
+            continue
+        joined.append((suite, system))
+        kept = [s for s in job.split("\n      - name: ") if "upload-artifact@" in s and "name: result-%s-%s\n" % (suite, system) in s]
+        path = re.search(r"\n          path: (\S+)", kept[0]) if kept else None
+        if not path or "if: always()" not in kept[0] or "%s/%s.%s.xml" % (path.group(1), suite, system) not in job or "rm -rf results/result-%s-%s " % (suite, system) not in job:
+            problems.append("%s on %s: every leg is a part, and no result-%s-%s with its junit comes out of wrapper-e2e-complete, the one of an earlier attempt removed first" % (suite, system, suite, system))
+    return joined, problems
 
 
 def cases() -> list:
@@ -47,6 +78,9 @@ def cases() -> list:
                                   ("a part with another database is red", {"database": "z"}, False), ("a test that two parts ran is red", {"test": "t1"}, False)):
         with tempfile.TemporaryDirectory() as tmp:
             out.append((title, bool(lab(Path(tmp), changes)) != green))
+    joined, problems = gate_problems(GATE.read_bytes().decode("utf-8").replace("\r\n", "\n"))
+    out.append(("the gate's suites whose every leg is a part are read from its matrix", ("wrapper.e2e.doh", "windows") in joined))
+    out.append(("every split suite of the gate comes out as its result-<suite>-<os>, or an oracle's join judges it: %s" % "; ".join(problems), not problems))
     return out
 
 

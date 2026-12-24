@@ -8,7 +8,7 @@
   "test_gate_windows_temp": 27,
   "test_gate_legs": 181,
   "test_git_network": 12,
-  "test_suite_parts": 10,
+  "test_suite_parts": 12,
   "test_every_download_of_the_gate_has_a_limit_and_a_second_try": 9,
   "test_every_upload_is_tried_a_second_time": 35,
   "test_xpcshell_run": 206,
