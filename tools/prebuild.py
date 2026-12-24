@@ -776,7 +776,7 @@ class CppScan:
         if not b:
             return []
         s = self.clean[self.stmt_start(b[0]):b[0]]
-        m = re.search(r"((?:~?\w+\s*(?:<[^<>]*>)?\s*::\s*)+)~?\w+\s*\(", s)
+        m = re.search(r"((?:~?\w+\s*(?:<[^<>]*>\s*)?::\s*)+)~?\w+\s*\(", s)
         return [x for x in re.findall(r"\w+", m.group(1))] if m else []
 
 
