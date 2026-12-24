@@ -9,14 +9,17 @@
 #include "js/Realm.h"
 #include "js/RealmOptions.h"
 #include "mozilla/Assertions.h"
+#include "mozilla/ClearOnShutdown.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/Maybe.h"
 #include "mozilla/Services.h"
 #include "mozilla/Span.h"
+#include "mozilla/StaticPtr.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/Document.h"
 #include "mozilla/dom/Event.h"
 #include "mozilla/dom/DocumentInlines.h"
+#include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/WindowContext.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "mozilla/intl/TimeZone.h"
@@ -30,6 +33,7 @@
 #include "nsPIDOMWindowInlines.h"
 #include "nsString.h"
 #include "nsTArray.h"
+#include "nsTHashMap.h"
 #include "nsUnicharUtils.h"
 #include "nsXULAppAPI.h"
 #include "xpcpublic.h"
@@ -53,11 +57,45 @@ static void ResolveDeclaredTimezone(BrowsingContext* aTop, nsAString& aZone) {
   intl::OrContainerTimezone(aTop->OriginAttributesRef().mUserContextId, aZone);
 }
 
+// What the last change in this process declared, by userContextId. A popup
+// that was closed keeps the fields it had when it was discarded, and a script
+// that kept its document still reads it (document.lastModified): a discarded
+// top answers with these instead. Empty until something changes, and then the
+// fields of the discarded context are still right.
+using DeclaredByContainer = nsTHashMap<nsUint32HashKey, nsString>;
+static StaticAutoPtr<DeclaredByContainer> sKeptZones;
+static StaticAutoPtr<DeclaredByContainer> sKeptLanguages;
+
+static void NoteKeptValue(StaticAutoPtr<DeclaredByContainer>& aMap,
+                          uint32_t aUserContextId, const nsAString& aValue) {
+  if (!aMap) {
+    aMap = new DeclaredByContainer();
+    ClearOnShutdown(&aMap);
+  }
+  aMap->InsertOrUpdate(aUserContextId, nsString(aValue));
+}
+
+static bool ReadKeptValue(const StaticAutoPtr<DeclaredByContainer>& aMap,
+                          BrowsingContext* aTop, nsAString& aValue) {
+  if (!aMap || !aTop->IsDiscarded()) {
+    return false;
+  }
+  auto entry = aMap->Lookup(aTop->OriginAttributesRef().mUserContextId);
+  if (!entry) {
+    return false;
+  }
+  aValue = entry.Data();
+  return true;
+}
+
 void GetDeclaredTimezone(BrowsingContext* aContext, nsAString& aZone) {
   MOZ_ASSERT(NS_IsMainThread());
   aZone.Truncate();
   if (aContext) {
-    ResolveDeclaredTimezone(aContext->Top(), aZone);
+    BrowsingContext* top = aContext->Top();
+    if (!ReadKeptValue(sKeptZones, top, aZone)) {
+      ResolveDeclaredTimezone(top, aZone);
+    }
     return;
   }
   intl::OrSessionTimezone(aZone);
@@ -67,7 +105,13 @@ void GetDeclaredLanguage(BrowsingContext* aContext, nsACString& aLanguage) {
   MOZ_ASSERT(NS_IsMainThread());
   aLanguage.Truncate();
   if (aContext) {
-    aLanguage = aContext->Top()->GetLanguageOverride();
+    BrowsingContext* top = aContext->Top();
+    nsAutoString kept;
+    if (ReadKeptValue(sKeptLanguages, top, kept)) {
+      CopyUTF16toUTF8(kept, aLanguage);
+    } else {
+      aLanguage = top->GetLanguageOverride();
+    }
   }
   intl::OrSessionLanguage(aLanguage);
 }
@@ -432,8 +476,53 @@ static void NotifyDeclaredValue(BrowsingContext* aTop, const char* aTopic,
   }
 }
 
+// The windows of this process that a script can still read although Mozilla's
+// walk of the tree in DidSet does not reach them: the realm of a removed or
+// navigated frame, and of a closed popup. Retail Firefox changes the zone of
+// every realm of the process at once, these included (the host's zone is one).
+// A kept window of the tree of `aTop` follows `aTop`; one whose own top is
+// discarded follows a change in its container.
+static void CollectKeptWindows(
+    BrowsingContext* aTop, nsTArray<RefPtr<nsGlobalWindowInner>>& aWindows) {
+  auto* table = nsGlobalWindowInner::GetWindowsTable();
+  if (!table) {
+    return;
+  }
+  const uint32_t container = aTop->OriginAttributesRef().mUserContextId;
+  for (nsGlobalWindowInner* window : table->Values()) {
+    BrowsingContext* context = window->GetBrowsingContext();
+    if (!context || !context->IsContent()) {
+      continue;
+    }
+    BrowsingContext* top = context->Top();
+    if (top != aTop &&
+        !(top->IsDiscarded() &&
+          top->OriginAttributesRef().mUserContextId == container)) {
+      continue;
+    }
+    WindowContext* current = context->GetCurrentWindowContext();
+    if (!context->IsDiscarded() && current &&
+        current->GetInnerWindow() == window) {
+      continue;  // Mozilla's walk has just done it.
+    }
+    aWindows.AppendElement(window);
+  }
+}
+
 void StealthAnnounceDeclaredTimezone(BrowsingContext* aTop,
                                      const nsString& aResolved) {
+  NoteKeptValue(sKeptZones, aTop->OriginAttributesRef().mUserContextId,
+                aResolved);
+  nsTArray<RefPtr<nsGlobalWindowInner>> kept;
+  CollectKeptWindows(aTop, kept);
+  for (const RefPtr<nsGlobalWindowInner>& window : kept) {
+    if (JSObject* global = window->GetGlobalJSObject()) {
+      JS::SetRealmTimezoneOverride(
+          JS::GetObjectRealmOrNull(global),
+          aResolved.IsEmpty() ? nullptr
+                              : NS_ConvertUTF16toUTF8(aResolved).get());
+    }
+  }
   NotifyDeclaredValue(aTop, "stealth-declared-timezone", aResolved);
 }
 
@@ -442,6 +531,23 @@ void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
   // The default Intl locale of a realm is the primary tag of the list: the
   // one function of the window's realm (SetRealmDeclaredLocale) and of the
   // sandbox at birth (xpc::CreateSandboxObject) reads it.
+  NoteKeptValue(sKeptLanguages, aTop->OriginAttributesRef().mUserContextId,
+                NS_ConvertUTF8toUTF16(aResolved));
+  nsTArray<RefPtr<nsGlobalWindowInner>> kept;
+  CollectKeptWindows(aTop, kept);
+  for (const RefPtr<nsGlobalWindowInner>& window : kept) {
+    if (JSObject* global = window->GetGlobalJSObject()) {
+      JS::Realm* realm = JS::GetObjectRealmOrNull(global);
+      if (aResolved.IsEmpty()) {
+        JS::SetRealmLocaleOverride(realm, nullptr);
+      } else {
+        SetRealmDeclaredLocale(realm, aResolved);
+      }
+    }
+    if (Navigator* navigator = window->Navigator()) {
+      navigator->ClearLanguageCache();
+    }
+  }
   NS_ConvertUTF8toUTF16 tag(intl::StealthPrimaryLanguageTag(aResolved));
   NotifyDeclaredValue(aTop, "stealth-declared-language", tag);
 }

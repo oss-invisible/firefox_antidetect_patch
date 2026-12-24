@@ -16,7 +16,7 @@
   "intl/locale/tests/gtest/TestStealthSystemLocales.cpp": "100644"
  },
  "sha256": {
-  "dom/base/StealthSessionDeclaration.cpp": "49dbe3abf377a27709680cc4082d739f50f2075f4f9ad9ea03b2048dc85c1490",
+  "dom/base/StealthSessionDeclaration.cpp": "e22dbb9944082acb5bffbb9dc2e4f66301bd53806a9ff76dcfad74b4d575e68a",
   "dom/base/StealthSessionDeclaration.h": "e84c7b2c9bf42a4d33feb97052c251fe1a7dc1eef914ff719038dd03eee7728d",
   "dom/base/test/gtest/TestStealthDocumentLanguage.cpp": "5dca715e6b943758f19263fe8b960fcc48f3b7851a0338c4c6e7457b0b993e44",
   "intl/locale/StealthSessionPrefs.cpp": "1c289df2c14080f2e2c4e59151e28cb047a4249c841929b845e2ca0b7b40aa23",
