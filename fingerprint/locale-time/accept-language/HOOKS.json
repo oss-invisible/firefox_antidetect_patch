@@ -18,7 +18,6 @@
   "form": "wrap-expression",
   "line": "      StealthAcceptLanguageOfALoad(!!browsingContext, mLoadInfo, languageOverride));  // STEALTH-HOOK(fingerprint/locale-time/accept-language)",
   "removed": "      languageOverride);",
-  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51101018774"
+  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt"
  }
 ]
