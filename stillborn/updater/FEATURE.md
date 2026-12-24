@@ -21,7 +21,7 @@ without installing").
 - `toolkit/mozapps/update/StealthUpdate.sys.mjs` refuses what follows the
   answer:
   - `StealthNoneOffered(updates)` wraps Mozilla's parse inside the `try` of `CheckerService.#updateCheck`:
-    `updates = StealthNoneOffered(this.#parseUpdates(request));`. It takes what the parse produced and returns a new empty array
+    `updates = StealthUpdate.StealthNoneOffered(this.#parseUpdates(request));`. It takes what the parse produced and returns a new empty array
     whatever the answer offered (every consumer then takes Mozilla's own no-update path: no prompt, no badge, no download). The
     parse is Mozilla's call, with its argument; a parse error skips the wrap as it skips the assignment and goes to Mozilla's
     `catch` as always; the request has already gone out unchanged.
@@ -48,11 +48,11 @@ package without the updater binary, without the retail's MAR channel in
 
 ## Hooks in Mozilla files
 
-- `toolkit/mozapps/update/UpdateService.sys.mjs`: the two imports, `import * as StealthUpdate ...` and
-  `import { StealthNoneOffered } ...`, in a block of ours after Mozilla's imports (registration, one line each);
+- `toolkit/mozapps/update/UpdateService.sys.mjs`: `import * as StealthUpdate ...` in a block of ours after Mozilla's imports
+  (registration, one line);
   `if (StealthUpdate.refusesDownload()) return Ci.nsIApplicationUpdateService.DOWNLOAD_FAILURE_GENERIC;` in `#downloadUpdate`,
   right after Mozilla's `if (!update) throw` (one line);
-  `updates = StealthNoneOffered(this.#parseUpdates(request));` in the `try` of `#updateCheck`, Mozilla's line
+  `updates = StealthUpdate.StealthNoneOffered(this.#parseUpdates(request));` in the `try` of `#updateCheck`, Mozilla's line
   `updates = this.#parseUpdates(request);` with its call wrapped (wrap-expression).
 - `toolkit/mozapps/update/BackgroundUpdate.sys.mjs`: the import, in a block of ours after Mozilla's imports (registration);
   `if (StealthUpdate.refusesHostTask()) return null;` as the first statement of `_registerBackgroundUpdateTask` (guard).

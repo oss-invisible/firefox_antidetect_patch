@@ -6,6 +6,7 @@
   "form": "declared-value",
   "line": "                               bool aUseLowPriorityIO = false);  // STEALTH-HOOK(platform/startup-cache)",
   "removed": "                               bool aUseLowPriorityIO = true);",
-  "test": ""
+  "test": "node:juggler/tests/startup_cache_write_keeps_its_priority.test.mjs",
+  "why": "il valore nasce nella dichiarazione: i chiamanti senza argomento lo prendono da li'"
  }
 ]
