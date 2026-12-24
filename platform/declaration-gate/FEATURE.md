@@ -54,7 +54,6 @@ forced through the pref.
 - `gfx/thebes/StealthDeclarationGate.cpp`
 - `gfx/thebes/StealthDeclarationGate.h`
 - `gfx/thebes/StealthDeclarationGate.mozbuild`
-- `gfx/thebes/StealthDeclaredPopup.h`
 - `gfx/thebes/StealthEngineActive.h`
 - `gfx/thebes/gtest/StealthTestDeclarations.h`
 - `gfx/thebes/gtest/TestStealthCoreOwnedDisplay.cpp`

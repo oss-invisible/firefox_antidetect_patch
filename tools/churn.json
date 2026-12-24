@@ -4377,7 +4377,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/occlusion|widget/gtk/nsWindow.cpp|void nsWindow::DispatchPanGesture(PanGestureInput& aPanInput) {|7490cd4d533f",
+   "key": "H|fingerprint/screen-window/occlusion|widget/gtk/nsWindow.cpp|void nsWindow::DispatchPanGesture(PanGestureInput& aPanInput) {|1d597d1f1fb4",
    "folder": "fingerprint/screen-window/occlusion",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 2,
@@ -4455,32 +4455,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/popup-position|docshell/base/CanonicalBrowsingContext.h||3af8dca3c95a",
-   "folder": "fingerprint/screen-window/popup-position",
-   "file": "docshell/base/CanonicalBrowsingContext.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/screen-window/popup-position|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|025768fb64f4",
-   "folder": "fingerprint/screen-window/popup-position",
-   "file": "docshell/base/CanonicalBrowsingContext.h",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "158"
-   ]
-  },
-  {
-   "key": "H|fingerprint/screen-window/popup-position|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|2d6c5d2c0d7b",
-   "folder": "fingerprint/screen-window/popup-position",
-   "file": "docshell/base/CanonicalBrowsingContext.h",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/screen-window/popup-position|dom/events/test/gtest/moz.build|UNIFIED_SOURCES += [|42d3f72bb554",
    "folder": "fingerprint/screen-window/popup-position",
    "file": "dom/events/test/gtest/moz.build",
@@ -4529,9 +4503,9 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|widget/gtk/ScreenHelperGTK.cpp||e2b52cb1678e",
+   "key": "H|fingerprint/screen-window/screen|widget/ScreenManager.cpp||a631a99b079b",
    "folder": "fingerprint/screen-window/screen",
-   "file": "widget/gtk/ScreenHelperGTK.cpp",
+   "file": "widget/ScreenManager.cpp",
    "hunk": 1,
    "churn": 1,
    "which": [
@@ -4539,9 +4513,9 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/screen|widget/gtk/ScreenHelperGTK.cpp|void ScreenGetterGtk::AddScreen(RefPtr<Screen> aScreen) {|16bacd47d09a",
+   "key": "H|fingerprint/screen-window/screen|widget/ScreenManager.cpp|void ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&& aScreens) {|bf6229b3b290",
    "folder": "fingerprint/screen-window/screen",
-   "file": "widget/gtk/ScreenHelperGTK.cpp",
+   "file": "widget/ScreenManager.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
@@ -4559,24 +4533,6 @@
    "folder": "fingerprint/screen-window/screen",
    "file": "widget/tests/gtest/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/screen-window/screen|widget/windows/ScreenHelperWin.cpp||e2b52cb1678e",
-   "folder": "fingerprint/screen-window/screen",
-   "file": "widget/windows/ScreenHelperWin.cpp",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|fingerprint/screen-window/screen|widget/windows/ScreenHelperWin.cpp|void ScreenHelperWin::RefreshScreens() {|1042bda0b3a4",
-   "folder": "fingerprint/screen-window/screen",
-   "file": "widget/windows/ScreenHelperWin.cpp",
-   "hunk": 2,
    "churn": 0,
    "which": []
   },
