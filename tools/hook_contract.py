@@ -492,6 +492,8 @@ OUR_MEMBER_NAME = re.compile(r"^(?:[ms]?Stealth\w*|stealth(?:_|(?=[A-Z]))\w*)$")
 MOZILLA_MEMBER_NAME = re.compile(r"^(?:m|s)[A-Z]")
 ACCESSOR_OURS = re.compile(r"^(?:(?:static|inline|virtual|constexpr)\s+)*[\w:<>,]+(?:\s*[*&]+\s*|\s+)(?:[A-Za-z_]\w*::)*" + OURS + r"\w*\s*\(\s*\)\s*(?:const\s*)?"
                            r"\{\s*return\s+[A-Za-z_]\w*(?:(?:->|\.|::)[A-Za-z_]\w*)*\s*;\s*\}$")
+# Rust: a tuple or struct pattern given exactly one call of ours: `let` and the pattern are no call. Any other `let (` line reads as before.
+RUST_DESTRUCTURE = re.compile(r"^let\s+(?:\([^=;]*\)|(?:[A-Za-z_]\w*::)*[A-Z]\w*\s*\{[^=;]*\})\s*=(?!=)\s*(?P<call>.+?)\s*;$")
 RUST_FIELD = re.compile(r"^(stealth_\w+)\s*:\s*\S.*,$")
 PARAMETER_ATTRIBUTES = {"NeedsSubjectPrincipal", "NeedsCallerType"}     # G62: the WebIDL extended attributes that make the binding add a parameter
 OWN_DECL = re.compile(r"^(?:[\w:<>,\[\]]+[\s*&]+)+(?:[A-Za-z_]\w*::)*(?:nr_stealth_|Stealth|stealth_)\w*\s*\([^;{}]*\)\s*(?:const\s*)?;$")
@@ -562,6 +564,9 @@ def marker_split(line: str):
 
 
 def calls(code: str) -> list:
+    bound = RUST_DESTRUCTURE.match(code)
+    if bound and _whole_call(bound.group("call")):
+        code = bound.group("call")
     return [c for c in CALL.findall(code) if c.rsplit("::", 1)[-1] not in KEYWORDS and c not in KEYWORDS]
 
 
@@ -1094,7 +1099,8 @@ def line_form(ft: str, base: str, code: str, removed: str, kind: str, placement:
     guard = GUARD_PY.match(code) if ft == "py" else (GUARD_C.match(code) or (ft in JS_TYPES and GUARD_JS.match(code)))
     if guard and calls(code):
         return ("guard" if placement == "function_top" else "anchor"), code
-    if NOTICE.match(code) and not re.match(r"^(return|else|do|goto|delete|throw|co_return)\b", code):
+    bound = ft == "rs" and RUST_DESTRUCTURE.match(code)        # the pattern takes the answer of one call: a notice
+    if (bound and _whole_call(bound.group("call"))) or (NOTICE.match(code) and not re.match(r"^(return|else|do|goto|delete|throw|co_return)\b", code)):
         return ("notice" if placement == "function_top" else "anchor"), code
     if member_of_ours(ft, code, fields):
         m = DATA_MEMBER.match(code)
