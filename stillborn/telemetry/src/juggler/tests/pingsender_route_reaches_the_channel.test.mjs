@@ -150,6 +150,7 @@ test('a ping to a host the proxy governs carries the answer to its 407', async (
   const w = world({ env: ENV_WITH_PROXY });
   await w.runTask('https://incoming.telemetry.mozilla.org/submit/x');
   assert.equal(w.requests.length, 1);
+  assert.ok(w.requests[0].callbacksAtSend, 'the request is sent with no callbacks: nothing would answer the proxy 407');
   // JSON round trip: the task's objects come from another realm.
   assert.deepEqual(JSON.parse(JSON.stringify(w.requests[0].callbacksAtSend)), { answers407For: PROXY });
   assert.equal(w.requests[0].headers['User-Agent'], 'pingsender/2.0');

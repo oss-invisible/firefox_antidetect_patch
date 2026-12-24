@@ -17,7 +17,7 @@
  "sha256": {
   "juggler/tests/a_pingsender_whose_proxy_info_cannot_be_built_sends_nothing.test.mjs": "d75651c3f63877be1cd3015bdd0e460f5a94f3f539a335f5489bc896b67322b5",
   "juggler/tests/pingsender_route_lives_in_our_file.test.mjs": "b48d58604d9e3aa6b244d79162c41040710c642761d249876081ff8ff177447b",
-  "juggler/tests/pingsender_route_reaches_the_channel.test.mjs": "7b937eeed68d7f94ddde998d1717e25db4d8250b38b7656691132ce42f6493cf",
+  "juggler/tests/pingsender_route_reaches_the_channel.test.mjs": "a017a830a9f31cf8d853ecef5841dba5f6b48fc26d41db03ef26346a5cd11e28",
   "juggler/tests/the_pingsender_filter_gives_the_doh_channel_the_proxy_authorization.test.mjs": "a7695c8ea2b35c0a5a45ca12efcec0e343bd74618050dbb81929d24e82b1fb66",
   "juggler/tests/the_proxy_info_of_a_channel_follows_the_channel.test.mjs": "eb3b109a20bc9768b8e22af1c1d4ef9a7591e059552e8386a86afb791b18143f",
   "toolkit/components/telemetry/app/StealthPingsender.sys.mjs": "c0ce7b36ee8cd7f5744aa00385c77b69afedd4dcb680904914d682c498c8ab56",
