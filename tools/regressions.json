@@ -2281,5 +2281,16 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "tree:scripts/ci/test_xpcshell_run.py::xpcshell: layout ours, two features: the manifest of ours and its head and support files are read from another feature",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a manifest of ours in another feature was not found: the test loaded the head files of Mozilla's xpcshell.toml (gate 51558327726)",
+  "fix": "oss-invisible/firefox_antidetect_patch@eac1282978deac596dbcb247e11f27d4760d0f07",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
  }
 ]
