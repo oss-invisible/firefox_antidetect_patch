@@ -1,4 +1,4 @@
 {
  "relation": "product",
- "on": "pref:zoom.stealth.storage.quota_mb"
+ "on": "pref:zoom.stealth.storage.disk_capacity_kib"
 }
