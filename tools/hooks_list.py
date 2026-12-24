@@ -659,7 +659,7 @@ def node_test_runs_code(path: Path, seen: set | None = None) -> bool:
     if path in seen or not path.is_file():
         return False
     seen.add(path)
-    text = path.read_text(encoding="utf-8", errors="replace")
+    text = NODE_COMMENT_RE.sub("", path.read_text(encoding="utf-8", errors="replace"))
     if NODE_RUNS_CODE_RE.search(text):
         return True
     for name in NODE_IMPORT_RE.findall(text):
@@ -727,7 +727,8 @@ PYTHON_FILE_RE = re.compile(r"(?<![\w.<%{/-])((?:[\w.-]+/)*[\w-]+\.py)(?!\w)")
 MOZILLA_DIRS = frozenset("accessible browser build caps chrome devtools docshell dom editor extensions gfx hal image intl ipc js layout media "
                          "memory modules mozglue netwerk parser python security services storage taskcluster testing third_party toolkit "
                          "uriloader view widget xpcom".split())
-NODE_RUNS_CODE_RE = re.compile(r"\bvm\.\w|new (?:Async)?Function\b|\beval\(|loadSubScript|await import\(|compileFunction")
+NODE_RUNS_CODE_RE = re.compile(r"\bvm\.\w|new (?:Async)?Function\b|\beval\(|loadSubScript|await import\((?!\s*['\"]node:)|compileFunction")
+NODE_COMMENT_RE = re.compile(r"(?m)^\s*(?://.*$|/\*(?s:.*?)\*/)")
 NODE_READS_RE = re.compile(r"\breadFile(?:Sync)?\b|\bIOUtils\.")
 NODE_IMPORT_RE = re.compile(r"(?:\bfrom\s+|\brequire\(\s*)['\"](\.[^'\"]+)['\"]")
 ROWS_FILE = "ci/required-suites.json"
@@ -778,6 +779,8 @@ def python_files(root: Path) -> list:
         for number, line in enumerate(feature.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
             for m in PYTHON_FILE_RE.finditer(FEATURE_REF_RE.sub(" ", line)):
                 path = m.group(1).removeprefix("./")
+                if path.startswith("invisible_core/"):          # the core's: no checkout here holds it
+                    continue
                 if path.partition("/")[0] not in MOZILLA_DIRS or "/" not in path:
                     named.append(("%s/FEATURE.md:%d" % (folder, number), path))
     return named
@@ -927,7 +930,7 @@ def wrapper_ref_problems(root: Path, wrapper: Path) -> tuple:
                 continue
             holders = [path for path, text in files.items() if re.search(r"\bdef\s+%s\b" % name, text)]
             if not holders:
-                found.append(fail(where, "its Test line names `%s`, and neither the wrapper nor the series has a test or a file of that name" % name,
+                found.append(fail(where, "it names `%s`, and neither the wrapper nor the series has a test or a file of that name" % name,
                                   "write the name the test has now, as wrapper:<path>::<test>, or take the name out (docs/STRUCTURE.md, test references)", D_HOOK04))
             elif not any(rounds.runs(path, name) for path in holders):
                 found.append(_not_run(where, name))

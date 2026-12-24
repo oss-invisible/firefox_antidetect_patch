@@ -7,7 +7,7 @@ The "on" key of its FOLDER.json is one of these, or a list of them:
     "juggler:<Domain.method>"   a command of the Juggler protocol of the series
 
 A pref of ours whose default switches nothing on (empty, -1, 0, false) is a switch: a
-folder that reads one names a pref or a command: it cannot call itself only "always". What text cannot prove is that the core sets the pref: the core is another repository.
+folder that reads one names one of them or a command: it cannot call itself only "always". What text cannot prove is that the core sets the pref: the core is another repository.
 """
 import json
 import re
@@ -83,7 +83,7 @@ def problems(root: Path, folders: list) -> list:
                 out.append(fail(where, "it says the command %s switches it on and the Juggler protocol of the series has no such method" % name,
                                 "name a method of juggler/protocol/Protocol.js", RULE))
         read = sorted(p for p in off if reads(text, p))
-        if read and all(v == "always" for v in values):
-            out.append(fail(where, "the folder reads %s, off by default, and says only \"always\"" % ", ".join(read[:3]),
+        if read and not any(v.startswith("juggler:") or v[len("pref:"):] in read for v in values):
+            out.append(fail(where, "the folder reads %s, off by default, and names neither it nor a command" % ", ".join(read[:3]),
                             'add the pref or the command that switches its behaviour on to "on"', RULE))
     return out

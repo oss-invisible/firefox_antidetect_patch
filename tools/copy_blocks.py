@@ -2,7 +2,7 @@
 
 tools/copies.py reads what a comment SAYS; a copy whose comment says nothing passes it. This reads the code: every run of WINDOW
 significant lines of a file of ours (tests and vendored code left out) that stands, in the same order, in a file of Mozilla's the folder
-hooks or names, is red unless a row of tools/mirror-ledger.json pins it (our file, that Mozilla file, and the matched lines inside
+hooks or names, is red unless a row of tools/mirror-ledger.json pins it (our file, that Mozilla file, and the first matched line inside
 the pinned region) or a row of tools/copy-idioms.json says why it is no copy. tools/mirrors.py then keeps the pinned region honest.
 
 The idiom list is short, keyed by the hash of the block's lines, and only goes down: a row that matches no block is red, and a row

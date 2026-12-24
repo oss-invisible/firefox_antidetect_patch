@@ -34,4 +34,6 @@ def test_a_folder_that_reads_a_switch_cannot_say_only_always(tmp_path):
     found = series(tmp_path, {"relation": "product", "on": "always"}, code)
     assert len(found) == 1 and "zoom.stealth.x, off by default" in found[0]
     assert series(tmp_path, {"relation": "product", "on": "pref:zoom.stealth.x"}, code) == []
+    both = code + "int G() { return StaticPrefs::zoom_stealth_y(); }\n"
+    assert len(series(tmp_path, {"relation": "product", "on": ["always", "pref:zoom.stealth.y"]}, both)) == 1   # a pref on by default covers no switch
     assert series(tmp_path, {"relation": "product", "on": "always"}) == []
