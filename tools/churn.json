@@ -5075,7 +5075,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgpu/adapter-declaration|dom/webgpu/Adapter.cpp|Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,|032b3b34147d",
+   "key": "H|fingerprint/webgpu/adapter-declaration|dom/webgpu/Adapter.cpp|Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,|0c91251df02b",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "dom/webgpu/Adapter.cpp",
    "hunk": 4,
@@ -5083,7 +5083,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgpu/adapter-declaration|dom/webgpu/Adapter.cpp|already_AddRefed<dom::Promise> Adapter::RequestDevice(|78a94ef55c81",
+   "key": "H|fingerprint/webgpu/adapter-declaration|dom/webgpu/Adapter.cpp|Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,|33b494c168c8",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "dom/webgpu/Adapter.cpp",
    "hunk": 5,
@@ -5161,7 +5161,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|use windows::Win32::{Foundation, Graphics::Direct3D12};|db84e2afa957",
+   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|use windows::Win32::{Foundation, Graphics::Direct3D12};|f4b3524593af",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "gfx/wgpu_bindings/src/server.rs",
    "hunk": 1,
@@ -5188,6 +5188,30 @@
    "churn": 1,
    "which": [
     "157"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|unsafe fn process_message(|56cbece170ee",
+   "folder": "fingerprint/webgpu/adapter-declaration",
+   "file": "gfx/wgpu_bindings/src/server.rs",
+   "hunk": 4,
+   "churn": 3,
+   "which": [
+    "155",
+    "157",
+    "159"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|unsafe fn process_message(|22bfa3b4eded",
+   "folder": "fingerprint/webgpu/adapter-declaration",
+   "file": "gfx/wgpu_bindings/src/server.rs",
+   "hunk": 5,
+   "churn": 3,
+   "which": [
+    "155",
+    "157",
+    "159"
    ]
   },
   {

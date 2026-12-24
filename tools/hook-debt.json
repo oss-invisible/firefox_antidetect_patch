@@ -1652,20 +1652,6 @@
   "text": "const auto outputLanguage = StealthShaderOutputLanguage(gl, mStealthPerPage); // STEALTH-HOOK(fingerprint/webgl/shader-l"
  },
  {
-  "key": "C22|fingerprint/webgpu/adapter-declaration|dom/webgpu/Adapter.cpp|Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,|69493e3686b8",
-  "rule": "C22",
-  "folder": "fingerprint/webgpu/adapter-declaration",
-  "file": "dom/webgpu/Adapter.cpp",
-  "text": "StealthWebGPUDeclareAdapter(this, aParent, aInfo->id, mFeatures, *mLimits->mFfi, StealthAdaptLimitKey<ToJsKey>); // STEA"
- },
- {
-  "key": "C22|fingerprint/webgpu/adapter-declaration|dom/webgpu/Adapter.cpp|already_AddRefed<dom::Promise> Adapter::RequestDevice(|7e99b49c501f",
-  "rule": "C22",
-  "folder": "fingerprint/webgpu/adapter-declaration",
-  "file": "dom/webgpu/Adapter.cpp",
-  "text": "StealthWebGPUClampToReal(ffiDesc, *mInfoInner, StealthAdaptLimitKey<ToJsKey>); // STEALTH-HOOK(fingerprint/webgpu/adapte"
- },
- {
   "key": "C22|fingerprint/webgpu/adapter-declaration|dom/webgpu/Adapter.cpp|bool AdapterInfo::IsFallbackAdapter() const {|032c80dbda00",
   "rule": "C22",
   "folder": "fingerprint/webgpu/adapter-declaration",

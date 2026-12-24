@@ -219,7 +219,7 @@
  "gfx/thebes/moz.build|fingerprint/fonts/synthetic-bold": 1,
  "gfx/thebes/moz.build|platform/declaration-gate": 1,
  "gfx/wgpu_bindings/src/lib.rs|fingerprint/webgpu/external-texture-vulkan": 1,
- "gfx/wgpu_bindings/src/server.rs|fingerprint/webgpu/adapter-declaration": 4,
+ "gfx/wgpu_bindings/src/server.rs|fingerprint/webgpu/adapter-declaration": 5,
  "gfx/wr/webrender/src/render_backend.rs|platform/webrender-memory": 6,
  "hal/windows/WindowsScreenConfiguration.cpp|fingerprint/screen-window/orientation": 3,
  "intl/locale/OSPreferences.cpp|fingerprint/locale-time/language": 1,
