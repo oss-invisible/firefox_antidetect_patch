@@ -40,6 +40,18 @@ On X with no window manager GTK cannot maximize either: `StealthGtkWindow::Steal
 
 A new browser window reads the window store as that of a maximized main window: `AppWindow::GetPersistentValue` answers sizemode, size and position through `StealthPersistedValue` (`xpfe/appshell/StealthAppWindowState.h`). The write of the store stays Mozilla's.
 
+On GTK the declared frame is not expressed as `mClientArea` inset by `mClientMargin` (the bounds keep a zero margin
+and the client getters stay hooked), for four reasons:
+- Nobody draws the frame: content is painted at the X window's origin and event coordinates are relative to it
+  (`GetRefPoint`). An inset client area moves `WidgetToScreenOffset` away from what is drawn, so clicks and popups land off
+  by (border, top).
+- `NativeMoveResize` deflates the request by a non-zero `mClientMargin`, and `ComputeX11` would then inset the X window
+  again: the client area shrinks twice.
+- Before the window is mapped `RecomputeBounds` returns early and `mClientMargin` is only assigned there, so the client
+  getters are needed anyway.
+- The offsets a page reads come from `StealthDeclaredWindowDimensions`, not from the widget's `GetClientOffset`: nothing is
+  gained there by moving them into the widget.
+
 ## Windows fullscreen
 
 On Windows a fullscreen window was put back on the HOST's monitor after
