@@ -160,3 +160,12 @@ Anchor (a call right after a Mozilla statement, listed with its reason in HOOKS.
 - `widget/windows/nsWindow.cpp`, case WM_GETMINMAXINFO: after the four ptMinTrackSize/ptMaxTrackSize assignments, the last statement of the block.
 
 Fractional host chrome offset: it is a host dependence and it dies at birth. The chrome offset of the remote layer is rounded where it is born (nsSubDocumentFrame), and what the parent sends for the child is declared, so any transform and any host chrome offset give retail's value.
+
+## Shape
+
+chosen: hooks=82 files=28 removed=19 conflicts=1; the parent actors call the map on their BrowsingContext with no module between: hooks=71 files=27 removed=19 conflicts=1; a real window always at the declared origin, with no map: hooks=55 files=19 removed=13 conflicts=1; why a call on a receiver is no hook form, so the eight call lines of the direct shape are each a rewritten line that needs a declared exception, and a real window is not always at the declared origin, so the map is needed where it is not.
+
+The module toolkit/modules/StealthScreenMap.sys.mjs is the free function a hook line can call: one import in each of the eight actors and one EXTRA_JS_MODULES line in toolkit/modules/moz.build.
+With no map, the eight actors, BrowsingContext.webidl, CanonicalBrowsingContext.h, the tooltip in AppWindow::SetXULBrowserWindow and the drag image rect of nsBaseDragSession::DrawDrag keep Mozilla's lines. Under Wayland a client cannot position its toplevel (nsWindow::Move, widget/gtk), and a window manager may place it elsewhere, so the menus, bubbles and tooltip the parent opens would appear away from their element.
+The two drag points and the matrix sent to an out-of-process child carry the chrome offset and stay in both shapes.
+The Headless and nsIWidget hooks stay: nsWindow of Windows calls InfallibleMakeFullScreen, and the core can launch the browser headless, where HeadlessWidget holds the minimum size of a popup.
