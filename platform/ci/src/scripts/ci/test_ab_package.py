@@ -163,6 +163,52 @@ def test_a_file_missing_is_red():
     assert report["verdict"] == "red" and [r["path"] for r in report["missing"]] == ["defaults/pref/channel-prefs.js"]
 
 
+def test_a_file_missing_is_explained_only_by_a_deleted_source_of_ours():
+    ja = dict(JA_FILES, **{"modules/StealthOld.sys.mjs": b"old\n", "modules/juggler/Gone.jsm": b"gone\n"})
+    deleted = ["browser/components/StealthOld.sys.mjs", "juggler/content/Gone.jsm"]
+    report = compare(package(ja=ja), package(), removed_sources=deleted)
+    assert report["verdict"] == "green", report["red"]
+    assert {r["path"]: r["explained"] for r in report["missing"]} == {"omni.ja!modules/StealthOld.sys.mjs": [deleted[0]],
+                                                                      "omni.ja!modules/juggler/Gone.jsm": [deleted[1]]}
+    report = compare(package(ja=ja), package(), sources=deleted, removed_sources=deleted[:1])   # changed is not deleted: the other one stays red
+    assert report["red"] == {"missing": 1}, report["red"]
+    report = compare(package(**{"fonts/a.ttf": b"f"}), package(), removed_sources=["browser/fonts/a.ttf"])   # fonts keep their own rule
+    assert report["red"] == {"missing": 1}, report["red"]
+
+
+def test_components_manifest_is_explained_line_by_line():
+    manifests = {"browser/components/StealthOld.manifest": {"added": ["ours"], "removed": []}}
+    for new, red in ((b"a\nours\n", False), (b"a\nours\nothers\n", True), (b"a\nours\nours\n", True), (b"ours\n", True)):
+        report = compare(package(ja=dict(JA_FILES, **{"components/components.manifest": b"a\n"})),
+                         package(ja=dict(JA_FILES, **{"components/components.manifest": new})), manifests=manifests)
+        assert (report["verdict"] == "red") == red, (new, report["red"])
+
+
+def test_explain_names_the_deleted_sources_and_the_lines_of_a_changed_manifest():
+    with tempfile.TemporaryDirectory() as repo:
+        _git(repo, "init", "-q")
+
+        def write(rel, text):
+            path = Path(repo, rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
+
+        write("a/b/src/dom/Gone.sys.mjs", "gone\n")
+        write("a/b/src/dom/Moved.sys.mjs", "moved\n")
+        write("a/b/src/dom/x.manifest", "kept\nold\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", "one")
+        old = _git(repo, "rev-parse", "HEAD")
+        _git(repo, "rm", "-q", "a/b/src/dom/Gone.sys.mjs", "a/b/src/dom/Moved.sys.mjs")
+        write("c/d/src/dom/Moved.sys.mjs", "moved\n")
+        write("a/b/src/dom/x.manifest", "kept\nnew\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", "two")
+        result = ab_package.explain(repo, old, _git(repo, "rev-parse", "HEAD"))
+        assert result["removed_sources"] == ["dom/Gone.sys.mjs"], result
+        assert result["manifests"] == {"dom/x.manifest": {"added": ["new"], "removed": ["old"]}}, result
+
+
 def test_a_changed_binary_is_reported_and_green():
     report = compare(package(), package(**{"libxul.so": ELF + b"xul2", "firefox": ELF + b"v2"}))
     assert report["verdict"] == "green" and sorted(r["path"] for r in report["changed_binary"]) == ["firefox", "libxul.so"]
