@@ -1064,7 +1064,7 @@
   "fix": "oss-invisible/firefox_antidetect_patch@6170404b5e3201942649173e0c610fd0269ce574",
   "pr": "oss-invisible/firefox_antidetect_patch#138",
   "added": "2026-12-19",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/50496513041",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51547633250",
   "red_kind": "test-on-base",
   "replaced": {
    "old": "gtest:StealthConnectTarget.ASpeculativeConnectionHeldBesideATransactionIsDroppedWhileTheTransactionIsResumedOnARoadThatSendsTheName",

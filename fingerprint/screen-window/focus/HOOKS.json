@@ -13,10 +13,10 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthFocusAtShow(this, aState, mAlwaysOnTop, mPiPType, mIsAlert, StealthGtkWindow::StealthNoWindowManager(this));  // STEALTH-HOOK(fingerprint/screen-window/focus)",
-  "test": "wrapper:tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py::test_a_new_page_of_the_context_takes_the_focus_and_the_close_gives_it_back",
+  "test": "wrapper:tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py::test_ours_after_a_close",
   "anchor": "RefreshWindowClass()",
   "why": "the last statement of nsWindow::Show: the focus is given when the window has been mapped by NativeShow(aState); a guard at the top would run before the window exists on screen",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/00000000002"
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51557135973"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",

@@ -14,7 +14,7 @@
   "form": "rewire",
   "line": "  delay = StealthWholeMillisecondDelay(delay);  // STEALTH-HOOK(fingerprint/screen-window/screen)",
   "test": "gtest:StealthSoftwareVsync.NoVsyncComesSoonerThanThePeriod",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/00000000001"
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51547633250"
  },
  {
   "file": "widget/ScreenManager.cpp",
@@ -31,7 +31,7 @@
   "form": "rewire",
   "line": "  aScreens = StealthDeclaredScreens(std::move(aScreens));  // STEALTH-HOOK(fingerprint/screen-window/screen)",
   "test": "gtest:StealthDeclaredScreen.ThePrimaryScreenIsTheDeclaredScreen",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/00000000001"
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51547633250"
  },
  {
   "file": "widget/moz.build",
