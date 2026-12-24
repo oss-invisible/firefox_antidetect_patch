@@ -22,6 +22,10 @@ COMMAND = "engine.py hook-locals"
 JOB = "rebuilds"
 VERDICT = "gate"
 CALLED = "./.github/workflows/checks.yml"
+# Every check of its job runs after a red one (scripts/ci/test_workflow_steps_bind.py): the step's `if` asks only for the tree it reads.
+GUARD = "${{ !cancelled() && steps.materialize.outcome == 'success' }}"
+# The step whose outcome GUARD reads: skipped or passed, hook-locals is skipped and the job stays green.
+GIVER = "materialize"
 
 
 def load(name):
@@ -60,8 +64,11 @@ def problems(checks, series):
     if "if" in job or job.get("continue-on-error"):
         out.append("the job %s can be skipped or passed (an `if`, a `continue-on-error`)" % JOB)
     for step in hook_locals_steps(job):
-        if "if" in step or step.get("continue-on-error"):
+        if step.get("if") != GUARD or step.get("continue-on-error"):
             out.append("the step of the job %s that runs `%s` can be skipped or passed (an `if`, a `continue-on-error`)" % (JOB, COMMAND))
+    givers = [s for s in job.get("steps") or [] if s.get("id") == GIVER]
+    if len(givers) != 1 or "if" in givers[0] or givers[0].get("continue-on-error"):
+        out.append("the step `%s` of the job %s is not one step that always runs and fails the job" % (GIVER, JOB))
     rounds = series.get("jobs") or {}
     if VERDICT not in rounds:
         return out + ["series.yml has no job %s, the verdict of the round" % VERDICT]
@@ -117,6 +124,17 @@ def test_a_step_or_a_job_that_can_be_passed_or_skipped_is_refused(where, key, va
     target[key] = value
     found = problems(checks, load("series.yml"))
     assert len(found) == 1 and "can be skipped or passed" in found[0], found
+
+
+@pytest.mark.parametrize("change", [lambda steps, step: steps.remove(step), lambda steps, step: steps.append(dict(step)),
+                                    lambda steps, step: step.__setitem__("if", False), lambda steps, step: step.__setitem__("continue-on-error", True)],
+                         ids=["out", "twice", "skipped", "passed"])
+def test_the_step_that_gives_the_tree_taken_out_doubled_skipped_or_passed_is_refused(change):
+    checks = load("checks.yml")
+    steps = checks["jobs"][JOB]["steps"]
+    change(steps, next(s for s in steps if s.get("id") == GIVER))
+    found = problems(checks, load("series.yml"))
+    assert len(found) == 1 and "the step `materialize`" in found[0], found
 
 
 def test_a_call_of_checks_yml_that_can_be_skipped_is_refused():
