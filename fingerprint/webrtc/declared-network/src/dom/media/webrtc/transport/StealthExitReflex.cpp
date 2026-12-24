@@ -137,7 +137,7 @@ extern "C" int nr_stealth_exit_addrs_guard(nr_ice_ctx* aCtx, nr_local_addr* aAdd
   nr_transport_addr exitAddress;
   bool haveAddress = false;
   if (wantIPv6) {
-    haveAddress = mozilla::IPv6AddressOfTheExit(userContextId, &exitAddress);
+    haveAddress = mozilla::IPv6AddressOfTheExit(userContextId, &exitAddress) && false;  // red-on-old
   } else {
     r_log(NR_LOG_STUN, LOG_DEBUG, "Stealth: the context of this connection has no IPv6: no IPv6 host address");
   }
