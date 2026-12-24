@@ -591,6 +591,49 @@ def test_restored_check_5_only_names_of_ours_never_a_name_the_tag_has():
     assert not pb.OURS_NAME.match("nsPresContext") and not pb.OURS_NAME.match("mStealthFlag")
 
 
+def _restored_names(extra_head):
+    tag_f = "class F {\n  int mA;\n};\n"
+    base_f = "class F {\n  int mA;\n  int jugglerEventId;\n  int nsIStealthThing;\n};\n"
+    return sorted({f.what.split("`")[1] for f in pb.check_restored(restored_project(tag_f, extra_head, base_f))})
+
+
+def test_restored_check_5_an_idl_of_ours_defines_an_interface_or_an_attribute():
+    use = {"uri/Own.cpp": "int G(nsIStealthThing* t) { return t->jugglerEventId; }\n"}
+    assert _restored_names(use) == ["jugglerEventId", "nsIStealthThing"]
+    idl = "[scriptable, uuid(0)]\ninterface nsIStealthThing : nsISupports {\n  readonly attribute unsigned long jugglerEventId;\n};\n"
+    assert _restored_names({**use, "uri/Own.idl": idl}) == []
+    # a forward declaration defines nothing
+    assert _restored_names({**use, "uri/Own.idl": "interface nsIStealthThing;\n"}) == ["jugglerEventId", "nsIStealthThing"]
+
+
+def test_restored_check_5_a_key_of_our_message_given_a_number_defines_the_name_for_scripts():
+    read = {"juggler/Page.js": "if (event.jugglerEventId) wait(event.jugglerEventId);\n"}
+    assert _restored_names({**read, "juggler/Frame.js": "emit({ type: event.type, jugglerEventId: 0 });\n"}) == []
+
+
+def test_restored_check_5_a_script_that_only_reads_the_field_of_a_dom_event_stays_red():
+    for js in ("if (event.jugglerEventId) wait(event.jugglerEventId);\n",
+               "const { jugglerEventId } = event;\n",
+               "const { type, jugglerEventId: id } = event;\n",
+               "const { a = 1, jugglerEventId: id } = event;\n",
+               "const { p: { x }, jugglerEventId: id } = event;\n",
+               "h(({ jugglerEventId: id }) => id);\n",
+               "function f({ jugglerEventId: id }) { return id; }\n",
+               "({ jugglerEventId: id } = event);\n",
+               "emit({ jugglerEventId: event.jugglerEventId });\n",
+               "const [jugglerEventId] = event.fields;\n",
+               "const x = a ? jugglerEventId : 0;\n"):
+        assert _restored_names({"juggler/Page.js": js}) == ["jugglerEventId"], js
+    # a test that fakes the field does not make the product have it
+    assert _restored_names({"juggler/Page.js": "wait(event.jugglerEventId);\n",
+                            "juggler/tests/page.test.mjs": "h({ type: 'x', jugglerEventId: 4 });\n"}) == ["jugglerEventId"]
+
+
+def test_restored_check_5_a_script_key_never_defines_a_name_for_cpp():
+    assert _restored_names({"dom/Own.cpp": "int G(F* f) { return f->jugglerEventId; }\n",
+                            "juggler/Frame.js": "emit({ jugglerEventId: 0 });\n"}) == ["jugglerEventId"]
+
+
 def test_restored_check_5_a_name_only_inside_a_js_regular_expression_is_not_a_use():
     base_f = "class F {\n  int mA;\n  int StealthConnectTiming;\n};\n"
     f_h = "class F {\n  int mA;\n};\n"

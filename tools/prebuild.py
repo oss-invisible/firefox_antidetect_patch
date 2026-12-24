@@ -85,6 +85,7 @@ C_EXT = {"cpp", "cc", "cxx", "c", "h", "hpp", "mm", "m"}
 C_SOURCE_EXT = {"cpp", "cc", "cxx", "c", "mm"}
 JS_EXT = {"js", "mjs", "jsm", "jsx"}
 RS_EXT = {"rs"}
+IDL_EXT = {"idl", "webidl"}
 HEADER_EXT = {"h", "hpp"}
 KEYWORDS = {"return", "else", "new", "delete", "case", "throw", "co_return", "co_yield", "co_await", "goto",
             "sizeof", "and", "or", "not", "typeof", "do", "if", "while", "for", "switch", "using", "typedef"}
@@ -1646,10 +1647,21 @@ def check_restored(proj: Project) -> list:
     for n in proj.tag.contains_names(maybe):
         del uses[n]
     own = set(proj.own)
+    idls = [blank_for(q, t) for q in list(proj.own) + list(proj.mozilla)
+            if q not in restored and ext_of(q) in IDL_EXT and (t := proj.read(q))]
+    # A script of ours that is not a test can also bring a name to life: a test only fakes what the product is meant to have.
+    scripts = [t for q, t in texts.items() if q in own and ext_of(q) in JS_EXT and not {"test", "tests"} & set(q.split("/")[:-1])]
     for n, files in sorted(uses.items()):
         pat = re.compile(r"\b(?:class|struct|enum|union|namespace|using|typedef)\s+(?:\w+\s+)*%(n)s\b|#\s*define\s+%(n)s\b|"
                          r"(?:^|[\s*&>~:])%(n)s\s*\([^;{}]*\)\s*(?:const\s*)?(?:noexcept\s*)?(?:override\s*)?[;{]|"
                          r"[\w>*&]\s+%(n)s\s*(?:=[^=]|;|\[|\{)|\b(?:function|const|let|var|fn)\s+%(n)s\b" % {"n": re.escape(n)}, re.M)
+        idl = re.compile(r"\b(?:interface|dictionary|enum|callback|namespace)\s+(?:(?:interface|mixin)\s+)?%(n)s\b(?=\s*[:{=])|"
+                         r"\battribute\s+[^;()]*?\b%(n)s\s*;" % {"n": re.escape(n)})
+        # A field of our own messages: an object key given a number, which only a literal that builds an object can do (a destructuring
+        # cannot bind to a number, and `{name: x.name}` only passes on what somebody else wrote). It gives a name to scripts, never to C++.
+        made = re.compile(r"[{,]\s*%(n)s\s*:\s*-?\d" % {"n": re.escape(n)})
+        if any(idl.search(t) for t in idls) or all(ext_of(q) in JS_EXT for q in files) and any(made.search(t) for t in scripts):
+            continue
         if any(pat.search(texts[q]) for q in files):
             continue                      # a file of the head defines it (a file of ours, or a line of ours in a Mozilla file: a
                                           # member or a local a hook declares; the tag has no such name): the old hunk's declaration
