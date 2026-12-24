@@ -24,3 +24,11 @@ No declared machine has a touch screen, so none rotates and none is in tablet mo
 ## Known limit
 
 A seed that declared a touch screen would need the two states declared with it; none does.
+
+## Shape
+
+chosen: hooks=9 files=4 removed=1 conflicts=0; lock refused by the allow-lock pref in the DOM: hooks=5 files=2 removed=0 conflicts=0; why the pref answers at once, before the fullscreen wait, so a page that calls lock() outside fullscreen reads a different rejection from a Windows Firefox.
+
+The other shape sets dom.screenorientation.allow-lock to false and drops the hooks in ScreenOrientation.cpp and WindowsScreenConfiguration.cpp, keeping those of WindowsUIUtils.cpp.
+In ScreenOrientation::LockInternal the pref rejects with NotSupportedError right after the permission check; a Windows build goes on, waits for fullscreen when the permission asks for it and only then reaches hal LockScreenOrientation.
+The guard at the head of that hal function keeps the DOM flow of Windows and only answers as a desktop without rotation does.

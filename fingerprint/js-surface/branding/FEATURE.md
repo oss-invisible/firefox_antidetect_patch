@@ -74,3 +74,10 @@ Two Mozilla lines are rewritten (the expression wrap and the signature); no othe
 - `security/sandbox/linux/broker/StealthLinuxSandboxBranding.h`, `security/sandbox/win/src/sandboxbroker/StealthSandboxBranding.h`
 - `netwerk/protocol/res/gtest/{TestStealthBranding.cpp,moz.build}`, `security/sandbox/linux/gtest/TestStealthBrandingPolicy.cpp`
 - `chrome/test/unit/test_stealth_branding_chrome_registry.js`, `chrome/test/unit/xpcshell-stealth.toml`
+
+## Shape
+
+chosen: hooks=17 files=10 removed=2 conflicts=0; match the branding directory by its suffix in the chrome registry: hooks=13 files=8 removed=2 conflicts=0; why the redirect would stop without a conflict at the port if Mozilla moved the directory.
+
+The other shape would call a registration of ours from ManifestContent (chrome/nsChromeRegistryChrome.cpp) and RegisterPackage (chrome/nsChromeRegistryContent.cpp) for a package whose directory ends in /chrome/browser/content/branding/.
+That path comes from the line `% content branding` of browser/branding/*/content/jar.mn and the packaging layout, which no hunk of ours would hold.

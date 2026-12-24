@@ -25,3 +25,9 @@ The piece has one switch, its line in `SERIES`: the folder is built on Linux x86
 
 Remove the folder and its lines in `SERIES` and `tools/layout.py`, then
 run `export` and `verify` (`identical`) on a source without the piece.
+
+## Shape
+
+chosen: hooks=10 files=8 removed=1 conflicts=0; system libavcodec off by pref: hooks=8 files=7 removed=1 conflicts=0; why the pref also takes HEVC away on Linux, where only the system libavcodec decodes it and the declaration says it plays.
+
+The other shape ships the same ffvpx copies and drops the two lines in `dom/media/platforms/ffmpeg/FFmpegDecoderModule.h`, setting `media.ffmpeg.enabled` to false instead. `PDMFactory::CreatePDMs` then never starts the system FFmpeg module, the only one that decodes HEVC on Linux, so a page that was told `video/hevc` is supported gets a video that does not play. The codecs themselves cannot be added from outside: ffvpx takes its decoders and parsers from the static lists and `moz.build` files under `media/ffvpx`.

@@ -105,13 +105,6 @@
   "text": "mozilla::StealthTargetWantsXrays(cx, targetCompartmentPrivate->wantXrays); // STEALTH-HOOK(automation/hybrid-xrays)"
  },
  {
-  "key": "C22|automation/hybrid-xrays|js/xpconnect/wrappers/WrapperFactory.cpp|static void DEBUG_CheckUnwrapSafety(HandleObject obj,|519f04fd7d67",
-  "rule": "C22",
-  "folder": "automation/hybrid-xrays",
-  "file": "js/xpconnect/wrappers/WrapperFactory.cpp",
-  "text": "!mozilla::StealthRealmWantsXrays(target, targetCompartmentPrivate->wantXrays) && // STEALTH-HOOK(automation/hybrid-xrays"
- },
- {
   "key": "C22|automation/ignore-https-errors|security/manager/ssl/nsCertOverrideService.cpp|static bool IsDebugger() {|925d7625d567",
   "rule": "C22",
   "folder": "automation/ignore-https-errors",

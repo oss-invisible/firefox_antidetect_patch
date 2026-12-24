@@ -15,3 +15,11 @@ On the display the core started itself (`zoom.stealth.display.core_owned`, decla
 ## Our own files
 
 - `widget/gtk/StealthHostPointerGtk.h`
+
+## Shape
+
+chosen: hooks=4 files=1 removed=0 conflicts=0; one guard in the shared input dispatch of the widget: hooks=2 files=1 removed=0 conflicts=0; why that dispatch also carries the mouse events the automation sends, which would be dropped with the host's.
+
+The other shape is a single guard in `nsIWidget::DispatchInputEvent` (`widget/nsIWidget.cpp`) instead of one at the head of the enter, leave and motion handlers of `widget/gtk/nsWindow.cpp`.
+`nsContentUtils::SendMouseEvent` (`dom/base/nsContentUtils.cpp`) sends synthesized mouse events through the same function, and the guard cannot tell the X server's pointer from them there.
+It would also run after `OnMotionNotifyEvent` has already acted on the host pointer (window drag, resize edge cursor) and after `OnEnterNotifyEvent` has dispatched missed button releases.

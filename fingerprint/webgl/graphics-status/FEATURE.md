@@ -49,3 +49,10 @@ returns before that reading.
 - `gfx/thebes/StealthGfxFeatureStatus.h`
 - `gfx/thebes/gtest/TestStealthGfxFeatureStatus.cpp`
 - `widget/gtk/StealthHostGLProbe.cpp`
+
+## Shape
+
+chosen: hooks=8 files=3 removed=0 conflicts=0; the core writes the gfx.blacklist preferences Mozilla already reads: hooks=6 files=3 removed=0 conflicts=0; why the engine would not refuse a missing or malformed declaration.
+
+The other shape would write gfx.blacklist.<name> and .failureid for every live feature, read by GetPrefValueForFeature (widget/GfxInfoBase.cpp), and drop the guards of GetFeatureStatus and GetFeatureSuggestedDriverVersion.
+A preference that is absent or unreadable makes GetFeatureStatus go on to the data of the host.

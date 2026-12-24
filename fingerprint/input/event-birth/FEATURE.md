@@ -57,3 +57,10 @@ web-exposed KeyboardEventInit. The logic lives in `dom/base/StealthInputEventBir
 ## Our own files
 
 - `dom/base/StealthInputEventBirth.{h,cpp}`, `dom/base/test/gtest/TestStealthInputEventBirth.cpp`. The node test above is in automation/juggler.
+
+## Shape
+
+chosen: hooks=15 files=7 removed=1 conflicts=0; keep the key latency in a component of ours: hooks=14 files=5 removed=1 conflicts=0; why the state would belong to the thread and not to the object that makes the key.
+
+The other shape would take the latency through an XPCOM observer with thread-local state instead of the method and member of TextInputProcessor (dom/base/TextInputProcessor.h and its idl).
+Each TextInputProcessor keeps its own latency and page id and reads them when it builds the key.
