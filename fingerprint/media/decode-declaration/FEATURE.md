@@ -29,7 +29,7 @@ Each is one line with the marker on the line.
 - `dom/media/webrtc/jsapi/DefaultCodecPreferences.cpp`: the include; guards `if (bool declared; StealthDeclaredSoftwareH264(&declared)) return declared;` as the first statement of `SoftwareH264EnabledStatic` (before the `#ifdef` and the GMP check) and of `SendingH264PacketizationModeZeroSupportedStatic`.
 - `dom/media/webrtc/libwebrtcglue/WebrtcVideoCodecFactory.cpp`: the include; guard `if (auto declared = StealthDeclaredWebrtcEncodeSupport(aConfig)) return declared;` first statement of `WebrtcVideoEncoderFactory::SupportsCodec`, before the creation strategy is looked at.
 - `dom/media/moz.build`: `EXPORTS += ["StealthMediaDeclaration.h"]` and `UNIFIED_SOURCES += ["StealthMediaDeclaration.cpp"]`, each after the closing `]` of its list.
-- `dom/media/gtest/moz.build`: `UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]` after the closing `]` (the line next to it, for `TestStealthAudioNoise.cpp`, is fingerprint/audio/noise's).
+- `dom/media/gtest/moz.build`: `UNIFIED_SOURCES += ["TestStealthMediaDeclaration.cpp"]` after the closing `]`.
 
 ## Our own files
 
