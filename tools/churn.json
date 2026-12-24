@@ -8192,6 +8192,16 @@
    "which": []
   },
   {
+   "key": "H|platform/breach-list|toolkit/components/passwordmgr/BreachAlertsData.sys.mjs|export class BreachAlertsData {|1c7274c5ea8f",
+   "folder": "platform/breach-list",
+   "file": "toolkit/components/passwordmgr/BreachAlertsData.sys.mjs",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
    "key": "H|platform/build-tools|python/mozbuild/mozbuild/backend/recursivemake.py|from ..util import FileAvoidWrite, ensureParentDir, pairwise|e6fe0385e2dc",
    "folder": "platform/build-tools",
    "file": "python/mozbuild/mozbuild/backend/recursivemake.py",
