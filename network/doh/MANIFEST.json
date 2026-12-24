@@ -132,7 +132,7 @@
   "juggler/tests/doh_tunnel_is_not_shared_between_credentials.test.mjs": "6fa743ac1060d9788cb32c1df2a0865850a0173deed3d774514737335fe44fba",
   "juggler/tests/happy_eyeballs_through_the_session_proxy_is_one_decision.test.mjs": "4ec2326d5e3da024ad0a0ba879c2a861ab65ead10ec6bf78ae56aa683999bbef",
   "juggler/tests/http_proxy_credentials_are_sent_preemptively_for_doh.test.mjs": "4c5dfb77c62c5b4fdd5c7763728c74671549c24caa38acb6f69e819aa8f0b89e",
-  "juggler/tests/no_channel_leaves_before_the_network_observer_exists.test.mjs": "da85ae0d76eeddf9a01d9af2720dc084edf6011447f83056efa930be287c9413",
+  "juggler/tests/no_channel_leaves_before_the_network_observer_exists.test.mjs": "bc81b53ccd96ca5073be8010db3f8255546888cc614cdba1cf920711d6527978",
   "juggler/tests/no_channel_leaves_before_the_session_proxy_is_decided.test.mjs": "507b1e17c70e245b8b3419d81736b75952f2d7764a19e2bfabb596eac7a095f3",
   "juggler/tests/no_lookup_asks_for_the_system_resolver.test.mjs": "33c393ed324633b9a8b8ffca75e94fe60ee570f775f2dde5c2485a5b65209fcc",
   "juggler/tests/no_ping_leaves_before_the_session_proxy_is_decided.test.mjs": "f453c07eb1d0ba6eaf190aa83f1cfc6964116af8cbf554cea4116952559e296f",

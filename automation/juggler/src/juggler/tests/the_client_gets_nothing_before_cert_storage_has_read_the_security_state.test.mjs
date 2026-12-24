@@ -75,6 +75,7 @@ async function browserAtFinalUi({ whenLoaded, moduleThrows = false }) {
     Services: {
       obs: { addObserver() {}, removeObserver() {} },
       scriptloader: { loadSubScript() {} },
+      ppmm: { loadProcessScript() {} },
       appShell: { hasHiddenWindow: false },
       prefs: {
         prefHasUserValue: () => false,

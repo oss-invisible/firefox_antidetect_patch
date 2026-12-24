@@ -54,6 +54,10 @@ function registerFrameActors() {
       safeForUntrustedWebProcess: true,
     },
   });
+  // The modules of the actor are loaded when a content process is born. Loaded at its first document they were compiled and run between a page's responseEnd and
+  // its DOMContentLoaded, and the first load of every new site was longer than on retail by 10 to 20 ms. Delayed (the second argument): the processes born later get it too.
+  Services.ppmm.loadProcessScript("data:,if (Services.appinfo.processType === Services.appinfo.PROCESS_TYPE_CONTENT) "
+      + "ChromeUtils.importESModule('resource://gre/modules/juggler/JugglerFrameChild.sys.mjs');", true);
 }
 
 let browserStartupFinishedCallback;

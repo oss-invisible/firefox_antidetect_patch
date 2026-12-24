@@ -101,6 +101,7 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
       notifyObservers() {},
     },
     scriptloader: { loadSubScript() {} },
+      ppmm: { loadProcessScript() {} },
     appShell: { hasHiddenWindow: false },
     prefs: {
       prefHasUserValue: () => false,
