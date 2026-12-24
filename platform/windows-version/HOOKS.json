@@ -15,7 +15,7 @@
   "form": "wrap-expression",
   "line": "        if (StealthWithFontFace5(mFontFace5, !mVariationSettings.IsEmpty())) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "        if (!mVariationSettings.IsEmpty()) {",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "gfx/thebes/gfxPlatform.cpp",
@@ -24,7 +24,7 @@
   "form": "wrap-call",
   "line": "      StealthIsWin10AnniversaryUpdateOrLater() &&  // STEALTH-HOOK(platform/windows-version)",
   "removed": "      IsWin10AnniversaryUpdateOrLater() &&",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "gfx/thebes/gfxPlatform.cpp",
@@ -33,7 +33,7 @@
   "form": "wrap-call",
   "line": "      && StealthIsWin10CreatorsUpdateOrLater()  // STEALTH-HOOK(platform/windows-version)",
   "removed": "      && IsWin10CreatorsUpdateOrLater()",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "mfbt/WindowsVersion.h",
@@ -58,7 +58,7 @@
   "form": "wrap-call",
   "line": "  if (StealthIsWin10AnniversaryUpdateOrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "  if (IsWin10AnniversaryUpdateOrLater()) {",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -75,7 +75,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"../../../../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "security/sandbox/chromium/base/win/windows_version.cc",
@@ -83,7 +83,7 @@
   "kind": "add",
   "form": "excepted",
   "line": "    version_info.dwBuildNumber = StealthHostKernelBuildFor(version_info.dwBuildNumber);  // STEALTH-HOOK(platform/windows-version)",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind",
+  "test": "static:build/stealth_check_version_reads.py",
   "exception": "the library keeps its own copy of the version and picks its calls from it: the member of a local struct takes the host's build from a call of ours on itself; no form takes a member on the left",
   "reason_kind": "expression",
   "pm": "approvato"
@@ -95,7 +95,7 @@
   "form": "wrap-call",
   "line": "    if (StealthIsWin10CreatorsUpdateOrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "    if (IsWin10CreatorsUpdateOrLater()) {",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
@@ -104,7 +104,7 @@
   "form": "wrap-call",
   "line": "    if (StealthIsWin10AnniversaryUpdateOrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "    if (IsWin10AnniversaryUpdateOrLater()) {",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
@@ -113,7 +113,7 @@
   "form": "wrap-call",
   "line": "  return StealthIsWin10Sep2018UpdateOrLater();  // STEALTH-HOOK(platform/windows-version)",
   "removed": "  return IsWin10Sep2018UpdateOrLater();",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
@@ -122,7 +122,7 @@
   "form": "wrap-call",
   "line": "  if (us.mUseWin32kLockdown && StealthIsWin10FallCreatorsUpdateOrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "  if (us.mUseWin32kLockdown && IsWin10FallCreatorsUpdateOrLater()) {",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "third_party/libwebrtc/rtc_base/win/windows_version.cc",
@@ -130,7 +130,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"../../../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "third_party/libwebrtc/rtc_base/win/windows_version.cc",
@@ -138,7 +138,7 @@
   "kind": "add",
   "form": "excepted",
   "line": "  version_info.dwBuildNumber = StealthHostKernelBuildFor(version_info.dwBuildNumber);  // STEALTH-HOOK(platform/windows-version)",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind",
+  "test": "static:build/stealth_check_version_reads.py",
   "exception": "the library keeps its own copy of the version and picks its calls from it: the member of a local struct takes the host's build from a call of ours on itself; no form takes a member on the left",
   "reason_kind": "expression",
   "pm": "approvato"
@@ -183,7 +183,7 @@
   "form": "wrap-call",
   "line": "  if (!StealthIsWin10FallCreatorsUpdateOrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "  if (!IsWin10FallCreatorsUpdateOrLater()) {",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  },
  {
   "file": "toolkit/xre/nsWindowsWMain.cpp",
@@ -233,6 +233,6 @@
   "form": "wrap-call",
   "line": "  if (StealthIsWin10Sep2018UpdateOrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "  if (IsWin10Sep2018UpdateOrLater()) {",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "test": "static:build/stealth_check_version_reads.py"
  }
 ]
