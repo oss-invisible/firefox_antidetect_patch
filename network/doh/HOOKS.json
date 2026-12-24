@@ -73,7 +73,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
-  "test": ""
+  "test": "gtest:TestStealthTRRContext.TheCloneOfATRRLoadInfoKeepsTheContext"
  },
  {
   "file": "netwerk/base/TRRLoadInfo.cpp",
@@ -280,7 +280,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (auto done = StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrRec->mTrrAttempts, aAddrRec->af, aAddrRec->mTRRQuery, aFirstAttemptStatus, aChannelStatus, this, &nsHostResolver::DoRetryTRR, aAddrRec)) return *done;  // STEALTH-HOOK(network/doh)",
-  "test": ""
+  "test": "wrapper:tests/test_a_refused_first_doh_connect_is_retried_e2e.py::test_a_refused_first_doh_connect_is_retried"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -929,7 +929,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthParentalControlsDeclared()) return;  // STEALTH-HOOK(network/doh)",
-  "test": "node:juggler/tests/parental_controls_are_declared_off_where_the_os_is_read.test.mjs#the declaration comes before the first OS call"
+  "test": "wrapper:tests/test_the_parental_controls_of_the_host_do_not_reach_a_page_e2e.py::test_the_web_filter_of_the_host_adds_no_prefer_header"
  },
  {
   "file": "toolkit/components/url-classifier/UrlClassifierHashCompleter.sys.mjs",
