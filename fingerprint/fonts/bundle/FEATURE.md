@@ -278,8 +278,8 @@ in every face, so the blob is made from the file start and the entry's offset; i
 ## gfx/thebes/gfxTextRun.cpp: gfxFontGroup::FindFallbackFaceForChar
 
 Hook: the middle operand of the three-part async-fallback condition goes through `StealthFallbackMayDefer`, which
-answers `aAsyncPref && !bundleOnly`. `GlobalFontFallback` (fingerprint/fonts/font-list) asks the same predicate
-(`StealthMayDeferCmapLoadingCore`), so both sites agree. Explanation of the hook:
+asks `StealthMayDeferCmapLoading` (fingerprint/fonts/font-list), as `GlobalFontFallback` does, and answers false: no
+text run returns early to have character maps loaded asynchronously. Explanation of the hook:
 
 Under bundle-only no family is ever fully initialized, so without the wrap every text run that needs a fallback face
 within a family would take this early return in the content process. `StealthFallbackMayDefer` is the single answer for
