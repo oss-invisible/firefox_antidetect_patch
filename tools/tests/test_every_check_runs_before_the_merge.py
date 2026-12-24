@@ -92,20 +92,26 @@ def _runs(job):
     return "\n".join(str(s.get("run", "")) for s in job.get("steps") or [])
 
 
-# The command of the WHOLE suite of the series' tools is read by what it runs, not by how it is spelled: options may sit anywhere (-n 4, -rs),
-# the folder must be a word of its own, and an option that picks or drops tests makes it another command.
+# The command of the WHOLE suite of the series' tools is read by what it runs, not by how it is spelled. Only the arguments listed here may stand
+# beside the folder, because any other may pick, drop or skip tests; a comment is not a command.
 WHOLE_SUITE = "pytest -q tools/tests"
-SELECTS = ("-k", "-m", "--deselect", "--ignore", "--co", "--lf", "--last-failed")
+ALLOWED = re.compile(r"-q|-rs|-n (\d+|auto)|-p no:cacheprovider|tools/tests")
 
 
 def _has(command, text):
     if command != WHOLE_SUITE:
         return command in text
     for line in text.replace("\\\n", " ").splitlines():
-        words = line.split()
+        words = line.split("#")[0].split()
         if "pytest" in words:
             args = words[words.index("pytest") + 1:]
-            if "tools/tests" in args and not any(a.startswith(SELECTS) for a in args):
+            joined = []
+            for word in args:
+                if joined and joined[-1] in ("-n", "-p"):
+                    joined[-1] += " " + word
+                else:
+                    joined.append(word)
+            if "tools/tests" in joined and all(ALLOWED.fullmatch(word) for word in joined):
                 return True
     return False
 
@@ -189,7 +195,10 @@ def test_the_whole_suite_is_recognised_with_options_and_nothing_less_is():
     for run in ("python -m pytest -q tools/tests", "python -m pytest -q -n 4 tools/tests", "pytest -rs tools/tests -n 4"):
         assert _has(WHOLE_SUITE, run), run
     for run in ("", "python -m pytest -q tools/tests/test_churn.py", "python -m pytest -q -k churn tools/tests",
-                "python -m pytest -q --deselect=tools/tests/test_churn.py tools/tests", "python -m pytest -q --ignore tools/x tools/tests"):
+                "python -m pytest -q --deselect=tools/tests/test_churn.py tools/tests", "python -m pytest -q --ignore tools/x tools/tests",
+                "python -m pytest -qk x tools/tests", "python -m pytest -q --sw tools/tests", "python -m pytest --setup-only tools/tests",
+                "python -m pytest -c other.ini tools/tests", "python -m pytest tools/tests/test_churn.py  # tools/tests",
+                "# python -m pytest -q tools/tests"):
         assert not _has(WHOLE_SUITE, run), run
 
 
