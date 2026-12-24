@@ -238,6 +238,13 @@
   "text": "StealthJugglerPipeStdio(argc, argv); // STEALTH-HOOK(automation/pipe)"
  },
  {
+  "key": "C22|automation/shadow-root|dom/base/Element.cpp|ShadowRoot* Element::GetShadowRootForBindings() const {|c983f44b7277",
+  "rule": "C22",
+  "folder": "automation/shadow-root",
+  "file": "dom/base/Element.cpp",
+  "text": "return StealthClosedShadowRootForBindings(this, nullptr); // STEALTH-HOOK(automation/shadow-root)"
+ },
+ {
   "key": "C22|automation/window-size|toolkit/components/windowwatcher/nsWindowWatcher.cpp|uint32_t nsWindowWatcher::CalculateChromeFlagsForContent(|833ad5eeebb2",
   "rule": "C22",
   "folder": "automation/window-size",
