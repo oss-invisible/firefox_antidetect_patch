@@ -68,3 +68,68 @@ fn stealth_the_first_interface_of_the_list_is_the_one_set_on_the_socket() {
     assert!(stealth_interface::stealth_speak_through_first(&other, Vec::new()).is_empty());
     assert_ne!(socket2::SockRef::from(&other).multicast_if_v4().unwrap(), loopback);
 }
+
+static OTHER_PROGRAM_NAME_RESOLVED: AtomicBool = AtomicBool::new(false);
+
+unsafe extern "C" fn other_program_name_resolved(_: *const c_void, _: *const c_char, _: *const c_char) -> () {
+    OTHER_PROGRAM_NAME_RESOLVED.store(true, Ordering::SeqCst);
+}
+
+// Another program of the host, in the mDNS group on the loopback, hears nothing of the responder while it registers a name and
+// resolves it. Positive control, and the end of the listening: the packet the test sends to the group once the name is resolved,
+// which arrives after whatever the responder had sent there.
+#[test]
+fn stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group() {
+    let loopback: std::net::Ipv4Addr = "127.0.0.1".parse().unwrap();
+    let mdns = std::net::Ipv4Addr::new(224, 0, 0, 251);
+
+    let listener = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, None).unwrap();
+    listener.set_reuse_address(true).unwrap();
+    #[cfg(not(target_os = "windows"))]
+    listener.set_reuse_port(true).unwrap();
+    let any = std::net::SocketAddr::from(([0, 0, 0, 0], 5353));
+    listener.bind(&socket2::SockAddr::from(any)).unwrap();
+    let listener = std::net::UdpSocket::from(listener);
+    listener.join_multicast_v4(&mdns, &loopback).unwrap();
+    listener.set_read_timeout(Some(time::Duration::from_secs(3))).unwrap();
+
+    let mut service = MDNSService::new();
+    service.start(vec![loopback]).unwrap();
+    let label = Uuid::new_v4().as_hyphenated().to_string();
+    let hostname = label.clone() + ".local";
+    service.register_hostname(&hostname, "192.168.44.9");
+    let callback = Callback {
+        data: 0 as *const c_void,
+        resolved: other_program_name_resolved,
+        timedout: own_name_timedout,
+    };
+    service.query_hostname(callback, &hostname);
+    let start = time::Instant::now();
+    while !OTHER_PROGRAM_NAME_RESOLVED.load(Ordering::SeqCst) && start.elapsed() < time::Duration::from_secs(3) {
+        thread::sleep(time::Duration::from_millis(10));
+    }
+    service.stop();
+    assert!(OTHER_PROGRAM_NAME_RESOLVED.load(Ordering::SeqCst), "the responder did not resolve its own name");
+
+    let sentinel = Uuid::new_v4().as_hyphenated().to_string();
+    let sender = std::net::UdpSocket::bind((loopback, 0)).unwrap();
+    socket2::SockRef::from(&sender).set_multicast_if_v4(&loopback).unwrap();
+    sender.set_multicast_loop_v4(true).unwrap();
+    sender.send_to(sentinel.as_bytes(), (mdns, 5353)).unwrap();
+
+    let mut buffer = [0u8; 9_000];
+    let mut of_the_responder = 0;
+    loop {
+        let (amt, _) = listener
+            .recv_from(&mut buffer)
+            .expect("the listener did not hear the packet the test sent to the group");
+        let datagram = &buffer[..amt];
+        if datagram == sentinel.as_bytes() {
+            break;
+        }
+        if datagram.windows(label.len()).any(|bytes| bytes == label.as_bytes()) {
+            of_the_responder += 1;
+        }
+    }
+    assert_eq!(of_the_responder, 0, "the responder sent its name to the mDNS group on the loopback");
+}

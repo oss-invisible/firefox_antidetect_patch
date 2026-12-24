@@ -584,11 +584,12 @@ def cases() -> list:
     declared = x.load_list(x.LIST)
     lock = x.load_lock(x.LOCK)
     folders = {Path(f).parent.as_posix() for f in declared["files"]}
-    add("the declared list has our nine xpcshell tests of the line and the minimum is their eighteen tasks (the launch counter's four, the branding chrome registry's three, the api keys' two and its observer's one, the hash completer's one, the hybrid xrays option's run_test, the generate mode's one, the speculative connection's one, and the timings behind a tunnel of the session's four)",
-        len(declared["files"]) == 9 and declared["min_tests"] == 18 and all(Path(f).name.startswith("test_stealth_") for f in declared["files"]))
+    add("the declared list has our ten xpcshell tests of the line and the minimum is their nineteen tasks (the launch counter's four, the branding chrome registry's three, the api keys' two and its observer's one, the hash completer's one, the hybrid xrays option's run_test, the generate mode's one, the speculative connection's one, and the timings behind a tunnel of the session's four, and the system proxy's one)",
+        len(declared["files"]) == 10 and declared["min_tests"] == 19 and all(Path(f).name.startswith("test_stealth_") for f in declared["files"]))
     # every xpcshell test that a HOOKS.json names (`"test": "xpcshell:<path>#<test>"`, read by tools/hook_tests_judge.py of main) has its file in the list
     hook_tests = ["chrome/test/unit/test_stealth_branding_chrome_registry.js#test_chrome_registry_serves_the_declared_branding_jar",
                   "js/xpconnect/tests/unit/test_stealth_hybrid_xrays_options.js#run_test",
+                  "netwerk/test/unit/test_stealth_system_proxy_is_off.js#test_the_default_reads_no_system_proxy_settings",
                   "netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin_and_one_outside_it_does_not",
                   "toolkit/components/urlformatter/tests/unit/test_stealth_apikeys.js#test_declared_keys",
                   "toolkit/components/urlformatter/tests/unit/test_stealth_apikeys_observer.js#test_declaration_after_init_enables_the_provider"]

@@ -335,7 +335,7 @@
   "juggler/tests/a_login_autocomplete_list_takes_no_part_in_the_door.test.mjs": "b46a0082b6329bd50957e791567eccbccb92bd7353039a1cbc37374e3dc7f4ac",
   "juggler/tests/a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs": "fcfc79520fc1eb6887850a1a2093b5d059bc79be02265ce49ca721ad4c9121f5",
   "juggler/tests/a_mouse_event_and_a_wheel_held_at_the_gate_read_the_page_when_they_are_born.test.mjs": "623a28dca13fa379b055ed5cf21f8e98cfbace4f7449c452f3acf01a28635cb1",
-  "juggler/tests/a_mouse_event_has_no_pressure_and_the_path_has_no_drift.test.mjs": "998fcc364313f888e7e1fc47bdde391aba32528d94dacf332b3c99f6995dabee",
+  "juggler/tests/a_mouse_event_has_no_pressure_and_the_path_has_no_drift.test.mjs": "ade58745841ec065bee88080d5abeccc0a63d2a8e32d7914f5661582d40fcef6",
   "juggler/tests/a_mouse_event_the_browser_window_took_is_answered_without_a_content_ack.test.mjs": "bc3577b8c8a6bbe44d09b4e47ca398b0fc955b1653593411ae5e9f5524b15432",
   "juggler/tests/a_navigation_cut_from_either_side_ends_and_pays_the_ready_once.test.mjs": "93edce35b44df092acb1bc52f7771f7e73ed269e5b5c9d52df5e5e5ff8a3c46f",
   "juggler/tests/a_navigation_ends_where_its_request_ends.test.mjs": "3f02c691b4cd6a02658f61bbba12ecd422f3cc5c809e1a2d91ef0251c7ae9ce9",

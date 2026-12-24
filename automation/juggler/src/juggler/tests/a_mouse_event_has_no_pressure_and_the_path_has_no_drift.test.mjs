@@ -87,9 +87,10 @@ function handler(humanize) {
 
 const ticket = {mustWait: () => false, release() {}, tagged: false, latency: () => 0};
 const event = (type, buttons) => ({type, x: 50, y: 40, button: 0, clickCount: type === 'mousemove' ? 0 : 1, modifiers: 0, buttons});
-const idl = fs.readFileSync(path.join(JUGGLER, '../dom/interfaces/base/nsIDOMWindowUtils.idl'), 'utf8');
-const door = fs.readFileSync(path.join(JUGGLER, '../dom/base/StealthJugglerInput.h'), 'utf8');
-const doorArguments = idl.split('\n').find(line => /\bjugglerSendMouseEvent\(/.test(line)).match(/\bin \w[^,)]*/g);
+// The door's source is read inside the tests: a tree that lacks it (the parent of a fix, where only the series' files are) still runs the assertions on the calls.
+const doorSource = () => fs.readFileSync(path.join(JUGGLER, '../dom/base/StealthJugglerInput.h'), 'utf8');
+const doorArgumentsOfIdl = () => fs.readFileSync(path.join(JUGGLER, '../dom/interfaces/base/nsIDOMWindowUtils.idl'), 'utf8')
+  .split('\n').find(line => /\bjugglerSendMouseEvent\(/.test(line)).match(/\bin \w[^,)]*/g);
 
 // What the door does with the pressure of an event: it takes none from its caller and gives each event 0.
 const pressureProblem = (args, code) =>
@@ -97,6 +98,7 @@ const pressureProblem = (args, code) =>
   : !/mouseEventData\.mPressure\.Construct\(0\);/.test(code) ? 'the door does not give the event pressure 0' : '';
 
 test('the mouse door takes no pressure and gives every event pressure 0', () => {
+  const door = doorSource(), doorArguments = doorArgumentsOfIdl();
   assert.equal(pressureProblem(doorArguments, door), '');
   assert.notEqual(pressureProblem([...doorArguments, 'in float aPressure'], door), '');
   assert.notEqual(pressureProblem(doorArguments, door.replace('mPressure.Construct(0)', 'mPressure.Construct(0.5)')), '');
@@ -106,14 +108,21 @@ test('the mouse door takes no pressure and gives every event pressure 0', () => 
 test('a press, a release and a move with a button down or up give the door only what it takes', async () => {
   const off = {enabled: () => false};
   const on = {enabled: () => true, trajectory: () => [[0, 0], [10, 10], [20, 20], [50, 40]], maxTimeS: () => 1, stepMs: () => 0, _gauss: () => 0};
+  const made = [];
   for (const humanize of [off, on]) {
     for (const [type, buttons] of [['mousemove', 0], ['mousedown', 1], ['mousemove', 1], ['mouseup', 0], ['mousedown', 2]]) {
       const {h, calls} = handler(humanize);
       await h._dispatchMouseEvent(event(type, buttons), null, ticket);
       assert.ok(calls.length > 0, type + ': the door was given an event');
-      assert.deepEqual([...new Set(calls.map(args => args.length))], [doorArguments.length], type + ' with buttons ' + buttons + ', humanized ' + humanize.enabled());
+      made.push({calls, what: type + ' with buttons ' + buttons + ', humanized ' + humanize.enabled()});
     }
   }
+  // 0.5 is the pressure of a button down: no call carries it. Judged on every event before the idl is read.
+  for (const {calls, what} of made)
+    assert.ok(!calls.some(args => args.includes(0.5)), what + ': the door was given a pressure');
+  const doorArguments = doorArgumentsOfIdl();
+  for (const {calls, what} of made)
+    assert.deepEqual([...new Set(calls.map(args => args.length))], [doorArguments.length], what);
 });
 
 test('the vertical jitter of the humanized path leans to no side', () => {
