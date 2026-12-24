@@ -351,7 +351,7 @@ index 2d273c34a7a0480bf47e732b4ec3a28776841d92..0032ec984cb9bce9378c8b19d7e6f289
  EXPORTS.mozilla.widget += ["StealthHtmlClipboard.h"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
  
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 6b131059452c8ee13efae83de2d4be8954999ddf..c6ce494e644ae71e296944b529ed35c897253c96 100644
+index 6596e46b08e67c3cda14b3fad46c4670e4abb505..1d4042ce74cbfdcead6e818e37f5fef71e092b0e 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -115,6 +115,7 @@
@@ -374,7 +374,7 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..c6ce494e644ae71e296944b529ed35c8
    }
  
    mIsShown = aState;
-+  StealthGtkWindow::StealthDeferredSizeMode(this, false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  if (!RooOff("26")) StealthGtkWindow::StealthDeferredSizeMode(this, false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
  
  #ifdef MOZ_LOGGING
    LOG("nsWindow::Show state %d frame %s\n", aState, GetFrameTag().get());
@@ -391,7 +391,7 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..c6ce494e644ae71e296944b529ed35c8
      case nsSizeMode_Maximized:
        LOG("    set maximized");
 -      gtk_window_maximize(GTK_WINDOW(mShell));
-+      StealthGtkWindow::StealthMaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++      if (RooOff("24")) gtk_window_maximize(GTK_WINDOW(mShell)); else StealthGtkWindow::StealthMaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
        break;
      case nsSizeMode_Minimized:
        LOG("    set minimized");
@@ -400,7 +400,7 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..c6ce494e644ae71e296944b529ed35c8
        LOG("    set normal");
        if (SizeModeMightBe(nsSizeMode_Maximized)) {
 -        gtk_window_unmaximize(GTK_WINDOW(mShell));
-+        StealthGtkWindow::StealthUnmaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++        if (RooOff("25")) gtk_window_unmaximize(GTK_WINDOW(mShell)); else StealthGtkWindow::StealthUnmaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)
        }
        if (SizeModeMightBe(nsSizeMode_Minimized)) {
          gtk_window_deiconify(GTK_WINDOW(mShell));
@@ -437,15 +437,39 @@ index 6b131059452c8ee13efae83de2d4be8954999ddf..c6ce494e644ae71e296944b529ed35c8
  }
  
  nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
-+  if (StealthGtkWindow::StealthMakeFullScreenWithoutWM(this, aFullScreen)) return NS_OK;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  if (!RooOff("23") && StealthGtkWindow::StealthMakeFullScreenWithoutWM(this, aFullScreen)) return NS_OK;  // STEALTH-HOOK(fingerprint/screen-window/geometry)
    LOG("nsWindow::MakeFullScreen aFullScreen %d\n", aFullScreen);
  
    if (GdkIsX11Display() && !IsFullscreenSupported(mShell)) {
 diff --git a/widget/gtk/nsWindow.h b/widget/gtk/nsWindow.h
-index ef2d805bc99450631128db0d4e0a7218ff8cc4a6..da2504dbe7f6cd0fb8fdbfb6e86507b5c8b62e45 100644
+index ef2d805bc99450631128db0d4e0a7218ff8cc4a6..e64b7082ab27ea2cd8a542503b8fc34eec637372 100644
 --- a/widget/gtk/nsWindow.h
 +++ b/widget/gtk/nsWindow.h
-@@ -37,6 +37,8 @@
+@@ -6,6 +6,23 @@
+ #define _nsWindow_h_
+ 
+ #include <gdk/gdk.h>
++// STEALTH-HOOK(fingerprint/screen-window/geometry)
++#ifndef STEALTH_ROO_OFF_DEFINED
++#define STEALTH_ROO_OFF_DEFINED
++#include <string.h>
++#include "prenv.h"
++// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off
++static inline bool RooOff(const char* aRow) {
++  static const char* const sList = PR_GetEnv("STEALTH_ROO");
++  for (const char* p = sList; p && *p;) {
++    const char* end = strchr(p, ',');
++    size_t len = end ? size_t(end - p) : strlen(p);
++    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;
++    p = end ? end + 1 : nullptr;
++  }
++  return false;
++}
++#endif
+ #include <gtk/gtk.h>
+ 
+ #include "CompositorWidget.h"
+@@ -37,6 +54,8 @@
  #  include "X11UndefineNone.h"
  #endif
  
@@ -454,16 +478,16 @@ index ef2d805bc99450631128db0d4e0a7218ff8cc4a6..da2504dbe7f6cd0fb8fdbfb6e86507b5
  #ifdef MOZ_LOGGING
  #  undef LOG
  #  undef LOGVERBOSE
-@@ -212,7 +214,7 @@ class nsWindow : public nsIWidget {
+@@ -212,7 +231,7 @@ class nsWindow : public nsIWidget {
    LayoutDeviceIntPoint GetClientOffset() override;
    LayoutDeviceIntPoint GetScreenEdgeSlop() override;
    nsresult GetRestoredBounds(LayoutDeviceIntRect&) override;
 -  bool PersistClientBounds() const override { return true; }
-+  bool PersistClientBounds() const override { return StealthGtkWindow::StealthPersistClientBounds(this, true); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  bool PersistClientBounds() const override { return RooOff("27") ? true : StealthGtkWindow::StealthPersistClientBounds(this, true); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)
    LayoutDeviceIntMargin NormalSizeModeClientToWindowMargin() override;
  
    bool WorkspaceManagementDisabled();
-@@ -270,6 +272,8 @@ class nsWindow : public nsIWidget {
+@@ -270,6 +289,8 @@ class nsWindow : public nsIWidget {
                                     nsIRunnable* aCallback) override;
    already_AddRefed<mozilla::widget::Screen> GetWidgetScreen() override;
    nsresult MakeFullScreen(bool aFullScreen) override;

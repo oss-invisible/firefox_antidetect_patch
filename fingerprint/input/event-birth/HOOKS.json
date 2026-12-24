@@ -80,6 +80,142 @@
   "file": "dom/base/nsContentUtils.cpp",
   "function": "",
   "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(fingerprint/input/event-birth)",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#ifndef STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#define STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include <string.h>",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include \"prenv.h\"",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "static inline bool RooOff(const char* aRow) {",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  static const char* const sList = PR_GetEnv(\"STEALTH_ROO\");",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  for (const char* p = sList; p && *p;) {",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    const char* end = strchr(p, ',');",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    size_t len = end ? size_t(end - p) : strlen(p);",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    p = end ? end + 1 : nullptr;",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  return false;",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsContentUtils.cpp",
+  "function": "",
+  "kind": "add",
   "form": "registration",
   "line": "#include \"StealthInputEventBirth.h\"  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "gtest:StealthInputEventBirth.TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent"
@@ -89,10 +225,146 @@
   "function": "Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthSetMouseEventBirth(mouseOrPointerEvent, aPresShell);  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "gtest:StealthInputEventBirth.TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent",
-  "anchor": "if (aMouseEventData.mMovementX.WasPassed()) {...} (the last write of the event before it is dispatched)",
-  "why": "The birth is stamped on the local event once Mozilla has filled it and before HandleEvent hands it to the page, with the pres shell of the dispatch. It adds a write and changes no condition or value of Mozilla, so there is nothing to guard or to wrap."
+  "line": "  if (!RooOff(\"7\")) StealthSetMouseEventBirth(mouseOrPointerEvent, aPresShell);  // STEALTH-HOOK(fingerprint/input/event-birth)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(fingerprint/input/event-birth)",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#ifndef STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#define STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include <string.h>",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include \"prenv.h\"",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "static inline bool RooOff(const char* aRow) {",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  static const char* const sList = PR_GetEnv(\"STEALTH_ROO\");",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  for (const char* p = sList; p && *p;) {",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    const char* end = strchr(p, ',');",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    size_t len = end ? size_t(end - p) : strlen(p);",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    p = end ? end + 1 : nullptr;",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  return false;",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsDOMWindowUtils.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
  },
  {
   "file": "dom/base/nsDOMWindowUtils.cpp",
@@ -107,10 +379,10 @@
   "function": "nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthSetWheelEventBirth(wheelEvent, GetDocument());  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "wrapper:tests/test_input_is_born_before_the_page_sees_it_e2e.py::test_every_key_and_move_is_born_before_its_handler_runs",
-  "anchor": "wheelEvent.mFlags.mIsSynthesizedForTests = true;",
-  "why": "The birth is stamped on the local wheel event once Mozilla has filled its fields and before it is dispatched, with the document of the window. It adds a write and changes no condition or value of Mozilla, so there is nothing to guard or to wrap."
+  "line": "  if (!RooOff(\"8\")) StealthSetWheelEventBirth(wheelEvent, GetDocument());  // STEALTH-HOOK(fingerprint/input/event-birth)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "dom/base/test/gtest/moz.build",

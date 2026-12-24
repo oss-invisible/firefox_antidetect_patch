@@ -1,5 +1,5 @@
 diff --git a/gfx/thebes/SoftwareVsyncSource.cpp b/gfx/thebes/SoftwareVsyncSource.cpp
-index 4f78010cb3f229e3063fcc9a432b900a0303e875..3445b7e0c6d9bd87e28be901cf287354b5e373d9 100644
+index 4f78010cb3f229e3063fcc9a432b900a0303e875..d02fb9a81334423af2cc3f0fcc0f16a81181779b 100644
 --- a/gfx/thebes/SoftwareVsyncSource.cpp
 +++ b/gfx/thebes/SoftwareVsyncSource.cpp
 @@ -9,6 +9,7 @@
@@ -10,16 +10,8 @@ index 4f78010cb3f229e3063fcc9a432b900a0303e875..3445b7e0c6d9bd87e28be901cf287354
  namespace mozilla::gfx {
  
  SoftwareVsyncSource::SoftwareVsyncSource(const TimeDuration& aInitialVsyncRate)
-@@ -128,6 +129,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
-       &SoftwareVsyncSource::NotifyVsync, nextVsync, outputTime);
- 
-   RefPtr<Runnable> addrefedTask = mCurrentVsyncTask;
-+  delay = StealthWholeMillisecondDelay(delay);  // STEALTH-HOOK(fingerprint/screen-window/screen)
-   mVsyncThread->message_loop()->PostDelayedTask(addrefedTask.forget(),
-                                                 delay.ToMilliseconds());
- }
 diff --git a/widget/ScreenManager.cpp b/widget/ScreenManager.cpp
-index 5d7c034fe533d3177779e55f78e01541af706b01..d36214b1d6638f4f4969972e514624354e15e989 100644
+index 5d7c034fe533d3177779e55f78e01541af706b01..b67e3580bf20d32dba82ade3c440bb6eefa39711 100644
 --- a/widget/ScreenManager.cpp
 +++ b/widget/ScreenManager.cpp
 @@ -12,6 +12,7 @@
@@ -30,11 +22,13 @@ index 5d7c034fe533d3177779e55f78e01541af706b01..d36214b1d6638f4f4969972e51462435
  
  static mozilla::LazyLogModule sScreenLog("WidgetScreen");
  
-@@ -49,6 +50,7 @@ void ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&& aScreens) {
+@@ -49,6 +50,9 @@ void ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&& aScreens) {
      // GetSingleton returns invalid data since it is freed.
      return;
    }
++#if !defined(XP_WIN)
 +  aScreens = StealthDeclaredScreens(std::move(aScreens));  // STEALTH-HOOK(fingerprint/screen-window/screen)
++#endif
    MOZ_LOG(sScreenLog, LogLevel::Debug, ("Refresh screens"));
    GetSingleton().RefreshInternal(std::move(aScreens));
  }

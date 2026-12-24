@@ -3,6 +3,142 @@
   "file": "docshell/base/BrowsingContext.cpp",
   "function": "",
   "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(fingerprint/locale-time/timezone)",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#ifndef STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#define STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include <string.h>",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include \"prenv.h\"",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "static inline bool RooOff(const char* aRow) {",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  static const char* const sList = PR_GetEnv(\"STEALTH_ROO\");",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  for (const char* p = sList; p && *p;) {",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    const char* end = strchr(p, ',');",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    size_t len = end ? size_t(end - p) : strlen(p);",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    p = end ? end + 1 : nullptr;",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  return false;",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "",
+  "kind": "add",
   "form": "registration",
   "line": "#include \"mozilla/dom/StealthSessionDeclaration.h\"  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
   "test": "wrapper:tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header"

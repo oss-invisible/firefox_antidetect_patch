@@ -1,5 +1,5 @@
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..6b131059452c8ee13efae83de2d4be8954999ddf 100644
+index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..6596e46b08e67c3cda14b3fad46c4670e4abb505 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -116,6 +116,8 @@
@@ -15,7 +15,7 @@ index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..6b131059452c8ee13efae83de2d4be89
  
    NativeShow(aState);
    RefreshWindowClass();
-+  StealthFocusAtShow(this, aState, mAlwaysOnTop, mPiPType, mIsAlert, StealthGtkWindow::StealthNoWindowManager(this));  // STEALTH-HOOK(fingerprint/screen-window/focus)
++  if (!RooOff("21")) StealthFocusAtShow(this, aState, mAlwaysOnTop, mPiPType, mIsAlert, StealthGtkWindow::StealthNoWindowManager(this));  // STEALTH-HOOK(fingerprint/screen-window/focus)
  }
  
  LayoutDeviceIntPoint nsWindow::ToLayoutDevicePixels(

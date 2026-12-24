@@ -68,7 +68,7 @@ index 3f7d3e9ef874998cd64e3a2d1f748766c633375e..ef0ed60a6168d57508f2cf0d2f1e74f2
  
    switch (pname.get()) {
 diff --git a/gfx/gl/GLContext.cpp b/gfx/gl/GLContext.cpp
-index d6c5caf5691f63252ce75c69a091c18351a330a9..409baef97215452f88aeecdfe2a712d295cebe0d 100644
+index d6c5caf5691f63252ce75c69a091c18351a330a9..8abbc0243bdd27df84e76db16018094fb197fb13 100644
 --- a/gfx/gl/GLContext.cpp
 +++ b/gfx/gl/GLContext.cpp
 @@ -55,6 +55,8 @@
@@ -80,14 +80,6 @@ index d6c5caf5691f63252ce75c69a091c18351a330a9..409baef97215452f88aeecdfe2a712d2
  namespace mozilla {
  namespace gl {
  
-@@ -794,6 +796,7 @@ bool GLContext::InitImpl() {
-       MarkUnsupported(GLFeature::invalidate_framebuffer);
-     }
-   }
-+  StealthRestoreMultisample(mAvailableFeatures, Renderer());  // STEALTH-HOOK(fingerprint/webgl/multisample)
- 
-   if (IsExtensionSupported(GLContext::ARB_pixel_buffer_object)) {
-     MOZ_ASSERT(
 diff --git a/gfx/gl/GLContext.h b/gfx/gl/GLContext.h
 index ce29f324407ed76ca985662acf85e015b87bc688..fa3e0b3aeec6635484a077896d78b005f9967343 100644
 --- a/gfx/gl/GLContext.h

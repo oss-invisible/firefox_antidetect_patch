@@ -111,10 +111,34 @@ index 98369755834cfc31e3f3df454879a1d6df64cbf6..d5b1cfc5b8919762298b011529b450c9
  LICENSED_UNDER["libjingle"].paths = [
      "sigslot.h",
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index 7063da907c2caf1fe2f7a1b35d1cd490bd3f00ac..56edfded1e4ed169ff731d76bf8bf205e06a137a 100644
+index 5f63e6b9fac6e4621fa48f3598cf4f3df6d8d90f..40b9bfb61fce993744317d476b0ec8fa07a8c420 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-@@ -159,6 +159,7 @@ nrappkit copyright:
+@@ -82,6 +82,23 @@ nrappkit copyright:
+ */
+ 
+ #include <assert.h>
++// STEALTH-HOOK(fingerprint/webrtc/declared-network)
++#ifndef STEALTH_ROO_OFF_DEFINED
++#define STEALTH_ROO_OFF_DEFINED
++#include <string.h>
++#include "prenv.h"
++// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off
++static inline bool RooOff(const char* aRow) {
++  static const char* const sList = PR_GetEnv("STEALTH_ROO");
++  for (const char* p = sList; p && *p;) {
++    const char* end = strchr(p, ',');
++    size_t len = end ? size_t(end - p) : strlen(p);
++    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;
++    p = end ? end + 1 : nullptr;
++  }
++  return false;
++}
++#endif
+ #include <csi_platform.h>
+ #include <errno.h>
+ #include <stdio.h>
+@@ -159,6 +176,7 @@ nrappkit copyright:
  #include "stun_hint.h"
  #include "test_nr_socket.h"
  

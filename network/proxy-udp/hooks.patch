@@ -122,7 +122,7 @@ index 47332372f34482172ce0801dd8e16520d365e64d..279ca62ee88a7f145ac48bc81e864e2e
   private:
    // dom::ProxyConfig includes stuff that conflicts with nICEr includes.
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index f15df437c8b6bbe76fb701ad62dbb6308b07456a..7063da907c2caf1fe2f7a1b35d1cd490bd3f00ac 100644
+index f15df437c8b6bbe76fb701ad62dbb6308b07456a..5f63e6b9fac6e4621fa48f3598cf4f3df6d8d90f 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
 @@ -159,6 +159,8 @@ nrappkit copyright:
@@ -156,13 +156,13 @@ index f15df437c8b6bbe76fb701ad62dbb6308b07456a..7063da907c2caf1fe2f7a1b35d1cd490
    if (XRE_IsParentProcess()) {
      // TODO: Make NrTcpSocket work on the parent process
 -    *sock = new NrSocket();
-+    *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
++    if (RooOff("nrsocket")) *sock = new NrSocket(); else *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
    } else if (XRE_IsSocketProcess()) {
      if (addr->protocol == IPPROTO_TCP) {
        *sock = new NrTcpSocket(config);
      } else {
 -      *sock = new NrSocket();
-+      *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
++      if (RooOff("nrsocket")) *sock = new NrSocket(); else *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
      }
    } else {
      if (addr->protocol == IPPROTO_TCP) {
@@ -542,10 +542,34 @@ index 2d53f5deee9d2dbaf55f6e4fbf4ba4ff2f97f1b8..d59eb3c5cfeecf0e515737bdaa79d825
    // TODO: When mUpgradeProtocolCallback is not null, we should allow HTTP/3 for
    // connect-udp.
 diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
-index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e8fce50e4 100644
+index c23bdd5040d1bf45433067054a29407de8fa2a07..51c54351b2763735d4f527782243350aed8adaa9 100644
 --- a/netwerk/protocol/http/HttpConnectionUDP.cpp
 +++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
-@@ -34,6 +34,7 @@
+@@ -4,6 +4,23 @@
+ 
+ // HttpLog.h should generally be included first
+ #include "HttpLog.h"
++// STEALTH-HOOK(network/proxy-udp)
++#ifndef STEALTH_ROO_OFF_DEFINED
++#define STEALTH_ROO_OFF_DEFINED
++#include <string.h>
++#include "prenv.h"
++// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off
++static inline bool RooOff(const char* aRow) {
++  static const char* const sList = PR_GetEnv("STEALTH_ROO");
++  for (const char* p = sList; p && *p;) {
++    const char* end = strchr(p, ',');
++    size_t len = end ? size_t(end - p) : strlen(p);
++    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;
++    p = end ? end + 1 : nullptr;
++  }
++  return false;
++}
++#endif
+ 
+ // Log on level :5, instead of default :4.
+ #undef LOG
+@@ -34,6 +51,7 @@
  #include "nsStringStream.h"
  #include "nsThreadUtils.h"
  
@@ -553,15 +577,6 @@ index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e
  #include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
  namespace mozilla {
  namespace net {
-@@ -311,6 +312,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
-     mSocket->MarkAsTRRServiceChannel();
-   }
- 
-+  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_FAILURE, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/proxy-udp)
-+
-   NetAddr local;
-   local.raw.family = aPeerAddr.raw.family;
-   nsresult rv = mSocket->InitWithAddress(&local, nullptr, false, 1);
 diff --git a/netwerk/protocol/http/TRRServiceChannel.cpp b/netwerk/protocol/http/TRRServiceChannel.cpp
 index ae3ebf2988ef986371df30782ddeca5884e9ce6a..80513e0b01276e0aef53697e167bf54b583a91a3 100644
 --- a/netwerk/protocol/http/TRRServiceChannel.cpp

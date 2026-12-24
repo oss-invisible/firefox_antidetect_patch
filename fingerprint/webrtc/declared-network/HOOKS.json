@@ -100,6 +100,142 @@
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
   "function": "nrappkit copyright:",
   "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#ifndef STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#define STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include <string.h>",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include \"prenv.h\"",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "static inline bool RooOff(const char* aRow) {",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  static const char* const sList = PR_GetEnv(\"STEALTH_ROO\");",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  for (const char* p = sList; p && *p;) {",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    const char* end = strchr(p, ',');",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    size_t len = end ? size_t(end - p) : strlen(p);",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    p = end ? end + 1 : nullptr;",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  return false;",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
+ },
+ {
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "function": "nrappkit copyright:",
+  "kind": "add",
   "form": "registration",
   "line": "#include \"nr_stealth_socket.h\"     // STEALTH-HOOK(fingerprint/webrtc/declared-network)",
   "test": "gtest:StealthNrSocketBirth.ACreateThatFailsAtTheLastStepLeavesNoPortOfOursBehind"

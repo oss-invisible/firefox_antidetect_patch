@@ -65,16 +65,6 @@
   "test": "gtest:StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget"
  },
  {
-  "file": "gfx/gl/GLContext.cpp",
-  "function": "bool GLContext::InitImpl() {",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthRestoreMultisample(mAvailableFeatures, Renderer());  // STEALTH-HOOK(fingerprint/webgl/multisample)",
-  "test": "gtest:StealthGLMultisample.BasicRenderDriverBlendsIntoAMultisampledTarget",
-  "anchor": "if (WorkAroundDriverBugs()) { ... } (the driver-workaround block)",
-  "why": "the feature is put back after Mozilla's last workaround ran, as the last statement before the block's value is read; the renderer that Mozilla drops it for decides, so no value has to be noted before the workarounds"
- },
- {
   "file": "gfx/gl/GLContext.h",
   "function": "",
   "kind": "add",

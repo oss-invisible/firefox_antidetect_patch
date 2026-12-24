@@ -1,8 +1,32 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
-index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfdb05a0ec7 100644
+index 294883f2ae989f380fde3cd56bfb54ba50d01eff..f7c5508c69f6dd3d468a1230019688447e495527 100644
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
-@@ -102,6 +102,8 @@
+@@ -3,6 +3,23 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "mozilla/dom/BrowsingContext.h"
++// STEALTH-HOOK(fingerprint/locale-time/timezone)
++#ifndef STEALTH_ROO_OFF_DEFINED
++#define STEALTH_ROO_OFF_DEFINED
++#include <string.h>
++#include "prenv.h"
++// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off
++static inline bool RooOff(const char* aRow) {
++  static const char* const sList = PR_GetEnv("STEALTH_ROO");
++  for (const char* p = sList; p && *p;) {
++    const char* end = strchr(p, ',');
++    size_t len = end ? size_t(end - p) : strlen(p);
++    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;
++    p = end ? end + 1 : nullptr;
++  }
++  return false;
++}
++#endif
+ 
+ #include "ipc/IPCMessageUtils.h"
+ #include "mozilla/GfxMessageUtils.h"
+@@ -102,6 +119,8 @@
  #include "AutoplayPolicy.h"
  #include "GVAutoplayRequestStatusIPC.h"
  
@@ -11,7 +35,7 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
  extern mozilla::LazyLogModule gAutoplayPermissionLog;
  extern mozilla::LazyLogModule gNavigationAPILog;
  extern mozilla::LazyLogModule gTimeoutDeferralLog;
-@@ -1089,6 +1091,7 @@ void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {
+@@ -1089,6 +1108,7 @@ void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {
    if (XRE_IsParentProcess()) {
      Canonical()->CanonicalAttach();
    }
@@ -19,7 +43,7 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
  }
  
  void BrowsingContext::Detach(bool aFromIPC) {
-@@ -3579,7 +3582,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
+@@ -3579,7 +3599,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
                               nsCString&& aOldValue) {
    MOZ_ASSERT(IsTop());
  
@@ -28,7 +52,7 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
  
    workerinternals::RuntimeService* rts =
        workerinternals::RuntimeService::GetService();
-@@ -3596,7 +3599,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
+@@ -3596,7 +3616,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
          if (languageOverride.IsEmpty()) {
            JS::SetRealmLocaleOverride(realm, nullptr);
          } else {
@@ -37,7 +61,7 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
                realm, PromiseFlatCString(languageOverride).get());
          }
  
-@@ -3890,7 +3893,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
+@@ -3890,7 +3910,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
                               nsString&& aOldValue) {
    MOZ_ASSERT(IsTop());
  
@@ -46,7 +70,7 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
  
    PreOrderWalk([&](BrowsingContext* aBrowsingContext) {
      if (RefPtr<WindowContext> windowContext =
-@@ -3914,6 +3917,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
+@@ -3914,6 +3934,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
        }
      }
    });

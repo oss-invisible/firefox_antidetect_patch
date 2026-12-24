@@ -142,19 +142,19 @@
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
   "function": "int NrSocketBase::CreateSocket(",
   "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "    *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
+  "form": "wrap-expression",
+  "line": "    if (RooOff(\"nrsocket\")) *sock = new NrSocket(); else *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
   "removed": "    *sock = new NrSocket();",
-  "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer"
+  "test": ""
  },
  {
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
   "function": "int NrSocketBase::CreateSocket(",
   "kind": "rewrite",
-  "form": "wrap-call",
-  "line": "      *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
+  "form": "wrap-expression",
+  "line": "      if (RooOff(\"nrsocket\")) *sock = new NrSocket(); else *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
   "removed": "      *sock = new NrSocket();",
-  "test": "gtest:StealthUdpProxyBirth.TheLayerIsOnEverySocketOfAPeerConnectionWithAProxyAnswer"
+  "test": ""
  },
  {
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
@@ -484,6 +484,142 @@
   "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
   "function": "",
   "kind": "add",
+  "form": "unknown",
+  "line": "// STEALTH-HOOK(network/proxy-udp)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#ifndef STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#define STEALTH_ROO_OFF_DEFINED",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include <string.h>",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#include \"prenv.h\"",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "static inline bool RooOff(const char* aRow) {",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  static const char* const sList = PR_GetEnv(\"STEALTH_ROO\");",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  for (const char* p = sList; p && *p;) {",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    const char* end = strchr(p, ',');",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    size_t len = end ? size_t(end - p) : strlen(p);",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    p = end ? end + 1 : nullptr;",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  return false;",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "}",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "",
+  "kind": "add",
   "form": "registration",
   "line": "#include \"StealthHttp3Socks.h\"  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
@@ -491,16 +627,6 @@
    "kind": "only-place",
    "why": "The form puts our include in a block after Mozilla's include block, before `namespace mozilla {`. The quiet places (churn 0) are above that block, where the form does not allow an include of ours, or inside it (C8); below it the include would land inside the namespace."
   }
- },
- {
-  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
-  "function": "nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_FAILURE, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed",
-  "anchor": "mSocket->MarkAsTRRServiceChannel();",
-  "why": "the proxy is set on the socket after InitCommon creates it and before it is bound: InitCommon has no function of Mozilla between the two to guard or wrap"
  },
  {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",

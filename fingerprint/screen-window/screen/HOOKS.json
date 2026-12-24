@@ -8,14 +8,6 @@
   "test": "gtest:StealthWholeMillisecondDelay.AFractionIsRoundedUp"
  },
  {
-  "file": "gfx/thebes/SoftwareVsyncSource.cpp",
-  "function": "void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  delay = StealthWholeMillisecondDelay(delay);  // STEALTH-HOOK(fingerprint/screen-window/screen)",
-  "test": "gtest:StealthSoftwareVsync.NoVsyncComesSoonerThanThePeriod"
- },
- {
   "file": "widget/ScreenManager.cpp",
   "function": "",
   "kind": "add",
@@ -27,9 +19,25 @@
   "file": "widget/ScreenManager.cpp",
   "function": "void ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&& aScreens) {",
   "kind": "add",
-  "form": "rewire",
+  "form": "unknown",
+  "line": "#if !defined(XP_WIN)",
+  "test": ""
+ },
+ {
+  "file": "widget/ScreenManager.cpp",
+  "function": "void ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&& aScreens) {",
+  "kind": "add",
+  "form": "unknown",
   "line": "  aScreens = StealthDeclaredScreens(std::move(aScreens));  // STEALTH-HOOK(fingerprint/screen-window/screen)",
   "test": "gtest:StealthDeclaredScreen.ThePrimaryScreenIsTheDeclaredScreen"
+ },
+ {
+  "file": "widget/ScreenManager.cpp",
+  "function": "void ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&& aScreens) {",
+  "kind": "add",
+  "form": "unknown",
+  "line": "#endif",
+  "test": ""
  },
  {
   "file": "widget/moz.build",

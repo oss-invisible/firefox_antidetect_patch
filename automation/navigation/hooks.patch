@@ -88,10 +88,34 @@ index aedd997bccbb025c0cb24e201c307058b7935a6d..8614ee3d2989b30617b4bc71eda82cb6
  
  FINAL_LIBRARY = "xul-gtest"
 diff --git a/netwerk/ipc/DocumentLoadListener.cpp b/netwerk/ipc/DocumentLoadListener.cpp
-index 10b16322a4a55f7c5d4459489a70347ee1debc4f..eb17439f19bfb219daafacc4f317ca3b578c7965 100644
+index 10b16322a4a55f7c5d4459489a70347ee1debc4f..e7b8651de5273e838ff3ff0371bf09a73bffa17b 100644
 --- a/netwerk/ipc/DocumentLoadListener.cpp
 +++ b/netwerk/ipc/DocumentLoadListener.cpp
-@@ -88,6 +88,8 @@
+@@ -3,6 +3,23 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ #include "DocumentLoadListener.h"
++// STEALTH-HOOK(automation/navigation)
++#ifndef STEALTH_ROO_OFF_DEFINED
++#define STEALTH_ROO_OFF_DEFINED
++#include <string.h>
++#include "prenv.h"
++// red-on-old branch only, never merged: STEALTH_ROO=<row>[,<row>] turns a hook off
++static inline bool RooOff(const char* aRow) {
++  static const char* const sList = PR_GetEnv("STEALTH_ROO");
++  for (const char* p = sList; p && *p;) {
++    const char* end = strchr(p, ',');
++    size_t len = end ? size_t(end - p) : strlen(p);
++    if (len == strlen(aRow) && !strncmp(p, aRow, len)) return true;
++    p = end ? end + 1 : nullptr;
++  }
++  return false;
++}
++#endif
+ 
+ #include "NeckoCommon.h"
+ #include "imgLoader.h"
+@@ -88,6 +105,8 @@
  #  include "mozilla/widget/nsWindow.h"
  #endif /* ANDROID */
  
@@ -100,15 +124,15 @@ index 10b16322a4a55f7c5d4459489a70347ee1debc4f..eb17439f19bfb219daafacc4f317ca3b
  mozilla::LazyLogModule gDocumentChannelLog("DocumentChannel");
  #define LOG(fmt) MOZ_LOG(gDocumentChannelLog, mozilla::LogLevel::Verbose, fmt)
  
-@@ -965,6 +967,7 @@ auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,
+@@ -965,6 +984,7 @@ auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,
      mParentChannelListener = nullptr;
      return nullptr;
    }
-+  StealthSetLoadIdentifier(mChannel, mIsDocumentLoad, mLoadIdentifier);  // STEALTH-HOOK(automation/navigation)
++  if (!RooOff("navigation")) StealthSetLoadIdentifier(mChannel, mIsDocumentLoad, mLoadIdentifier);  // STEALTH-HOOK(automation/navigation)
  
    if (nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(mChannel)) {
      // We need to set the partitioned principal to the load state so that we can
-@@ -2375,6 +2378,7 @@ bool DocumentLoadListener::MaybeTriggerProcessSwitch(
+@@ -2375,6 +2395,7 @@ bool DocumentLoadListener::MaybeTriggerProcessSwitch(
  void DocumentLoadListener::TriggerProcessSwitch(
      CanonicalBrowsingContext* aContext,
      const NavigationIsolationOptions& aOptions, bool aIsNewTab) {
@@ -116,7 +140,7 @@ index 10b16322a4a55f7c5d4459489a70347ee1debc4f..eb17439f19bfb219daafacc4f317ca3b
    MOZ_DIAGNOSTIC_ASSERT(aIsNewTab || aContext->IsOwnedByProcess(
                                           GetContentProcessId(mContentParent)),
                          "not owned by creator process anymore?");
-@@ -2937,6 +2941,7 @@ bool DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup(nsresult aStatus) {
+@@ -2937,6 +2958,7 @@ bool DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup(nsresult aStatus) {
  
    if (isHTTPSFirstFixup) {
      nsHTTPSOnlyUtils::UpdateLoadStateAfterHTTPSFirstDowngrade(this, loadState);

@@ -23,15 +23,18 @@ namespace mozilla {
 namespace {
 
 /* The wildcard of the family of `aAddr` on its port, same protocol. False when the port cannot be read or the address set.
- * An address that cannot be converted is left as it is, so that Mozilla's create fails on it with its own answer. */
+ * An address of no IP family or of another protocol is left as it is, so that Mozilla's create, which converts neither
+ * (nr_transport_addr_to_praddr), fails on it with its own answer. */
 bool WildcardOnThePortOf(const nr_transport_addr* aAddr, nr_transport_addr* aWildcard) {
-  PRNetAddr naddr;
-  if (nr_transport_addr_to_praddr(aAddr, &naddr)) {
+  const bool v4 = aAddr->ip_version == NR_IPV4;
+  if ((!v4 && aAddr->ip_version != NR_IPV6) ||
+      (aAddr->protocol != IPPROTO_TCP && aAddr->protocol != IPPROTO_UDP)) {
     return !nr_transport_addr_copy(aWildcard, aAddr);
   }
+  PRNetAddr naddr;
   uint16_t port = 0;
   return !nr_transport_addr_get_port(aAddr, &port) &&
-         PR_SetNetAddr(PR_IpAddrAny, naddr.raw.family, port, &naddr) == PR_SUCCESS &&
+         PR_SetNetAddr(PR_IpAddrAny, v4 ? PR_AF_INET : PR_AF_INET6, port, &naddr) == PR_SUCCESS &&
          !nr_praddr_to_transport_addr(&naddr, aWildcard, aAddr->protocol, 0);
 }
 
