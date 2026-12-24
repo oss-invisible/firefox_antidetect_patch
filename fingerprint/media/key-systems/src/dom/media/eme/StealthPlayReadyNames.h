@@ -12,8 +12,6 @@
 #ifndef DOM_MEDIA_EME_STEALTHPLAYREADYNAMES_H_
 #define DOM_MEDIA_EME_STEALTHPLAYREADYNAMES_H_
 
-#include <string_view>
-
 #include "mozilla/dom/KeySystemNames.h"
 #include "nsString.h"
 

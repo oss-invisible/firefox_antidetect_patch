@@ -1135,6 +1135,17 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.intersection, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.bodies, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.bodies, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.popup_blocker, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.popup_blocker, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          # the seeds of every value, in four rows: the Windows legs judge themselves against retail, the Linux ones are judged in wrapper-e2e-complete
+          - { suite: wrapper.e2e.coherence.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.coherence.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.coherence.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.coherence.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.coherence.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.coherence.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.coherence.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.coherence.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the font names, the text metrics and the CSS generics against retail: windows-11-arm, whose image carries the font files of the reference set; the
           # engine, the retail build and Python are the x64 ones in emulation (the wheelhouse of py-deps-gate is x64)
           - { suite: wrapper.e2e.stock_twin.fonts, leg: win-x86_64, runner: windows-11-arm, kind: win, os: windows, timeout: 40 }
@@ -2447,6 +2458,32 @@ jobs:
           JUDGE=scripts/ci_verdict.py
           [ -f wrapper-main/scripts/ci_verdict.py ] && JUDGE=wrapper-main/scripts/ci_verdict.py
           python "$JUDGE" complete --required ci/required-suites.json --results results
+      # THE VERDICT OF THE COHERENCE SEEDS ON LINUX: a Linux runner has no retail of Windows, so what its legs read is judged here against what
+      # the Windows legs of this run kept. A list with no such rows yet has nothing to compare.
+      - name: The readings of the coherence seeds
+        id: download_coherence
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        if: ${{ always() }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'evidence-wrapper.e2e.coherence.*'
+          path: seed-readings
+      - name: The readings of the coherence seeds (second attempt)
+        timeout-minutes: 5
+        if: always() && steps.download_coherence.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'evidence-wrapper.e2e.coherence.*'
+          path: seed-readings
+      - name: Every value Linux reads with the seeds of every value is what the retail Firefox of Windows reads
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q '"wrapper.e2e.coherence.1"' ci/required-suites.json || { echo "the list of wrapper_ref has no coherence rows"; exit 0; }
+          python scripts/coherence_judge.py seed-readings --all-values
       # THE VERDICT OF THE NETWORK ORACLE, the only one: its parts judge nothing. Both systems are asked for by name here, so a system with no part is red.
       - name: The parts of the network oracle (Linux)
         id: download_12
