@@ -45,7 +45,7 @@
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthBundleTests.mozbuild\")  # STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthBundledCollection.ContentProcessUnderBundleOnlyBuildsNone"
+  "test": "gtest:StealthBundledCollection.ContentProcessBuildsNone"
  },
  {
   "file": "gfx/thebes/gfxDWriteFontList.h",
@@ -118,7 +118,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthBundleFontList.h\"  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "gtest:StealthFcBundleFonts.FallbackNeverDefersUnderBundleOnly"
+  "test": "gtest:StealthFcBundleFonts.FallbackNeverDefers"
  },
  {
   "file": "gfx/thebes/gfxTextRun.cpp",
@@ -127,7 +127,7 @@
   "form": "wrap-expression",
   "line": "      StealthFallbackMayDefer(StaticPrefs::gfx_font_rendering_fallback_async()) &&  // STEALTH-HOOK(fingerprint/fonts/bundle)",
   "removed": "      StaticPrefs::gfx_font_rendering_fallback_async() &&",
-  "test": "gtest:StealthFcBundleFonts.FallbackNeverDefersUnderBundleOnly"
+  "test": "gtest:StealthFcBundleFonts.FallbackNeverDefers"
  },
  {
   "file": "gfx/thebes/moz.build",

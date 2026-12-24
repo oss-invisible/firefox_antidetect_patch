@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthCallerObject.cpp\"]  # STEALTH-HOOK(automation/hybrid-xrays)",
-  "test": "gtest:StealthCallerObject.ADecisionIsReadOnceAndAReadWithNoDecisionIsFalse"
+  "test": "gtest:StealthCallerObject.TheDecisionIsTheCallersWorldReadByThePageItSubsumes"
  },
  {
   "file": "js/xpconnect/src/Sandbox.cpp",

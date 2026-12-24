@@ -82,7 +82,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthFacesForFamily(this, aFamily, aFaces)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcBundleFonts.FacesForFamilyComeFromTheManifestOnlyUnderBundleOnly"
+  "test": "gtest:StealthFcBundleFonts.FacesForFamilyComeFromTheManifest"
  },
  {
   "file": "gfx/thebes/gfxDWriteFontList.cpp",
@@ -141,7 +141,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthSkipsHostSubstitutes(this)) return NS_OK;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFontListHooks.SkipsHostSubstitutes"
+  "test": "gtest:StealthFcBundleFonts.SkipsHostSubstitutes"
  },
  {
   "file": "gfx/thebes/gfxDWriteFontList.cpp",
@@ -149,7 +149,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthSkipsHostSubstitutes(this)) return;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFontListHooks.SkipsHostSubstitutes"
+  "test": "gtest:StealthFcBundleFonts.SkipsHostSubstitutes"
  },
  {
   "file": "gfx/thebes/gfxDWriteFontList.cpp",
@@ -319,7 +319,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthReplaceCommonFallbackFonts(this, aCh, aRunScript, aPresentation, defaultFallbacks);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcBundleFonts.CommonFallbackIsTheManifestListUnderBundleOnly",
+  "test": "gtest:StealthFcBundleFonts.CommonFallbackIsTheManifestList",
   "anchor": "gfxPlatform::GetPlatform()->GetCommonFallbackFonts(aCh, aRunScript, aPresentation, defaultFallbacks);",
   "why": "it replaces defaultFallbacks, which Mozilla's code below reads, with the manifest list; a call that fills an out-array in the middle of a function fits none of guard, wrap-expression or wrap-function"
  },
@@ -347,7 +347,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthApplyAlias(this, key);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFontList.AliasIsIdentityWhenNotBundleOnly",
+  "test": "gtest:StealthFcBundleFonts.AliasOfTheManifestIsApplied",
   "anchor": "GenerateFontListKey(aFamily, key);",
   "why": "it rewrites `key`, which that statement has just produced and the lookups below read"
  },
@@ -367,7 +367,7 @@
   "kind": "add",
   "form": "member",
   "line": "  bool StealthBundleOnly() const;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthFcBundleFonts.FallbackNeverDefersUnderBundleOnly"
+  "test": "gtest:StealthFcBundleFonts.FallbackNeverDefers"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.h",

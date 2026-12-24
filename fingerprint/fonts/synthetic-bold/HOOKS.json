@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthMultistrikeBold.h\"  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
  },
  {
   "file": "gfx/2d/ScaledFontFontconfig.cpp",
@@ -13,7 +13,7 @@
   "kind": "add",
   "form": "rewire",
   "line": "  mFlags = StealthMultistrikeBoldFlags(aPattern, mFlags);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
  },
  {
   "file": "gfx/2d/ScaledFontFontconfig.cpp",
@@ -21,7 +21,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthAddMultistrikeBold(mInstanceData.mFlags, wr::FontInstanceFlags::SYNTHETIC_BOLD, &options.flags);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows",
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows",
   "anchor": "if (mInstanceData.mFlags & InstanceData::EMBOLDEN) {",
   "why": "the WebRender options are built flag by flag in the middle of the function: a line at its top is overwritten by options.flags = 0"
  },
@@ -31,7 +31,7 @@
   "kind": "add",
   "form": "registration",
   "line": "    EXPORTS.mozilla.gfx += [\"StealthMultistrikeBold.h\"]  # STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
  },
  {
   "file": "gfx/thebes/gfxFT2FontBase.cpp",
@@ -39,7 +39,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthSyntheticBold.h\"  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
  },
  {
   "file": "gfx/thebes/gfxFT2FontBase.cpp",
@@ -47,7 +47,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthSyntheticBoldMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows",
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows",
   "anchor": "SanitizeMetrics(false);",
   "why": "it widens the finished metrics, after SanitizeMetrics, as gfxDWriteFont::ComputeMetrics does; earlier they are not yet computed"
  },
@@ -57,7 +57,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthSyntheticBold.h\"  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
  },
  {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
@@ -65,7 +65,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthDeclareSyntheticBold(renderPattern, this, aFontStyle);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows",
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows",
   "anchor": "if (aFontStyle->NeedsSyntheticBold(this)) {",
   "why": "it replaces in the render pattern what that block has just written, before the pattern becomes a font instance"
  },
@@ -75,7 +75,7 @@
   "kind": "add",
   "form": "rewire",
   "line": "  mApplySyntheticBold = mozilla::gfx::StealthMultistrikeBoldApplied(aPattern, mApplySyntheticBold);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
  },
  {
   "file": "gfx/thebes/moz.build",
@@ -83,6 +83,6 @@
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthSyntheticBold.mozbuild\")  # STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthFontMetrics.WebfontBoldIsMultistruckAsOnWindows"
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
  }
 ]
