@@ -1,17 +1,29 @@
 # fingerprint/screen-window/screen
 
 Category: spoof
-Prefs: zoom.stealth.screen.color_depth, zoom.stealth.screen.height, zoom.stealth.screen.taskbar_px, zoom.stealth.screen.width
-Test: gtest `StealthDeclaredScreen.*` (widget/tests/gtest/TestStealthDeclaredScreen.cpp: the engine off and a non-positive scale keep Mozilla's screens, the primary screen is the declared screen, the window.open clamp reads the declared work area, the screen over the scale is the CSS screen, the refresh does nothing with the engine off); wrapper:tests/test_fingerprint_surface.py::test_pin_screen_width_lands_in_screen_object, wrapper:tests/test_fingerprint_surface.py::test_the_screen_color_depth_is_realistic, wrapper:tests/test_fingerprint_surface.py::test_a_declared_screen_that_no_runner_has_is_what_the_page_reads, wrapper:tests/test_fingerprint_surface.py::test_the_inner_size_of_the_top_is_synced_with_the_engine_active_and_not_without
+Prefs: zoom.stealth.screen.color_depth, zoom.stealth.screen.device_width, zoom.stealth.screen.device_height, zoom.stealth.screen.avail_device_width, zoom.stealth.screen.avail_device_height, layout.css.devPixelsPerPx
+Test: gtest `StealthDeclaredScreen.*` (widget/tests/gtest/TestStealthDeclaredScreen.cpp: the engine off keeps Mozilla's screens, the primary screen is the declared one, the window.open clamp reads the declared work area, the device screen over the scale is the CSS screen, a non-positive scale keeps Mozilla's, the refresh does nothing with the engine off); wrapper:tests/test_fingerprint_surface.py::test_a_declared_screen_that_no_runner_has_is_what_the_page_reads and wrapper:tests/test_css_media_reads_the_declared_screen_and_pointer_e2e.py::test_the_device_size_media_queries_read_the_declared_screen (a page reads the declared screen; red without the hooks in the platform screen helpers and the refresh)
 
 ## What it does
 
-`screen.pixelDepth`, `screen.width`/`height` and `screen.availWidth`/`availHeight` are the values the core declares (`zoom.stealth.screen.*`), not the host's; the available height is the declared height minus `zoom.stealth.screen.taskbar_px`.
+The list of screens Firefox reads is the declared screen: one `Screen` built from the declared screen rectangle and work area in device pixels, the declared colour depth and the declared CSS scale. Everything that reads `ScreenManager` gets it: `screen.width`, `height`, `availWidth`, `availHeight`, `colorDepth`, `pixelDepth`, the device media queries, the clamp of `window.open`, maximize and centring. The unit between a desktop pixel and a device pixel is declared as 1, as ScreenHelperWin gives at every DPI.
 
-The declared screen is the screen Mozilla's own code reads. `StealthDeclaredScreens` (`widget/StealthDeclaredScreen.{h,cpp}`) answers the list a platform helper built from the host with one `Screen` made of the declared screen rectangle, work area and colour depth (`gfx::StealthDeclaredScreenDeviceRect`, `gfx::StealthDeclaredAvailDeviceRect`, `gfx::StealthDeclaredPixelDepth`, in `gfx/thebes/StealthDeclarationGate`) and the declared CSS scale (`layout.css.devPixelsPerPx`), with a contents scale of 1. `nsScreen`, `(device-width)`, the `window.open` clamp and the maximize read it through Mozilla's code. With the engine off, or a declaration that is not complete, the list is Mozilla's. The list is first built before the user prefs exist, so `StealthRefreshScreensFromDeclaration` asks the Windows or GTK helper for it again once they are read; it does nothing in a content process or in a headless run, where Mozilla's `HeadlessScreenHelper` stays.
+`widget/StealthDeclaredScreen.cpp` holds the logic. With the engine off, or with a screen, work area, scale or depth missing, the list is Mozilla's. The platform helper builds its first list before the user prefs exist, so `StealthRefreshScreensFromDeclaration()` asks it for the list again right after they are read; the call is in `gfx::StealthOnUserPrefsRead` (platform/declaration-gate), which `toolkit/xre/nsAppRunner.cpp` calls.
+
+`gfx/thebes/StealthDeclaredScreenValues.{h,cpp}` reads the declared rectangles and depth for the rest of our code: the media queries, the window geometry and the gate.
 
 ## Hooks in Mozilla files
 
-- `toolkit/xre/nsAppRunner.cpp`: the include of `mozilla/widget/StealthDeclaredScreen.h` (registration) and, in `XREMain::XRE_mainRun`, an anchor `mozilla::widget::StealthRefreshScreensFromDeclaration();` after the user prefs are read (`why` in HOOKS.json).
-- `widget/windows/ScreenHelperWin.cpp` and `widget/gtk/ScreenHelperGTK.cpp`: the include, and `StealthDeclaredScreens(...)` around the list handed to `ScreenManager::Refresh`.
-- `widget/moz.build`: `StealthDeclaredScreen.{h,cpp}`; `widget/tests/gtest/moz.build`: `TestStealthDeclaredScreen.cpp`.
+- `widget/windows/ScreenHelperWin.cpp`: include of `StealthDeclaredScreen.h`, and the argument of `ScreenManager::Refresh` wrapped in `StealthDeclaredScreens(...)`.
+- `widget/gtk/ScreenHelperGTK.cpp`: the same two, at the refresh after a monitor change.
+- `widget/moz.build`: `EXPORTS.mozilla.widget` and `SOURCES` of `StealthDeclaredScreen.*`; `widget/tests/gtest/moz.build`: the gtest.
+
+`widget/headless/` and `dom/base/nsScreen.cpp` carry no hook of this folder.
+
+## Mozilla copies
+
+`headlessscreenhelper-ctor`: `StealthDeclaredScreens` builds its `Screen` as `HeadlessScreenHelper`'s constructor does, with declared inputs. Mozilla's constructor reads its own rectangle and cannot be called with ours.
+
+## Native headless
+
+A native headless launch (`-headless`), which the wrapper does not use, is not refreshed: its screen is Mozilla's headless one.

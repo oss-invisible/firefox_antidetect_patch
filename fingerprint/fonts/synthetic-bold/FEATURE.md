@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: none
-Test: gtest TestStealthFontMetrics.cpp (the synthetic bold cases, Linux)
+Test: gtest TestStealthSyntheticBold.cpp (StealthSyntheticBoldRule.*, StealthSyntheticBoldFont.*, Linux)
 
 ## What it does
 
@@ -10,8 +10,8 @@ On Linux, synthetic bold (a family asked bold that has no bold face) is decided 
 
 ## Hooks in Mozilla files
 
-Every hook line carries `// STEALTH-HOOK(fingerprint/fonts/synthetic-bold)`: `gfx/2d/ScaledFontFontconfig.cpp` (the strike count of the face and the drawing), `gfx/thebes/gfxFT2FontBase.cpp` (the added advance), `gfx/thebes/gfxFcPlatformFontList.cpp` (the decision for a face), `gfx/2d/moz.build` and `gfx/thebes/moz.build` (our files).
+Every hook line carries `// STEALTH-HOOK(fingerprint/fonts/synthetic-bold)`: `gfx/2d/ScaledFontFontconfig.cpp` (the multi-strike bit of the instance data and the WebRender synthetic-bold flag), `gfx/thebes/gfxFT2FontBase.cpp` (the added advance), `gfx/thebes/gfxFcPlatformFontList.cpp` (the decision for a face), `gfx/2d/moz.build` and `gfx/thebes/moz.build` (our files).
 
 ## Our own files
 
-`gfx/2d/StealthMultistrikeBold.h`, `gfx/thebes/StealthSyntheticBold.cpp`, `gfx/thebes/StealthSyntheticBold.h`, `gfx/thebes/StealthSyntheticBold.mozbuild`
+`gfx/2d/StealthMultistrikeBold.h`, `gfx/thebes/StealthSyntheticBold.cpp`, `gfx/thebes/StealthSyntheticBold.h`, `gfx/thebes/StealthSyntheticBold.mozbuild`, `gfx/tests/gtest/TestStealthSyntheticBold.cpp`

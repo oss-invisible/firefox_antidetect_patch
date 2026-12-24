@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.fpp.hw_seed
-Test: gtest `StealthTabletMode.*` and `StealthOrientationLock.*` (widget/windows/tests/gtest/TestStealthDeclaredDevice.cpp: with the engine on a machine is not in tablet mode and an orientation lock is refused, with the engine off the host answers). The wrapper's `tests/test_the_orientation_lock_is_refused_as_on_a_declared_machine_e2e.py` reads from a page what `screen.orientation.lock()` rejects with, against the retail record.
+Test: gtest `StealthTabletMode.*` and `StealthOrientationLock.*` (widget/windows/tests/gtest/TestStealthDeclaredDevice.cpp: with the engine on a machine is not in tablet mode and an orientation lock is refused, with the engine off the host answers; `StealthTabletMode.TheWindows10NotificationPathAnswersADeclaredMachineToo` covers the Windows 10 entry; it needs a Windows 11 runner). The wrapper's `tests/test_the_orientation_lock_is_refused_as_on_a_declared_machine_e2e.py` reads from a page what `screen.orientation.lock()` rejects with, against the retail record.
 
 ## What it does
 

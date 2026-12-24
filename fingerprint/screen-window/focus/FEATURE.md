@@ -6,7 +6,7 @@ Test: wrapper:tests/test_focus_survives_os_deactivation_e2e.py::test_a_page_keep
 
 ## What it does
 
-With `zoom.stealth.focus.ignore_os_deactivation` (B149) the window keeps its
+With `zoom.stealth.focus.ignore_os_deactivation` the window keeps its
 activation when the SYSTEM takes it away (another application, another
 session's window on the same display) and loses it only to this session's own
 windows, whose activation arrives as `WindowActivated` and lowers the window
@@ -15,7 +15,7 @@ second visible session on one display takes the focus of the first, and so does
 a window opened on the host's desktop, so a page reads
 `document.hasFocus()` false while nothing in its own session has moved.
 `focusmanager.testmode` stops that too but also emulates every raise, and a
-page can tell: `hasFocus()` turns false with no blur event (3 in 3).
+page can tell: `hasFocus()` turns false with no blur event.
 
 ## Hooks in Mozilla files
 
@@ -40,25 +40,25 @@ The deactivation hooks are in `xpfe/appshell/AppWindow.cpp`, one line each; the 
   notice would run before Mozilla re-reads `mDocShell->GetWindow()` and the
   focus manager, and the lowering runs blur handlers that can close the window.
 
-## GTK: a raised window is active before `SetFocus` returns
+## GTK: a raised or shown window is active at once
 
-On Windows `::SetFocus` activates the window before it returns; on GTK the
-activation arrives later from X, so a key sent right after `window.focus()`
-found `document.hasFocus()` false and its `keypress` clicked nothing. With the
-pref, the hooks in `widget/gtk/nsWindow.cpp` (logic in
-`widget/gtk/StealthWindowFocusGtk.h`, own file, header only) do as Windows does:
+On Windows `::SetFocus` activates the window before it returns, and showing a
+dialog or top-level window activates it. On GTK the activation arrives later
+from X, or never with no window manager, so a key sent right after
+`window.focus()` found `document.hasFocus()` false. With the pref, the hooks in
+`widget/gtk/nsWindow.cpp` (logic in `widget/gtk/StealthWindowFocusGtk.h`, own
+file, header only) do as Windows does:
 
-- Registration: `#include "StealthWindowFocusGtk.h"`.
-- Anchor, last statement of the `Raise::Yes` branch of `nsWindow::SetFocus`:
-  a shown top-level window that is not the active one rolls the menus up and is
-  activated there. The focus-in that X sends later finds it active already.
-- Wrap of the condition in `nsWindow::OnContainerFocusOutEvent`: the late
-  focus-out of the window that was left does not roll up the menus opened since
-  in the new one.
+- Registration: `#include "StealthWindowFocusGtk.h"`; `friend struct StealthFocusAccess;` in `widget/gtk/nsWindow.h`, so the code of ours can activate the window.
+- Addition, last statement of `nsWindow::Show`: `StealthFocusAtShow(...)`. With no window manager, a shown dialog or top-level window takes the focus (not a menu, a tooltip, an alert or an always-on-top window other than Document Picture-in-Picture).
+- Anchor, last statement of the `Raise::Yes` branch of `nsWindow::SetFocus`: `StealthFocusAccess::ActivateAtRaise(toplevelWindow)`. A visible top-level window that is not the active one rolls the menus up and is activated there. The focus-in that X sends later finds it active already.
+- Wrap of the condition in `nsWindow::OnContainerFocusOutEvent`: the late focus-out of the window that was left does not roll up the menus opened since in the new one.
 
 Tests: `wrapper:tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py`
 (Linux: one blur and one focus per change of window, the key finds the focus, a
-dropdown opened right after the change stays open).
+dropdown opened right after the change stays open; the `SetFocus` anchor and the
+focus-out wrap) and `wrapper:tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py`
+(the addition in `Show`).
 
 ## Test
 

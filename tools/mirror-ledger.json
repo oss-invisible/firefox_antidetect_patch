@@ -406,14 +406,11 @@
  },
  {
   "id": "popup-clamp-axis",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "files": [
-    "gfx/thebes/StealthDeclarationGate.cpp",
-    "gfx/thebes/StealthDeclarationGate.h"
-   ],
-   "marker": "STEALTH-MIRROR(popup-clamp-axis)"
-  },
+  "folder": "fingerprint/screen-window/popup-position",
+  "ours": [
+   "gfx/thebes/StealthPopupArithmetic.cpp",
+   "gfx/thebes/StealthPopupArithmetic.h"
+  ],
   "mozilla": {
    "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
    "function": "static void SizeOpenedWindow",
@@ -473,11 +470,10 @@
  },
  {
   "id": "widget-css-to-device-scale",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "file": "gfx/thebes/StealthDeclarationGate.cpp",
-   "marker": "STEALTH-MIRROR(widget-css-to-device-scale)"
-  },
+  "folder": "fingerprint/screen-window/popup-position",
+  "ours": [
+   "gfx/thebes/StealthPopupArithmetic.cpp"
+  ],
   "mozilla": {
    "file": "widget/nsIBaseWindow.cpp",
    "function": "CSSToLayoutDeviceScale nsIBaseWindow::UnscaledDevicePixelsPerCSSPixel(",
@@ -489,11 +485,10 @@
  },
  {
   "id": "appwindow-size-shell",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "file": "gfx/thebes/StealthDeclarationGate.cpp",
-   "marker": "STEALTH-MIRROR(appwindow-size-shell)"
-  },
+  "folder": "fingerprint/screen-window/popup-position",
+  "ours": [
+   "gfx/thebes/StealthPopupArithmetic.cpp"
+  ],
   "mozilla": {
    "file": "xpfe/appshell/AppWindow.cpp",
    "function": "void AppWindow::SizeShell(",
@@ -505,14 +500,11 @@
  },
  {
   "id": "sizeopenedwindow-size",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "files": [
-    "gfx/thebes/StealthDeclarationGate.cpp",
-    "gfx/thebes/StealthDeclarationGate.h"
-   ],
-   "marker": "STEALTH-MIRROR(sizeopenedwindow-size)"
-  },
+  "folder": "fingerprint/screen-window/popup-position",
+  "ours": [
+   "gfx/thebes/StealthPopupArithmetic.cpp",
+   "gfx/thebes/StealthPopupArithmetic.h"
+  ],
   "mozilla": {
    "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
    "function": "static void SizeOpenedWindow(",
@@ -524,14 +516,11 @@
  },
  {
   "id": "appwindow-stagger-position",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "files": [
-    "gfx/thebes/StealthDeclarationGate.cpp",
-    "gfx/thebes/StealthDeclarationGate.h"
-   ],
-   "marker": "STEALTH-MIRROR(appwindow-stagger-position)"
-  },
+  "folder": "fingerprint/screen-window/popup-position",
+  "ours": [
+   "gfx/thebes/StealthPopupArithmetic.cpp",
+   "gfx/thebes/StealthPopupArithmetic.h"
+  ],
   "mozilla": {
    "file": "xpfe/appshell/AppWindow.cpp",
    "function": "void AppWindow::StaggerPosition(",
@@ -543,11 +532,10 @@
  },
  {
   "id": "nswindow-constrain-position",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "file": "gfx/thebes/StealthDeclarationGate.cpp",
-   "marker": "STEALTH-MIRROR(nswindow-constrain-position)"
-  },
+  "folder": "fingerprint/screen-window/popup-position",
+  "ours": [
+   "gfx/thebes/StealthPopupArithmetic.cpp"
+  ],
   "mozilla": {
    "file": "widget/windows/nsWindow.cpp",
    "function": "void nsWindow::ConstrainPosition(",
@@ -559,11 +547,10 @@
  },
  {
   "id": "nsiwidget-constrain-to-bounds",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "file": "gfx/thebes/StealthDeclarationGate.cpp",
-   "marker": "STEALTH-MIRROR(nsiwidget-constrain-to-bounds)"
-  },
+  "folder": "fingerprint/screen-window/popup-position",
+  "ours": [
+   "gfx/thebes/StealthPopupArithmetic.cpp"
+  ],
   "mozilla": {
    "file": "widget/nsIWidget.cpp",
    "function": "DesktopIntPoint nsIWidget::ConstrainPositionToBounds(",
@@ -575,11 +562,10 @@
  },
  {
   "id": "appwindow-saved-size",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "file": "gfx/thebes/StealthDeclarationGate.cpp",
-   "marker": "STEALTH-MIRROR(appwindow-saved-size)"
-  },
+  "folder": "fingerprint/screen-window/popup-position",
+  "ours": [
+   "gfx/thebes/StealthPopupArithmetic.cpp"
+  ],
   "mozilla": {
    "file": "xpfe/appshell/AppWindow.cpp",
    "function": "void AppWindow::MaybeSavePersistentPositionAndSize(",
@@ -591,11 +577,10 @@
  },
  {
   "id": "appwindow-specified-size",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "file": "gfx/thebes/StealthDeclarationGate.cpp",
-   "marker": "STEALTH-MIRROR(appwindow-specified-size)"
-  },
+  "folder": "fingerprint/screen-window/popup-position",
+  "ours": [
+   "gfx/thebes/StealthPopupArithmetic.cpp"
+  ],
   "mozilla": {
    "file": "xpfe/appshell/AppWindow.cpp",
    "function": "void AppWindow::SetSpecifiedSize(",
@@ -604,22 +589,6 @@
   },
   "lines_at_tag": "1245-1276",
   "sha": "5fb41bad8dfe"
- },
- {
-  "id": "appwindow-new-content-window",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "file": "gfx/thebes/StealthDeclarationGate.h",
-   "marker": "STEALTH-MIRROR(appwindow-new-content-window)"
-  },
-  "mozilla": {
-   "file": "xpfe/appshell/AppWindow.cpp",
-   "function": "NS_IMETHODIMP AppWindow::CreateNewContentWindow(",
-   "from": null,
-   "to": null
-  },
-  "lines_at_tag": "2214-2273",
-  "sha": "bbde6c86847a"
  },
  {
   "id": "filepicker-done",
@@ -671,11 +640,10 @@
  },
  {
   "id": "gfxinfo-display-connection",
-  "folder": "platform/declaration-gate",
-  "ours": {
-   "file": "gfx/thebes/StealthGfxFeatureStatus.cpp",
-   "marker": "STEALTH-MIRROR(gfxinfo-display-connection)"
-  },
+  "folder": "fingerprint/webgl/graphics-status",
+  "ours": [
+   "gfx/thebes/StealthGfxFeatureStatus.cpp"
+  ],
   "mozilla": {
    "file": "widget/gtk/GfxInfo.cpp",
    "function": "void GfxInfo::GetData(",
@@ -700,5 +668,218 @@
   },
   "lines_at_tag": "1920-1953",
   "sha": "08aad1c3ceff"
+ },
+ {
+  "id": "speculative-connect-attributes",
+  "folder": "network/doh",
+  "ours": {
+   "file": "netwerk/protocol/http/StealthConnectTarget.cpp",
+   "marker": "STEALTH-MIRROR(speculative-connect-attributes)"
+  },
+  "mozilla": {
+   "file": "netwerk/protocol/http/nsHttpHandler.cpp",
+   "function": "nsresult nsHttpHandler::SpeculativeConnectInternal(",
+   "from": "nsCOMPtr<nsILoadContext> loadContext = do_GetInterface(aCallbacks); OriginAttributes originAttributes;",
+   "to": "nsAutoCString scheme;"
+  }
+ },
+ {
+  "id": "speculative-connect-info",
+  "folder": "network/doh",
+  "ours": {
+   "file": "netwerk/protocol/http/StealthConnectTarget.cpp",
+   "marker": "STEALTH-MIRROR(speculative-connect-info)"
+  },
+  "mozilla": {
+   "file": "netwerk/protocol/http/nsHttpHandler.cpp",
+   "function": "nsresult nsHttpHandler::SpeculativeConnectInternal(",
+   "from": "nsAutoCString host;",
+   "to": "if (mDebugObservations) {"
+  }
+ },
+ {
+  "id": "beginconnect-altsvc-conditions",
+  "folder": "network/doh",
+  "ours": {
+   "file": "netwerk/protocol/http/StealthConnectTarget.cpp",
+   "marker": "STEALTH-MIRROR(beginconnect-altsvc-conditions)"
+  },
+  "mozilla": {
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "function": "nsresult nsHttpChannel::BeginConnect(",
+   "from": "bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);",
+   "to": "if (!(mLoadFlags & LOAD_ANONYMOUS) && !mPrivateBrowsing) {"
+  }
+ },
+ {
+  "id": "ice-proxy-config",
+  "folder": "network/doh",
+  "ours": {
+   "file": "dom/media/webrtc/transport/StealthIceResolverContext.cpp",
+   "marker": "STEALTH-MIRROR(ice-proxy-config)"
+  },
+  "mozilla": {
+   "file": "dom/media/webrtc/jsapi/PeerConnectionImpl.cpp",
+   "function": "std::unique_ptr<NrSocketProxyConfig> PeerConnectionImpl::GetProxyConfig(",
+   "from": "TabId id = browserChild->GetTabId();",
+   "to": null
+  }
+ },
+ {
+  "id": "download-saver-setup",
+  "folder": "automation/downloads",
+  "ours": {
+   "file": "uriloader/exthandler/StealthDownloadIntercept.cpp",
+   "marker": "STEALTH-MIRROR(download-saver-setup)"
+  },
+  "mozilla": {
+   "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
+   "function": "nsresult nsExternalAppHandler::SetUpTempFile(",
+   "from": "MOZ_ASSERT(!mSaver,",
+   "to": null
+  },
+  "lines_at_tag": "1572-1594",
+  "sha": "bbb33b208cc7"
+ },
+ {
+  "id": "download-channel-prep",
+  "folder": "automation/downloads",
+  "ours": {
+   "file": "uriloader/exthandler/StealthDownloadIntercept.cpp",
+   "marker": "STEALTH-MIRROR(download-channel-prep)"
+  },
+  "mozilla": {
+   "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
+   "function": "NS_IMETHODIMP nsExternalAppHandler::OnStartRequest(",
+   "from": "nsCOMPtr<nsIHttpChannelInternal> httpInternal = do_QueryInterface(aChannel);",
+   "to": "bool alwaysAsk = true;"
+  },
+  "lines_at_tag": "1789-1800",
+  "sha": "4ebcd894951e"
+ },
+ {
+  "id": "proxy-get-tail",
+  "folder": "automation/hybrid-xrays",
+  "ours": {
+   "file": "js/xpconnect/wrappers/StealthHybridXray.cpp",
+   "marker": "STEALTH-MIRROR(proxy-get-tail)"
+  },
+  "mozilla": {
+   "file": "js/xpconnect/src/Sandbox.cpp",
+   "function": "bool SandboxProxyHandler::get(",
+   "from": "desc->assertComplete();",
+   "to": null
+  },
+  "lines_at_tag": "905-923",
+  "sha": "8c9a02e81790"
+ },
+ {
+  "id": "buildplatformhtml",
+  "folder": "fingerprint/js-surface/clipboard-html",
+  "ours": {
+   "file": "widget/gtk/StealthHtmlClipboard.cpp",
+   "marker": "STEALTH-MIRROR(buildplatformhtml)"
+  },
+  "mozilla": {
+   "file": "widget/windows/nsDataObj.cpp",
+   "function": "nsresult nsDataObj ::BuildPlatformHTML(",
+   "from": null,
+   "to": null
+  },
+  "lines_at_tag": "2127-2229",
+  "sha": "e7513aa09cff"
+ },
+ {
+  "id": "readfacenames-table",
+  "folder": "fingerprint/fonts/bundle",
+  "ours": {
+   "file": "gfx/thebes/StealthBundleFontList.cpp",
+   "marker": "STEALTH-MIRROR(readfacenames-table)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFontList.cpp",
+   "function": "void gfxDWriteFontList::ReadFaceNamesForFamily(",
+   "from": "AutoTArray<nsCString, 4> otherFamilyNames;",
+   "to": "dwFontFace->ReleaseFontTable(context);"
+  },
+  "why": "lines_at_tag e sha li scrive tools/mirrors.py --accept"
+ },
+ {
+  "id": "designmetrics-subpixel",
+  "folder": "fingerprint/fonts/metrics",
+  "ours": {
+   "file": "gfx/thebes/StealthDesignMetrics.h",
+   "marker": "STEALTH-MIRROR(designmetrics-subpixel)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFonts.cpp",
+   "function": "void gfxDWriteFont::ComputeMetrics",
+   "from": "if ((anAAOption == gfxFont::kAntialiasDefault && UsingClearType() &&",
+   "to": "gfxDWriteFontEntry* fe = static_cast<gfxDWriteFontEntry*>(mFontEntry.get());"
+  },
+  "lines_at_tag": "377-385",
+  "sha": "4bd8fb77ace6",
+  "why": "sha calcolato con tools/mirrors.py di e78-gruppo-3"
+ },
+ {
+  "id": "designmetrics-avecharwidth",
+  "folder": "fingerprint/fonts/metrics",
+  "ours": {
+   "file": "gfx/thebes/StealthDesignMetrics.h",
+   "marker": "STEALTH-MIRROR(designmetrics-avecharwidth)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFonts.cpp",
+   "function": "void gfxDWriteFont::ComputeMetrics",
+   "from": "if (mUseSubpixelPositions) {",
+   "to": "mMetrics.zeroWidth = GetCharAdvance('0');"
+  },
+  "lines_at_tag": "440-463",
+  "sha": "f501615cbd1c",
+  "why": "sha calcolato con tools/mirrors.py di e78-gruppo-3"
+ },
+ {
+  "id": "buffer-parameter",
+  "folder": "canvas/noise-projection",
+  "ours": {
+   "file": "dom/canvas/StealthWebGLReadback.h",
+   "marker": "STEALTH-MIRROR(buffer-parameter)"
+  },
+  "mozilla": {
+   "file": "dom/canvas/ClientWebGLContext.cpp",
+   "function": "void ClientWebGLContext::GetBufferParameter(",
+   "from": "const auto maybe = [&]() {",
+   "to": "if (maybe) {"
+  },
+  "lines_at_tag": "2675-2683",
+  "sha": "3d1aeade12b4"
+ },
+ {
+  "id": "debugger-track-debuggee",
+  "folder": "fingerprint/js-surface/debugger",
+  "ours": {
+   "file": "js/src/debugger/StealthDebugger.h",
+   "marker": "STEALTH-MIRROR(debugger-track-debuggee)"
+  },
+  "mozilla": {
+   "file": "js/src/debugger/Debugger.cpp",
+   "function": "bool Debugger::addDebuggeeGlobal(JSContext* cx,",
+   "from": "if (!debuggees.put(global))",
+   "to": "if (trackingAllocationSites) { Debugger::addAllocationsTracking(cx, global);"
+  }
+ },
+ {
+  "id": "stack-frame-subsumes",
+  "folder": "fingerprint/js-surface/stack-frames",
+  "ours": {
+   "file": "js/src/vm/StealthStackPrincipal.h",
+   "marker": "STEALTH-MIRROR(stack-frame-subsumes)"
+  },
+  "mozilla": {
+   "file": "js/src/vm/SavedStacks.cpp",
+   "function": "static bool SavedFrameSubsumedByPrincipals(JSContext* cx,",
+   "from": "auto subsumes = cx->runtime()->securityCallbacks->subsumes;",
+   "to": "return true;"
+  }
  }
 ]

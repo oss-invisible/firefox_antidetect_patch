@@ -22,7 +22,7 @@
   "form": "wrap-call",
   "line": "    rv = kungFuDeathGrip->CommitComposition(status, aCommitString, StealthKeyBirthScope::StealthEventTime());  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "removed": "    rv = kungFuDeathGrip->CommitComposition(status, aCommitString);",
-  "test": "gtest:StealthKeyBirthScope.TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScope"
+  "test": "wrapper:tests/test_input_is_born_before_the_page_sees_it_e2e.py::test_every_key_and_move_is_born_before_its_handler_runs"
  },
  {
   "file": "dom/base/TextInputProcessor.cpp",
@@ -90,7 +90,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthSetMouseEventBirth(mouseOrPointerEvent, aPresShell);  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "",
+  "test": "gtest:StealthInputEventBirth.TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent",
   "anchor": "",
   "why": ""
  },
@@ -108,7 +108,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthSetWheelEventBirth(wheelEvent, GetDocument());  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "",
+  "test": "wrapper:tests/test_input_is_born_before_the_page_sees_it_e2e.py::test_every_key_and_move_is_born_before_its_handler_runs",
   "anchor": "",
   "why": ""
  },

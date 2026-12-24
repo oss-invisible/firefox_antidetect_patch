@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.display.core_owned
-Test: the wrapper e2e tests/test_a_page_sees_no_pointer_event_before_the_first_input_on_the_hidden_display_e2e.py (a page of the core's own display records no pointer or mouse event before the first input of the test; without the enter guard Linux gives the page the crossing first and the test is red); the pref reader is covered by the gtest StealthCoreOwnedDisplay.FollowsThePrefInBothStates (platform/declaration-gate)
+Test: the wrapper e2e tests/test_a_page_sees_no_pointer_event_before_the_first_input_on_the_hidden_display_e2e.py (the enter a mapped window gets by itself) and tests/test_a_page_hears_nothing_of_the_x_pointer_on_the_core_display_linux_e2e.py (an X pointer warped into the window, moved and warped out reaches no page); the pref reader is covered by the gtest StealthCoreOwnedDisplay.FollowsThePrefInBothStates (platform/declaration-gate)
 
 ## What it does
 
@@ -10,7 +10,7 @@ On the display the core started itself (`zoom.stealth.display.core_owned`, decla
 
 ## Hooks in Mozilla files
 
-- `widget/gtk/nsWindow.cpp` (include of StealthHostPointerGtk.h; the head of nsWindow::OnEnterNotifyEvent, nsWindow::OnLeaveNotifyEvent and nsWindow::OnMotionNotifyEvent, already-hook): GTK/Linux only. On the display the core started itself, the X server's pointer (put at the screen centre when the window maps) is host state: the three handlers return before reading the event, all three or none, so no page gets a pointer event it was not driven to. Elsewhere Mozilla's handlers run unchanged. The pref zoom.stealth.display.core_owned is owned by platform/declaration-gate.
+- `widget/gtk/nsWindow.cpp` (include of StealthHostPointerGtk.h; the head of nsWindow::OnEnterNotifyEvent, nsWindow::OnLeaveNotifyEvent and nsWindow::OnMotionNotifyEvent): GTK/Linux only. On the display the core started itself, the X server's pointer (put at the screen centre when the window maps) is host state: the three handlers return before reading the event, all three or none, so no page gets a pointer event it was not driven to. Elsewhere Mozilla's handlers run unchanged. The pref zoom.stealth.display.core_owned is owned by platform/declaration-gate.
 
 ## Our own files
 

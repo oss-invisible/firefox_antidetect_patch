@@ -13,7 +13,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthFocusAtShow(this, aState, mAlwaysOnTop, mPiPType, mIsAlert, StealthGtkWindow::StealthNoWindowManager(this));  // STEALTH-HOOK(fingerprint/screen-window/focus)",
-  "test": "",
+  "test": "wrapper:tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py",
   "anchor": "",
   "why": ""
  },
@@ -23,9 +23,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "    StealthFocusAccess::ActivateAtRaise(toplevelWindow);  // STEALTH-HOOK(fingerprint/screen-window/focus)",
-  "test": "",
+  "test": "wrapper:tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py::test_every_change_of_window_is_one_blur_and_one_focus_and_the_key_finds_the_focus",
   "anchor": "",
-  "why": ""
+  "why": "last statement of the Raise::Yes branch of nsWindow::SetFocus, where Windows has activated the window"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -42,7 +42,7 @@
   "kind": "add",
   "form": "member",
   "line": "  friend struct StealthFocusAccess;  // STEALTH-HOOK(fingerprint/screen-window/focus)",
-  "test": ""
+  "test": "wrapper:tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py::test_every_change_of_window_is_one_blur_and_one_focus_and_the_key_finds_the_focus"
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",

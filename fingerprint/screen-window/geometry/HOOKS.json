@@ -189,7 +189,7 @@
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthWindowGeometryIpcGtests.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "gtest:StealthScreenToReal.APointInDevicePixelsLosesTheDelta"
  },
  {
   "file": "dom/ipc/moz.build",
@@ -314,7 +314,7 @@
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthWindowGeometryGtk.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -340,7 +340,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthGtkWindow::StealthDeferredSizeMode(this, false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "",
+  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window",
   "anchor": "",
   "why": ""
  },
@@ -350,7 +350,7 @@
   "kind": "add",
   "form": "notice",
   "line": "  StealthGtkWindow::StealthDeferredSizeMode(this, true);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -359,7 +359,7 @@
   "form": "wrap-call",
   "line": "      StealthGtkWindow::StealthMaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "      gtk_window_maximize(GTK_WINDOW(mShell));",
-  "test": ""
+  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -368,7 +368,7 @@
   "form": "wrap-call",
   "line": "        StealthGtkWindow::StealthUnmaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "        gtk_window_unmaximize(GTK_WINDOW(mShell));",
-  "test": ""
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -400,7 +400,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthGtkWindow::StealthMakeFullScreenWithoutWM(this, aFullScreen)) return NS_OK;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "wrapper:tests/test_fullscreen_without_wm_e2e.py::test_fullscreen_without_a_window_manager_is_the_declared_screen"
  },
  {
   "file": "widget/gtk/nsWindow.h",
@@ -408,7 +408,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthGtkWindow.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
  },
  {
   "file": "widget/gtk/nsWindow.h",
@@ -417,7 +417,7 @@
   "form": "unknown",
   "line": "  bool PersistClientBounds() const override { return StealthGtkWindow::StealthPersistClientBounds(this); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "  bool PersistClientBounds() const override { return true; }",
-  "test": ""
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
  },
  {
   "file": "widget/gtk/nsWindow.h",
@@ -425,7 +425,7 @@
   "kind": "add",
   "form": "member",
   "line": "  friend struct StealthGtkWindow;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
  },
  {
   "file": "widget/gtk/nsWindow.h",
@@ -433,7 +433,7 @@
   "kind": "add",
   "form": "member",
   "line": "  StealthGtkWindowState mStealth;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
  },
  {
   "file": "widget/headless/HeadlessWidget.cpp",
@@ -459,7 +459,7 @@
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthWindowGeometry.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "gtest:StealthFullscreen.TheRectOrTakesTheDeclaredScreenAndElseMozillas"
  },
  {
   "file": "widget/nsBaseDragService.cpp",
@@ -520,7 +520,7 @@
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthWindowGeometryGtests.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "gtest:StealthFullscreen.TheDeclaredScreenInDevicePixels"
  },
  {
   "file": "widget/windows/moz.build",
@@ -528,7 +528,7 @@
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthWindowGeometryWin.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": ""
+  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
  },
  {
   "file": "widget/windows/nsWindow.cpp",

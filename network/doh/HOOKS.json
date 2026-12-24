@@ -13,7 +13,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthIceResolverSetContext(mDNSResolver, aProxyConfig);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthIceResolverContext.TheResolverOfAPeerConnectionIsGivenItsContext",
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py::test_two_contexts_each_resolve_their_turn_name_through_their_own_proxy",
   "anchor": "if (!mIceCtx) { return; }  (Mozilla's check at the head of SetProxyConfig)",
   "why": "at the head the call would read the config on the closing road too; no test fixes the position, so it stays where it is today (G28)"
  },
@@ -31,7 +31,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthIceResolverLookupAttributes(this, &attrs);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthIceResolverContext.TheLookupOfAnIceServerNameCarriesTheAttributesOfItsResolver",
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py::test_two_contexts_each_resolve_their_turn_name_through_their_own_proxy",
   "anchor": "OriginAttributes attrs;  (Mozilla's declaration in NrIceResolver::resolve)",
   "why": "the attributes are born as the local of Mozilla and the argument of AsyncResolveNative reads it: filling it right after its declaration keeps Mozilla's argument line as it is (a pure addition, G51)"
  },
@@ -49,7 +49,7 @@
   "kind": "add",
   "form": "member",
   "line": "  const OriginAttributes& GetOriginAttributes() const;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthIceResolverContext.TheResolverPassesTheContextItWasGiven"
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py::test_two_contexts_each_resolve_their_turn_name_through_their_own_proxy"
  },
  {
   "file": "dom/media/webrtc/transport/nriceresolver.h",
@@ -57,7 +57,7 @@
   "kind": "add",
   "form": "member",
   "line": "  void SetOriginAttributes(const OriginAttributes& aAttrs);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthIceResolverContext.TheResolverPassesTheContextItWasGiven"
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py::test_two_contexts_each_resolve_their_turn_name_through_their_own_proxy"
  },
  {
   "file": "dom/media/webrtc/transport/nriceresolver.h",
@@ -65,7 +65,7 @@
   "kind": "add",
   "form": "member",
   "line": "  OriginAttributes mAttrs;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthIceResolverContext.TheResolverPassesTheContextItWasGiven"
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py::test_two_contexts_each_resolve_their_turn_name_through_their_own_proxy"
  },
  {
   "file": "netwerk/base/TRRLoadInfo.cpp",
@@ -146,7 +146,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.TheRequestOfAContextGivesItsChannelTheContext",
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it",
   "anchor": "if (NS_FAILED(rv) || !channel) {...}  (the check of the channel Mozilla makes)",
   "why": "the channel is made in two places (ohttpService->NewChannel or DNSUtils::CreateChannelHelper), so no expression wrap covers both; the load info to change exists only after, and Mozilla's AsyncOpen uses it"
  },
@@ -157,7 +157,8 @@
   "form": "wrap-expression",
   "line": "      StealthTRRConnInfoUsable(mOriginSuffix, StaticPrefs::network_trr_async_connInfo())) {  // STEALTH-HOOK(network/doh)",
   "removed": "      StaticPrefs::network_trr_async_connInfo()) {",
-  "test": "gtest:TestStealthTRRContext.TheCachedConnectionInfoServesOnlyTheDefaultContextBehindThePref"
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user[network.trr.async_connInfo]",
+  "why": ""
  },
  {
   "file": "netwerk/dns/TRRService.cpp",
@@ -248,7 +249,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthSessionResolver.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthSessionResolver.TheHookAppliesTheFlagsThroughTheirAddress"
+  "test": "gtest:TestStealthSessionResolver.TheHookReadsTheRoadsFromThePref"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -262,17 +263,17 @@
   "file": "netwerk/dns/nsHostResolver.cpp",
   "function": "nsresult nsHostResolver::ResolveHost(const nsACString& aHost,",
   "kind": "add",
-  "form": "rewire",
+  "form": "rewire (check.py decides)",
   "line": "  flags = StealthFlagsFollowSession(aHost, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)",
-  "test": ""
+  "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
   "function": "void nsHostResolver::DetachCallback(",
   "kind": "add",
-  "form": "rewire",
+  "form": "rewire (check.py decides)",
   "line": "  flags = StealthFlagsFollowSession(host, aOriginAttributes, flags);  // STEALTH-HOOK(network/doh)",
-  "test": ""
+  "test": "gtest:TestStealthSessionResolver.ACancelledLookupOfAContextWithoutIPv6IsFoundByItsKeyAndAnsweredOnce"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -338,7 +339,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthSendTRRLookupContext(socketChild);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.EachConstructorTakesTheMessageSentRightBeforeIt",
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user[network.http.network_access_on_socket_process.enabled]",
   "anchor": "the construction of Mozilla's `RefPtr<ProxyConfigLookupChild> child = new ProxyConfigLookupChild(std::move(aCallback));`, right before `return socketChild->SendPProxyConfigLookupConstructor(`",
   "why": "the message is sent on the one path that sends the constructor, in the posting order the receiver relies on, so it sits on the line before the constructor and after Mozilla's check of `socketChild`, a local of Mozilla's function; a guard at the head would send it on the paths that return before the constructor"
  },
@@ -356,7 +357,8 @@
   "kind": "add",
   "form": "notice",
   "line": "  StealthTakeParkedTRRLookupContext(this);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.WithoutItsMessageAConstructorHasNoContext"
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user[network.http.network_access_on_socket_process.enabled]",
+  "why": ""
  },
  {
   "file": "netwerk/ipc/SocketProcessParent.h",
@@ -548,7 +550,8 @@
   "form": "wrap-expression",
   "line": "      PR_AF_INET, aTLSHost, aTLSPort, nullptr, StealthTransportContext(this, OriginAttributes()), 0, 0, mFD,  // STEALTH-HOOK(network/doh)",
   "removed": "      PR_AF_INET, aTLSHost, aTLSPort, nullptr, OriginAttributes(), 0, 0, mFD,",
-  "test": "gtest:TestStealthTRRContext.ATlsOverATunnelTakesTheContextOfItsTransport"
+  "test": "gtest:TestStealthTRRContext.TheTlsLayerOfATunnelIsBornInTheContextOfItsTransport",
+  "why": ""
  },
  {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
@@ -577,7 +580,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthSetTRRLookupContext(this);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.TheContextOfAChannelIsTheContextOfItsLoadInfo",
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it",
   "anchor": "Mozilla's `nsCOMPtr<nsICancelable> proxyRequest;` in ResolveProxy, right before `ProxyConfigLookup::Create(`",
   "why": "the context is set on the statement before Mozilla's call of ProxyConfigLookup::Create, whose first statement takes it; at the head of ResolveProxy it would also be set on the paths that return before the lookup, and nothing would take it there"
  },
@@ -587,7 +590,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  if (StealthTRRServiceOnProxyAnswer(this, status, pi)) return NS_OK;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.AnAnswerOfAServiceChannelWithNoProxyInfoEndsIt",
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_the_bypass_list_of_a_context_does_not_send_its_doh_direct",
   "anchor": "nsresult rv;",
   "why": "at the head of the function it still runs on the wrong thread (it is re-dispatched) and before mProxyRequest is cleared; AsyncAbort must be called on the channel's thread after the clearing"
  },
@@ -598,7 +601,7 @@
   "form": "wrap-expression",
   "line": "      host, port, \"\"_ns, mUsername, proxyInfo, StealthTRRConnectionAttributes(this, OriginAttributes()), isHttps);  // STEALTH-HOOK(network/doh)",
   "removed": "      host, port, \"\"_ns, mUsername, proxyInfo, OriginAttributes(), isHttps);",
-  "test": "gtest:TestStealthTRRContext.TheConnectionInfoOfAChannelCarriesTheContextOfItsLoadInfo"
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it"
  },
  {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
@@ -607,7 +610,7 @@
   "form": "wrap-expression",
   "line": "                               StealthTRRConnectionAttributes(this, OriginAttributes()));  // STEALTH-HOOK(network/doh)",
   "removed": "                               OriginAttributes());",
-  "test": "gtest:TestStealthTRRContext.TheConnectionInfoOfAChannelCarriesTheContextOfItsLoadInfo"
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it"
  },
  {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
@@ -615,7 +618,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthTRRWarmConnect(this, mConnectionInfo, mCaps)) return NS_BINDING_ABORTED;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthTRRWarm.TheMarkedChannelOnlyWarmsItsConnectionAndMakesNoTransaction"
+  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_that_is_the_only_proxy_resolves_its_names_by_doh_through_it",
+  "why": ""
  },
  {
   "file": "netwerk/protocol/http/TlsHandshaker.cpp",
@@ -714,7 +718,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  if (StealthChannelOnProxyAnswer(this, status, pi)) return NS_OK;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.ADirectAnswerEndsADoHHttpChannelAndNotAPageChannel",
+  "test": "gtest:TestStealthTRRContext.TheHttpChannelOfAContextWithAProxyEndsOnAFailedProxyAnswer",
   "anchor": "nsresult rv;",
   "why": "a guard above `mProxyRequest = nullptr` would leave the reference to the finished lookup after AsyncAbort, visible to a later Cancel"
  },
@@ -911,7 +915,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "    mozilla::net::StealthKeepRequestContext(mOriginAttributes, attrs);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.TheOcspRequestKeepsTheContextOfThePage",
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_the_windows_and_the_ocsp_e2e.py::test_the_ocsp_request_of_a_trusted_page_leaves_only_through_the_proxy",
   "anchor": "attrs.mPrivateBrowsingId = mOriginAttributes.mPrivateBrowsingId;",
   "why": "the call completes the attributes Mozilla just copied and before Mozilla's SetOriginAttributes(attrs) reads them: a pure addition (G51)"
  },

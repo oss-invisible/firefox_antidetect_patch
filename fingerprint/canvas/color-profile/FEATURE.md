@@ -1,19 +1,18 @@
 # fingerprint/canvas/color-profile
 
 Category: build, spoof
-Prefs: none read directly
+Prefs: none of its own; the engine gate reads `zoom.stealth.fpp.hw_seed` (`StealthEngineActive()`)
 Test: gtest:StealthColorProfile.TheBytesAreFixed
 
 ## What it does
 
-With the engine on, the output colour profile is the same on every machine: the Windows sRGB display profile (header, white point and colorants extracted by gen_stealth_color_profile.py from the file Windows ships, its curve from the sRGB formula). Retail Firefox on Windows converts tagged images to that profile; the host profile is never read, on Windows or Linux, and the conversion is Firefox's own code.
+With the engine on, the output colour profile is the same on every machine: the Windows sRGB display profile (header, white point and colorants extracted by gen_stealth_color_profile.py from the file Windows ships, its curve from the sRGB formula). Retail Firefox on Windows converts tagged images to that profile. The host profile and the display profile pref are never read, on Windows or Linux, and the conversion is Firefox's own code.
 
 ## Hooks in Mozilla files
 
-- `gfx/tests/gtest/moz.build` (?, already-hook): 
-- `gfx/thebes/gfxPlatformGtk.cpp` (?, already-hook): 
-- `gfx/thebes/gfxWindowsPlatform.cpp` (the block of ours after the includes, and the first line of gfxWindowsPlatform::GetPlatformCMSOutputProfileData_Impl, before the pref and GetICMProfileW, already-hook): With the engine on, the output colour profile is the one the engine declares (the Windows sRGB display profile, built from its values and the sRGB curve), and the monitor profile (GetICMProfileW) is never read.
-- `gfx/thebes/moz.build` (?, already-hook): 
+- `gfx/thebes/gfxPlatform.cpp`: the include of `StealthColorProfile.h` and the first line of `gfxPlatform::GetPrefCMSOutputProfileData`, the one getter both platforms call before they ask the system: with the engine on it returns the declared profile. Test red without it: gtest:StealthColorProfile.TheEngineIgnoresTheDisplayProfilePref (Linux) and gtest:StealthColorProfile.TheWindowsPlatformDoesNotReadTheHostOrThePref (Windows).
+- `gfx/thebes/moz.build`: includes `StealthColorProfile.mozbuild`.
+- `gfx/tests/gtest/moz.build`: adds the gtest file.
 
 ## Our own files
 

@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.voices.list
-Test: gtest:StealthSpeechVoices.TheServiceHoldsTheListInTheRegistryAsTheVoicesOfSapi, gtest:StealthSpeechVoices.AChangeOfTheListIsOneNoticeAndTheSameListIsNone, gtest:StealthSpeechVoices.AServiceOfTheHostPublishesNothingWhileAListIsDeclared, gtest:StealthSpeechVoices.TheCategoryHoldsOnlyTheBackendsWeKnow, wrapper:tests/test_voices_e2e.py::test_the_voices_are_retail_windows_in_its_order_and_none_is_the_default, wrapper:tests/test_voices_e2e.py::test_the_voice_uri_is_the_retail_form_and_an_empty_list_falls_to_the_registry, wrapper:tests/test_voices_as_retail_e2e.py::test_the_voices_are_the_declared_ones_in_the_declared_order_with_the_retail_uri_no_default_and_all_local
+Test: gtest:StealthSpeechVoices.TheServiceHoldsTheListInTheRegistryAsTheVoicesOfSapi, gtest:StealthSpeechVoices.AChangeOfTheListIsOneNoticeAndTheSameListIsNone, gtest:StealthSpeechVoices.AServiceOfTheHostPublishesNothingWhileAListIsDeclared, gtest:StealthSpeechVoices.TheCategoryHoldsOnlyTheBackendsWeKnow, wrapper:tests/test_voices_e2e.py::test_the_voices_are_retail_windows_in_its_order_and_none_is_the_default, wrapper:tests/test_voices_e2e.py::test_the_voice_uri_is_the_retail_form_and_an_empty_list_falls_to_the_registry, wrapper:tests/test_voices_as_retail_e2e.py::test_the_voices_are_the_declared_ones_in_the_declared_order_with_the_retail_uri_no_default_and_all_local, wrapper:tests/test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux_e2e.py::test_speak_of_a_declared_voice_ends_as_retail_on_windows_and_as_error_on_linux (the difference of Linux below)
 
 ## What it does
 
@@ -14,10 +14,12 @@ A change of the pref while the browser runs is the series of the registry: the c
 
 ## Hooks in Mozilla files
 
-All hooks are one line with the marker on the line, in files that the lines of the other features do not share.
+All hooks are one line with the marker on the line.
 
 - `dom/media/webspeech/synth/moz.build`: `DIRS += ["stealth"]` after the `speechd` block.
 - `dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp`: registration (`#include "mozilla/dom/StealthSpeechService.h"`); guards as the first statement of `AddVoice` (`if (StealthDivertHostVoice(...)) return NS_OK;`: with a list declared, the voice of a host service goes to the table of our service and not to the registry) and of `NotifyVoicesChanged` (`if (StealthHostNotifySuppressed()) return NS_OK;`: the notice of a host service does not go out; ours does). Both predicates are false outside the main process and with no list declared.
+
+- `dom/base/test/gtest/moz.build`: our gtest.
 
 ## Our files
 

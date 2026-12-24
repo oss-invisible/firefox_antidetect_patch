@@ -153,7 +153,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "    StealthNotifyHttpsFirstFallback(bc, mLoadIdentifier, loadState->GetLoadIdentifier());  // STEALTH-HOOK(automation/navigation)",
-  "test": "node:juggler/tests/an_https_first_fallback_is_named_in_the_abort_of_the_load_it_replaces.test.mjs#the parent listens on the topic the engine tells it on, on the HTTPS-First branch only, and the event declares the field",
+  "test": "wrapper:tests/test_a_site_with_no_https_is_opened_by_goto_e2e.py::test_goto_of_a_site_with_no_https_answers_with_the_http_page",
   "anchor": "nsHTTPSOnlyUtils::UpdateLoadStateAfterHTTPSFirstDowngrade(this, loadState); (MaybeHandleLoadErrorWithURIFixup, inside if (isHTTPSFirstFixup))",
   "why": "the identifier of the fallback load exists only in loadState, a local of this function, after the downgrade has been applied and only on the HTTPS-First branch: a guard at the top has nothing to read and a wrap of the function cannot tell the branch"
  }

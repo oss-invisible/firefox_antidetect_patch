@@ -2,12 +2,15 @@
 
 Category: juggler
 Prefs: none read directly
-Test: wrapper tests/test_first_launch_from_a_new_path.py (test_the_first_launch_from_a_new_path_works; Windows, red on an engine whose launcher does not forward the pipe) and every Windows wrapper e2e (they all launch with --juggler-pipe)
+Test: wrapper tests/test_first_launch_from_a_new_path.py (test_the_first_launch_from_a_new_path_works; Windows, red on an engine whose launcher does not forward the pipe), wrapper tests/test_a_launch_without_a_session_gets_one_e2e.py (test_the_stock_playwright_driver_reaches_the_engine_through_its_two_descriptors; red on Windows on an engine without the publishing in wmain, and it launches with descriptors 3 and 4 and no PW_PIPE_*) and every Windows wrapper e2e (they all launch with --juggler-pipe)
 
 ## What it does
 
 The browser is driven over a Juggler pipe. Windows only, and only with
-`--juggler-pipe` on the command line. Two steps:
+`--juggler-pipe` on the command line. A client hands the pipe over in one of two
+ways: the wrapper's client names the two handles in PW_PIPE_READ and
+PW_PIPE_WRITE; the official Playwright driver, a public way to drive the engine
+(`invisible_core.config`), passes them as descriptors 3 and 4. Two steps:
 
 1. `wmain` (toolkit/xre/nsWindowsWMain.cpp, textually included by the bootstrap
    code of firefox.exe, the plugin/content process main and xpcshell) calls

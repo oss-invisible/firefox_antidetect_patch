@@ -2,7 +2,7 @@
 
 Category: backport, spoof
 Prefs: none read directly
-Test: gtest StealthWebGPUExternalTexture.* (gfx/tests/gtest/TestStealthWebGPUExternalTexture.cpp, calling gfx/wgpu_bindings/src/stealth_external_texture.rs)
+Test: gtest StealthWebGPUExternalTexture.* (gfx/tests/gtest/TestStealthWebGPUExternalTexture.cpp, calling gfx/wgpu_bindings/src/stealth_external_texture.rs; the SPIR-V the shaders compile to), wrapper:tests/test_webgpu_external_texture_e2e.py::test_an_imported_video_frame_is_sampled_with_its_colours_on_every_os_e2e (a VideoFrame imported, sampled and read back: binding and sampling on the real device)
 
 ## What it does
 
@@ -29,14 +29,10 @@ when Mozilla vendors a wgpu that has the feature (`drop_when`). The Cargo.toml t
 Cargo.lock line of the `bytemuck` dependency of naga-types come from the third commit by rule;
 `workspace_dependencies` gives the workspace table they expand.
 
-Checked outside Firefox on the same code: wgpu's GPU tests on Vulkan (Mesa lavapipe)
-371/374 (all 11 external-texture tests run and pass; the 3 failures need dxc), naga's
-tests, spirv-val on every external-texture module at SPIR-V 1.0 and 1.3.
-
 ## Hooks in Mozilla files
 
 - `Cargo.lock` (the naga-types package's dependencies, hard): naga-types depends on bytemuck from upstream wgpu 66e992c3a (ExternalTextureTransferFunction moved there); the lock says what the vendored Cargo.toml says.
-- `gfx/wgpu_bindings/src/lib.rs` (the module list after RawString, already-hook): Declares our module with the function the gtest StealthWebGPUExternalTexture calls; the module is ours.
+- `gfx/wgpu_bindings/src/lib.rs` (the module list after RawString): Declares our module with the function the gtest StealthWebGPUExternalTexture calls; the module is ours.
 - `third_party/rust/naga-types/.cargo-checksum.json` (the hashes of the files the backport changes, hard): Cargo verifies vendored crates against these hashes; each changed or added file of the crate has its new sha256.
 - `third_party/rust/naga-types/Cargo.toml` (upstream wgpu code (see BACKPORT.json), hard): Upstream wgpu's Vulkan external-texture code, as BACKPORT.json lists it, on the vendored 4f4dc63.
 - `third_party/rust/naga-types/src/lib.rs` (upstream wgpu code (see BACKPORT.json), hard): Upstream wgpu's Vulkan external-texture code, as BACKPORT.json lists it, on the vendored 4f4dc63.
