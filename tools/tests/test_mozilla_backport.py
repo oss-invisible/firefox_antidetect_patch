@@ -186,6 +186,8 @@ def _synthetic_folder(tmp_path, monkeypatch):
     (d / STORED).write_bytes(diff)
     (d / "MANIFEST.json").write_text("{}", encoding="utf-8")
     (d / engine.BACKPORT).write_text(json.dumps(_record(diff=diff, path=SYNTH)), encoding="utf-8")
+    (tmp_path / "series" / "SERIES").write_text("", encoding="utf-8")
+    (tmp_path / "series" / "UPSTREAM.json").write_text(json.dumps({"mozilla_tag": "FIREFOX_159_0_RELEASE"}), encoding="utf-8")
     monkeypatch.setattr(engine, "ROOT", tmp_path / "series")
     return diff
 

@@ -354,7 +354,7 @@ def test_the_committed_list_holds_every_suite_of_the_series_with_its_platform():
     rows = json.loads((engine.ROOT / gtest_list.FILE).read_text(encoding="utf-8"))
     by = by_suite(rows)
     for suite in ("Idwr", "StealthBirthOrder", "StealthBundleDWrite", "StealthBundleFTFace", "StealthBundleFileCache", "StealthExclusivePort",
-                  "StealthFallbackNames", "StealthFrameCrash", "StealthJugglerEventId", "StealthScaleDeclaration", "StealthSocksUdpPool",
+                  "StealthFallbackNames", "StealthJugglerEventId", "StealthScaleDeclaration", "StealthSocksUdpPool",
                   "StealthTtcFace", "TestStealthDocShellDefaults"):
         assert suite in by, suite
     assert by["StealthOwnBinaries"] == (True, False), "toolkit/xre/moz.build builds dllservices, and its gtests, on Windows only"

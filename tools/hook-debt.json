@@ -1029,13 +1029,6 @@
   "text": "StealthAnnounceLanguageChange(this, aOldValue, languageOverride); // STEALTH-HOOK(fingerprint/locale-time/language)"
  },
  {
-  "key": "C22|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|7bb2ae60c8c9",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/language",
-  "file": "docshell/base/BrowsingContext.cpp",
-  "text": "StealthAnnounceDeclaredLanguage(this, languageOverride); // STEALTH-HOOK(fingerprint/locale-time/language)"
- },
- {
   "key": "C22|fingerprint/locale-time/language|dom/base/nsGlobalWindowInner.cpp|nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,|8736f219a93b",
   "rule": "C22",
   "folder": "fingerprint/locale-time/language",
@@ -1083,13 +1076,6 @@
   "folder": "fingerprint/locale-time/timezone",
   "file": "docshell/base/BrowsingContext.cpp",
   "text": "StealthSetRealmLocaleOverride( // STEALTH-HOOK(fingerprint/locale-time/timezone)"
- },
- {
-  "key": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,|585bb014b465",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/timezone",
-  "file": "docshell/base/BrowsingContext.cpp",
-  "text": "StealthAnnounceDeclaredTimezone(this, timezoneOverride); // STEALTH-HOOK(fingerprint/locale-time/timezone)"
  },
  {
   "key": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,|f486704e8297",
@@ -2063,13 +2049,6 @@
   "folder": "network/doh",
   "file": "netwerk/dns/TRR.cpp",
   "text": "StealthRequestTRRModeScope trrScope(mRec); // STEALTH-HOOK(network/doh)"
- },
- {
-  "key": "C22|network/doh|netwerk/dns/TRR.cpp|nsresult TRR::SendHTTPRequest() {|dadc707e83f9",
-  "rule": "C22",
-  "folder": "network/doh",
-  "file": "netwerk/dns/TRR.cpp",
-  "text": "if (StealthTRRApplyContext(mOriginSuffix, channel, &rv)) return rv; // STEALTH-HOOK(network/doh)"
  },
  {
   "key": "C22|network/doh|netwerk/dns/TRRService.cpp|uint32_t TRRService::GetRequestTimeout() {|e36e55be8f5e",
