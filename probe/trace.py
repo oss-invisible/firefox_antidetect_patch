@@ -72,7 +72,7 @@ def instrument(pid):
     script = session.create_script((Path(__file__).parent / "hooks.js").read_text(encoding="utf-8"))
     script.on("message", on_message(pid))
     script.load()
-    script.exports_sync.init(offsets)
+    script.exports_sync.init(offsets, DEFER)
     device.resume(pid)
 
 
@@ -86,13 +86,16 @@ def output(pid, fd, data):
             print("OUT", line[:300], flush=True)
 
 
-print("=== traced run", flush=True)
 device.on("child-added", child_added)
 device.on("output", output)
-first = device.spawn(argv, cwd=str(root / "gtest"), env=env, stdio="pipe")
-instrument(first)
-deadline = time.time() + 300
-while time.time() < deadline and not (first in gone):
-    time.sleep(1)
-time.sleep(3)
-print("=== end; finished:", first in gone)
+for DEFER in (False, True):
+    sessions.clear()
+    gone.clear()
+    print("=== traced run, release deferred:", DEFER, flush=True)
+    first = device.spawn(argv, cwd=str(root / "gtest"), env=env, stdio="pipe")
+    instrument(first)
+    deadline = time.time() + 300
+    while time.time() < deadline and not (first in gone):
+        time.sleep(1)
+    time.sleep(3)
+    print("=== end; finished:", first in gone)

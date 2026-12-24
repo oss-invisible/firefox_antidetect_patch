@@ -23,7 +23,7 @@ jobs:
       - shell: bash
         run: |
           ( cd gtest-run && tar -xf gtest-bin.tar && rm gtest-bin.tar )
-          ( cd symbols && for z in *.zip; do unzip -q "$z" '*xul*' || true; done )
+          python -c "import glob,zipfile;[zipfile.ZipFile(z).extractall('symbols',[n for n in zipfile.ZipFile(z).namelist() if 'xul' in n.lower()]) for z in glob.glob('symbols/*.zip')]"
           find symbols -name 'xul*.sym'
           echo 'frida==17.30.0 --hash=sha256:047e744bcdcc9e811d43bb512d74209c707fb4867577c12595b6c7bea2c673e2' > req.txt
           python -m pip install -q --only-binary=:all: --require-hashes -r req.txt

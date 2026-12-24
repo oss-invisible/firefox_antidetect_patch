@@ -36,6 +36,8 @@ function stack(context) {
 let n = 0;
 function log(text, st) { send({ n: ++n, tid: Process.getCurrentThreadId(), text: text, stack: st }); }
 
+let defer = false;
+const inside = {}, pending = {};
 const calls = {
   SetWindowPos: a => 'x=' + a[2].toInt32() + ' y=' + a[3].toInt32() + ' cx=' + a[4].toInt32() + ' cy=' + a[5].toInt32() + ' flags=0x' + (a[6].toUInt32()).toString(16),
   MoveWindow: a => 'x=' + a[1].toInt32() + ' y=' + a[2].toInt32() + ' cx=' + a[3].toInt32() + ' cy=' + a[4].toInt32(),
@@ -51,10 +53,26 @@ Object.keys(calls).forEach(name => {
       this.h = args[0];
       this.on = className(this.h).indexOf('Mozilla') === 0;
       if (!this.on) return;
+      if (name === 'SetWindowPos') inside[this.h] = (inside[this.h] || 0) + 1;
+      if (defer && name === 'SetWindowLongPtrW' && inside[this.h] && args[1].toInt32() === -20) {
+        const now = load().lp(this.h, -20).toNumber();
+        if ((now & 0x80) && !(args[2].toUInt32() & 0x80)) {
+          pending[this.h] = ptr(args[2].toString());
+          args[2] = ptr(now);
+          log('DEFER the release to the return of SetWindowPos');
+        }
+      }
       log('CALL ' + name + ' hwnd=' + this.h + ' ' + calls[name](args) + ' | before ' + state(this.h), stack(this.context));
     },
     onLeave(ret) {
-      if (this.on) log('RET  ' + name + ' hwnd=' + this.h + ' | ' + state(this.h));
+      if (!this.on) return;
+      log('RET  ' + name + ' hwnd=' + this.h + ' | ' + state(this.h));
+      if (name === 'SetWindowPos' && --inside[this.h] === 0 && pending[this.h]) {
+        const value = pending[this.h];
+        delete pending[this.h];
+        set(this.h, -20, value);
+        log('DEFERRED release done | ' + state(this.h));
+      }
     },
   });
 });
@@ -86,12 +104,14 @@ function hookXul(base, offsets) {
   });
 }
 let offsets = null, done = false;
+const set = (h, i, v) => u('SetWindowLongPtrW', 'uint64', ['pointer', 'int', 'pointer'])(h, i, v);
 function tryXul() {
   const m = Process.findModuleByName('xul.dll');
   if (!done && offsets && m) { done = true; hookXul(m.base, offsets); log('xul hooked in pid ' + Process.id); }
 }
 rpc.exports = {
-  init(o) {
+  init(o, d) {
+    defer = d;
     offsets = o;
     Process.attachModuleObserver({ onAdded(m) { if (m.name.toLowerCase() === 'xul.dll') tryXul(); } });
     tryXul();
