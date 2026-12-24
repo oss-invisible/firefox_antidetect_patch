@@ -82,7 +82,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthInputEventBirth.h\"  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "gtest:StealthInputEventBirth.TheMouseHookReadsTheLatencyOfTheDataAndStampsTheEvent"
+  "test": "gtest:StealthInputEventBirth.TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent"
  },
  {
   "file": "dom/base/nsContentUtils.cpp",
@@ -118,7 +118,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthInputEventBirth.cpp\"]  # STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "gtest:StealthInputEventBirth.TheMouseHookReadsTheLatencyOfTheDataAndStampsTheEvent"
+  "test": "gtest:StealthInputEventBirth.TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent"
  },
  {
   "file": "dom/interfaces/base/nsITextInputProcessor.idl",
