@@ -17,6 +17,10 @@ The piece has one switch, its line in `SERIES`: the folder is built on Linux x86
 - `media/ffvpx/libavcodec/moz.build`, `libavcodec/x86/moz.build`, `libavutil/moz.build`: `include("stealth.build")` with our source lists, before `include("../ffvpxcommon.mozbuild")` (x86: before `FINAL_LIBRARY`); `libavutil/moz.build` also points `SYMBOLS_FILE` at `StealthAvutil.symbols`.
 - `dom/media/gtest/moz.build`: our test.
 
+## The tables of libavutil's transforms
+
+`libavutil/tx_template.c` builds the trig tables of the float transforms with the double `sin`/`cos` of the machine and casts to float; the AAC decoder's IMDCT and SBR, and Web Audio's `FFTBlock` (a page reads it), use them. They stay on the machine's libm: of the 38028 entries of the sizes these use (FFT 8..131072 and its 3, 5, 7, 9 factors, RDFT 32..65536, the AAC, LTP and SBR MDCTs), 0 floats differ between Windows' ucrt (FMA3 on and off), glibc 2.35 and 2.39, and the tree's fdlibm (study `oss-invisible/Profile`, branch `study/av-tx-tables`, `av-tx-tables/`, run 51505315051). A new size or a new scale is counted again there.
+
 ## Taking the piece out
 
 Remove the folder and its lines in `SERIES` and `tools/layout.py`, then
