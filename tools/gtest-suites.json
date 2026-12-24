@@ -491,6 +491,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthSoftwareVsync",
+  "windows_only": false,
+  "linux_only": true
+ },
+ {
   "suite": "StealthSpeechVoices",
   "windows_only": false,
   "linux_only": false

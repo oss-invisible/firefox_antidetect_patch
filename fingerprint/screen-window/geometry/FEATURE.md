@@ -123,7 +123,7 @@ A person who moves or resizes the window on the screen changes nothing a page re
 page keeps the declared position and size.
 
 A popup's position and outer size at birth are declared by fingerprint/screen-window/popup-position
-and stored on the top CanonicalBrowsingContext (`StealthPopup()`); StealthWindowOrigin reads and
+and kept under the top browsing context's id (`gfx::StealthPopupOfContext`); StealthWindowOrigin reads and
 updates them there.
 
 ## Hooks in Mozilla files

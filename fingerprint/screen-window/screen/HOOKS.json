@@ -13,10 +13,10 @@
   "kind": "add",
   "form": "rewire",
   "line": "  delay = StealthWholeMillisecondDelay(delay);  // STEALTH-HOOK(fingerprint/screen-window/screen)",
-  "test": "gtest:StealthWholeMillisecondDelay.AFractionIsRoundedUp"
+  "test": "gtest:StealthSoftwareVsync.NoVsyncComesSoonerThanThePeriod"
  },
  {
-  "file": "widget/gtk/ScreenHelperGTK.cpp",
+  "file": "widget/ScreenManager.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
@@ -24,12 +24,11 @@
   "test": "gtest:StealthDeclaredScreen.ThePrimaryScreenIsTheDeclaredScreen"
  },
  {
-  "file": "widget/gtk/ScreenHelperGTK.cpp",
-  "function": "void ScreenGetterGtk::AddScreen(RefPtr<Screen> aScreen) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  ScreenManager::Refresh(StealthDeclaredScreens(std::move(mScreenList)));  // STEALTH-HOOK(fingerprint/screen-window/screen)",
-  "removed": "  ScreenManager::Refresh(std::move(mScreenList));",
+  "file": "widget/ScreenManager.cpp",
+  "function": "void ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&& aScreens) {",
+  "kind": "add",
+  "form": "rewire",
+  "line": "  aScreens = StealthDeclaredScreens(std::move(aScreens));  // STEALTH-HOOK(fingerprint/screen-window/screen)",
   "test": "gtest:StealthDeclaredScreen.ThePrimaryScreenIsTheDeclaredScreen"
  },
  {
@@ -55,22 +54,5 @@
   "form": "registration",
   "line": "include(\"StealthScreenGtests.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/screen)",
   "test": "gtest:StealthWholeMillisecondDelay.AFractionIsRoundedUp"
- },
- {
-  "file": "widget/windows/ScreenHelperWin.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"mozilla/widget/StealthDeclaredScreen.h\"  // STEALTH-HOOK(fingerprint/screen-window/screen)",
-  "test": "gtest:StealthDeclaredScreen.ThePrimaryScreenIsTheDeclaredScreen"
- },
- {
-  "file": "widget/windows/ScreenHelperWin.cpp",
-  "function": "void ScreenHelperWin::RefreshScreens() {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "  ScreenManager::Refresh(StealthDeclaredScreens(std::move(cmParam.screens)));  // STEALTH-HOOK(fingerprint/screen-window/screen)",
-  "removed": "  ScreenManager::Refresh(std::move(cmParam.screens));",
-  "test": "gtest:StealthDeclaredScreen.ThePrimaryScreenIsTheDeclaredScreen"
  }
 ]

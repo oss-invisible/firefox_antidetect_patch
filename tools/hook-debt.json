@@ -1456,13 +1456,6 @@
   "text": "StealthPersistedValue(this, aAttr, aValue, // STEALTH-HOOK(fingerprint/screen-window/geometry)"
  },
  {
-  "key": "C22|fingerprint/screen-window/occlusion|widget/gtk/nsWindow.cpp|void nsWindow::OnVisibilityNotifyEvent(GdkVisibilityState aState) {|8d3c46b2e17d",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/occlusion",
-  "file": "widget/gtk/nsWindow.cpp",
-  "text": "auto state = StealthOcclusionTracked(aState == GDK_VISIBILITY_FULLY_OBSCURED) // STEALTH-HOOK(fingerprint/screen-window/"
- },
- {
   "key": "C22|fingerprint/screen-window/orientation|hal/windows/WindowsScreenConfiguration.cpp|RefPtr<GenericNonExclusivePromise> LockScreenOrientation(|c794aa493229",
   "rule": "C22",
   "folder": "fingerprint/screen-window/orientation",
@@ -1489,20 +1482,6 @@
   "folder": "fingerprint/screen-window/popup-position",
   "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
   "text": "mozilla::StealthPlacePopupAtDefault(aIsCallerChrome, treeOwnerAsWin, aSizeSpec, left, top, positionSpecified); // STEALT"
- },
- {
-  "key": "C22|fingerprint/screen-window/screen|widget/gtk/ScreenHelperGTK.cpp|void ScreenGetterGtk::AddScreen(RefPtr<Screen> aScreen) {|449f1b5e83a6",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/screen",
-  "file": "widget/gtk/ScreenHelperGTK.cpp",
-  "text": "ScreenManager::Refresh(StealthDeclaredScreens(std::move(mScreenList))); // STEALTH-HOOK(fingerprint/screen-window/screen"
- },
- {
-  "key": "C22|fingerprint/screen-window/screen|widget/windows/ScreenHelperWin.cpp|void ScreenHelperWin::RefreshScreens() {|53c7fb1fd9b5",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/screen",
-  "file": "widget/windows/ScreenHelperWin.cpp",
-  "text": "ScreenManager::Refresh(StealthDeclaredScreens(std::move(cmParam.screens))); // STEALTH-HOOK(fingerprint/screen-window/sc"
  },
  {
   "key": "C22|fingerprint/webgl/multisample|dom/canvas/WebGLContextState.cpp|Maybe<double> WebGLContext::GetParameter(const GLenum pname) {|fad0ff4f16ff",
