@@ -13,15 +13,15 @@ Left as written: flat varyings, integers, arrays, matrices and structs; every va
 ## Hooks in Mozilla and ANGLE files
 
 - `dom/canvas/WebGLShader.cpp`, `CompileShader`: the include of our header and one statement, a scope object with `StealthInterpolatorNoiseSeed(*gl)`, around `ValidateAndTranslate`.
-- `dom/canvas/WebGLShader.h`: member `mStealthPageSource`.
+- `dom/canvas/WebGLShader.h`: member `mStealthPageSource`, the text the page gave. Only `fingerprint/webgl/shader-language` reads it (`StealthWebGLShaderLanguage.cpp`).
 - `third_party/angle/src/compiler/translator/Compiler.cpp`, `checkAndSimplifyAST`: the include and one call of `StealthInterpolatorNoise`.
-- `third_party/angle/translator_gn/moz.build`, `dom/canvas/gtest/moz.build`: registration of our sources.
+- `third_party/angle/translator_gn/moz.build`, `dom/canvas/moz.build`, `dom/canvas/gtest/moz.build`: registration of our sources.
 
 ## Known limits
 
 - One attribute in two varyings, one used as a texture coordinate (left as written) and one not (moved): `a == b` is true in retail and false here. Test: `wrapper:tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py::test_an_attribute_in_a_texture_coordinate_and_in_a_plain_varying_differs_which_is_declared`.
-- A smooth-lit sphere changes little: 10 (Linux) and 26 (Windows) distinct images over 64 seeds (run 51494314754), measured by the same file.
-- A shader reading back an offset sees 4 ulp at 1024 px and 16 ulp at 256 px, against 0 on the software raster (retail on Linux).
+- A smooth-lit sphere changes little: 10 (Linux) and 26 (Windows) distinct images over 64 seeds, measured in run 51494314754. The same file draws 16 seeds in every round and asks for at least two images.
+- A shader that compares a varying with its value reads the offset: 4 ulp at 1024 px and 16 ulp at 256 px (2^12 over the size), against 0 with the noise off. Test: `wrapper:tests/test_the_interpolators_of_a_shader_carry_the_seed_e2e.py::test_a_shader_that_compares_a_varying_with_its_value_reads_the_offset_which_is_declared`.
 
 ## Test
 

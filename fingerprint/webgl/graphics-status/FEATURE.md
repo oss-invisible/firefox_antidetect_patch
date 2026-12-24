@@ -43,12 +43,21 @@ not probed for GL: glxtest is never spawned with the engine on.
 `GfxInfo::GetData`, which Mozilla makes after it has read glxtest; our guard
 returns before that reading.
 
+`gfx-feature-table`: the way `GetPrefNameForFeature` (`widget/GfxInfoBase.cpp`)
+expands `widget/GfxInfoFeatureDefs.inc`, one macro for each kind of entry, in
+`gfx/thebes/StealthGfxFeatureStatus.cpp`. The names come from the same `.inc`.
+
 ## Our own files
 
 - `gfx/thebes/StealthGfxFeatureStatus.cpp`
 - `gfx/thebes/StealthGfxFeatureStatus.h`
 - `gfx/thebes/gtest/TestStealthGfxFeatureStatus.cpp`
 - `widget/gtk/StealthHostGLProbe.cpp`
+
+`platform/declaration-gate` compiles `StealthGfxFeatureStatus.cpp`, registers its
+gtest (`gfx/thebes/StealthDeclarationGate.mozbuild`) and, once the preferences of
+the profile are read (`StealthOnUserPrefsRead`), calls `StealthMarkUserPrefsRead`
+and `StealthFireHostGLProbeIfStock`.
 
 ## Shape
 
