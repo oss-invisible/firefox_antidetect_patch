@@ -24,9 +24,9 @@
    "prefs": [
     "zoom.stealth.gfx.feature_status"
    ],
-   "added": 2,
+   "added": 5,
    "removed": 0,
-   "hunks": 1,
+   "hunks": 4,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "GfxInfoBase::GetFeatureStatus; GfxInfoBase::GetFeatureSuggestedDriverVersion; GfxInfoBase::EvaluateDownloadedBlocklist",

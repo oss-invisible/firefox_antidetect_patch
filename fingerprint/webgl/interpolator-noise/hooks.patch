@@ -56,7 +56,7 @@ index b5809a1fca1bed238396bfdac6dec054a7a72a4d..e150e406ad74bbe3dc02563b96344e80
  SOURCES += [
      "MurmurHash3.cpp",
 diff --git a/third_party/angle/src/compiler/translator/Compiler.cpp b/third_party/angle/src/compiler/translator/Compiler.cpp
-index e0627ab6cc25dd3b403a1344d03f995cd22f63c8..fc3e4dda50f8de98ab445257ad2df9b25ae37365 100644
+index e0627ab6cc25dd3b403a1344d03f995cd22f63c8..7afe2726b81e7575d060b16a1e60d7a55574827b 100644
 --- a/third_party/angle/src/compiler/translator/Compiler.cpp
 +++ b/third_party/angle/src/compiler/translator/Compiler.cpp
 @@ -58,6 +58,7 @@
@@ -67,6 +67,14 @@ index e0627ab6cc25dd3b403a1344d03f995cd22f63c8..fc3e4dda50f8de98ab445257ad2df9b2
  // #define ANGLE_FUZZER_CORPUS_OUTPUT_DIR "corpus/"
  
  #if defined(ANGLE_FUZZER_CORPUS_OUTPUT_DIR)
+@@ -1197,6 +1198,7 @@ bool TCompiler::checkAndSimplifyAST(TIntermBlock *root,
+             return false;
+         }
+     }
++    if (!StealthInterpolatorNoise(this, root, &mExtensionBehavior)) return false;  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)
+ 
+     if (compileOptions.rewriteRepeatedAssignToSwizzled)
+     {
 diff --git a/third_party/angle/translator_gn/moz.build b/third_party/angle/translator_gn/moz.build
 index d93d96f668589a8022d7ab599d4bdfd2a0f20a75..91b1a39e1eba4228437d3d11cc851505ad019679 100644
 --- a/third_party/angle/translator_gn/moz.build

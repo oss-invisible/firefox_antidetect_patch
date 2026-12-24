@@ -58,6 +58,16 @@
   "test": "gtest:StealthInterpolatorNoise.AVaryingIsReadAPartOfAPixelAway"
  },
  {
+  "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
+  "function": "bool TCompiler::checkAndSimplifyAST(TIntermBlock *root,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    if (!StealthInterpolatorNoise(this, root, &mExtensionBehavior)) return false;  // STEALTH-HOOK(fingerprint/webgl/interpolator-noise)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
   "file": "third_party/angle/translator_gn/moz.build",
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",

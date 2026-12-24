@@ -803,9 +803,6 @@ void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTran
 
 bool StealthConnectHoldSpeculation(nsHttpConnectionInfo* aCi, uint32_t aCaps, std::function<void(nsresult)>&& aResume,
                                    const std::function<void(nsresult)>& aOnLookupEnd) {
-  if (StealthRouteOfConnection(aCi).mNameToProxy) {  // red-on-old: not held
-    return false;
-  }
   if (!StealthConnectNeedsTarget(aCi)) {
     return false;
   }

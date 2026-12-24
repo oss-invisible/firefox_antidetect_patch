@@ -25,6 +25,16 @@
  },
  {
   "file": "js/src/debugger/Debugger.cpp",
+  "function": "bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  if (mozilla::StealthDebuggerReadMode(cx, object, &invisibleDebuggee_)) return mozilla::StealthDebuggerTrack(cx, debuggees, debuggeeZones, global);  // STEALTH-HOOK(fingerprint/js-surface/debugger)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "js/src/debugger/Debugger.cpp",
   "function": "void Debugger::removeDebuggeeGlobal(JS::GCContext* gcx, GlobalObject* global,",
   "kind": "add",
   "form": "anchor",

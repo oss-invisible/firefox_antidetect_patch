@@ -67,7 +67,7 @@ index 59912b1f41195811707a27f6dccc3bc8876b01fc..b69c9071f938743ef3a2ecdbf9ad675d
    rv = mTransport->Bind(&addr);
    if (NS_WARN_IF(NS_FAILED(rv))) {
 diff --git a/dom/media/webrtc/transport/mdns_service/src/lib.rs b/dom/media/webrtc/transport/mdns_service/src/lib.rs
-index 82d3609ed94472e02ab3a7b9b291824160e8a79b..4f8727bf3cb561cbc3d5a25f9b729f2b23d92542 100644
+index 82d3609ed94472e02ab3a7b9b291824160e8a79b..ccc6fe854bfff86a42955822aea2f2ce75221d95 100644
 --- a/dom/media/webrtc/transport/mdns_service/src/lib.rs
 +++ b/dom/media/webrtc/transport/mdns_service/src/lib.rs
 @@ -27,6 +27,8 @@ const MAX_NAME_LENGTH: usize = 255;
@@ -79,6 +79,15 @@ index 82d3609ed94472e02ab3a7b9b291824160e8a79b..4f8727bf3cb561cbc3d5a25f9b729f2b
  
  struct Callback {
      data: *const c_void,
+@@ -459,7 +461,7 @@ impl MDNSService {
+         socket.set_multicast_loop_v4(true)?;
+         socket.set_read_timeout(Some(time::Duration::from_millis(1)))?;
+         socket.set_write_timeout(Some(time::Duration::from_millis(1)))?;
+-        for addr in addrs {
++        for addr in stealth_interface::stealth_speak_through_first(&socket, addrs) {  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
+             if let Err(err) = socket.join_multicast_v4(&mdns_addr, &addr) {
+                 warn!(
+                     "Could not join multicast group on interface: {:?}: {}",
 diff --git a/dom/media/webrtc/transport/moz.build b/dom/media/webrtc/transport/moz.build
 index 98369755834cfc31e3f3df454879a1d6df64cbf6..d5b1cfc5b8919762298b011529b450c94e3ea625 100644
 --- a/dom/media/webrtc/transport/moz.build

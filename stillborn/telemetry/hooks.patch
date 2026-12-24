@@ -12,7 +12,7 @@ index cd53b7cbc0a3b004962cad3a89844e02108590f7..ebd00f9df85ac0dcbf57a64b8ba88e3b
  // fast shutdown to reduce the risk of open file handles preventing cleanup of
  // the ephemeral profile directory.
 diff --git a/toolkit/components/telemetry/app/TelemetrySend.sys.mjs b/toolkit/components/telemetry/app/TelemetrySend.sys.mjs
-index 2ebae13763c51cad5e8652e9ab4a66907197099f..5f3b337638e55de23981f97ec3d726ca73a987f9 100644
+index 2ebae13763c51cad5e8652e9ab4a66907197099f..bb9b7bac0c3f157c96620d6c5defeb945bd75cda 100644
 --- a/toolkit/components/telemetry/app/TelemetrySend.sys.mjs
 +++ b/toolkit/components/telemetry/app/TelemetrySend.sys.mjs
 @@ -18,6 +18,8 @@ import { ServiceRequest } from "resource://gre/modules/ServiceRequest.sys.mjs";
@@ -24,15 +24,7 @@ index 2ebae13763c51cad5e8652e9ab4a66907197099f..5f3b337638e55de23981f97ec3d726ca
  const lazy = {};
  
  ChromeUtils.defineESModuleGetters(lazy, {
-@@ -208,6 +210,7 @@ export function sendStandalonePing(endpoint, payload, extraHeaders = {}) {
-     request.timeout = STANDALONE_PING_TIMEOUT;
- 
-     request.open("POST", endpoint, true);
-+    stealthAttachRoute(request, endpoint); // STEALTH-HOOK(stillborn/telemetry)
-     request.overrideMimeType("text/plain");
-     request.setRequestHeader("Content-Type", "application/json; charset=UTF-8");
-     request.setRequestHeader("Content-Encoding", "gzip");
-@@ -1717,6 +1720,6 @@ export var TelemetrySendImpl = {
+@@ -1717,6 +1719,6 @@ export var TelemetrySendImpl = {
      process.init(exe);
      process.startHidden = true;
      process.noShell = true;

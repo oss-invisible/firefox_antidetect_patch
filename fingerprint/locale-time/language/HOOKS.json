@@ -4,6 +4,16 @@
   "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
   "kind": "add",
   "form": "anchor",
+  "line": "  StealthAnnounceDeclaredLanguage(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
+  "kind": "add",
+  "form": "anchor",
   "line": "  StealthAnnounceLanguageChange(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
   "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler",
   "anchor": "the last statement of BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>), the loop that sets the realm locale override of each window",
@@ -25,6 +35,14 @@
   "line": "    if (StealthPrefLanguageEventIsTheFields(this, !IsCurrentInnerWindow())) {  // STEALTH-HOOK(fingerprint/locale-time/language)",
   "removed": "    if (!IsCurrentInnerWindow()) {",
   "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler"
+ },
+ {
+  "file": "intl/locale/OSPreferences.cpp",
+  "function": "OSPreferences::GetRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthDeclaredRegionalPrefsLocales(aRetVal)) return NS_OK;  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "test": ""
  },
  {
   "file": "intl/locale/nsLanguageAtomService.cpp",

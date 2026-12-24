@@ -8,6 +8,32 @@
   "test": "gtest:StealthGfxFeatureStatus.EveryLiveFeatureAnswersFromTheDeclaration"
  },
  {
+  "file": "widget/GfxInfoBase.cpp",
+  "function": "GfxInfoBase::GetFeatureStatus(int32_t aFeature, nsACString& aFailureId,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  if (mozilla::gfx::StealthGfxDeclaredStatus(this, aFeature, aFailureId, aStatus)) return NS_OK;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "widget/GfxInfoBase.cpp",
+  "function": "GfxInfoBase::GetFeatureSuggestedDriverVersion(int32_t aFeature,",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (mozilla::gfx::StealthGfxSuggestedDriverVersion(aVersion)) return NS_OK;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
+  "test": ""
+ },
+ {
+  "file": "widget/GfxInfoBase.cpp",
+  "function": "void GfxInfoBase::EvaluateDownloadedBlocklist(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (mozilla::gfx::StealthGfxDeclarationActive()) return;  // STEALTH-HOOK(fingerprint/webgl/graphics-status)",
+  "test": ""
+ },
+ {
   "file": "widget/gtk/GfxInfo.cpp",
   "function": "",
   "kind": "add",

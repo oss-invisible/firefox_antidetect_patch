@@ -55,7 +55,7 @@ index ff6c58cbe0129b75452a8a2a101c54a8264046fe..af0dc201a7502e80c4ac95eac1c4fe6c
      let args = [
        "--MOZ_LOG",
 diff --git a/toolkit/mozapps/update/UpdateService.sys.mjs b/toolkit/mozapps/update/UpdateService.sys.mjs
-index 164381ebc1073b644ab0a95910e2aab6c397e879..59b090dc32cf25975e0f7c3a26a0323e2a91e9f3 100644
+index 164381ebc1073b644ab0a95910e2aab6c397e879..2c39fb579dcf4109d20236dbe9c960482a6ea3e9 100644
 --- a/toolkit/mozapps/update/UpdateService.sys.mjs
 +++ b/toolkit/mozapps/update/UpdateService.sys.mjs
 @@ -14,6 +14,8 @@ import {
@@ -67,15 +67,7 @@ index 164381ebc1073b644ab0a95910e2aab6c397e879..59b090dc32cf25975e0f7c3a26a0323e
  const lazy = {};
  
  ChromeUtils.defineESModuleGetters(lazy, {
-@@ -4280,6 +4282,7 @@ export class UpdateService {
-     if (!update) {
-       throw Components.Exception("", Cr.NS_ERROR_NULL_POINTER);
-     }
-+    if (stealthRefusesDownload()) return Ci.nsIApplicationUpdateService.DOWNLOAD_FAILURE_GENERIC;  // STEALTH-HOOK(stillborn/updater)
- 
-     // Don't download the update if the update's version is less than the
-     // current application's version or the update's version is the same as the
-@@ -5755,7 +5758,7 @@ export class CheckerService {
+@@ -5755,7 +5757,7 @@ export class CheckerService {
      let updates;
      try {
        // Analyze the resulting DOM and determine the set of updates.

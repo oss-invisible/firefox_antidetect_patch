@@ -556,7 +556,7 @@ index 29d86baad47d3f68d2bbcd33dd96facd8d225765..75aa1a626628579186f39942eedb143f
  # Needs winrt exceptions since we're calling into the
  # Windows App SDK.
 diff --git a/widget/windows/nsWindow.cpp b/widget/windows/nsWindow.cpp
-index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab77587f98d92f 100644
+index e505d3ce0126aa5563b8f704ac041707706f26a8..da65b05062b794a3cd5e049fc646ead3011677b8 100644
 --- a/widget/windows/nsWindow.cpp
 +++ b/widget/windows/nsWindow.cpp
 @@ -214,6 +214,8 @@
@@ -629,7 +629,15 @@ index e505d3ce0126aa5563b8f704ac041707706f26a8..87c8db79aa9af30c3a22819caaab7758
      } break;
  
      case WM_SETFOCUS: {
-@@ -6628,6 +6637,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
+@@ -5785,6 +5794,7 @@ bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,
+ 
+     case WM_WINDOWPOSCHANGED: {
+       WINDOWPOS* wp = (LPWINDOWPOS)lParam;
++      mozilla::widget::StealthReleaseDeclaredMaximized(*this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+       OnWindowPosChanged(wp);
+       TaskbarConcealer::OnWindowPosChanged(this);
+       // We don't set result = true here so that the Windows app sdk
+@@ -6628,6 +6638,8 @@ void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {
        }
      }
    }

@@ -501,6 +501,16 @@
   }
  },
  {
+  "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
+  "function": "nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  if (StealthSocksProxyOfUdpSocketFailed(mConnInfo, mSocket, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_FAILURE, mErrorBeforeConnect, mSocket);  // STEALTH-HOOK(network/proxy-udp)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
   "function": "",
   "kind": "add",

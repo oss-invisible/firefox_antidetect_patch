@@ -1,11 +1,12 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
-index 0986f712c9246d9dee01a95237eb1b69e4b8349e..5e9e8c9cbb6f117e9a6a64ffe72b02111c57a324 100644
+index 0986f712c9246d9dee01a95237eb1b69e4b8349e..c2c85504b2d8320a9a521c653dd8725a3a47764a 100644
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
-@@ -3613,6 +3613,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
+@@ -3613,6 +3613,8 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
        }
      }
    });
++  StealthAnnounceDeclaredLanguage(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)
 +  StealthAnnounceLanguageChange(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)
  }
  
@@ -31,6 +32,18 @@ index 095b2f6fd4796bcdf8165f3368bd03198c713d1f..38f1dcf80143cf9ab3a30e1d596bfc1f
        return NS_OK;
      }
  
+diff --git a/intl/locale/OSPreferences.cpp b/intl/locale/OSPreferences.cpp
+index b185d97c87a71fec3d9736d429d9bd1c2d73760e..454dee6bd05290b25c5d1032858e1e543301b7cc 100644
+--- a/intl/locale/OSPreferences.cpp
++++ b/intl/locale/OSPreferences.cpp
+@@ -443,6 +443,7 @@ OSPreferences::GetSystemLocale(nsACString& aRetVal) {
+ 
+ NS_IMETHODIMP
+ OSPreferences::GetRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {
++  if (StealthDeclaredRegionalPrefsLocales(aRetVal)) return NS_OK;  // STEALTH-HOOK(fingerprint/locale-time/language)
+   if (!mRegionalPrefsLocales.IsEmpty()) {
+     aRetVal = mRegionalPrefsLocales.Clone();
+     return NS_OK;
 diff --git a/intl/locale/nsLanguageAtomService.cpp b/intl/locale/nsLanguageAtomService.cpp
 index 1761b528e4acb2eecf440a65f67d17175266eeb3..acc8b1c04a797099ffc7814f6a62c3b4dd7a0285 100644
 --- a/intl/locale/nsLanguageAtomService.cpp

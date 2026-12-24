@@ -45,6 +45,16 @@
   "test": "wrapper:tests/test_a_launch_and_a_context_timezone_reach_the_page_e2e.py::test_a_launch_and_a_context_timezone_reach_the_page"
  },
  {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  StealthAnnounceDeclaredTimezone(this, aOldValue, timezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
   "file": "dom/base/Document.cpp",
   "function": "",
   "kind": "add",

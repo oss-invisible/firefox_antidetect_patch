@@ -93,7 +93,7 @@ index ce52760aeeed01b32648a6d9164cf9384acf3889..846579f800beee95d1701c44e5ff8912
      if (prefInt >= 0 && prefInt <= 100) {
        clearTypeLevel = float(prefInt / 100.0);
 diff --git a/gfx/thebes/gfxFT2FontBase.cpp b/gfx/thebes/gfxFT2FontBase.cpp
-index 6cf3d24740f15fd830576024f327a94bd8dcac59..4fdc1aa7a33c9a1f6cdcadcfa9730928635a1294 100644
+index 6cf3d24740f15fd830576024f327a94bd8dcac59..90eae611e994a7373fc36e63fc55f61d3d2af45d 100644
 --- a/gfx/thebes/gfxFT2FontBase.cpp
 +++ b/gfx/thebes/gfxFT2FontBase.cpp
 @@ -22,6 +22,7 @@
@@ -120,15 +120,16 @@ index 6cf3d24740f15fd830576024f327a94bd8dcac59..4fdc1aa7a33c9a1f6cdcadcfa9730928
    SanitizeMetrics(false);
  
  #if 0
-@@ -742,6 +745,7 @@ bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,
+@@ -742,6 +745,8 @@ bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,
      }
      *aAdvance = NS_lround(advance * extentsScale);
    }
 +  const StealthDesignAdvance design(*this, aGID, aAdvance);  // STEALTH-HOOK(fingerprint/fonts/metrics)
++  StealthDesignAdvanceWrite(design, bold.x, aAdvance);  // STEALTH-HOOK(fingerprint/fonts/metrics)
  
    if (aBounds) {
      const FT_Glyph_Metrics& metrics = face.get()->glyph->metrics;
-@@ -824,6 +828,7 @@ gfxFT2FontBase::GlyphMetrics gfxFT2FontBase::GetCachedGlyphMetrics(
+@@ -824,6 +829,7 @@ gfxFT2FontBase::GlyphMetrics gfxFT2FontBase::GetCachedGlyphMetrics(
  
  bool gfxFT2FontBase::GetGlyphBounds(uint16_t aGID, gfxRect* aBounds,
                                      bool aTight) {

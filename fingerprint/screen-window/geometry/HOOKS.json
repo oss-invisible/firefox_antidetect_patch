@@ -597,6 +597,16 @@
  },
  {
   "file": "widget/windows/nsWindow.cpp",
+  "function": "bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,",
+  "kind": "add",
+  "form": "anchor",
+  "line": "      mozilla::widget::StealthReleaseDeclaredMaximized(*this);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "widget/windows/nsWindow.cpp",
   "function": "void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {",
   "kind": "add",
   "form": "anchor",
