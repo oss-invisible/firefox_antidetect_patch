@@ -41,6 +41,13 @@ family and no name from DirectWrite: with the delay at 0 the names and faces a r
 with the same pref loses some of its own `Sitka` and `Segoe UI Variable` names, so the reference of a test is a retail
 that has been running, waited for on a condition and never on a time.
 
+The price of the delay at 0 is that a name nothing has asked before loads the other names at once when the loader has not
+finished. First canvas read of a family that exists nowhere, five runs each, product through the wrapper against a retail
+159.0 that has been running, same machine: `Arial Zzqx` 6 to 13 ms against 4 to 40, a CJK name 2 to 20 ms against 3 to
+31, a plain ASCII name 0.1 ms on both. The product is not above the retail, so the loader is not started any earlier. A
+page given on the command line of a browser without the wrapper reads before the loader has finished and paid 11 to
+85 ms.
+
 One value of a face does come from DirectWrite, through `scripts/windows-font-source.json`: the weight of a static face
 is `IDWriteFont::GetWeight`, which Firefox on Windows reads, not `OS/2.usWeightClass` (Candara Light is 300 to
 DirectWrite and 400 in its OS/2 table).
