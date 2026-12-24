@@ -50,9 +50,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthAnnounceDeclaredTimezone(this, aOldValue, timezoneOverride);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "wrapper:tests/test_context_locale_e2e.py::test_a_worker_with_its_own_language_ignores_the_accept_languages_pref",
+  "anchor": "the end of BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>), after the realm of the page has moved",
+  "why": "the sandboxes of Juggler take the zone and the languages at their birth (Sandbox.cpp:1388-1400) and DidSet does not move them; the value stays the field's. The test is the one that on the engine of the 14 read the zone of the file late in the page of a context (test_context_locale_e2e.py:424, \"never read the zone of the file\")"
  },
  {
   "file": "dom/base/Document.cpp",
