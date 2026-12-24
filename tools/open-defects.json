@@ -1,0 +1,12 @@
+[
+  {"id": "F397", "area": "network", "since": "2026-12-24"},
+  {"id": "F398", "area": "network", "since": "2026-12-24"},
+  {"id": "F402", "area": "input", "since": "2026-12-24"},
+  {"id": "F408", "area": "automation", "since": "2026-12-24"},
+  {"id": "F403/F407", "area": "navigation", "since": "2026-12-24"},
+  {"id": "F405", "area": "network", "since": "2026-12-24"},
+  {"id": "F404", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24"}},
+  {"id": "F395", "area": "storage", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24"}},
+  {"id": "F394", "area": "input", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24"}},
+  {"id": "F100", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24"}}
+]
