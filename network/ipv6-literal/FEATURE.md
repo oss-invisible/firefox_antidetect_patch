@@ -4,7 +4,7 @@ Category: other
 Prefs: none (the fact is the exit's, per context: the launch's declaration v4=...;v6=0|1 of STEALTHFOX_WEBRTC_NETWORK, and for a context with a proxy of its own the entry of its id in network.trr.stealth.roads, which Juggler writes: network/doh; no engine code writes network.dns.disableIPv6)
 Test: StealthDeclaredNetwork.* (netwerk/test/gtest/TestStealthIPv6Literal.cpp: AnIPv6LiteralFailsLikeAHostWithNoIPv6Route,
 NothingIsBlockedWhileIPv6IsDeclared, AnAddressThatIsNotIPv6OrIPIsLeftAlone, TheConnectFailsWithTheRealErrorAndSendsNothing, TheSameConnectIsNotRefusedWhileTheExitHasIPv6,
-AnIPv4MappedLiteralFailsLikeWindowsWhateverTheDeclaration, AnIPv4MappedAddressIsLeftAloneBehindAProxyAndOnTheProxyHop, ADirectConnectToAMappedLiteralFailsAndSendsNothing,
+AnIPv4MappedLiteralFailsLikeWindowsWhateverTheDeclaration, AnIPv4MappedAddressIsLeftAloneBehindASocksProxy, TheAddressOfAnHttpProxyIsNotJudged, AnIPv6DestinationBehindASocksProxyIsUnreachableWhenTheExitHasNoIPv6, ARefusedDestinationBehindASocksProxyFailsAsWhenTheProxyRefusesIt, ADirectConnectToAMappedLiteralFailsAndSendsNothing,
 AnHttp3PeerOnIPv6IsRefusedWhenTheExitHasNoIPv6; TestStealthExitFamily.cpp: TheExitOfAContextIsTheProxysOrTheLaunchs, OnlyAnIdIsAContextsOwnProxy, TheFactOfTheLaunchIsTheDeclarationsAndRetailWithout,
 TheContextIsReadFromTheRoadsPref, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAFamilyTheExitHas, TheExitFamilyFirstIsAStablePartition,
 ALookupOfTheSessionOnAnExitWithoutIPv6FinishesWithTheIPv4AddressesFirst, OnAnExitWithIPv6TheOrderOfTheRecordStays, ALookupThatIsNotTheSessionsKeepsItsOrder,
@@ -12,7 +12,8 @@ ARecordOfOnlyIPv6AddressesKeepsItsOrderAndTheUdpSocketRefusesItsFirstAddress; Te
 the suite name is the one already in the default gtest filter of the candidate); the node tests
 juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs (the only entries of the connect and of the UDP socket, the one reader of the fact, and the order of the record of a lookup of the session: the hook line, its place before `different_rrset` and `network.dns.preferIPv6`, and the one rule of the family written once and called by the order and by the CONNECT), juggler/tests/ipv6_is_one_fact_of_the_declared_network.test.mjs (the resolver reads the fact once, inside `StealthSessionOrderOfTheExit`, and never to choose what a lookup asks) and
 juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs (every site that opens a socket is judged: a new one fails there); the wrapper e2e
-invisible_playwright/tests/test_ipv6_literal_connect_e2e.py::test_an_ipv6_literal_behind_socks_is_refused_locally_when_the_exit_has_no_ipv6; the wrapper's dual-stack case `e4-v6off` (`tests/_dualstack_matrix.py`, run by `wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared`): a client declared without IPv6 visits a name with an IPv6 hint and connects as the retail client does on an IPv4-only network; it proves the hook `StealthUdpPeerRefused` of `HttpConnectionUDP.cpp`
+invisible_playwright/tests/test_ipv6_literal_connect_e2e.py::test_an_ipv6_literal_behind_socks_is_refused_locally_when_the_exit_has_no_ipv6; the wrapper e2e
+`wrapper:tests/test_a_proxy_reached_over_ipv6_behind_an_exit_without_ipv6_e2e.py::test_the_page_goes_out_through_a_proxy_reached_over_ipv6` (the road to the proxy is not judged); the wrapper's dual-stack case `e4-v6off` (`tests/_dualstack_matrix.py`, run by `wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared`): a client declared without IPv6 visits a name with an IPv6 hint and connects as the retail client does on an IPv4-only network; it proves the hook `StealthUdpPeerRefused` of `HttpConnectionUDP.cpp`
 
 ## What it does
 
@@ -26,16 +27,15 @@ no IPv4, and absent or any other value means it has IPv4; it is read once for th
 shared fact: a pref is read by the DNS family only, and Happy Eyeballs takes IPv6 addresses from the `ipv6hint` of an HTTPS record, so only the refusal at the connect and at the bind covers every road.
 
 A DNS lookup asks for A and AAAA as the retail does, whatever the exit has (it reads no fact of the exit to choose what it asks); the fact meets the answer: the record a lookup of the session finishes with is ordered by it and the connection takes its address by it (below). But `nsHostResolver::FromIPLiteral` hands `http://[2001:db8::1]/` straight to the
-socket, with no lookup, and the host's own route would decide. Every direct TCP connection (pages, fetch, XHR, WebSocket, Happy Eyeballs, DoH, a
-connection to an HTTP proxy) passes `nsSocketTransport::InitiateSocket`, and a SOCKS connection reaches its proxy in
-`nsSOCKSSocketInfo::ConnectToProxy`: the transport wraps `PR_Connect` in `StealthConnect` and the SOCKS layer wraps its layer's connect
-function pointer in `StealthHopConnect`, which chooses the function that is called. With no IPv6 at the exit, a routable IPv6
-destination fails with `PR_NETWORK_UNREACHABLE_ERROR` (WSAENETUNREACH), the unspecified and multicast ones with
-`PR_ADDRESS_NOT_AVAILABLE_ERROR`, and nothing is sent; both become `NS_ERROR_CONNECTION_REFUSED` as on Windows. `::1` and link-local addresses are left alone, and so is a destination
-behind a SOCKS proxy, which the proxy reaches, not this host. A direct connection to an IPv4-mapped literal (`::ffff:0:0/96`) fails with `PR_ADDRESS_NOT_AVAILABLE_ERROR` whatever the exit has (a Windows socket
-with `IPV6_V6ONLY` does), on every OS; the SOCKS layer's own hop to its proxy is exempt from that rule, as the layer may build a mapped address itself.
+socket, with no lookup, and the host's own route would decide. Every TCP connection the browser opens (pages, fetch, XHR, WebSocket, Happy Eyeballs, DoH)
+passes `nsSocketTransport::InitiateSocket`, where the transport's `PR_Connect` is replaced by `StealthConnect`. The fact of the exit is about destinations,
+never about the road to the user's own proxy: a connection whose address is an HTTP or HTTPS proxy is not judged, and the SOCKS layer's own connect to its
+proxy stays Mozilla's line. With no IPv6 at the exit, a routable IPv6 destination fails with `PR_NETWORK_UNREACHABLE_ERROR` (WSAENETUNREACH), the unspecified
+and multicast ones with `PR_ADDRESS_NOT_AVAILABLE_ERROR`, and nothing is sent; both become `NS_ERROR_CONNECTION_REFUSED` as on Windows. A destination behind a
+SOCKS proxy is judged by the same route rule; `::1` and link-local addresses are left alone. A direct connection to an IPv4-mapped literal (`::ffff:0:0/96`)
+fails with `PR_ADDRESS_NOT_AVAILABLE_ERROR` whatever the exit has (a Windows socket with `IPV6_V6ONLY` does), on every OS.
 
-The exit is the transport's own context: the transport reads its `mOriginAttributes.mUserContextId` through the one friend of ours. The hop to a SOCKS proxy has no context and takes the fact of the launch.
+The exit is the transport's own context: the transport reads its `mOriginAttributes.mUserContextId` through the one friend of ours.
 
 The UDP socket of HTTP/3 has the same rule at its own birth. `HttpConnectionUDP::InitCommon`, for both entries (`Init`, which creates the socket, and `InitWithSocket`, the adopted socket of a tunnel, never refused:
 the proxy reaches the peer), starts with the guard `StealthUdpPeerRefused`: a direct connection (no proxy, not inside a tunnel) to a routable IPv6 peer, when the exit of the user context of its connection info has no IPv6, fails
@@ -73,18 +73,14 @@ The rule of the family of an address is written once, in `netwerk/base/StealthEx
     of `StealthContextHasIPv6`) and calls the overload
     `StealthConnect(const NetAddr&, bool aProxyTransparent, const nsACString& aProxyHost, bool aExitHasIPv6, PRFileDesc*, const PRNetAddr*,
     PRIntervalTime)`, which takes the target the way the transport knows it: transparent and with a proxy host means `mNetAddr` is the
-    destination of a SOCKS connection, which the proxy reaches (`kBehindSocksProxy`, never judged); else `kDirect`. It then calls the
+    destination of a SOCKS connection (`kBehindSocksProxy`, judged by the route rule); a proxy host on a transport that is not transparent is the address of an HTTP or HTTPS proxy and goes to `PR_Connect` unjudged; no proxy host is `kDirect`. It then calls the
     6-argument `StealthConnect` that takes the target and the fact of the exit, which the gtests also use.
 - `netwerk/base/nsSocketTransport2.h`: the one line `friend struct StealthSocketTransportAccess;` in the class, after
   `friend class nsSocketInputStream;`.
 - `netwerk/protocol/http/HttpConnectionUDP.cpp`: the include of `StealthIPv6Literal.h`, in our block after the include of network/proxy-udp (registration), and the guard
   `if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED;` as the first statement of `InitCommon`, before `mSocket = aSocket;` and every bind (a guard, with the value it returns). `InitCommon`
   is the one function both entries run, and this file holds the one `nsIUDPSocket` of `netwerk/protocol` (the node test asserts both).
-- Hooks of this feature in files another folder owns (a file has one owner): `netwerk/socket/nsSOCKSIOLayer.cpp` (network/proxy-udp:
-  the connect to the proxy: `status = StealthHopConnect(this, fd->lower->methods->connect)(fd->lower, &prProxy, mTimeout);`, Mozilla's
-  own expression, the layer's connect, inside our call with the socket info in front and Mozilla's arguments in place; the function
-  it returns is chosen before anything is sent, takes the proxy's address from the call's own argument, and is `StealthConnect` with the
-  target `kSocksProxyHop` and the fact of the launch on the layer below, which refuses the hop with the error set and nothing sent), `netwerk/base/moz.build` (one line, `UNIFIED_SOURCES += ["StealthExitFamily.cpp",
+- Hooks of this feature in files another folder owns (a file has one owner): `netwerk/base/moz.build` (one line, `UNIFIED_SOURCES += ["StealthExitFamily.cpp",
   "StealthIPv6Literal.cpp"]`, after the list of Mozilla's sources) and `netwerk/test/gtest/moz.build` (network/socks). Their lines are tagged
   `STEALTH-HOOK(network/ipv6-literal)`.
 

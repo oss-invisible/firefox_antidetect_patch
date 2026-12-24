@@ -11,4 +11,5 @@ A `file:` URL whose path is a drive letter alone (`file:///Y:`, `//d:` against a
 ## Hooks in Mozilla files
 
 - `netwerk/base/nsURLParsers.cpp` and `netwerk/base/nsURLParsers.h`: the `#if defined(XP_WIN)` around `nsNoAuthURLParser::ParseFilePath` reads `STEALTH_EVERY_SYSTEM` instead, so Mozilla's own function is compiled on every system. The header `netwerk/base/StealthFileDriveURL.h` (ours) defines the name.
+- `netwerk/base/nsURLParsers.h` includes that header and `netwerk/base/moz.build` exports it (one `EXPORTS` line): without them the build does not see the name.
 - The test is a file of ours, listed in our `netwerk/test/gtest/stealth.build`.

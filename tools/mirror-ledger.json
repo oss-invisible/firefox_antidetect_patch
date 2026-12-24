@@ -697,7 +697,9 @@
    "function": "nsresult nsHttpHandler::SpeculativeConnectInternal(",
    "from": "nsCOMPtr<nsILoadContext> loadContext = do_GetInterface(aCallbacks); OriginAttributes originAttributes;",
    "to": "nsAutoCString scheme;"
-  }
+  },
+  "lines_at_tag": "2494-2523",
+  "sha": "c98371d7b045"
  },
  {
   "id": "speculative-connect-info",
@@ -711,7 +713,9 @@
    "function": "nsresult nsHttpHandler::SpeculativeConnectInternal(",
    "from": "nsAutoCString host;",
    "to": "if (mDebugObservations) {"
-  }
+  },
+  "lines_at_tag": "2542-2570",
+  "sha": "e5799db3ce07"
  },
  {
   "id": "beginconnect-altsvc-conditions",
@@ -725,7 +729,9 @@
    "function": "nsresult nsHttpChannel::BeginConnect(",
    "from": "bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);",
    "to": "if (!(mLoadFlags & LOAD_ANONYMOUS) && !mPrivateBrowsing) {"
-  }
+  },
+  "lines_at_tag": "8251-8269",
+  "sha": "a19518ce4d12"
  },
  {
   "id": "ice-proxy-config",
@@ -739,7 +745,9 @@
    "function": "std::unique_ptr<NrSocketProxyConfig> PeerConnectionImpl::GetProxyConfig(",
    "from": "TabId id = browserChild->GetTabId();",
    "to": null
-  }
+  },
+  "lines_at_tag": "4911-4926",
+  "sha": "ec228d4179c3"
  },
  {
   "id": "download-saver-setup",
@@ -818,7 +826,9 @@
    "from": "AutoTArray<nsCString, 4> otherFamilyNames;",
    "to": "dwFontFace->ReleaseFontTable(context);"
   },
-  "why": "lines_at_tag e sha li scrive tools/mirrors.py --accept"
+  "why": "lines_at_tag e sha li scrive tools/mirrors.py --accept",
+  "lines_at_tag": "1611-1643",
+  "sha": "21349393d30a"
  },
  {
   "id": "designmetrics-subpixel",
@@ -833,7 +843,7 @@
    "from": "if ((anAAOption == gfxFont::kAntialiasDefault && UsingClearType() &&",
    "to": "gfxDWriteFontEntry* fe = static_cast<gfxDWriteFontEntry*>(mFontEntry.get());"
   },
-  "lines_at_tag": "377-385",
+  "lines_at_tag": "374-382",
   "sha": "4bd8fb77ace6",
   "why": "sha calcolato con tools/mirrors.py di e78-gruppo-3"
  },
@@ -850,7 +860,7 @@
    "from": "if (mUseSubpixelPositions) {",
    "to": "mMetrics.zeroWidth = GetCharAdvance('0');"
   },
-  "lines_at_tag": "440-463",
+  "lines_at_tag": "437-460",
   "sha": "f501615cbd1c",
   "why": "sha calcolato con tools/mirrors.py di e78-gruppo-3"
  },
@@ -867,7 +877,7 @@
    "from": "const auto maybe = [&]() {",
    "to": "if (maybe) {"
   },
-  "lines_at_tag": "2675-2683",
+  "lines_at_tag": "2668-2676",
   "sha": "3d1aeade12b4"
  },
  {
@@ -879,10 +889,12 @@
   },
   "mozilla": {
    "file": "js/src/debugger/Debugger.cpp",
-   "function": "bool Debugger::addDebuggeeGlobal(JSContext* cx,",
+   "function": "bool Debugger::addDebuggeeGlobal(",
    "from": "if (!debuggees.put(global))",
    "to": "if (trackingAllocationSites) { Debugger::addAllocationsTracking(cx, global);"
-  }
+  },
+  "lines_at_tag": "5108-5125",
+  "sha": "c392c9b0519e"
  },
  {
   "id": "stack-frame-subsumes",
@@ -893,9 +905,27 @@
   },
   "mozilla": {
    "file": "js/src/vm/SavedStacks.cpp",
-   "function": "static bool SavedFrameSubsumedByPrincipals(JSContext* cx,",
+   "function": "static bool SavedFrameSubsumedByPrincipals(",
    "from": "auto subsumes = cx->runtime()->securityCallbacks->subsumes;",
-   "to": "return true;"
-  }
+   "to": "MOZ_ASSERT(!ReconstructedSavedFramePrincipals::is(principals));"
+  },
+  "lines_at_tag": "621-624",
+  "sha": "5ef8b26ed872"
+ },
+ {
+  "id": "webrtc-tcp-proxy-channel",
+  "folder": "network/proxy-udp",
+  "ours": {
+   "file": "netwerk/ipc/StealthDocumentChannel.cpp",
+   "marker": "STEALTH-MIRROR(webrtc-tcp-proxy-channel)"
+  },
+  "mozilla": {
+   "file": "dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp",
+   "function": "nsresult WebrtcTCPSocket::OpenWithHttpProxy(",
+   "from": "rv = ipc::LoadInfoArgsToLoadInfo(",
+   "to": "nsIContentPolicy::TYPE_PROXIED_WEBRTC_MEDIA"
+  },
+  "lines_at_tag": "409-431",
+  "sha": "72a0feba5eb2"
  }
 ]
