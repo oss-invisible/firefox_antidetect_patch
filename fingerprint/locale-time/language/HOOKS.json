@@ -42,7 +42,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthDeclaredRegionalPrefsLocales(aRetVal)) return NS_OK;  // STEALTH-HOOK(fingerprint/locale-time/language)",
-  "test": "gtest:Intl_Locale_StealthSystemLocales.TheDeclaredLanguageIsTheRegionalLanguage"
+  "test": "gtest:Intl_Locale_StealthSystemLocales.TheDeclaredLanguageIsTheRegionalLanguage",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51511835936"
  },
  {
   "file": "intl/locale/nsLanguageAtomService.cpp",
