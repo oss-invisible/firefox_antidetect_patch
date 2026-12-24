@@ -1,12 +1,21 @@
 diff --git a/gfx/thebes/SoftwareVsyncSource.cpp b/gfx/thebes/SoftwareVsyncSource.cpp
-index 4f78010cb3f229e3063fcc9a432b900a0303e875..3d73150ec17f082ef2638d20c5cbe85f708e8b37 100644
+index 4f78010cb3f229e3063fcc9a432b900a0303e875..4bbd72eae4e95cb01dadd5739bb9ffb014890e44 100644
 --- a/gfx/thebes/SoftwareVsyncSource.cpp
 +++ b/gfx/thebes/SoftwareVsyncSource.cpp
-@@ -128,6 +128,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
+@@ -9,6 +9,8 @@
+ #include "gfxPlatform.h"
+ #include "nsThreadUtils.h"
+ 
++#include "StealthWholeMillisecondDelay.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
++
+ namespace mozilla::gfx {
+ 
+ SoftwareVsyncSource::SoftwareVsyncSource(const TimeDuration& aInitialVsyncRate)
+@@ -128,6 +130,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
        &SoftwareVsyncSource::NotifyVsync, nextVsync, outputTime);
  
    RefPtr<Runnable> addrefedTask = mCurrentVsyncTask;
-+  delay = TimeDuration::FromMilliseconds(std::ceil(delay.ToMilliseconds()));  // STEALTH-HOOK(fingerprint/screen-window/screen)
++  delay = StealthWholeMillisecondDelay(delay);  // STEALTH-HOOK(fingerprint/screen-window/screen)
    mVsyncThread->message_loop()->PostDelayedTask(addrefedTask.forget(),
                                                  delay.ToMilliseconds());
  }
@@ -46,14 +55,15 @@ index 41d6fba602e3ffe8a5e0c253c7a5bbe28efb76c0..a752b7cf205f1be053515fc4d9249b93
  EXPORTS.ipc = [
      "nsGUIEventIPC.h",
 diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
-index f1f1485274e88c8b6d6d4ff3053798c7c49837db..cbb4418963c307e47ef6d822ee7f61752cd16052 100644
+index f1f1485274e88c8b6d6d4ff3053798c7c49837db..4fb65d12f26b7de46f2ea7af9b44d43a91c491bc 100644
 --- a/widget/tests/gtest/moz.build
 +++ b/widget/tests/gtest/moz.build
-@@ -10,6 +10,7 @@ UNIFIED_SOURCES = [
+@@ -10,6 +10,8 @@ UNIFIED_SOURCES = [
      "TestWidgetMouseEventCtors.cpp",
      "TestWidgetTouchEventCtors.cpp",
  ]
 +UNIFIED_SOURCES += ["TestStealthDeclaredScreen.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
++SOURCES += ["TestStealthWholeMillisecondDelay.cpp"]  # STEALTH-HOOK(fingerprint/screen-window/screen)
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
      UNIFIED_SOURCES += [

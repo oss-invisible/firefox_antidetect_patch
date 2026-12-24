@@ -591,6 +591,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthWholeMillisecondDelay",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthWindowGeometry",
   "windows_only": false,
   "linux_only": false,
