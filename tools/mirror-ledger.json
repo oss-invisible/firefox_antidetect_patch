@@ -856,7 +856,7 @@
  },
  {
   "id": "buffer-parameter",
-  "folder": "canvas/noise-projection",
+  "folder": "fingerprint/canvas/noise-projection",
   "ours": {
    "file": "dom/canvas/StealthWebGLReadback.h",
    "marker": "STEALTH-MIRROR(buffer-parameter)"
