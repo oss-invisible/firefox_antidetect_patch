@@ -45,6 +45,23 @@
    }
   },
   {
+   "file": "widget/ScreenManager.cpp",
+   "category": "spoof",
+   "feature": "screen-metrics",
+   "prefs": [],
+   "added": 2,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "ScreenManager::Refresh, after the shutdown check and before the log line",
+   "notes": "Every platform helper's screen list goes through StealthDeclaredScreens, so the declared screen is born once, here.",
+   "verifier": {
+    "changed": [],
+    "why": "Written with the hook, 2026-12-24."
+   }
+  },
+  {
    "file": "widget/gtk/ScreenHelperGTK.cpp",
    "category": "spoof",
    "feature": "screen-metrics",
