@@ -2199,5 +2199,19 @@
   "fix": "oss-invisible/firefox_antidetect_patch@233bbf5020a25e948ee5b1c743d1fb195f14cb28",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
   "added": "2026-12-23"
+ },
+ {
+  "test": "compile:-DPIC:media/ffvpx/libavcodec",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the CABAC inline assembly of the H.264 decoder is built only on Linux x86_64 and only there does it need PIC",
+  "defect": "H.264 on Linux compiled and did not link: libmozavcodec.so took the CABAC tables by an absolute address, because the build did not define PIC (found by run 51466287115)",
+  "fix": "oss-invisible/firefox_antidetect_patch@a3dda9000e8a5fb169df20e39dbfbce7eafe728a",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51466287115/job/159046350885",
+  "red_kind": "compile-on-base",
+  "error": "ld.lld: error: relocation R_X86_64_32S cannot be used against symbol 'ff_h264_cabac_tables'; recompile with -fPIC",
+  "pr": "oss-invisible/firefox_antidetect_patch#0",
+  "added": "2026-12-24"
  }
 ]
