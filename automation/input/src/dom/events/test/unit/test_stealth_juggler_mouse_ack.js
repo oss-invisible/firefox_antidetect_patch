@@ -28,6 +28,6 @@ add_task(async function test_probe() {
   t("jmove", () => u.jugglerSendMouseEvent("mousemove", null, 10, 10, 0, 0, 0, 0, 0));
   t("wheelPx", () => u.sendWheelEvent(10, 10, 0, 3, 0, 0, 0, 0, 0, 0));
   t("wheelLine", () => u.sendWheelEvent(10, 10, 0, 3, 0, 1, 0, 0, 1, 0));
-  Assert.ok(false, out.join(" ; "));
+  throw new Error(out.join(" ; "));
   browser.close();
 });
