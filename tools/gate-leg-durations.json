@@ -1,5 +1,5 @@
 {
- "what": "The longest each leg of the job wrapper-e2e of gate.yml was measured to need (job started_at to completed_at, GitHub API), for the legs that took 15 minutes or more on the candidates 12 to 16 and on the gate-only 50946422098. tools/tests/test_every_gate_leg_has_the_time_it_was_measured_to_need.py holds the `timeout:` of each leg (25 minutes when it has none) to ceil(longest_s x factor / 60 / round_up_to_minutes) x round_up_to_minutes. A leg cancelled by its own timeout has no end: its longest_s is that cancelled time as a lower bound, or the estimate of its basis when one is given. When a leg is measured longer, the row is raised here and in gate.yml in the same change. The wrapper's list splits wrapper.e2e.suite into six parts per system, and that gate-only is the first run that measured them: three parts of Windows took 15 minutes or more and are in the table, the other nine took from 8 to 13.",
+ "what": "The longest each leg of the job wrapper-e2e of gate.yml was measured to need (job started_at to completed_at, GitHub API), for the legs that took 15 minutes or more on the candidates 12 to 16 and on the gate-only 50946422098. tools/tests/test_every_gate_leg_has_the_time_it_was_measured_to_need.py holds the `timeout:` of each leg (25 minutes when it has none) to ceil(longest_s x factor / 60 / round_up_to_minutes) x round_up_to_minutes. A leg cancelled by its own timeout has no end: its longest_s is that cancelled time as a lower bound, or the estimate of its basis when one is given. When a leg is measured longer, the row is raised here and in gate.yml in the same change. The wrapper's list splits wrapper.e2e.suite into six parts per system, and that gate-only is the first run that measured them: three parts of Windows took 15 minutes or more and are in the table, the other nine took from 8 to 13. In the candidate 51628333771 and the gate-only runs 51636258306 and 51637599038 all six parts of Windows took 15 minutes or more (the sixth was cancelled twice by the 25 minutes of the default): all six are in the table.",
  "factor": 1.3,
  "round_up_to_minutes": 5,
  "default_timeout_minutes": 25,
@@ -10,7 +10,9 @@
   50691081411,
   50707890255,
   50727996117,
-  50946422098
+  50946422098,
+  51636258306,
+  51637599038
  ],
  "legs": {
   "wrapper.e2e.ab_host/linux-x86_64": {
@@ -69,23 +71,41 @@
    "run": 50727996117,
    "job": 156549853132
   },
-  "wrapper.e2e.suite.windows.3/win-x86_64": {
-   "longest_s": 1008,
+  "wrapper.e2e.suite.windows.1/win-x86_64": {
+   "longest_s": 1007,
    "kind": "finished",
-   "run": 50946422098,
-   "job": 157275622348
+   "run": 51636258306,
+   "job": 159608359075
+  },
+  "wrapper.e2e.suite.windows.2/win-x86_64": {
+   "longest_s": 986,
+   "kind": "finished",
+   "run": 51636258306,
+   "job": 159608359103
+  },
+  "wrapper.e2e.suite.windows.3/win-x86_64": {
+   "longest_s": 1206,
+   "kind": "finished",
+   "run": 51636258306,
+   "job": 159608359064
+  },
+  "wrapper.e2e.suite.windows.4/win-x86_64": {
+   "longest_s": 1438,
+   "kind": "finished",
+   "run": 51636258306,
+   "job": 159608359123
   },
   "wrapper.e2e.suite.windows.5/win-x86_64": {
-   "longest_s": 933,
+   "longest_s": 1288,
    "kind": "finished",
-   "run": 50946422098,
-   "job": 157275622431
+   "run": 51637599038,
+   "job": 159612905991
   },
   "wrapper.e2e.suite.windows.6/win-x86_64": {
-   "longest_s": 975,
-   "kind": "finished",
-   "run": 50946422098,
-   "job": 157275622261
+   "longest_s": 1531,
+   "kind": "cancelled-by-its-timeout (at least)",
+   "run": 51637599038,
+   "job": 159612906017
   },
   "wrapper.unit.all.linux/linux-x86_64": {
    "longest_s": 1580,

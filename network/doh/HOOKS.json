@@ -423,7 +423,8 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthTunnelCost.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make"
+  "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations",
+  "why": "The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook."
  },
  {
   "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
@@ -431,10 +432,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "        StealthTunnelCostRecordConnect(mConnInfo, mConnectStart, mTcpConnectEnd);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make",
+  "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations",
   "anchor": "`mResultConn->SetConnectBootstrapTimings(mConnectStart, mTcpConnectEnd);` in ConnectionEstablisher::FinishInternal",
-  "why": "Each attempt of Happy Eyeballs has its own start and end only here, once it connected: the timings of the connection that wins carry the start of the first attempt, which holds the delay itself and would feed it back. It is one record mid-function, inside Mozilla's test that both times exist: no guard, wrapper of the function or expression reaches it.",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51510814629"
+  "why": "Each attempt of Happy Eyeballs has its own start and end only here, once it connected: the timings of the connection that wins carry the start of the first attempt, which holds the delay itself and would feed it back. It is one record mid-function, inside Mozilla's test that both times exist: no guard, wrapper of the function or expression reaches it. The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main; run red without the hook: https://github.com/oss-invisible/playwright/actions/runs/51510814629. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook."
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
@@ -468,10 +468,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthConnectDnsPhase(conn, transaction, nullTrans, dnsAndSock->mObservedTimings);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make",
+  "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations",
   "anchor": "`conn->BootstrapTimings(nullTrans ? nullTrans->Timings() : dnsAndSock->mObservedTimings);` in DnsAndConnectSocket::TransportSetup::SetupConn",
-  "why": "The connection made without Happy Eyeballs (the DoH connection of the session) has its connect phase handed to it here, mid-function, on a connection that exists only from a few statements above: no guard, wrapper of the function or expression reaches both the connection and its timings.",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51510814629"
+  "why": "The connection made without Happy Eyeballs (the DoH connection of the session) has its connect phase handed to it here, mid-function, on a connection that exists only from a few statements above: no guard, wrapper of the function or expression reaches both the connection and its timings. The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main; run red without the hook: https://github.com/oss-invisible/playwright/actions/runs/51510814629. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook."
  },
  {
   "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
@@ -536,10 +535,9 @@
   "kind": "add",
   "form": "anchor",
   "line": "  const StealthTunnelCostScope stealthCost(mConnInfo);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make",
+  "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations",
   "anchor": "the block that fills altSvcArray, right before `return HappyEyeballs::Init(` in HappyEyeballsConnectionAttempt::CreateHappyEyeballs",
-  "why": "The machine reads the delay while HappyEyeballs::Init creates it, on this thread: the scope has to be alive exactly around that call, and mConnInfo is the connection info of this attempt. The call spans two lines of Mozilla's, so no wrap-expression of one line declares the value for its whole run. The test of the hook is the netem cell at 30 ms: the gtest StealthTunnelCost covers the record of the cost, not this hook.",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51510814629",
+  "why": "The machine reads the delay while HappyEyeballs::Init creates it, on this thread: the scope has to be alive exactly around that call, and mConnInfo is the connection info of this attempt. The call spans two lines of Mozilla's, so no wrap-expression of one line declares the value for its whole run. The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main; run red without the hook: https://github.com/oss-invisible/playwright/actions/runs/51510814629. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook.",
   "quiet_anchor_why": {
    "kind": "only-place",
    "why": "HappyEyeballs::Init reads the delay when it creates the machine and CreateHappyEyeballs is its only caller: a scope opened anywhere earlier (Init of the attempt, the dispatch of the transaction) would cover other code and need a second way to the connection info, and there is no statement of this function that Mozilla changes less and still comes after mConnInfo and before the call."
@@ -677,7 +675,8 @@
   "kind": "add",
   "form": "registration",
   "line": "mod stealth_tunnel;  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make"
+  "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations",
+  "why": "The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook."
  },
  {
   "file": "netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs",
@@ -685,8 +684,8 @@
   "kind": "add",
   "form": "rewire",
   "line": "    let connection_attempt_delay_ms = stealth_tunnel::stealth_add(connection_attempt_delay_ms);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51510814629",
+  "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations",
+  "why": "The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main; run red without the hook: https://github.com/oss-invisible/playwright/actions/runs/51510814629. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook.",
   "quiet_anchor_why": {
    "kind": "only-place",
    "why": "The delay is born in happy_eyeballs_create, in Rust, from the pref, and goes into NetworkConfig a few lines below: the line after the one where the value is born is the only place where it can be changed without touching Mozilla's lines, and no C++ caller passes it."

@@ -1862,6 +1862,13 @@
   "text": "StealthHappyEyeballsWithProxy(pi, originAttributes, StaticPrefs::network_http_happy_eyeballs_enabled() && !pi)) // STEAL"
  },
  {
+  "key": "C22|network/doh|netwerk/protocol/http/ConnectionEstablisher.cpp|void ConnectionEstablisher::FinishInternal(nsresult aResult) {|1b5225f1aebe",
+  "rule": "C22",
+  "folder": "network/doh",
+  "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
+  "text": "StealthTunnelCostRecordConnect(mConnInfo, mConnectStart, mTcpConnectEnd); // STEALTH-HOOK(network/doh)"
+ },
+ {
   "key": "C22|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::SetupConn(bool isPrimary, nsresult status) {|660514794f80",
   "rule": "C22",
   "folder": "network/doh",
@@ -1883,6 +1890,13 @@
   "text": "StealthProxyNameAttributes(dnsAndSock->mProxyNotTransparent, dnsAndSock->mConnInfo->GetOriginAttributes()), // STEALTH-H"
  },
  {
+  "key": "C22|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupConn(|0fa7aebdb02f",
+  "rule": "C22",
+  "folder": "network/doh",
+  "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
+  "text": "StealthConnectDnsPhase(conn, transaction, nullTrans, dnsAndSock->mObservedTimings); // STEALTH-HOOK(network/doh)"
+ },
+ {
   "key": "C22|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::TransportSetup::SetupStreams(|35ba3dfcce2e",
   "rule": "C22",
   "folder": "network/doh",
@@ -1902,6 +1916,13 @@
   "folder": "network/doh",
   "file": "netwerk/protocol/http/HTTPSRecordResolver.cpp",
   "text": "if (!StealthHttpsRecordChecksTheCname(mConnInfo, mTransaction, StaticPrefs::network_dns_https_rr_check_record_with_cname"
+ },
+ {
+  "key": "C22|network/doh|netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(|26012b956a0e",
+  "rule": "C22",
+  "folder": "network/doh",
+  "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
+  "text": "const StealthTunnelCostScope stealthCost(mConnInfo); // STEALTH-HOOK(network/doh)"
  },
  {
   "key": "C22|network/doh|netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(|ab9bb0e8e0fe",
@@ -1979,6 +2000,13 @@
   "folder": "network/doh",
   "file": "netwerk/protocol/http/TlsHandshaker.cpp",
   "text": "if (StealthTunnelStartsHandshakeLater(mOwner)) return; // STEALTH-HOOK(network/doh)"
+ },
+ {
+  "key": "C22|network/doh|netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs|pub unsafe extern \"C\" fn happy_eyeballs_create(|f7b9c7d0ca8d",
+  "rule": "C22",
+  "folder": "network/doh",
+  "file": "netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs",
+  "text": "let connection_attempt_delay_ms = stealth_tunnel::stealth_add(connection_attempt_delay_ms); // STEALTH-HOOK(network/doh)"
  },
  {
   "key": "C22|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsHttpChannel::ComputeProxyDNSStrategy() {|d589c3e192a4",
