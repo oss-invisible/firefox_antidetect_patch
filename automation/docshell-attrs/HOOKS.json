@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthDocShellAttrs.cpp\"]  # STEALTH-HOOK(automation/docshell-attrs)",
-  "test": "wrapper:tests/test_bypass_csp_e2e.py::test_bypass_csp_lifts_the_page_policy_and_its_absence_keeps_it"
+  "test": "wrapper:tests/test_bypass_csp_e2e.py::test_bypass_csp_lets_the_client_through_and_leaves_the_page_policy_in_force"
  },
  {
   "file": "docshell/base/nsDocShell.h",
