@@ -1,1 +1,4 @@
-{"relation": "product"}
+{
+ "relation": "product",
+ "on": "always"
+}

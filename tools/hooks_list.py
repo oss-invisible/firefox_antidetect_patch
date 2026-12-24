@@ -647,6 +647,28 @@ def declared_exceptions(root: Path) -> list:
     return [(f, e) for f in folders(root) for e in expected(root, f) if is_declared_exception(e)]
 
 
+def node_test_only_reads(path: Path) -> bool:
+    """A node test that reads files and runs no code of the tree."""
+    return bool(NODE_READS_RE.search(path.read_text(encoding="utf-8", errors="replace"))) and not node_test_runs_code(path)
+
+
+def node_test_runs_code(path: Path, seen: set | None = None) -> bool:
+    """Whether a node test runs code of the tree: it evaluates a text (vm, Function, eval) or imports a module of the tree. A helper of the
+    tests (`_name.mjs`) counts for what it does itself. A test that only reads files and matches their text runs nothing."""
+    seen = set() if seen is None else seen
+    if path in seen or not path.is_file():
+        return False
+    seen.add(path)
+    text = NODE_COMMENT_RE.sub("", path.read_text(encoding="utf-8", errors="replace"))
+    if NODE_RUNS_CODE_RE.search(text):
+        return True
+    for name in NODE_IMPORT_RE.findall(text):
+        other = (path.parent / name).resolve()
+        if other.is_file() and (not other.name.startswith("_") or node_test_runs_code(other, seen)):
+            return True
+    return False
+
+
 def problems(root: Path) -> list:
     """What `check` reports, as a list of Failure: a folder whose committed HOOKS.json differs from what its hooks.patch generates
     (missing file, a hook missing or extra, a field changed, the order) and a `test` that names a test that does not exist."""
@@ -683,6 +705,14 @@ def problems(root: Path) -> list:
                 why = reference_problem(root, ref, index, _where(folder, c), file=c.get("file"))
                 if why:
                     found.append(why)
+                elif (ref.startswith("node:") and c.get("form") not in hc.NO_BEHAVIOUR_FORMS
+                      and not (is_declared_exception(c) or is_untestable(c))):
+                    test = index.src_file(ref[len("node:"):].partition("#")[0])
+                    if test is not None and node_test_only_reads(test.resolve()):
+                        found.append(fail(_where(folder, c), "the only test of the hook `%s` reads the source and runs none of it: it stays green "
+                                          "when the behaviour is gone" % _label(c),
+                                          "name a test of behaviour (gtest, wrapper, a node test that evaluates the code), or, where none can turn "
+                                          "red, a static:build/<script>.py check with a --self-test", D_HOOK04))
     return found
 
 
@@ -693,6 +723,14 @@ CANNOT_RUN = 2          # the exit code of a command that could not run (0: ever
 
 FEATURE_REF_RE = re.compile(r"wrapper:((?:tests|scripts)/[\w./-]*\w)((?:::(?:invariant:|case:)?\w(?:[\w.-]*\w)?(?:\[[^\]\s]*\])?)*)")
 BARE_TEST_RE = re.compile(r"(?<![\w/.:*-])(test_[a-z0-9_]*[a-z0-9])(?![\w*<{\[-]|\.\w)")
+PYTHON_FILE_RE = re.compile(r"(?<![\w.<%{/-])((?:[\w.-]+/)*[\w-]+\.py)(?!\w)")
+MOZILLA_DIRS = frozenset("accessible browser build caps chrome devtools docshell dom editor extensions gfx hal image intl ipc js layout media "
+                         "memory modules mozglue netwerk parser python security services storage taskcluster testing third_party toolkit "
+                         "uriloader view widget xpcom".split())
+NODE_RUNS_CODE_RE = re.compile(r"\bvm\.\w|new (?:Async)?Function\b|\beval\(|loadSubScript|await import\((?!\s*['\"]node:)|compileFunction")
+NODE_COMMENT_RE = re.compile(r"(?m)^\s*(?://.*$|/\*(?s:.*?)\*/)")
+NODE_READS_RE = re.compile(r"\breadFile(?:Sync)?\b|\bIOUtils\.")
+NODE_IMPORT_RE = re.compile(r"(?:\bfrom\s+|\brequire\(\s*)['\"](\.[^'\"]+)['\"]")
 ROWS_FILE = "ci/required-suites.json"
 WHOLE_UNIT_RUN = "pytest tests/ "          # the run of tests.yml that takes every test its addopts do not leave out
 UNIT_RUN_LEAVES_OUT = {"e2e", "slow"}
@@ -720,16 +758,41 @@ def wrapper_refs(root: Path) -> tuple:
 
 
 def bare_test_names(root: Path) -> list:
-    """[(where, name)]: the test names a `Test:` line of a FEATURE.md writes without a path (`test_x`)."""
+    """[(where, name)]: the test names a FEATURE.md writes without a path (`test_x`)."""
     named = []
     for folder in series_names(root):
         feature = Path(root) / folder / "FEATURE.md"
         if not feature.is_file():
             continue
         for line in feature.read_text(encoding="utf-8", errors="replace").splitlines():
-            if line.startswith("Test:"):
-                named += [("%s/FEATURE.md" % folder, m.group(1)) for m in BARE_TEST_RE.finditer(FEATURE_REF_RE.sub(" ", line))]
+            named += [("%s/FEATURE.md" % folder, m.group(1)) for m in BARE_TEST_RE.finditer(FEATURE_REF_RE.sub(" ", line))]
     return named
+
+
+def python_files(root: Path) -> list:
+    """[(where, path)]: the Python files a FEATURE.md names without `wrapper:` and that are not Mozilla's (its own tree directories)."""
+    named = []
+    for folder in series_names(root):
+        feature = Path(root) / folder / "FEATURE.md"
+        if not feature.is_file():
+            continue
+        for number, line in enumerate(feature.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            for m in PYTHON_FILE_RE.finditer(FEATURE_REF_RE.sub(" ", line)):
+                path = m.group(1).removeprefix("./")
+                if path.startswith("invisible_core/"):          # the core's: no checkout here holds it
+                    continue
+                if path.partition("/")[0] not in MOZILLA_DIRS or "/" not in path:
+                    named.append(("%s/FEATURE.md:%d" % (folder, number), path))
+    return named
+
+
+def _series_files(root: Path) -> list:
+    """The paths the series has: its own files, what its folders carry under src/ and what its patches change."""
+    root = Path(root)
+    paths = [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file() and ".git" not in p.relative_to(root).parts]
+    for patch in root.rglob("hooks.patch"):
+        paths += [line[6:].strip() for line in patch.read_text(encoding="utf-8", errors="replace").splitlines() if line.startswith("+++ b/")]
+    return paths
 
 
 def _series_names_of_tests(root: Path) -> set:
@@ -867,10 +930,15 @@ def wrapper_ref_problems(root: Path, wrapper: Path) -> tuple:
                 continue
             holders = [path for path, text in files.items() if re.search(r"\bdef\s+%s\b" % name, text)]
             if not holders:
-                found.append(fail(where, "its Test line names `%s`, and neither the wrapper nor the series has a test or a file of that name" % name,
+                found.append(fail(where, "it names `%s`, and neither the wrapper nor the series has a test or a file of that name" % name,
                                   "write the name the test has now, as wrapper:<path>::<test>, or take the name out (docs/STRUCTURE.md, test references)", D_HOOK04))
             elif not any(rounds.runs(path, name) for path in holders):
                 found.append(_not_run(where, name))
+    have = _series_files(root) + [p.relative_to(wrapper).as_posix() for p in wrapper.rglob("*.py")]
+    for where, path in python_files(root):
+        if not any(p == path or p.endswith("/" + path) for p in have):
+            found.append(fail(where, "it names %s, and neither the series nor the wrapper has that file" % path,
+                              "write the file there is now, a test of the wrapper as wrapper:tests/<file>, or take the sentence out", D_HOOK04))
     return len(refs), found
 
 

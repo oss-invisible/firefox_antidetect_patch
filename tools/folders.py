@@ -4,7 +4,8 @@
 
 Every SERIES folder without a BACKPORT.json has exactly one FOLDER.json, written by hand, in one of these shapes:
 
-    {"relation": "product"}                                   ours for good: Mozilla would not make the change
+    {"relation": "product", "on": "always"}                   ours for good: Mozilla would not make the change
+                                                              ("on": what switches it on, tools/switched_on.py)
     {"relation": "defect", "upstream": "not-filed"}           a defect of Mozilla's that nobody has reported
     {"relation": "defect", "upstream": "https://bugzilla.mozilla.org/show_bug.cgi?id=<N>"}
     ... and, for a defect only, "fixed_in": "FIREFOX_<N>_<M>[_<P>]_RELEASE", the release that ships Mozilla's fix.
@@ -47,7 +48,7 @@ RULE_ID = "series-02-every-folder-states-its-relation-to-mozilla"
 PORT08_ID = "port-08-a-mozilla-defect-waits-for-the-port"
 RULE = "docs/decisions/%s.md" % RULE_ID      # the path, for the callers that print it themselves (engine.py port)
 RELATIONS = ("product", "defect")
-KEYS = {"relation", "upstream", "fixed_in", "cost"}
+KEYS = {"relation", "upstream", "fixed_in", "cost", "on"}      # "on": tools/switched_on.py
 COSTS = ("memory", "cpu", "broken")      # port-08: the real cost of a defect that Mozilla has not fixed yet
 PURPOSE = "feature"                       # port-08: what a new backport is for
 LEGACY = "legacy-defect"                  # port-08: a backport of a Mozilla defect that main already carried; never a new one

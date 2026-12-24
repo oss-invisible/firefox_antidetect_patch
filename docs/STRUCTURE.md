@@ -141,13 +141,17 @@ A hook is identified by file, function, kind and normalized text. A hook whose t
 
 A test no round runs is debt T3. Rule: [hook-04](decisions/hook-04-one-test-per-hook.md).
 
+## FEATURE.md and the code of ours
+
+One `FEATURE.md` per folder says what the folder does now and, on its `Test:` line, the tests that prove it. Every name of ours, document and test it cites exists, and no line of it is left to be written; no function, message or flag of ours stays in the folder's `src/` or `hooks.patch` with nothing outside the tests running it ([repo-08](decisions/repo-08-no-unread-file-no-outside-reference.md)). Code of Mozilla's that a file of ours holds is a declared mirror, whether its comment says so or not ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)).
+
 ## FOLDER.json
 
 One per folder without `BACKPORT.json`, directly in the folder, written by hand, once. It says whether the change is ours for good or a defect of Mozilla's, so that a port knows which folders should die when Mozilla fixes the defect. Rule: [series-02](decisions/series-02-every-folder-states-its-relation-to-mozilla.md).
 
 | Shape | Meaning |
 |---|---|
-| `{"relation": "product"}` | Ours for good: Mozilla would not make the change |
+| `{"relation": "product", "on": <path>}` | Ours for good: Mozilla would not make the change. `on` is what switches it on: `"always"`, `"pref:<name>"`, `"juggler:<Domain.method>"` or a list of them |
 | `{"relation": "defect", "upstream": "not-filed"}` | A defect of Mozilla's that nobody has reported |
 | `{"relation": "defect", "upstream": "https://bugzilla.mozilla.org/show_bug.cgi?id=<N>"}` | The same, with the bug Mozilla has |
 | the defect shapes plus `"fixed_in": "FIREFOX_<N>_<M>_RELEASE"` | The release that ships Mozilla's fix: at or before `mozilla_tag` `check` is red, at or before the target of a port `port` stops |
@@ -176,6 +180,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 
 | File | What it is |
 |---|---|
+| `tools/copy-idioms.json` | The blocks of our code that are Mozilla's lines and no copy, rows `ours`, `sha`, `why`; prebuild check 19 reads it and the list only goes down ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)) |
 | `tools/layout.py` | `GROUP_ORDER`; `FEATURES`: inventory feature name to folder; the owner of a file of ours, read from the `src/` trees (no table) |
 | `<folder>/MANIFEST.json`, `inventory` | One record per Mozilla file the folder holds lines of ([repo-07](decisions/repo-07-one-fact-one-place.md)): file, category, feature, prefs, anchor, notes, hookable, verifier by hand (`check` refuses an empty anchor or notes, and a hookable that is not already-hook, movable or hard), the counts by `export` ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
 | `tools/gtest-suites.json` | Every gtest suite the series defines (files under `src/`, lines a `hooks.patch` adds, and the `gtest_suites` rows a `CLOSED.json` pins), each marked windows-only or linux-only where moz.build builds it on one platform, and, for a suite of both platforms, the sorted lists `windows_only_tests` and `linux_only_tests` of its tests built on one platform only (the `NOT_ON_TESTS` of `gtest_run.py` is read from them); the one list the candidate, rule T3 and prebuild check 7 read ([repo-06](decisions/repo-06-what-a-tool-can-write-a-tool-writes.md)) |
@@ -208,7 +213,7 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 | `<folder>/BACKPORT.json` and the upstream diff beside it | By hand |
 | `UPSTREAM.json`: `mozilla_tag`, `source_branch` | `port` (WRITE: it runs on the PC): it writes both once its branch exists |
 | `<folder>/MANIFEST.json`, `inventory`: feature, category, prefs, anchor, hookable, notes, verifier (`export` keeps them; a modified file with no record needs one written before the export) | By hand |
-| `tools/layout.py`, `tools/hook-budget-raises.json`, `tools/hook-names.json`, `tools/birth-ledger.json`, `tools/host-reads.json`, `tools/prefs-declared.json`, `tools/unrun-tests.json` | By hand |
+| `tools/layout.py`, `tools/hook-budget-raises.json`, `tools/hook-names.json`, `tools/birth-ledger.json`, `tools/host-reads.json`, `tools/copy-idioms.json`, `tools/prefs-declared.json`, `tools/unrun-tests.json` | By hand |
 | `tools/mirror-ledger.json`: `sha`, `lines_at_tag` | `mirrors.py --accept` (WRITE: it runs on the PC), after reading the region at the tag and updating our copy |
 | `tools/no-seconds-exceptions.json` | By hand, downward only |
 | `tools/real-sites-exceptions.json` | By hand, downward only |
@@ -219,10 +224,10 @@ Rule: [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md).
 
 ## Every change
 
-1. In the source repository, on the source branch: the change, its test, the commit.
+1. In the source repository, on the source branch: the change, its test, the commit. Before the code is written, the questions of [port-10](decisions/port-10-the-shape-is-argued.md) are answered. A copy of Mozilla's code is declared in this commit ([mirror-01](decisions/mirror-01-copied-mozilla-glue.md)); a name removed or renamed is searched in the folder's `FEATURE.md`.
 2. Here, on the PC: `export`, which runs no test; the round of the pushed branch does, on GitHub ([series-01](decisions/series-01-export-is-the-only-writer.md)).
 3. `verify` (PC, it needs the source repository): it must say `identical`. On GitHub the job `rebuilds` of `checks.yml` proves the same. With `--closed <dest>=<dir>` for every closed directory it compares the whole tree; without one it says `identical` outside the closed directories and prints `<dest> not verified: no closed source given`.
-4. On the PC, after `export`: `hook-debt` drops the resolved debt; `shrink-budget` after logic moved (WRITE commands; their CHECK half is `check`, in the job `rules` of `checks.yml`) ([hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
-5. A folder `export` made anew has no `FOLDER.json`: write it (`product`, or `defect` with its `upstream`). Fill the hand fields of the touched `HOOKS.json` and the `Test:` line of `FEATURE.md` ([hook-04](decisions/hook-04-one-test-per-hook.md)).
+4. On the PC, after `export`: `churn.py --write` for a new or moved hook ([port-07](decisions/port-07-quiet-anchors.md)); `hook-debt` drops the resolved debt; `shrink-budget` after logic moved (WRITE commands; their CHECK half is `check`, in the job `rules` of `checks.yml`) ([hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
+5. A folder `export` made anew has no `FOLDER.json`: write it (`product`, or `defect` with its `upstream`). Fill the hand fields of the touched `HOOKS.json` (`red_on_old`: the run where its test is red without the hook) and the `Test:` line of `FEATURE.md` ([hook-04](decisions/hook-04-one-test-per-hook.md)). The port to the pinned next release runs dry on the pushed branch ([port-09](decisions/port-09-the-next-port-runs-dry.md)).
 6. `check`, right after the export, on the PC: the quick look, not a verdict and not a condition. The verdict is the job `gate` of `series.yml` on the pushed commit; its job `rules` of `checks.yml` runs `check` and `tools/tests`.
 7. Commit here with the same title as the source commit.

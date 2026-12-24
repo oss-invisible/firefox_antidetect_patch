@@ -1249,7 +1249,27 @@ def wrapper_tree_of(tmp_path, refs):
             commands.append("python %s" % path)
     files["tests/test_bare_names.py"] = "".join("def %s():\n    pass\n" % name for name in sorted({n for _w, n in hl.bare_test_names(engine.ROOT)}))
     files[".github/workflows/tests.yml"] = "".join("      - run: %s\n" % c for c in commands)
+    for _where, path in hl.python_files(engine.ROOT):
+        if not any(p == path or p.endswith("/" + path) for p in hl._series_files(engine.ROOT)):
+            files.setdefault(path, "")
     return fake_wrapper(tmp_path, files)
+
+
+def test_a_python_file_of_a_feature_document_that_nobody_has_is_red(tmp_path):
+    root = tmp_path / "series"
+    (root / "a" / "b").mkdir(parents=True)
+    (root / "SERIES").write_text("a/b\n", encoding="utf-8")
+    (root / "a" / "b" / "FEATURE.md").write_text("`tests/test_gone.py` and tools/x.py and dom/base/gen.py\n", encoding="utf-8")
+    assert [(w, p) for w, p in hl.python_files(root)] == [("a/b/FEATURE.md:1", "tests/test_gone.py"), ("a/b/FEATURE.md:1", "tools/x.py")]
+
+
+def test_wrapper_refs_is_red_on_a_python_file_and_a_bare_name_nobody_has(tmp_path):
+    root = series(tmp_path / "s", top(G1))
+    (root / FOLDER / "FEATURE.md").write_text("`tests/test_here.py`, `tests/test_gone.py` and `invisible_core/tests/test_core.py`.\n"
+                                              "A line that is not the Test line names test_gone_thing.\n", encoding="utf-8")
+    found = [str(f) for f in hl.wrapper_ref_problems(root, fake_wrapper(tmp_path, {"tests/test_here.py": "def test_here():\n    pass\n"}))[1]]
+    assert len(found) == 2, found
+    assert "test_gone_thing" in found[0] and "tests/test_gone.py" in found[1]
 
 
 def test_every_wrapper_reference_of_the_real_series_resolves_in_a_wrapper_that_has_them_and_one_removed_is_red(tmp_path, capsys):
@@ -1266,3 +1286,23 @@ def test_every_wrapper_reference_of_the_real_series_resolves_in_a_wrapper_that_h
     assert hl.main(["wrapper-refs", "--wrapper", str(wrapper)]) == 1
     out = capsys.readouterr().out
     assert victim in out and "does not define %s" % name in out
+
+
+def test_a_node_test_that_only_reads_the_source_is_not_the_proof_of_a_hook(tmp_path):
+    root = series(tmp_path, top(G1))
+    d = root / FOLDER / "src" / "juggler" / "tests"
+    d.mkdir(parents=True)
+    test = d / "x.test.mjs"
+    entries = hl.expected(root, FOLDER)
+    entries[0]["test"] = "node:juggler/tests/x.test.mjs"
+    commit_list(root, entries)
+    reads = "const text = fs.readFileSync('../../dom/A.cpp', 'utf8');\ntest('hello', () => assert.match(text, /x/));\n"
+    test.write_text(reads, encoding="utf-8")
+    assert ["reads the source" in str(p) for p in hl.problems(root)] == [True]
+    test.write_text(reads + "// no vm.runInNewContext(text) here\nconst os = await import('node:os');\n", encoding="utf-8")
+    assert ["reads the source" in str(p) for p in hl.problems(root)] == [True]        # a comment and a module of node run nothing
+    test.write_text(reads + "vm.runInNewContext(text);\n", encoding="utf-8")
+    assert hl.problems(root) == []
+    (d / "module.mjs").write_text("export const a = 1;\n", encoding="utf-8")
+    test.write_text("import { a } from './module.mjs';\n" + reads, encoding="utf-8")
+    assert hl.problems(root) == []
