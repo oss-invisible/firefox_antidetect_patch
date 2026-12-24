@@ -134,6 +134,19 @@ Tests: `StealthIceResolverContext.*`; e2e `test_nothing_of_a_context_leaves_the_
 `network.trr.exclude-etc-hosts`; the gtests `TestStealthRequestTRRMode.ANameOfTheHostsFile*` say when the file counts),
 `no_channel_leaves_before_the_session_proxy_is_decided`, `warnings_reach_a_sink_that_is_not_gated`.
 
+### 7. No ECH behind a proxy
+
+- A connection that uses a proxy takes no ECH configuration from the HTTPS record: `StealthConnectEchConfig`, the one writer of
+  `nsHttpConnectionInfo::SetEchConfig`, gives it an empty one. A proxy that reads the SNI and refuses the outer name of ECH
+  answers the ClientHello in clear, and the page ends in `SSL_ERROR_RX_RECORD_TOO_LONG`.
+- What a page or a site sees: behind a proxy the ClientHello carries the true name and the factory GREASE ECH, as of a Firefox
+  with no configuration for the site; a direct connection, a host bypassed by the proxy included, is unchanged.
+- The road decides, not the context, and the record and the cache of the resolver keep the configuration, so a direct context
+  of the same browser is not touched. A preference would be global and change the direct connections too: retail uses the
+  HTTPS record without DoH as well.
+
+Tests: e2e `test_a_proxied_connection_uses_no_ech_and_a_direct_one_keeps_it_e2e.py`.
+
 ## Hooks in Mozilla files
 
 Each hook is one line with the marker; HOOKS.json lists them.
