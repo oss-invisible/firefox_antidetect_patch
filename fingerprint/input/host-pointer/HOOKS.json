@@ -9,7 +9,7 @@
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
-  "function": "void nsWindow::OnMotionNotifyEvent(GdkEventMotion* aEvent) {",
+  "function": "void nsWindow::OnEnterNotifyEvent(GdkEventCrossing* aEvent) {",
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthIgnoresHostPointer()) return;  // STEALTH-HOOK(fingerprint/input/host-pointer)",
@@ -17,7 +17,7 @@
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
-  "function": "void nsWindow::OnMotionNotifyEvent(GdkEventMotion* aEvent) {",
+  "function": "void nsWindow::OnLeaveNotifyEvent(GdkEventCrossing* aEvent) {",
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthIgnoresHostPointer()) return;  // STEALTH-HOOK(fingerprint/input/host-pointer)",

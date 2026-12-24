@@ -1,14 +1,6 @@
 [
  {
   "file": "accessible/windows/msaa/CompatibilityUIA.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"../../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "static:build/stealth_check_version_reads.py"
- },
- {
-  "file": "accessible/windows/msaa/CompatibilityUIA.cpp",
   "function": "void Compatibility::GetUiaClientPids(nsTArray<DWORD>& aPids) {",
   "kind": "rewrite",
   "form": "wrap-call",
@@ -23,14 +15,6 @@
   "form": "wrap-expression",
   "line": "        if (StealthWithFontFace5(mFontFace5, !mVariationSettings.IsEmpty())) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "        if (!mVariationSettings.IsEmpty()) {",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
- },
- {
-  "file": "gfx/thebes/gfxPlatform.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#  include \"../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
   "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
  },
  {
@@ -52,12 +36,20 @@
   "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
  },
  {
-  "file": "mozglue/misc/WindowsDpiInitialization.cpp",
+  "file": "mfbt/WindowsVersion.h",
   "function": "",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
+  "line": "#include \"mozilla/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
+  "test": ""
+ },
+ {
+  "file": "mfbt/moz.build",
+  "function": "if CONFIG[\"OS_ARCH\"] == \"WINNT\":",
+  "kind": "add",
+  "form": "registration",
+  "line": "    EXPORTS.mozilla += [\"../toolkit/xre/StealthWindowsVersion.h\"]  # STEALTH-HOOK(platform/windows-version)",
+  "test": ""
  },
  {
   "file": "mozglue/misc/WindowsDpiInitialization.cpp",
@@ -67,14 +59,6 @@
   "line": "  if (StealthIsWin10AnniversaryUpdateOrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "  if (IsWin10AnniversaryUpdateOrLater()) {",
   "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
- },
- {
-  "file": "netwerk/dns/nsHostResolver.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#  include \"../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "wrapper:tests/test_a_windows_host_without_native_https_records_connects_as_retail_e2e.py::test_no_native_https_record_and_the_first_connection_of_retail"
  },
  {
   "file": "netwerk/dns/nsHostResolver.cpp",
@@ -103,14 +87,6 @@
   "exception": "the library keeps its own copy of the version and picks its calls from it: the member of a local struct takes the host's build from a call of ours on itself; no form takes a member on the left",
   "reason_kind": "expression",
   "pm": "approvato"
- },
- {
-  "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"../../../../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
  },
  {
   "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
@@ -193,28 +169,12 @@
  },
  {
   "file": "toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"../../StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "static:build/stealth_check_version_reads.py"
- },
- {
-  "file": "toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp",
   "function": "bool WindowsMsctfInitialization() {",
   "kind": "rewrite",
   "form": "wrap-call",
   "line": "  if (!StealthIsWin1122H2OrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "  if (!IsWin1122H2OrLater()) {",
   "test": "static:build/stealth_check_version_reads.py"
- },
- {
-  "file": "toolkit/xre/nsAppRunner.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#  include \"StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
  },
  {
   "file": "toolkit/xre/nsAppRunner.cpp",
@@ -259,28 +219,12 @@
  },
  {
   "file": "widget/windows/WinUtils.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
- },
- {
-  "file": "widget/windows/WinUtils.cpp",
   "function": "bool WinUtils::MicaAvailable() {",
   "kind": "rewrite",
   "form": "wrap-call",
   "line": "    if (!StealthIsWin1122H2OrLater()) {  // STEALTH-HOOK(platform/windows-version)",
   "removed": "    if (!IsWin1122H2OrLater()) {",
   "test": "wrapper:tests/test_a_windows_host_below_the_declared_builds_opens_a_page_e2e.py::test_a_windows_host_below_the_declared_builds_starts_and_opens_a_page"
- },
- {
-  "file": "xpcom/base/nsSystemInfo.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#  include \"../../toolkit/xre/StealthWindowsVersion.h\"  // STEALTH-HOOK(platform/windows-version)",
-  "test": "py:build/stealth_check_version_reads.py::invariant:every_read_of_the_version_is_listed_with_its_kind"
  },
  {
   "file": "xpcom/base/nsSystemInfo.cpp",

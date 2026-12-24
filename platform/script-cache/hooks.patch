@@ -73,12 +73,15 @@ index c9da15647761b67e68ea267d58d091cb153d7adc..be9de24e9b69a3194d544895145e19c4
    Monitor mMonitor MOZ_ACQUIRED_AFTER(mSaveMonitor.Lock());
    MainThreadAndLockCapability<Monitor> mSaveMonitor;
 diff --git a/js/xpconnect/loader/moz.build b/js/xpconnect/loader/moz.build
-index 4eeba1da4473631bd9077e1fb0dea62d58754912..9cb9f3c3bc3580f44ae2be48ddb253cd9bd3449d 100644
+index 4eeba1da4473631bd9077e1fb0dea62d58754912..ba414e32531ce8aeeec045da084fb2a8d6a87354 100644
 --- a/js/xpconnect/loader/moz.build
 +++ b/js/xpconnect/loader/moz.build
-@@ -60,3 +60,5 @@ LOCAL_INCLUDES += [
+@@ -37,6 +37,8 @@ EXPORTS.mozilla.dom += [
+     "PrecompiledScript.h",
  ]
  
- include("/ipc/chromium/chromium-config.mozbuild")
-+
 +include("StealthScriptCacheTests.mozbuild")  # STEALTH-HOOK(platform/script-cache)
++
+ EXPORTS.mozilla.loader += [
+     "AutoMemMap.h",
+     "ScriptCacheActors.h",

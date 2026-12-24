@@ -1364,17 +1364,29 @@ export class PageTarget {
           this._window.document.documentElement.getAttribute('uidensity') === 'compact');
       const stackRect = this._linkedBrowser.closest('.browserStack').getBoundingClientRect();
       const toolbarTop = stackRect.y;
-      this._window.resizeBy(width - this._window.innerWidth, height + toolbarTop - this._window.innerHeight);
+      // A resize of nothing is not nothing: it leaves the maximized mode, and a window of the maximized size in
+      // the normal mode has another declared frame (juggler/tests/a_viewport_of_the_window_size_keeps_it_maximized.test.mjs).
+      const dw = Math.trunc(width - this._window.innerWidth);
+      const dh = Math.trunc(height + toolbarTop - this._window.innerHeight);
+      let resized = false;
+      if (dw || dh) {
+        this._window.resizeBy(dw, dh);
+        resized = true;
+      }
 
       await this._awaitContentSize(width, height);
       // Firefox picks the UI density from the window's height (browser.js gUIDensity), so the bar above the
       // content may have changed with the resize: the window is sized again around the same content.
-      const barChange = height + this._linkedBrowser.closest('.browserStack').getBoundingClientRect().y -
-          this._window.innerHeight;
-      if (barChange)
+      const barChange = Math.trunc(height + this._linkedBrowser.closest('.browserStack').getBoundingClientRect().y -
+          this._window.innerHeight);
+      if (barChange) {
         this._window.resizeBy(0, barChange);
-      // The restore that the size-only resize made is over: the real window goes onto the declared origin.
-      if (stealthW > 0)
+        resized = true;
+      }
+      // The restore that the size-only resize made is over: the real window goes onto the declared origin. Only a
+      // maximized window that nothing resized is there already, and a move would restore it. After a resize the
+      // state can still read maximized for a while (an X11 window manager answers later), so it moves.
+      if (stealthW > 0 && (resized || this._window.windowState !== this._window.STATE_MAXIMIZED))
         this._moveOntoDeclaredOrigin();
     } else {
       this._releaseViewport();

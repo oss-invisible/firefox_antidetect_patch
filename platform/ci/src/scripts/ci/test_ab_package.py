@@ -145,13 +145,13 @@ def test_a_file_added_is_red():
 
 def test_a_file_added_that_a_source_of_ours_explains_is_green_and_names_its_source():
     """A new file of ours (the series adds it under <folder>/src/<tree path>) is explained like a changed one, by the rule of the basename or of juggler/."""
-    ja = dict(JA_FILES, **{"modules/StealthLaunchCounterLoader.sys.mjs": b"loader\n", "modules/juggler/StealthAtoms.sys.mjs": b"atoms\n"})
-    sources = ["browser/components/StealthLaunchCounterLoader.sys.mjs", "juggler/StealthAtoms.sys.mjs"]
+    ja = dict(JA_FILES, **{"modules/StealthLaunchCounter.sys.mjs": b"counter\n", "modules/juggler/StealthAtoms.sys.mjs": b"atoms\n"})
+    sources = ["browser/components/StealthLaunchCounter.sys.mjs", "juggler/StealthAtoms.sys.mjs"]
     report = compare(package(), package(ja=ja), sources=sources)
     assert report["verdict"] == "green" and "added" not in report["red"], report["red"]
-    assert {r["path"]: r["explained"] for r in report["added"]} == {"omni.ja!modules/StealthLaunchCounterLoader.sys.mjs": [sources[0]],
+    assert {r["path"]: r["explained"] for r in report["added"]} == {"omni.ja!modules/StealthLaunchCounter.sys.mjs": [sources[0]],
                                                                     "omni.ja!modules/juggler/StealthAtoms.sys.mjs": [sources[1]]}
-    assert "(explained by browser/components/StealthLaunchCounterLoader.sys.mjs)" in ab_package.summary(report)
+    assert "(explained by browser/components/StealthLaunchCounter.sys.mjs)" in ab_package.summary(report)
     report = compare(package(), package(ja=ja), sources=sources[:1])    # the atoms module has no source named: that one is red
     assert report["verdict"] == "red" and report["red"] == {"added": 1}
     assert [r["path"] for r in report["added"] if not r["explained"]] == ["omni.ja!modules/juggler/StealthAtoms.sys.mjs"]
@@ -704,7 +704,7 @@ def test_the_rule_reads_every_workflow_and_every_script_but_the_tests():
     names = [path.relative_to(ROOT).as_posix() for path, _ in rule_files()]
     assert len([n for n in names if n.startswith(".github/workflows/")]) >= 12 and len(names) >= 50, names
     assert ".github/workflows/package-ab.yml" in names and "scripts/ci/leg_toolchain.sh" in names and "scripts/stock_parity.py" in names
-    assert "scripts/ci/published_release.py" in names and "scripts/make_release.sh" in names
+    assert "scripts/ci/published_release.py" in names and "scripts/ci/package_linux.sh" in names
     assert not any("/test_" in n or "/tests/" in n or "__pycache__" in n for n in names), names
 
 

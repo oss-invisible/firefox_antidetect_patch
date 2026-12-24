@@ -5,8 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "DIRS += [\"idwr\"]  # STEALTH-HOOK(fingerprint/fonts/idwr)",
-  "test": "wrapper:tests/test_the_math_of_a_page_is_the_retail_windows_one_e2e.py::test_every_math_result_a_page_reads_is_the_retail_windows_one",
-  "why": ""
+  "test": "wrapper:tests/test_the_math_of_a_page_is_the_retail_windows_one_e2e.py::test_every_math_result_a_page_reads_is_the_retail_windows_one"
  },
  {
   "file": "modules/libpref/Preferences.cpp",

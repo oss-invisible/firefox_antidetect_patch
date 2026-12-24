@@ -23,8 +23,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthPipeStdio.h\"  // STEALTH-HOOK(automation/pipe)",
-  "test": "wrapper:tests/test_a_launch_without_a_session_gets_one_e2e.py::test_the_stock_playwright_driver_reaches_the_engine_through_its_two_descriptors",
-  "why": null
+  "test": "wrapper:tests/test_a_launch_without_a_session_gets_one_e2e.py::test_the_stock_playwright_driver_reaches_the_engine_through_its_two_descriptors"
  },
  {
   "file": "toolkit/xre/nsWindowsWMain.cpp",

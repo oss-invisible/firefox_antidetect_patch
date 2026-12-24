@@ -51,12 +51,13 @@ CALL = re.compile(
     r"|RtlGetVersion|RtlGetNtVersionNumbers|GetVersionEx[AW]?|VerifyVersionInfo[AW]?"
     r")(?=\s*\(|\s*$)"
 )
-# The hooks that are the include of the header our host questions come from: no
-# test of behaviour runs these two files, so their include line is read here.
-HEADER = re.compile(r'^#include "[./]*(?:toolkit/xre/)?StealthWindowsVersion\.h"', re.M)
-HEADER_HOOKS = ("accessible/windows/msaa/CompatibilityUIA.cpp",
-                "toolkit/xre/dllservices/mozglue/WindowsMsctfInitialization.cpp")
-
+# The two lines that give every reader of mfbt/WindowsVersion.h the questions about
+# the host: a file that asks one includes no header of ours.
+HEADER_HOOKS = {
+    "mfbt/WindowsVersion.h": re.compile(r'^#include "mozilla/StealthWindowsVersion\.h"', re.M),
+    "mfbt/moz.build": re.compile(
+        r'^ *EXPORTS\.mozilla \+= \["\.\./toolkit/xre/StealthWindowsVersion\.h"\]', re.M),
+}
 # Calls that are host questions by their name.
 OUR_HOST = re.compile(r"^Stealth")
 
@@ -115,9 +116,9 @@ def problems(tree, listed):
 
 
 def header_problems(texts):
-    """{path: text} of HEADER_HOOKS: each one includes the header."""
-    return [f"{rel}: does not include StealthWindowsVersion.h"
-            for rel, text in sorted(texts.items()) if not HEADER.search(text)]
+    """{path: text} of HEADER_HOOKS: each one holds its line."""
+    return [f"{rel}: does not give its readers StealthWindowsVersion.h"
+            for rel, text in sorted(texts.items()) if not HEADER_HOOKS[rel].search(text)]
 
 
 def read_header_hooks():
@@ -206,10 +207,13 @@ def self_test():
         assert problems({"a.cpp": {"IsWin11OrLater": 1}}, kept), "the hook removed"
 
     every_read_of_the_version_is_listed_with_its_kind()
-    hooked = '#include "../../StealthWindowsVersion.h"  // STEALTH-HOOK(x)\nint a;\n'
-    assert header_problems({"a.cpp": hooked}) == []
-    assert header_problems({"a.cpp": hooked.split("\n", 1)[1]}), "the include hook removed"
-    assert header_problems({"a.cpp": "// " + hooked}), "the include commented out"
+    hooked = '#include "mozilla/StealthWindowsVersion.h"  // STEALTH-HOOK(x)\nint a;\n'
+    assert header_problems({"mfbt/WindowsVersion.h": hooked}) == []
+    assert header_problems({"mfbt/WindowsVersion.h": "int a;\n"}), "the include hook removed"
+    assert header_problems({"mfbt/WindowsVersion.h": "// " + hooked}), "the include commented out"
+    export = '    EXPORTS.mozilla += ["../toolkit/xre/StealthWindowsVersion.h"]  # STEALTH-HOOK(x)\n'
+    assert header_problems({"mfbt/moz.build": export}) == []
+    assert header_problems({"mfbt/moz.build": ""}), "the export removed"
     print("self-test ok")
 
 

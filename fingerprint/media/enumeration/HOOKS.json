@@ -38,8 +38,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthMediaEnumeration.h\"  // STEALTH-HOOK(fingerprint/media/enumeration)",
-  "test": "wrapper:tests/test_the_device_enumeration_takes_the_declared_time_e2e.py::test_the_engine_waits_the_declared_time_and_never_asks_the_host",
-  "op": "add"
+  "test": "wrapper:tests/test_the_device_enumeration_takes_the_declared_time_e2e.py::test_the_engine_waits_the_declared_time_and_never_asks_the_host"
  },
  {
   "file": "dom/media/webrtc/MediaEngineWebRTC.cpp",
@@ -49,8 +48,7 @@
   "line": "  if (!StealthHostDevicesMayBeAsked()) return;  // STEALTH-HOOK(fingerprint/media/enumeration)",
   "test": "wrapper:tests/test_the_device_enumeration_takes_the_declared_time_e2e.py::test_the_engine_waits_the_declared_time_and_never_asks_the_host",
   "anchor": "",
-  "why": "first statement of the constructor: a declared session must not connect the host camera and microphone listeners",
-  "op": "add"
+  "why": "first statement of the constructor: a declared session must not connect the host camera and microphone listeners"
  },
  {
   "file": "dom/media/webrtc/MediaEngineWebRTC.cpp",
@@ -60,7 +58,6 @@
   "line": "  if (!StealthHostSpeakersMayBeAsked()) return;  // STEALTH-HOOK(fingerprint/media/enumeration)",
   "test": "wrapper:tests/test_the_device_enumeration_takes_the_declared_time_e2e.py::test_the_camera_only_enumeration_never_asks_the_host_speakers",
   "anchor": "",
-  "why": "first statement of EnumerateSpeakerDevices: every caller of the host audio outputs passes here",
-  "op": "add"
+  "why": "first statement of EnumerateSpeakerDevices: every caller of the host audio outputs passes here"
  }
 ]

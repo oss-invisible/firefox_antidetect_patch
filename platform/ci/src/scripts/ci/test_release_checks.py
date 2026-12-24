@@ -526,6 +526,55 @@ def checkout_problems(release_doc: dict, checks_doc: dict) -> list:
     return out
 
 
+def twice_defined(source: str) -> list:
+    """The names a module, or a class of it, defines twice with def or class: the second one silently replaces the first. A decorated definition (a property and its setter) and one inside an `if` are not counted."""
+    found = []
+    for scope in [ast.parse(source)] + [n for n in ast.parse(source).body if isinstance(n, ast.ClassDef)]:
+        seen = set()
+        for node in scope.body:
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and not node.decorator_list:
+                if node.name in seen:
+                    found.append(node.name)
+                seen.add(node.name)
+    return found
+
+
+def scripts_nothing_names(texts: dict) -> list:
+    """The scripts of scripts/ that no other file of `texts` ({path: text}, the workflows, the scripts and the build files) names: by file name, or with an import."""
+    found = []
+    for path in sorted(texts):
+        if not (path.startswith("scripts/") and path.endswith((".py", ".sh"))):
+            continue
+        name = path.rsplit("/", 1)[1]
+        stem = name.rsplit(".", 1)[0]
+        use = re.compile(r"(?<![\w])%s|^\s*(?:import|from)\s+(?:[\w.]+\.)?%s\b" % (re.escape(name), re.escape(stem)), re.M)
+        if not any(use.search(text) for other, text in texts.items() if other != path):
+            found.append(path)
+    return found
+
+
+def script_files(tree: Path = TREE) -> dict:
+    out = {}
+    for top in (".github", "scripts", "build"):
+        for path in (tree / top).rglob("*"):
+            if path.suffix in (".py", ".sh", ".yml", ".yaml", ".json") and "__pycache__" not in path.parts and path.is_file():
+                out[path.relative_to(tree).as_posix()] = path.read_text(encoding="utf-8", errors="replace")
+    return out
+
+
+def _script_hygiene_cases() -> list:
+    texts = script_files()
+    ours = [p for p in sorted(texts) if p.endswith(".py") and (p.startswith("scripts/") or p.startswith("build/stealth"))]
+    twice = ["%s: %s" % (p, n) for p in ours for n in twice_defined(texts[p])]
+    orphans = scripts_nothing_names(texts)
+    bad = {"scripts/used.py": "", "scripts/dead.sh": "", "scripts/lib.py": "", ".github/workflows/w.yml": "run: python scripts/used.py", "scripts/other.py": "import lib  # other.py"}
+    return [("scripts: no python file of scripts/ or build/stealth* defines a name twice (%d files; %s)" % (len(ours), "; ".join(twice) or "none"), bool(ours) and not twice),
+            ("scripts: every script of scripts/ is named by a workflow, a script or a build file (%s)" % (", ".join(orphans) or "all are"), not orphans),
+            ("scripts: a second def of a name is seen, a property with its setter and a def per branch are not", twice_defined("def f(): pass\ndef f(): pass\n") == ["f"]
+             and twice_defined("class C:\n    @property\n    def a(self): pass\n    @a.setter\n    def a(self, v): pass\nif 1:\n    def f(): pass\nelse:\n    def f(): pass\n") == []),
+            ("scripts: a script nothing names is seen, a named and an imported one are not", scripts_nothing_names(bad) == ["scripts/dead.sh", "scripts/other.py"])]
+
+
 def _cases() -> list:
     out = []
     doc = load("release.yml")
@@ -1280,7 +1329,7 @@ def _reuse_cases(doc) -> list:
 def cases() -> list:
     """The cases; a workflow that does not have what they read is a FAIL that names it, not a crash of the caller."""
     try:
-        return _cases()
+        return _cases() + _script_hygiene_cases()
     except (KeyError, IndexError, TypeError, AttributeError, StopIteration) as exc:
         return [("release checks: stopped on %s: %s (the workflow lacks what these cases read)" % (type(exc).__name__, exc), False)]
 

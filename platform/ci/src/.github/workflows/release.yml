@@ -1427,7 +1427,7 @@ jobs:
           retention-days: ${{ needs.plan.outputs.kind == 'release' && 30 || 2 }}
           overwrite: true
 
-      # The engine's own tests, of every run that links (the plan's gtests; no input): the stealth hooks each have one (StealthStartupCache, the bundled-font and own-binary rules)
+      # The engine's own tests, of every run that links (the plan's gtests; no input): the stealth hooks each have one (the bundled-font and own-binary rules)
       # and nothing else runs them. They run in the jobs gtest-linux and gtest-cross, on GitHub's runners, from the binaries this job builds (the step below).
       # The leg only compiles, on both legs: a hosted job runs what it built.
       - name: The leg - its gtest binaries, for a job on GitHub's runners

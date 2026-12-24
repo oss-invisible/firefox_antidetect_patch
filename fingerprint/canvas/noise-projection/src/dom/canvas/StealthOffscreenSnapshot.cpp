@@ -33,18 +33,16 @@
 //                               (with the canvas noise). It is what a page
 //                               reaches: toDataURL/toBlob, drawImage,
 //                               createImageBitmap.
-// GetSurfaceSnapshotAsDrawn()   the placeholder's pixels as drawn: for the
-//                               browser's own readers, which show the canvas
-//                               and never hand its bytes to a page: the screen,
-//                               through GetAsImage.
+// GetSurfaceSnapshotAsDrawn()   the placeholder's pixels before the noise, what
+//                               GetSurfaceSnapshot() projects.
 //
 // What a page reads of the placeholder is the worker's front buffer, through
 // the canvas noise only for a WebGL/WebGPU context, the same rule the worker's
 // own readers follow, so the two sides of a transferControlToOffscreen read one
 // image. GetSurfaceSnapshotAsDrawn (-> TransformSurface) hands back
 // premultiplied or opaque pixels, hence aPremultiplied is true below.
-// GetAsImage (the screen's copy, nsHTMLCanvasFrame) reads the as-drawn surface,
-// like every canvas on screen.
+// GetAsImage (read only by nsDisplayCanvas::Paint in nsHTMLCanvasFrame) keeps
+// Mozilla's call: what it paints no page can read back.
 
 #include "CanvasUtils.h"
 #include "OffscreenCanvasDisplayHelper.h"

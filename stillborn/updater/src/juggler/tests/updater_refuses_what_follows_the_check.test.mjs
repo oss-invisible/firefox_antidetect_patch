@@ -33,6 +33,18 @@ test('the update programs are configured as Mozilla wrote them', () => {
   assert.doesNotMatch(mozconfig, /^ac_add_options --disable-(updater|maintenance-service|update-agent)/m);
 });
 
+test('our module is imported once by each file that asks it, and moz.build registers it', () => {
+  for (const file of ['UpdateService.sys.mjs', 'BackgroundUpdate.sys.mjs']) {
+    const imports = fs.readFileSync(path.join(UPDATE, file), 'utf8').split('\n')
+      .filter(l => /^import .*StealthUpdate\.sys\.mjs/.test(l));
+    assert.deepEqual(imports,
+      ['import * as StealthUpdate from "resource://gre/modules/StealthUpdate.sys.mjs"; // STEALTH-HOOK(stillborn/updater)'],
+      file);
+  }
+  assert.match(read('toolkit/mozapps/update/moz.build'),
+    /^EXTRA_JS_MODULES \+= \["StealthUpdate\.sys\.mjs"\]/m);
+});
+
 // The head of a function, cut out of the real text of Mozilla's file at the
 // first statement of Mozilla's that follows what the hooks put there, and run
 // on stubs: what the function does before Mozilla's own code starts.
@@ -85,14 +97,14 @@ function checkPart({ cutHook = false } = {}) {
     .replace(/this\.#getChannelStatus\(/g, 'this.status(')
     .replace(/this\.#getCheckFailedObject\(/g, 'this.failed(');
   if (cutHook) {
-    const cut = src.replace(/StealthNoneOffered\((.*)\);/, '$1;');
+    const cut = src.replace(/StealthUpdate\.StealthNoneOffered\((.*)\);/, '$1;');
     assert.notEqual(cut, src, 'no hook to cut');
     src = cut;
   }
   const { m } = load();
   return vm.runInNewContext(
     `(function (request) {\n${src}\nreturn updates;\n})`,
-    { StealthUpdate: m, StealthNoneOffered: m.StealthNoneOffered, LOG() {} });
+    { StealthUpdate: m, LOG() {} });
 }
 
 const answerOf = parse => ({

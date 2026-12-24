@@ -178,18 +178,6 @@ def fake_commit(ref):
     return commit_of(ref)
 
 
-def commit_of(ref):
-    """The commit a ref names, offline: a full sha is itself, a name is a fixed 40-hex made from it (a branch moves, so the plan must not use the name)."""
-    return ref if p.FULL_SHA.fullmatch(ref) else hashlib.sha1(ref.encode()).hexdigest()
-
-
-def fake_commit(ref):
-    """The commits API on text: every ref names a commit but `no-such-ref`."""
-    if ref == "no-such-ref":
-        raise p.PlanError(f"the commit of {p.WRAPPER_REPOSITORY} at {ref!r} cannot be read: not found")
-    return commit_of(ref)
-
-
 def plan(*args, **kw):
     """p.plan with the offline resolvers: every plan asks the commit of the wrapper, the pin and the core, so every test hands them in."""
     return p.plan(*args, core_ref_resolver=kw.pop("core_ref_resolver", fake_resolve),

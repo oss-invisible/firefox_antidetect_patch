@@ -866,6 +866,13 @@
    "why": "fullscreen DWM resize workaround: plain MoveWindow calls"
   }
  },
+ "widget/windows/tests/gtest/TestStealthDeclaredDevice.cpp": {
+  "IsWin11OrLater": {
+   "count": 2,
+   "reads": "declared",
+   "why": "a gtest of ours: it asserts the declared machine is Windows 11 before it exercises the tablet mode path of that version"
+  }
+ },
  "xpcom/base/nsSystemInfo.cpp": {
   "IsWindows10BuildOrLater": {
    "count": 1,

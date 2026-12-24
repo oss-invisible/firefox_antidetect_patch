@@ -18,9 +18,10 @@
 // GetSurfaceSnapshot is defined here.
 //
 // HTMLCanvasElement::GetSurfaceSnapshotAsDrawn (declared in HTMLCanvasElement.h)
-// is the same snapshot as DRAWN, for the browser's own readers that show the
-// canvas and never hand its bytes to a page. Its call of the display helper
-// stays the as-drawn one, or the snapshot would be projected twice.
+// is the snapshot before the projection made here. For a placeholder canvas
+// (transferControlToOffscreen) Mozilla's body asks the display helper, whose
+// snapshot is already projected; projecting it again here changes nothing (the
+// function is a projection, StealthCanvasProjection.h).
 // (Printing, -moz-element, the drag image and the taskbar preview read the page
 // road: no page can read what they show, and a difference nothing can observe
 // is not one to add code for.)

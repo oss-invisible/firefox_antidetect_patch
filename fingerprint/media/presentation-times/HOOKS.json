@@ -31,8 +31,7 @@
   "line": "    decoder->mStealthTimes.StealthKeep(aParams, V);  // STEALTH-HOOK(fingerprint/media/presentation-times)",
   "test": "wrapper:tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py::test_the_times_of_decoded_h264_frames_are_those_of_retail_on_windows",
   "anchor": "CreateVideoDecoder, after the decoder is made and before it is returned",
-  "why": "the decoder is a local of CreateVideoDecoder: it gets the params between its construction and the return, and Mozilla has no call at that point to wrap",
-  "op": "why"
+  "why": "the decoder is a local of CreateVideoDecoder: it gets the params between its construction and the return, and Mozilla has no call at that point to wrap"
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
@@ -42,8 +41,7 @@
   "line": "  mStealthTimes.StealthDepth(&mCodecContext->has_b_frames);  // STEALTH-HOOK(fingerprint/media/presentation-times)",
   "test": "static:build/stealth_check_sources.py",
   "anchor": "the codec context is set up and not yet opened: FFmpeg reads has_b_frames at avcodec_open2",
-  "why": "has_b_frames is set between the creation of the codec context and avcodec_open2, which reads it; the hardware path does not run in CI",
-  "op": "why"
+  "why": "has_b_frames is set between the creation of the codec context and avcodec_open2, which reads it; the hardware path does not run in CI"
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
@@ -53,8 +51,7 @@
   "line": "  mStealthTimes.StealthDepth(&mCodecContext->has_b_frames);  // STEALTH-HOOK(fingerprint/media/presentation-times)",
   "test": "static:build/stealth_check_sources.py",
   "anchor": "the codec context is set up and not yet opened: FFmpeg reads has_b_frames at avcodec_open2",
-  "why": "has_b_frames is set between the creation of the codec context and avcodec_open2, which reads it; the hardware path does not run in CI",
-  "op": "why"
+  "why": "has_b_frames is set between the creation of the codec context and avcodec_open2, which reads it; the hardware path does not run in CI"
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
@@ -64,8 +61,7 @@
   "line": "  mStealthTimes.StealthPacket(packet->pts, aData, aSize, aSample);  // STEALTH-HOOK(fingerprint/media/presentation-times)",
   "test": "wrapper:tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py::test_the_times_of_decoded_h264_frames_are_those_of_retail_on_windows",
   "anchor": "DoDecode, once the packet is filled",
-  "why": "needs packet->pts and the sample, both locals of DoDecode, after the packet is filled and before it is sent",
-  "op": "why"
+  "why": "needs packet->pts and the sample, both locals of DoDecode, after the packet is filled and before it is sent"
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
@@ -75,8 +71,7 @@
   "line": "    mStealthTimes.StealthPicture(&mFrame->pts, mCodecContext->has_b_frames, IsKeyFrame(mFrame));  // STEALTH-HOOK(fingerprint/media/presentation-times)",
   "test": "wrapper:tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py::test_the_times_of_decoded_h264_frames_are_those_of_retail_on_windows",
   "anchor": "DoDecode, once avcodec_receive_frame has given the picture",
-  "why": "rewrites mFrame->pts after avcodec_receive_frame and before Mozilla reads it for the output picture",
-  "op": "why"
+  "why": "rewrites mFrame->pts after avcodec_receive_frame and before Mozilla reads it for the output picture"
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
@@ -86,8 +81,7 @@
   "line": "  mStealthTimes.StealthClear();  // STEALTH-HOOK(fingerprint/media/presentation-times)",
   "test": "gtest:StealthPresentationTimes.AFlushOfTheDecoderForgetsTheHeldTimes",
   "anchor": "ProcessFlush, with the pictures of the decoder dropped",
-  "why": "ProcessFlush is where the pictures of the decoder are dropped, so the times held for them are dropped with them",
-  "op": "why"
+  "why": "ProcessFlush is where the pictures of the decoder are dropped, so the times held for them are dropped with them"
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h",
