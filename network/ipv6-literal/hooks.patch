@@ -72,24 +72,3 @@ index db77675dde60519f368e358f524da8fa0344d666..a2629a93c489c91868a87a9380ae19e8
    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
    LOG1(("HttpConnectionUDP::Activate [this=%p trans=%p caps=%x]\n", this, trans,
          caps));
-diff --git a/netwerk/socket/nsSOCKSIOLayer.cpp b/netwerk/socket/nsSOCKSIOLayer.cpp
-index de33c4c1c0344437db3e6041bbb5c461a7cc0be9..74d705860f2021ada0044a9d1c90425ec3607162 100644
---- a/netwerk/socket/nsSOCKSIOLayer.cpp
-+++ b/netwerk/socket/nsSOCKSIOLayer.cpp
-@@ -22,6 +22,7 @@
- #include "nspr.h"
- #include "private/pprio.h"
- 
-+#include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
- using mozilla::LogLevel;
- using namespace mozilla::net;
- 
-@@ -500,7 +501,7 @@ PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {
-     FixupAddressFamily(fd, &proxy);
-     PRNetAddr prProxy;
-     NetAddrToPRNetAddr(&proxy, &prProxy);
--    status = fd->lower->methods->connect(fd->lower, &prProxy, mTimeout);
-+    status = StealthHopConnect(this, fd->lower->methods->connect)(fd->lower, &prProxy, mTimeout);  // STEALTH-HOOK(network/ipv6-literal)
-     if (status != PR_SUCCESS) {
-       PRErrorCode c = PR_GetError();
- 

@@ -43,7 +43,7 @@ constexpr int kMaxDeclared = 2;
 constexpr char kIfname[] = "declared0";
 
 /* The IPv6 entry of an exit that has IPv6: the unspecified address, a placeholder for the address the exit gives the machine
- * (the engine observes it, StealthExitReflex.cpp). Nothing of it reaches a page: the context that gathers replaces it, or drops it. */
+ * (the road of the context carries it, StealthExitReflex.cpp). Nothing of it reaches a page: the context that gathers replaces it, or drops it. */
 constexpr char kUnspecifiedV6[] = "::";
 
 /* A wired gigabit adapter: with one adapter, type and speed change no order a page can read

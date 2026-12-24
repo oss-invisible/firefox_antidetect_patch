@@ -4,10 +4,10 @@
 
 /* STEALTH-HOOK(fingerprint/webrtc/declared-network)
  *
- * The functions of ours that nICEr's own sources call (addrs.cpp, ice_ctx.cpp, ice_candidate.cpp), declared with nothing
+ * The functions of ours that nICEr's own sources call (addrs.cpp, ice_ctx.cpp), declared with nothing
  * but the struct names of nICEr: no <set>, no NSPR, no path out of nICEr's own include directories. The definitions are in
  * dom/media/webrtc/transport/nr_stealth_network.cpp (see nr_stealth_network.h for the declared network) and, for the
- * two of the exit's IPv6 address, in dom/media/webrtc/transport/StealthExitReflex.cpp.
+ * guard of the exit's IPv6 address, in dom/media/webrtc/transport/StealthExitReflex.cpp.
  *
  * nICEr is C++ and its headers are not wrapped in extern "C"; the definitions are, so the declarations are too.
  */
@@ -48,17 +48,12 @@ int nr_stealth_default_local_address_guard(struct nr_ice_ctx_* ctx, int ip_versi
 /* The IPv6 host address is the address of the exit, as on a retail Windows PC (where it is the public address of the
  * adapter). nr_ice_set_local_addresses, first statement: the guard makes the list the PeerConnection of `ctx` gathers on,
  * before nICEr's filter judges it (so the filter judges the true address). The IPv6 entry is a fact of the road of the
- * context of the PeerConnection: with IPv6 on that road the list has the address the engine observed on its exit, in the place
+ * context of the PeerConnection: with IPv6 on that road the list has the address of its exit that the road carries, in the place
  * of the placeholder or added after the IPv4 entries when the launch's list had no placeholder; without IPv6 on the road the
- * list has none, and neither has it when the exit is blocked or unknown, or nothing was observed on it. The guard then calls
+ * list has none, and neither has it when the road carries no address. The guard then calls
  * nr_ice_set_local_addresses on that list: *status is the answer and the guard returns 1. When the list stays what it is
  * it returns 0 and touches nothing; the call it makes itself returns 0 in every case. */
 int nr_stealth_exit_addrs_guard(struct nr_ice_ctx_* ctx, struct nr_local_addr_* addrs, int addr_ct, int* status);
-
-/* nr_ice_srvrflx_stun_finished_cb: the mapped address of a STUN binding answer, as the candidate `cand` (the callback's
- * argument, an nr_ice_candidate) received it. The address the engine observes on an exit is kept for that exit when it is
- * IPv6 (StealthExitReflexSet); `mapped` is returned unchanged. */
-struct nr_transport_addr_* nr_stealth_exit_reflex_observed(void* cand, struct nr_transport_addr_* mapped);
 
 #ifdef __cplusplus
 }  // extern "C"

@@ -93,7 +93,6 @@ void nsSOCKSUDPIOLayerWarm(nsIProxyInfo* aProxy, int32_t aSocksVersion);
  * user and password of the answer of the lookup of a PeerConnection), so two proxies have the same string exactly when they share a
  * pool. It holds the credentials: kept in memory, never logged. Any thread.
  */
-nsCString StealthSocksUdpPoolKey(const PcUdpSocks5Info& aInfo);
 
 /* How many associations the pool of a proxy keeps ready (the tests follow the code, not a copy of the number). */
 uint32_t nsSOCKSUDPIOLayerPoolReady();

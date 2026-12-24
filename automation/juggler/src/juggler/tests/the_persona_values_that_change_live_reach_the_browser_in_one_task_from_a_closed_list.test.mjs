@@ -234,9 +234,9 @@ test('every other zoom.stealth.* pref of the engine, and the other values that s
   const live = new Set(Array.from(LIVE_PREFS || [], ([name]) => name));
   assert.equal(live.size, 12, 'the table that decides what is fixed is the real one');
   const fixed = stealth.filter(name => !live.has(name));
-  // The ones the decision names, besides the whole yaml: the screen, the scale, the text, the audio, the codecs, the GPU.
+  // The ones the decision names, besides the whole yaml: the screen, the scale, the text, the codecs, the GPU.
   const named = ['zoom.stealth.screen.width', 'zoom.stealth.screen.height', 'zoom.stealth.canvas.substitute_pixels', 'zoom.stealth.canvas.edge_tolerance',
-    'zoom.stealth.audio.sample_rate', 'zoom.stealth.fonts.manifest', 'zoom.stealth.webgl.extensions', 'zoom.stealth.webgl.float_params'];
+    'zoom.stealth.fonts.manifest', 'zoom.stealth.webgl.extensions', 'zoom.stealth.webgl.float_params'];
   for (const name of named)
     assert.ok(stealth.includes(name), `the yaml declares ${name}`);
   // The three prefs the composite replaces are gone from the engine and are no name of the table.

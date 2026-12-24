@@ -195,8 +195,8 @@ export class BrowserHandler {
     this._targetRegistry.browserContextForId(browserContextId).httpCredentials = nullToUndefined(credentials);
   }
 
-  // The three commands that decide an exit answer when the first observation of that exit is over (TargetRegistry.observeExit): they
-  // return its promise, which settles with no value, so that no page starts before.
+  // The three commands that decide an exit return the registry's promise, which settles with no value when the road is declared
+  // to the engine and its DoH is confirmed, so that no page starts before.
   async ['Browser.setBrowserProxy']({type, host, port, bypass, username, password, road}) {
     return this._targetRegistry.setBrowserProxy({ type, host, port, bypass, username, password, road });
   }

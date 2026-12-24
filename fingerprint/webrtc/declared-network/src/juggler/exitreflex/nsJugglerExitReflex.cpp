@@ -14,7 +14,6 @@
 #include "mozilla/net/StealthTRRWarm.h"
 #include "nsProxyRelease.h"
 #include "nsThreadUtils.h"
-#include "transport/StealthExitStun.h"
 #include "xpcpublic.h"
 
 namespace mozilla {
@@ -23,8 +22,8 @@ namespace {
 
 StaticRefPtr<nsJugglerExitReflex> sService;
 
-// The promise of the caller, and what settles it: whether an address was observed. The engine's promise is never rejected; the
-// rejection is answered like a failed binding, with false.
+// The promise of the caller, and what settles it: whether the process that makes the ICE sockets has the road. A rejection of the
+// engine's promise is answered with false.
 already_AddRefed<dom::Promise> NewPromise(JSContext* aCx, nsresult* aRv) {
   ErrorResult rv;
   RefPtr<dom::Promise> promise = dom::Promise::Create(xpc::CurrentNativeGlobal(aCx), rv);
@@ -32,8 +31,8 @@ already_AddRefed<dom::Promise> NewPromise(JSContext* aCx, nsresult* aRv) {
   return promise.forget();
 }
 
-void Settle(const RefPtr<GenericPromise>& aObserved, const RefPtr<dom::Promise>& aPromise) {
-  aObserved->Then(
+void Settle(const RefPtr<GenericPromise>& aDeclared, const RefPtr<dom::Promise>& aPromise) {
+  aDeclared->Then(
       GetMainThreadSerialEventTarget(), __func__, [aPromise](bool aValue) { aPromise->MaybeResolve(aValue); },
       [aPromise](nsresult) { aPromise->MaybeResolve(false); });
 }
@@ -50,37 +49,14 @@ already_AddRefed<nsIJugglerExitReflex> nsJugglerExitReflex::GetSingleton() {
   return do_AddRef(sService);
 }
 
-NS_IMETHODIMP nsJugglerExitReflex::ObserveLaunchExit(nsIProxyInfo* aProxy, JSContext* aCx, dom::Promise** aPromise) {
-  MOZ_ASSERT(NS_IsMainThread());
-  nsresult rv;
-  RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
-  NS_ENSURE_SUCCESS(rv, rv);
-  Settle(StealthObserveLaunchExit(aProxy), promise);
-  promise.forget(aPromise);
-  return NS_OK;
-}
-
-NS_IMETHODIMP nsJugglerExitReflex::ObserveContextExit(nsIProxyInfo* aProxy, bool aHasIPv6, JSContext* aCx,
-                                                      dom::Promise** aPromise) {
-  MOZ_ASSERT(NS_IsMainThread());
-  nsresult rv;
-  RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
-  NS_ENSURE_SUCCESS(rv, rv);
-  Settle(StealthObserveContextExit(aProxy, aHasIPv6), promise);
-  promise.forget(aPromise);
-  return NS_OK;
-}
-
 // The road of the UDP of a PeerConnection: the process that makes the ICE sockets has it when the promise settles (true), or when the last
-// resort ends the wait for a process that never answers (false). The last resort is the end of nICEr's STUN client, as for an exit
-// (StealthExitStunLimitMs), the one already accepted there: a rejection of the message already resolves the promise, and this wait and the
-// one for the exit are in the same Promise.all of the command, so the timer adds no wait.
+// resort ends the wait for a process that never answers (false): net::kStealthPcUdpRoadLastResortMs (netwerk/socket/StealthPcUdpRoad.h).
 NS_IMETHODIMP nsJugglerExitReflex::DeclareLaunchUdpRoad(nsIProxyInfo* aProxy, JSContext* aCx, dom::Promise** aPromise) {
   MOZ_ASSERT(NS_IsMainThread());
   nsresult rv;
   RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
   NS_ENSURE_SUCCESS(rv, rv);
-  Settle(net::StealthPcUdpRoadDeclare(false, 0, true, aProxy, StealthExitStunLimitMs()), promise);
+  Settle(net::StealthPcUdpRoadDeclare(false, 0, true, aProxy, net::kStealthPcUdpRoadLastResortMs), promise);
   promise.forget(aPromise);
   return NS_OK;
 }
@@ -91,7 +67,7 @@ NS_IMETHODIMP nsJugglerExitReflex::DeclareContextUdpRoad(uint32_t aUserContextId
   nsresult rv;
   RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
   NS_ENSURE_SUCCESS(rv, rv);
-  Settle(net::StealthPcUdpRoadDeclare(true, aUserContextId, aHasOwn, aProxy, StealthExitStunLimitMs()), promise);
+  Settle(net::StealthPcUdpRoadDeclare(true, aUserContextId, aHasOwn, aProxy, net::kStealthPcUdpRoadLastResortMs), promise);
   promise.forget(aPromise);
   return NS_OK;
 }

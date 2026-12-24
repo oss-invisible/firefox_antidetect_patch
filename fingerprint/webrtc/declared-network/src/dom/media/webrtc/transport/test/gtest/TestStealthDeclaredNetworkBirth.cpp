@@ -304,6 +304,34 @@ TEST(StealthDeclaredNetwork, TheHostSocketsOfAConnectionTakeItsPortsInOrderAndSk
                        "a socket that is not a declared host socket";
 }
 
+TEST(StealthDeclaredNetwork, AClosedHostSocketLeavesNoPortOfOurs)
+{
+  // A datagram to our own declared address goes on the loopback while the port is one of ours (StealthOwnPorts): closing the
+  // socket gives the port back, or a later peer of the machine's address on that port would still be rewritten.
+  IceCtx ice("stealth-host-port-released");
+  ASSERT_TRUE(ice);
+  nr_transport_addr declared = UdpAddr("198.51.100.77", 0);
+  bool born = false;
+  bool ours = false;
+  bool stillOurs = true;
+  OnSocketThread([&] {
+    nr_socket* sock = nullptr;
+    if (nr_socket_local_create(ice.mCtx.get(), &declared, &sock) != 0) {
+      return;
+    }
+    born = true;
+    nr_transport_addr bound;
+    EXPECT_EQ(0, nr_socket_getaddr(sock, &bound));
+    ours = StealthOwnPortsOfThisProcess().Has(bound.ip_version, PortOfAddr(bound));
+    nr_socket_close(sock);
+    stillOurs = StealthOwnPortsOfThisProcess().Has(bound.ip_version, PortOfAddr(bound));
+    nr_socket_destroy(&sock);
+  });
+  ASSERT_TRUE(born) << "the socket was not born";
+  EXPECT_TRUE(ours) << "the port of a declared host socket is one of ours";
+  EXPECT_FALSE(stillOurs) << "the port of a closed socket is still one of ours";
+}
+
 namespace {
 
 // The answer of a query of the responder, written on its thread: 0 waiting, 1 resolved, 2 timed out.

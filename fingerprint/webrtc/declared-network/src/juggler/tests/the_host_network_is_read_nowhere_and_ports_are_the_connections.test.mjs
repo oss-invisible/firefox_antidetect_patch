@@ -12,9 +12,8 @@
 //     Mozilla's function, renamed, is called by it alone;
 //   * the IPv6 host address: the declaration is two fields (v4, v6) and has no address of the machine's IPv6 (no prefix, no
 //     identifier drawn at random); the list has a placeholder for it, which one guard, the first statement of
-//     nr_ice_set_local_addresses, replaces with the address the engine observed on the exit of the PeerConnection, before
-//     Mozilla's filter; one hook around the mapped address of a STUN binding keeps that address, and the key of a relay's
-//     exit is the key of its pool of UDP associations.
+//     nr_ice_set_local_addresses, replaces with the address of the exit that the road of the PeerConnection carries, before
+//     Mozilla's filter.
 //
 // Run: node --test juggler/tests/*.test.mjs
 
@@ -31,8 +30,6 @@ const read = rel => fs.readFileSync(path.join(TREE, rel), 'utf8');
 const MARK = '// STEALTH-HOOK(fingerprint/webrtc/declared-network)';
 // The guard of the IPv6 host address, as it is in ice_ctx.cpp (the line, with its end of line).
 const GUARD = '    if (int rv; nr_stealth_exit_addrs_guard(ctx, stun_addrs, stun_addr_ct, &rv)) return rv;  ' + MARK + '\n';
-// The hook around the mapped address of a STUN binding, as it is in ice_candidate.cpp.
-const OBSERVED = '        nr_transport_addr_copy(&cand->addr, nr_stealth_exit_reflex_observed(cb_arg, &cand->u.srvrflx.stun->results.stun_binding_response.mapped_addr));  ' + MARK;
 
 // Every C and C++ source and header of the transport tree that exists in this checkout.
 const sources = [];
@@ -151,28 +148,14 @@ test('the IPv6 host address is born in one guard, the first statement of nr_ice_
   assert.match(reflex, /StealthIceResolverAttributes\(\*config\)\.mUserContextId/);
 });
 
-test('an IPv6 address a STUN binding observed is kept for its exit by one hook around the mapped address', () => {
-  const text = read(TRANSPORT + '/third_party/nICEr/src/ice/ice_candidate.cpp');
-  const fn = text.match(/static void nr_ice_srvrflx_stun_finished_cb\(NR_SOCKET sock, int how, void \*cb_arg\)\n  \{\n([\s\S]*?)\n  \}\n/)[1];
-  assert.equal(fn.split('\n').filter(l => l === OBSERVED).length, 1, 'the hook is in the callback that copies the mapped address');
-  assert.equal(text.split('\n').filter(l => l === OBSERVED).length, 1);
-  // Mozilla's expression is inside it, unchanged, and no bare copy of the mapped address is left.
-  assert.doesNotMatch(text, /nr_transport_addr_copy\(&cand->addr, &cand->u\.srvrflx\.stun->results\.stun_binding_response\.mapped_addr\)/);
-  assert.equal(text.split('\n').filter(l => l === '#include "nr_stealth_addrs.h"  ' + MARK).length, 1);
-  const reflex = read(TRANSPORT + '/StealthExitReflex.cpp');
-  assert.match(reflex, /\nextern "C" nr_transport_addr\* nr_stealth_exit_reflex_observed\(void\* aCand, nr_transport_addr\* aMapped\) \{/);
-  assert.match(reflex, /\n  return aMapped;\n\}\n$/);
+test('the guard is built with the transport: stealth.build is included and lists its source', () => {
   assert.match(read(TRANSPORT + '/common.build'), /\ninclude\("\/dom\/media\/webrtc\/transport\/stealth\.build"\)  # STEALTH-HOOK\(fingerprint\/webrtc\/declared-network\)\n/);
   assert.match(read(TRANSPORT + '/stealth.build'), /\ntransport_lcppsrcs \+= \[[^\]]*"StealthExitReflex\.cpp",/);
 });
 
-test('the exit of a relay is the key of its pool of UDP associations: one function makes the key for the pool and for the exit', () => {
+test('the pool of UDP associations of a relay is keyed by the one struct of a proxy', () => {
   const layer = read('netwerk/socket/nsSOCKSUDPIOLayer.cpp');
-  assert.equal(layer.split('\n').filter(l => l === '  ProxyKey key = KeyOfSocks5Info(info);').length, 1, 'the pool of a socket is keyed by it');
-  assert.match(layer, /\nnsCString StealthSocksUdpPoolKey\(const PcUdpSocks5Info& aInfo\) \{ return KeyOfSocks5Info\(aInfo\)\.ToString\(\); \}\n/);
-  const reflex = read(TRANSPORT + '/StealthExitReflex.cpp');
-  assert.match(reflex, /\*aKey = net::StealthSocksUdpPoolKey\(info\);/);
-  // No second way to make the key: the exit never reads the fields of the proxy itself.
-  // (.mUserContextId is the user context of the resolver's attributes, not a field of the proxy: the word boundary keeps it out.)
-  assert.doesNotMatch(reflex, /\.mHost\b|\.mUser\b|\.mPass\b|\.mPort\b/);
+  assert.equal(layer.split('\n').filter(l => l === '  const PcUdpSocks5Info& key = info;').length, 1, 'the pool of a socket is keyed by the answer of the lookup');
+  assert.equal(read('netwerk/socket/StealthPcUdpProxy.h').split('\nstruct PcUdpSocks5Info {\n').length, 2);
+  assert.doesNotMatch(layer, /\bstruct \w*(Key|Socks5)\w* \{\n\s*nsCString mHost;/);
 });

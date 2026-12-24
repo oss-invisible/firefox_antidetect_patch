@@ -209,30 +209,6 @@
   "pm": "approvato"
  },
  {
-  "file": "netwerk/base/nsIUDPSocket.idl",
-  "function": "native NetAddr(mozilla::net::NetAddr);",
-  "kind": "add",
-  "form": "member",
-  "line": "interface nsIProxyInfo;  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed"
- },
- {
-  "file": "netwerk/base/nsIUDPSocket.idl",
-  "function": "interface nsIUDPSocket : nsISupports",
-  "kind": "add",
-  "form": "member",
-  "line": "    [noscript] void setSocksProxy(in nsIProxyInfo aProxyInfo);  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthHttp3Socks.SocksProxyOfUdpSocketFailed"
- },
- {
-  "file": "netwerk/base/nsProxyInfo.h",
-  "function": "class nsProxyInfo final : public nsIProxyInfo {",
-  "kind": "add",
-  "form": "member",
-  "line": "  bool IsSOCKS5();  // STEALTH-HOOK(network/proxy-udp)",
-  "test": "gtest:StealthNsProxyInfoKinds.IsSOCKS5IsTrueForSocksAndSocks5Only"
- },
- {
   "file": "netwerk/base/nsUDPSocket.cpp",
   "function": "",
   "kind": "add",
@@ -269,6 +245,22 @@
   "test": "gtest:StealthSocksUdpLayer.ASocketWithNoProxyIsLeftPlainAndALayerThatCannotBePushedFailsTheSocket",
   "anchor": "MOZ_ASSERT(OnSocketThread(), \"not on socket thread\"); in nsUDPSocket::GetFileDescriptor",
   "why": "the answer follows the debug assertion of Mozilla, as it did"
+ },
+ {
+  "file": "netwerk/base/nsUDPSocket.h",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"nsIProxyInfo.h\"  // STEALTH-HOOK(network/proxy-udp)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/base/nsUDPSocket.h",
+  "function": "class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {",
+  "kind": "add",
+  "form": "member",
+  "line": "  nsresult SetSocksProxy(nsIProxyInfo* aProxyInfo);  // STEALTH-HOOK(network/proxy-udp)",
+  "test": ""
  },
  {
   "file": "netwerk/base/nsUDPSocket.h",

@@ -59,6 +59,7 @@
 #include "StealthSessionResolver.h"
 #include "StealthHttp3Socks.h"
 #include "StealthTunnelSpeculation.h"
+#include "StealthPcUdpProxy.h"
 
 namespace mozilla::net {
 
@@ -568,7 +569,7 @@ static bool SessionTunnelAsksForHTTPSRR(const nsHttpConnectionInfo* aCi) {
 // attributes, the name and the TRR mode of the connection info they have, or of the one that is about to be built.
 static bool HappyEyeballsThroughTheSessionProxy(nsProxyInfo* aProxy, const OriginAttributes& aAttrs, const nsACString& aOrigin,
                                                 nsIRequest::TRRMode aMode) {
-  return aProxy && aProxy->IsSOCKS5() && !(aProxy->Flags() & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST) &&
+  return aProxy && StealthIsSocks5(aProxy) && !(aProxy->Flags() & nsIProxyInfo::TRANSPARENT_PROXY_RESOLVES_HOST) &&
          SessionDoHResolves(aOrigin, aAttrs, aMode);
 }
 
