@@ -332,7 +332,7 @@
  "netwerk/protocol/http/nsHttpChannel.cpp|network/doh": 10,
  "netwerk/protocol/http/nsHttpConnection.cpp|network/doh": 8,
  "netwerk/protocol/http/nsHttpConnectionInfo.cpp|network/doh": 2,
- "netwerk/protocol/http/nsHttpConnectionInfo.h|network/doh": 4,
+ "netwerk/protocol/http/nsHttpConnectionInfo.h|network/doh": 5,
  "netwerk/protocol/http/nsHttpConnectionMgr.cpp|network/doh": 7,
  "netwerk/protocol/res/SubstitutingProtocolHandler.cpp|fingerprint/js-surface/branding": 1,
  "netwerk/protocol/res/SubstitutingProtocolHandler.h|fingerprint/js-surface/branding": 1,

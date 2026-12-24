@@ -170,6 +170,17 @@ bool StealthConnectIsLiteral(const nsACString& aHost);
 // the retail browser's does, and the lookup of the origin is Mozilla's strategy of the proxy. Any thread.
 StealthRoute StealthRouteOfConnection(const nsHttpConnectionInfo* aCi);
 
+// The ECH configuration a connection info keeps, asked where Mozilla writes it (nsHttpConnectionInfo::SetEchConfig): none when the
+// connection goes through a proxy and the session has declared a road through a proxy for its user context (StealthContextHasProxy, the
+// entry of the context or "*"; a malformed registry counts as a proxy), aEchConfig otherwise. A direct connection (no proxy, or a host
+// the proxy settings of the context leave out) keeps it, and so does a proxy the session has declared no road for: with the engine off
+// Mozilla's behaviour holds, and a Firefox behind a SOCKS proxy that resolves names locally has the record and uses ECH. With none, the
+// ClientHello carries the name of the origin and the GREASE ECH of a Firefox that has no configuration for it. The HTTPS record itself is
+// not touched: the cache of the resolver keeps what the server answered, and the direct connections read it. On a road of the session the
+// record comes from the session's own DoH, and a proxy that reads the name of a ClientHello refuses the outer name of an ECH one. Any
+// thread.
+const nsACString& StealthConnectEchConfig(const nsHttpConnectionInfo* aCi, const nsACString& aEchConfig);
+
 // Any thread. True when a transaction of aCi waits for a lookup of ours: aCi has a proxy, is no wildcard connection info of an HTTP/2
 // proxy, is no HTTP/3 origin (connect-udp has its own routed host) and is not a request whose name is left to an HTTP proxy (the absolute
 // form, no CONNECT). Then, for the connection info of the DoH server, only a tunnel of an HTTP or HTTPS proxy (its literal is settled by

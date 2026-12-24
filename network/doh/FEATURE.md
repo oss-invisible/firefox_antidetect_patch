@@ -204,7 +204,9 @@ Declared with STEALTH-MIRROR and a row of tools/mirror-ledger.json: `interim-1xx
 
 ## Shape
 
-chosen: hooks=122 files=45 removed=26 conflicts=0; one IPC message shared with network/proxy-udp: hooks=116 files=41 removed=26 conflicts=0; why the two messages order two different lookups, and one message for both needs a proof of its own for the order between the processes.
+chosen: hooks=123 files=45 removed=27 conflicts=0; one IPC message shared with network/proxy-udp: hooks=116 files=41 removed=26 conflicts=0; why the two messages order two different lookups, and one message for both needs a proof of its own for the order between the processes.
 
 The other shape would replace StealthProxyLookupLoadInfo and StealthProxyLookupOrigin with one StealthProxyLookupContext, dropping a line of PSocketProcess.ipdl, SocketProcessParent.h and .cpp, ProxyConfigLookupChild.cpp and ProxyConfigLookup::Create.
 One parks the load info the lookup channel is made from (netwerk/ipc/StealthDocumentChannel.cpp), the other the context of the TRR request (netwerk/ipc/StealthTRRContext.cpp), and each is taken by its own reader.
+
+ECH behind a proxy is dropped in the one setter of `nsHttpConnectionInfo` (`SetEchConfig`), a rewrite of Mozilla's line. Two forms that leave the line untouched were discarded: hooks beside the callers need two hooks in two files, and a hook on the socket acts after the connection info has already said it uses ECH.

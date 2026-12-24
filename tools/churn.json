@@ -7206,6 +7206,16 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.h|class nsHttpConnectionInfo final : public ARefBase {|2c16faea1ab8",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+   "hunk": 4,
+   "churn": 1,
+   "which": [
+    "159"
+   ]
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp||216f602847a2",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",

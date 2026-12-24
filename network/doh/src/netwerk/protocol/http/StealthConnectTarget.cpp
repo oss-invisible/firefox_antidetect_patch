@@ -117,6 +117,13 @@ static StealthRoute RouteOfContext(uint32_t aContextId, StealthRouteDestination 
   return StealthRouteFor(road, aDestination);
 }
 
+const nsACString& StealthConnectEchConfig(const nsHttpConnectionInfo* aCi, const nsACString& aEchConfig) {
+  if (aCi->UsingProxy() && StealthContextHasProxy(aCi->GetOriginAttributes().mUserContextId, StealthDeclaredRoads())) {
+    return EmptyCString();
+  }
+  return aEchConfig;
+}
+
 StealthRoute StealthRouteOfConnection(const nsHttpConnectionInfo* aCi) {
   // The DoH server is told by the flag of its connection info, never by its name; an origin written as a literal is an address.
   StealthRouteDestination destination = StealthRouteDestination::kName;

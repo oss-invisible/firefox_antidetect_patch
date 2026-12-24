@@ -80,3 +80,39 @@ TEST(StealthConnectTarget, TheRouteOfAConnectionIsTheRoadOfItsContextForItsDesti
     EXPECT_EQ(route.mFamilyV6, StealthContextHasIPv6(0)) << row.mType;
   }
 }
+
+// The ECH configuration a connection info keeps, written and read as Mozilla does (Mutate().SetEchConfig, GetEchConfig): none through a
+// proxy on a road the session declared; kept through a proxy with no declared road (the engine off), on a direct connection and on a host
+// left out of the proxy (a connection info with no proxy). The same test reads the engine on and off.
+// Red on the old code: without the hook every row keeps it; with the hook that asked UsingProxy alone the rows of the engine off lose it.
+TEST(StealthConnectTarget, AProxiedConnectionOnADeclaredRoadKeepsNoEchConfiguration)
+{
+  Kit k;
+  auto kept = [](nsHttpConnectionInfo* aCi) {
+    RefPtr<nsHttpConnectionInfo> ci = aCi->Mutate().SetEchConfig("config"_ns).Finalize();
+    return ci->GetEchConfig().EqualsLiteral("config");
+  };
+  {
+    PrefGuard roads("network.trr.stealth.roads", "1=socks5,name,address,v4;2=v4"_ns);
+    // A road of the session with a proxy.
+    EXPECT_FALSE(kept(k.ConnInContext(k.Proxy("socks"), "origin.test", 1)));
+    EXPECT_FALSE(kept(k.ConnInContext(k.Proxy("http"), "origin.test", 1)));
+    // A host the proxy settings leave out of the same context, and an entry with no kind (the direct line).
+    EXPECT_TRUE(kept(k.ConnInContext(nullptr, "intranet.test", 1)));
+    EXPECT_TRUE(kept(k.ConnInContext(nullptr, "origin.test", 2)));
+    // A proxy in a context the session declared no road for.
+    EXPECT_TRUE(kept(k.ConnInContext(k.Proxy("socks"), "origin.test", 9)));
+  }
+  {
+    // The engine off: nothing declared.
+    PrefGuard roads("network.trr.stealth.roads", ""_ns);
+    EXPECT_TRUE(kept(k.ConnInContext(k.Proxy("socks"), "origin.test", 1)));
+    EXPECT_TRUE(kept(k.ConnInContext(nullptr, "origin.test", 1)));
+  }
+  {
+    // A malformed registry counts as a proxy for every context.
+    PrefGuard roads("network.trr.stealth.roads", "0=garbage"_ns);
+    EXPECT_FALSE(kept(k.ConnInContext(k.Proxy("http"), "origin.test", 0)));
+    EXPECT_TRUE(kept(k.ConnInContext(nullptr, "origin.test", 0)));
+  }
+}

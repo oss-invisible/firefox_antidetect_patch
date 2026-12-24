@@ -915,7 +915,7 @@ index cf3ccd7190b78cc52da56dfb1e98308a36920f64..a1c64440c9097f0f98d0b08b428fdbe3
      return false;
    }
 diff --git a/netwerk/protocol/http/nsHttpConnectionInfo.h b/netwerk/protocol/http/nsHttpConnectionInfo.h
-index 2c272acae938cd0b1cf0218a0dba16b36890f78b..32eed896725415ebe942e4e0e0e65d72639c2697 100644
+index 2c272acae938cd0b1cf0218a0dba16b36890f78b..3bf850227c9ec9a4b85a41d55c2ef12aa2c06fe8 100644
 --- a/netwerk/protocol/http/nsHttpConnectionInfo.h
 +++ b/netwerk/protocol/http/nsHttpConnectionInfo.h
 @@ -16,6 +16,8 @@
@@ -943,6 +943,15 @@ index 2c272acae938cd0b1cf0218a0dba16b36890f78b..32eed896725415ebe942e4e0e0e65d72
  
    // See comments in nsHttpConnectionInfo::BuildHashKey for the meaning of each
    // field.
+@@ -336,7 +340,7 @@ class nsHttpConnectionInfo final : public ARefBase {
+     mLessThanTls13 = aLessThanTls13;
+   }
+   void SetHasIPHintAddress(bool aHasIPHint) { mHasIPHintAddress = aHasIPHint; }
+-  void SetEchConfig(const nsACString& aEchConfig) { mEchConfig = aEchConfig; }
++  void SetEchConfig(const nsACString& aEchConfig) { mEchConfig = StealthConnectEchConfig(this, aEchConfig); }  // STEALTH-HOOK(network/doh)
+ 
+   void Init(const nsACString& host, int32_t port, const nsACString& npnToken,
+             const nsACString& username, nsProxyInfo* proxyInfo,
 diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.cpp b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb09f536ae 100644
 --- a/netwerk/protocol/http/nsHttpConnectionMgr.cpp
