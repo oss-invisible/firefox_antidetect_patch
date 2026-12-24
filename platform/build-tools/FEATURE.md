@@ -39,3 +39,10 @@ All wrap-expressions or value changes; the logic is in
 - `build/stealth_check_build_files.py`
 - `build/stealth_check_sources.py`
 - `build/stealth_check_version_reads.py` (and its list, `build/stealth_version_reads.json`)
+
+## Shape
+
+chosen: hooks=8 files=4 removed=4 conflicts=0; keep the 20 characters of Mozilla in UnifiedSources: hooks=6 files=3 removed=2 conflicts=0; why two directories of libwebrtc end with the same 20 characters and their unified files collide; the other shape is to be tried again at the next port.
+
+The other shape would drop the two rewritten lines of UnifiedSources.__init__ (python/mozbuild/mozbuild/frontend/data.py).
+Firefox 160 changes data.py, so the names of those directories are to be checked again there.

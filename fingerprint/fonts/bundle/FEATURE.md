@@ -284,3 +284,11 @@ text run returns early to have character maps loaded asynchronously. Explanation
 Under bundle-only no family is ever fully initialized, so without the wrap every text run that needs a fallback face
 within a family would take this early return in the content process. `StealthFallbackMayDefer` is the single answer for
 both sites.
+
+## Shape
+
+chosen: hooks=17 files=9 removed=2 conflicts=0; Mozilla bundled-fonts collection on Windows: hooks=9 files=6 removed=2 conflicts=0; why the faces of a Windows host would be listed and resolved by its own DirectWrite, while Linux has only our manifest.
+
+The other shape lets gfxDWriteFontList::CreateBundledFontsCollection open the files, which would drop the members in gfxDWriteFontList.h and the path hooks in UnscaledFontDWrite.h and ScaledFontDWrite.cpp.
+gfxDWriteFontList::CreateFontEntry resolves a shared face by family name and by its index inside the IDWriteFontFamily, so the list has to come from that collection (AppendFamiliesFromCollection) and not from a manifest.
+What the host DirectWrite derives from the same files (family grouping, the named instances of the variable fonts) can differ between Windows versions, and Linux has no DirectWrite: the same seed would read different fonts on different hosts.

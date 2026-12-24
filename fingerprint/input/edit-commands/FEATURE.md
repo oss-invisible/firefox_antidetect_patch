@@ -17,3 +17,10 @@ A page reads the caret, the selection and the text after a key. Three things in 
 - `widget/WidgetEventImpl.cpp`: the include, and one line at the head of `InitEditCommandsFor`.
 - `dom/events/moz.build`: one `include` of `StealthShortcutKeyDefinitions.mozbuild`, which swaps the source file on GTK.
 - `dom/events/GlobalKeyListener.cpp`: the `#if` of the second pass without the Windows-logo key also takes the GTK build.
+
+## Shape
+
+chosen: hooks=4 files=3 removed=1 conflicts=0; compile GlobalKeyListener.cpp from a file of ours too: hooks=3 files=2 removed=0 conflicts=0; why a file of ours would repeat the includes of Mozilla's source and read them with a different define.
+
+The other shape would drop the `#if` line in GlobalShortcutHandler::WalkHandlersAndExecute (dom/events/GlobalKeyListener.cpp) and include that source with XP_WIN defined, as dom/events/StealthShortcutKeyDefinitions.cpp does for the shortcut table.
+GlobalKeyListener.cpp includes headers of the DOM and of the widgets, which would then be read as a Windows build reads them in one object only.

@@ -114,6 +114,7 @@ The only entry that makes a client of the bucket is `init()`: `juggler/tests/the
 
 ## Our own files
 
+- `juggler/tests/the_security_state_is_handed_back_to_remote_settings_after_seven_days.test.mjs`
 - `security/manager/ssl/stealth/StealthSecurityState.sys.mjs`
 - `security/manager/ssl/stealth/components.conf`
 - `security/manager/ssl/stealth/moz.build`
@@ -123,3 +124,10 @@ The only entry that makes a client of the bucket is `init()`: `juggler/tests/the
 - `security/manager/ssl/stealth/test/stealth_security_state_case.js`
 - `security/manager/ssl/stealth/test/test_stealth_generate_no_glean_init.js`
 - `security/manager/ssl/stealth/test/xpcshell-stealth.toml`
+
+## Shape
+
+chosen: hooks=2 files=2 removed=0 conflicts=0; wrap RemoteSecuritySettings.init at run time from our component: hooks=1 files=1 removed=0 conflicts=0; why a rename at the port would give no conflict.
+
+The other shape would replace init of RemoteSecuritySettings from the profile-after-change component and leave security/manager/ssl/RemoteSecuritySettings.sys.mjs as Mozilla has it.
+If Mozilla renamed init or its object, the wrap would take nothing and the sync would run again.

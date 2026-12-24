@@ -74,3 +74,9 @@ Cargo.lock line of the `bytemuck` dependency of naga-types come from the third c
 - `third_party/rust/naga/src/common/external_texture.rs` is upstream's file, created by the
   second commit (upstream eb4678dd0), not ours: the replay writes it, `check` compares it, and
   once Mozilla vendors it the replay drops it.
+
+## Shape
+
+chosen: hooks=2 files=33 removed=523 conflicts=1; leave the defect: hooks=0 files=0 removed=0 conflicts=0; why without it `GPUDevice.importExternalTexture` exists on a Linux host but every external texture fails validation, so a page reads an error where the retail browser on Windows gets a texture, and video in WebGPU does not work.
+
+The other shape touches no Mozilla file. The wgpu that Firefox vendors (`third_party/rust/wgpu-hal/src/vulkan/device.rs`, `third_party/rust/naga/src/back/spv/image.rs`) has no external textures on Vulkan: there is no pref or hook point that provides them, the code has to be in the vendored crates, taken from upstream wgpu commits plus our fixes. The folder is dropped when Mozilla vendors a wgpu that has it.

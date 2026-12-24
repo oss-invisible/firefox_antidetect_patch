@@ -35,3 +35,11 @@ starts it (`scripts/validate_release.py`).
 - `browser/components/StealthLaunchCounter.sys.mjs`
 - `browser/components/StealthLaunchCounter.manifest`
 - `browser/components/tests/unit/test_stealth_launch_counter.js`
+
+## Shape
+
+chosen: hooks=2 files=2 removed=0 conflicts=0; category line in BrowserComponents.manifest: hooks=3 files=3 removed=0 conflicts=0; why a manifest of our own adds no line to a list that Mozilla edits and hooks one Mozilla file less.
+
+The other shape is the same category entry written in `browser/components/BrowserComponents.manifest`, next to Mozilla's `browser-before-ui-startup` entries, instead of in `StealthLaunchCounter.manifest`.
+`browser/components/moz.build` would still need the module registered and `xpcshell.toml` the test, so it hooks three Mozilla files instead of two, to save one file of ours.
+Firefox 160.0.1 adds entries to that manifest, while a manifest of our own is read the same way at build time and no release of Mozilla can touch it.

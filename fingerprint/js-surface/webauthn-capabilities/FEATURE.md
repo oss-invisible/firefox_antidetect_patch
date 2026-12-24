@@ -26,3 +26,10 @@ There are four hooks and not one before `MaybeResolve` because each sits where a
 
 `dom/webauthn/StealthWebAuthnCapabilities.h`: the answer of the build at hand, or
 true when the engine is on.
+
+## Shape
+
+chosen: hooks=5 files=1 removed=4 conflicts=0; one hook that rewrites the answer before the promise resolves: hooks=2 files=1 removed=0 conflicts=0; why it would rewrite values after they are born.
+
+The other shape would add one call before `promise->MaybeResolve(capabilities)` in PublicKeyCredential::GetClientCapabilities (dom/webauthn/PublicKeyCredential.cpp) and rewrite four entries, found again by their names.
+The platform branches of that function would still append their own `false` entries first.

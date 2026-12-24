@@ -25,3 +25,11 @@ The two interface methods:
 the line in `ResetInterception`: the request the worker does not answer goes to
 the network and the route handler never sees it. Without the declarations or
 the `moz.build` line the file does not compile or link.
+
+## Shape
+
+chosen: hooks=8 files=4 removed=0 conflicts=0; routed requests sent past the service worker from Juggler: hooks=0 files=0 removed=0 conflicts=0; why the service worker of the page would not see a routed request, which its script and navigator.serviceWorker show to the page.
+
+The other shape sets the bypass-service-worker load flag on the channel before it starts, from JavaScript, and touches no file of Mozilla.
+Then the fetch event of the worker never fires for a request under a route: a worker that answers from its cache or rewrites the request gives the page another response than in a Firefox without the route.
+InterceptedHttpChannel::ResetInterception is the point where the worker has already had the request and let it through, which is where it must be taken back for the route.

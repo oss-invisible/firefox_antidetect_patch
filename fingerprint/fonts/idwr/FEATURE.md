@@ -47,3 +47,10 @@ parent and content processes, and those three would each need a further call in 
 
 - The call in the parent has no page-visible test: the e2e reads content and worker processes. `build/stealth_check_sources.py`
   requires the call.
+
+## Shape
+
+chosen: hooks=5 files=3 removed=1 conflicts=0; drop the math binding in the parent process: hooks=4 files=3 removed=1 conflicts=0; why with the libraries off the parent and content processes would not compute with the same math.
+
+The other shape would remove the StealthBindMath call of InitializeUserPrefs (modules/libpref/Preferences.cpp) and keep the one in the content branch.
+With zoom.stealth.libraries.enabled false, content would bind the host libm while the parent stayed on the ported functions.

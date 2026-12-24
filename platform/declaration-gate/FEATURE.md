@@ -60,3 +60,10 @@ forced through the pref.
 - `gfx/thebes/gtest/TestStealthCoreOwnedDisplay.cpp`
 - `gfx/thebes/gtest/TestStealthScaleDeclaration.cpp`
 - `gfx/thebes/gtest/moz.build`
+
+## Shape
+
+chosen: hooks=4 files=3 removed=0 conflicts=0; the call made by a component of ours in the "app-startup" category: hooks=2 files=2 removed=0 conflicts=0; why it gives a different result: the order of the entries of a category is not ours to fix, and one of them starts the GFX platform.
+
+That shape would leave toolkit/xre/nsAppRunner.cpp alone and keep only the two registrations in gfx/2d/moz.build and gfx/thebes/moz.build, the component being declared from our own files.
+XREMain::XRE_mainRun says at its NS_CreateServicesFromCategory("app-startup") that the GFX platform, and with it the GPU process, is initialized by that category; until StealthOnUserPrefsRead has marked the preferences as read, the graphics decisions take the engine for active, so a launch with no seed could be decided as ours.

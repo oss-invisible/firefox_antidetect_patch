@@ -26,3 +26,10 @@ Left as written: flat varyings, integers, arrays, matrices and structs; every va
 ## Test
 
 The gtest `TestStealthInterpolatorNoise.cpp` checks the translated text: with a seed the varying is read away, without a seed the shader is as written, coordinates reached by any path are left alone. The e2e draws the scenes on the engine, on and off, and compares.
+
+## Shape
+
+chosen: hooks=9 files=6 removed=0 conflicts=0; the seed as a member of ShBuiltInResources, set where the validator is built: hooks=10 files=7 removed=0 conflicts=0; why it costs one hook and one ANGLE header more: a validator would then carry the seed for its whole life.
+
+That shape would drop the include and the scope object in WebGLShader::CompileShader (dom/canvas/WebGLShader.cpp) and set the member in WebGLContext::CreateShaderValidator (include and assignment in dom/canvas/WebGLShaderValidator.cpp), with the member declared in third_party/angle/include/GLSLANG/ShaderLang.h.
+sh::ConstructCompiler copies the resources into the TCompiler, so every translation of a validator built that way adds the noise, and the translation that gives the page its text, which is built by the same CreateShaderValidator, would need a further switch to leave it out.

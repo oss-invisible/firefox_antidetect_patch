@@ -34,3 +34,10 @@ A dedicated, shared or service worker and a worklet speak the language and keep 
 - No test turns red without the removal of the callback at `Cleanup`, which only runs at shutdown.
 - A service worker spawn also resolves its values from the container prefs, so no test separates the spawn data from that fallback.
 - A spawn walks every browsing context group, on the main thread.
+
+## Shape
+
+chosen: hooks=21 files=10 removed=1 conflicts=0; drop the declaration of the service worker and read the container map in its process: hooks=18 files=8 removed=1 conflicts=0; why the value travels with the birth of the worker, while the container map reaches the process on another channel, with no order between the two.
+
+The other shape would remove StealthServiceWorkerDeclaration, its hook in ServiceWorkerPrivate::RefreshRemoteWorkerData and its line of dom/serviceworkers/moz.build.
+RemoteWorkerData is sent over PBackground (PRemoteWorkerService), and the map is a preference, updated over PContent.

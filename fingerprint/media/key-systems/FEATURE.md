@@ -21,3 +21,9 @@ unsupported"). The folder makes the names known on such a build; Mozilla's code 
 
 - `dom/media/eme/StealthPlayReadyNames.h`
 - `dom/media/gtest/TestStealthPlayReadyNames.cpp`
+
+## Shape
+
+chosen: hooks=5 files=3 removed=1 conflicts=0; one guard that refuses the PlayReady names itself: hooks=3 files=2 removed=0 conflicts=0; why the refusal a page reads is written at the end of Firefox's own request path, which our guard would have to repeat.
+
+The other shape is an include and one guard at the head of `MediaKeySystemAccessManager::RequestMediaKeySystemAccess` in `dom/media/eme/MediaKeySystemAccessManager.cpp` that rejects the three names, leaving `MediaKeySystemAccess.cpp` alone. Before "Key system configuration is not supported", that function and `ProvideAccess` check the empty arguments, the `media.eme.enabled` pref with its own error text, and the permission of the site, and then run `MediaKeySystemAccess::GetSupportedConfig` asynchronously. A guard at the head answers with another error, or earlier than retail, unless it copies those steps.

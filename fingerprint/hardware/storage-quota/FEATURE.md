@@ -21,3 +21,10 @@ Own code in `dom/quota/StealthDiskCapacity.h` (header only).
 ## Why the override exists
 
 The quota is a function of the size of the disk (Mozilla takes a share of it, capped per group), so a page reads the host's disk on a small volume. The launcher declares a volume that gives the declared quota, and the browser enforces what it reports.
+
+## Shape
+
+chosen: hooks=5 files=3 removed=0 conflicts=0; the core writes the fixed temporary storage limit of Mozilla: hooks=3 files=2 removed=0 conflicts=0; why the core would copy the formula of Mozilla, and the live change would still need a hook in the same file.
+
+The other shape would set dom.quotaManager.temporaryStorage.fixedLimit to what GetTemporaryStorageLimit (dom/quota/ActorsParent.cpp) computes from the declared capacity: half of it, with its bounds.
+That function returns the fixed limit without reading the disk, and nothing computes it again when the preference changes during a session.
