@@ -4138,7 +4138,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {|906e7455da39",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {|ab437bca79f9",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 9,
@@ -4537,10 +4537,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp|void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {|3be156d54e5f",
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp||0268299298ee",
    "folder": "fingerprint/screen-window/screen",
    "file": "gfx/thebes/SoftwareVsyncSource.cpp",
    "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp|void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {|a3ff720a3d89",
+   "folder": "fingerprint/screen-window/screen",
+   "file": "gfx/thebes/SoftwareVsyncSource.cpp",
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -4571,7 +4579,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|widget/tests/gtest/moz.build|UNIFIED_SOURCES = [|93b083434f30",
+   "key": "H|fingerprint/screen-window/screen|widget/tests/gtest/moz.build|UNIFIED_SOURCES = [|5c3cffd0aa01",
    "folder": "fingerprint/screen-window/screen",
    "file": "widget/tests/gtest/moz.build",
    "hunk": 1,
@@ -9081,7 +9089,7 @@
    "which": []
   },
   {
-   "key": "H|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|import { ServiceRequest } from \"resource://gre/modules/ServiceRequest.sys.mjs\";|532d3c644940",
+   "key": "H|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|import { ServiceRequest } from \"resource://gre/modules/ServiceRequest.sys.mjs\";|061d56df5ede",
    "folder": "stillborn/telemetry",
    "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
    "hunk": 1,
@@ -9147,7 +9155,7 @@
    "which": []
   },
   {
-   "key": "H|stillborn/updater|toolkit/mozapps/update/UpdateService.sys.mjs|import {|108ebf9d2462",
+   "key": "H|stillborn/updater|toolkit/mozapps/update/UpdateService.sys.mjs|import {|88b161074842",
    "folder": "stillborn/updater",
    "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
    "hunk": 1,

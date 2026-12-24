@@ -9,7 +9,8 @@ AnHttp3PeerOnIPv6IsRefusedWhenTheExitHasNoIPv6; TestStealthExitFamily.cpp: TheEx
 TheContextIsReadFromTheRoadsPref, TheAddressAConnectionTakesIsTheFirstOfTheRecordOfAFamilyTheExitHas, TheExitFamilyFirstIsAStablePartition,
 ALookupOfTheSessionOnAnExitWithoutIPv6FinishesWithTheIPv4AddressesFirst, OnAnExitWithIPv6TheOrderOfTheRecordStays, ALookupThatIsNotTheSessionsKeepsItsOrder,
 ARecordOfOnlyIPv6AddressesKeepsItsOrderAndTheUdpSocketRefusesItsFirstAddress; TestStealthExitOfAContext.cpp: AContextWithAProxyOfItsOwnTakesTheExitOfItsProxyNotTheLaunchs, the connect of a real socket transport: one whose proxy has an exit with IPv6 reaches the layer under the socket, one whose exit has none is refused before it;
-the suite name is the one already in the default gtest filter of the candidate); the node tests
+the suite name is the one already in the default gtest filter of the candidate); TestStealthRefusedUdp.cpp, same suite: ARefusedIPv6PeerLeavesNothingOfTheAttempt, AnAttemptAbandonedBeforeTheRefusalArrivesIsFreed, ASocksRoadWithNoHttp3LeavesNothingOfTheAttempt,
+TheNextAddressStartsWhenTheRefusalArrivesAndNotOnTheTimer, WithNoHappyEyeballsARefusedUdpPeerStillFailsAtTheStart; the node tests
 juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs (the only entries of the connect and of the UDP socket, the one reader of the fact, and the order of the record of a lookup of the session: the hook line, its place before `different_rrset` and `network.dns.preferIPv6`, and the one rule of the family written once and called by the order and by the CONNECT), juggler/tests/ipv6_is_one_fact_of_the_declared_network.test.mjs (the resolver reads the fact once, inside `StealthSessionOrderOfTheExit`, and never to choose what a lookup asks) and
 juggler/tests/an_ipv6_destination_has_one_entry_per_road.test.mjs (every site that opens a socket is judged: a new one fails there); the wrapper e2e
 wrapper:tests/test_ipv6_literal_connect_e2e.py::test_an_ipv6_literal_behind_socks_is_refused_locally_when_the_exit_has_no_ipv6; the wrapper e2e
@@ -45,6 +46,12 @@ The peer is the first address of the record (`HttpConnectionUDP::Init`, HttpConn
 the guard meets an IPv6 peer there only when the record has no IPv4 address (an IPv6 literal, a name with only an AAAA record), which keeps its order and is refused: the gtest
 `StealthDeclaredNetwork.ARecordOfOnlyIPv6AddressesKeepsItsOrderAndTheUdpSocketRefusesItsFirstAddress` runs that case.
 
+A refusal of the UDP peer never happens inside `Start()` of a Happy Eyeballs establisher. An establisher that fails there is not put in the attempt's table and nothing runs its completion callback, which holds the establisher
+itself, the attempt, the request and the window: they would stay alive for ever. So with Happy Eyeballs on, `StealthUdpRefusal` (the value `InitCommon` returns for the peer rule and for the SOCKS5 road with no HTTP/3, network/proxy-udp)
+lets the connection be created, keeps the reason in `mErrorBeforeConnect` and drops the socket, never bound; `StealthUdpRefusedActivate`, the guard at the head of `HttpConnectionUDP::Activate`, closes the transaction with that reason
+in the next turn of the socket thread. The attempt takes the failure like any other, starts the next address at once and frees what it holds; HTTP/3 is not excluded for the origin. With Happy Eyeballs off nothing holds a callback and the
+reason is the result of `Init`, as before.
+
 The rule of the family of an address is written once, in `netwerk/base/StealthExitFamily.{h,cpp}`, and everything that takes an address from a DNS record calls it:
 
 - `StealthExitHasFamilyOf(addr, exitHasIPv6)` (StealthExitFamily.cpp:69-71): an address is one the exit can reach when the exit has IPv6 or the address is IPv4, as a host with no IPv6 route reaches no IPv6 address. Pure.
@@ -78,7 +85,8 @@ The rule of the family of an address is written once, in `netwerk/base/StealthEx
 - `netwerk/base/nsSocketTransport2.h`: the one line `friend struct StealthSocketTransportAccess;` in the class, after
   `friend class nsSocketInputStream;`.
 - `netwerk/protocol/http/HttpConnectionUDP.cpp`: the include of `StealthIPv6Literal.h`, in our block after the include of network/proxy-udp (registration), and the guard
-  `if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return NS_ERROR_CONNECTION_REFUSED;` as the first statement of `InitCommon`, before `mSocket = aSocket;` and every bind (a guard, with the value it returns). `InitCommon`
+  `if (StealthUdpPeerRefused(this, aPeerAddr, isInTunnel)) return StealthUdpRefusal(mConnInfo, NS_ERROR_CONNECTION_REFUSED, mErrorBeforeConnect, mSocket);` as the first statement of `InitCommon`, before `mSocket = aSocket;` and every bind (a guard, with the value it returns), and the guard
+  `if (StealthUdpRefusedActivate(mConnInfo, !!mHttp3Session, mErrorBeforeConnect, trans)) return NS_OK;` as the first statement of `Activate`. `InitCommon`
   is the one function both entries run, and this file holds the one `nsIUDPSocket` of `netwerk/protocol` (the node test asserts both).
 - Hooks of this feature in files another folder owns (a file has one owner): `netwerk/base/moz.build` (one line, `UNIFIED_SOURCES += ["StealthExitFamily.cpp",
   "StealthIPv6Literal.cpp"]`, after the list of Mozilla's sources) and `netwerk/test/gtest/moz.build` (network/socks). Their lines are tagged
@@ -87,8 +95,8 @@ The rule of the family of an address is written once, in `netwerk/base/StealthEx
 ## Our own files
 
 - `netwerk/base/StealthExitFamily.{h,cpp}` (the fact of the exit of a context: the entry of a context in the roads pref, read with `StealthRoadFrom` (network/route), the launch; and the rule of the family of an address: `StealthExitHasFamilyOf`, `StealthExitFamilyFirst`, `StealthNextAddrOfTheExit`),
-  `netwerk/base/StealthIPv6Literal.{h,cpp}` (the connect rule, the UDP peer rule, the hooks' functions),
-  `netwerk/test/gtest/{TestStealthIPv6Literal,TestStealthExitFamily,TestStealthExitOfAContext}.cpp`,
+  `netwerk/base/StealthIPv6Literal.{h,cpp}` (the connect rule, the UDP peer rule and how its refusal reaches the attempt, the hooks' functions),
+  `netwerk/test/gtest/{TestStealthIPv6Literal,TestStealthExitFamily,TestStealthExitOfAContext,TestStealthRefusedUdp}.cpp`,
   `juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs` (it asserts the single entry: the one connect of
   `nsSocketTransport2.cpp` is the wrapper on the marked line, the friend is the one line of the class, the choice of target is
   in `StealthIPv6Literal.cpp`, the guard of the UDP socket is the first statement of `InitCommon`, and the fact is read by one file from the two lists and the launch, never from a DNS pref),
