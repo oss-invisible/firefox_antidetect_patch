@@ -39,7 +39,8 @@ fn stealth_ask(service: &mut MDNSService, hostname: &str) -> bool {
         .expect("stuck: waiting for the mDNS service to call resolved or timedout for the query")
 }
 
-// Another socket of the host on port 5353, in the group on the loopback.
+// Another socket of the host on port 5353, in the group on the loopback. It hears the groups it joins and no other: by default
+// Linux (IP_MULTICAST_ALL) also delivers to a socket on 0.0.0.0 what goes to a group joined by any socket of the host.
 fn stealth_listen_to(group: std::net::Ipv4Addr) -> std::net::UdpSocket {
     let listener = socket2::Socket::new(socket2::Domain::IPV4, socket2::Type::DGRAM, None).unwrap();
     listener.set_reuse_address(true).unwrap();
@@ -47,21 +48,28 @@ fn stealth_listen_to(group: std::net::Ipv4Addr) -> std::net::UdpSocket {
     listener.set_reuse_port(true).unwrap();
     let any = std::net::SocketAddr::from(([0, 0, 0, 0], 5353));
     listener.bind(&socket2::SockAddr::from(any)).unwrap();
+    #[cfg(target_os = "linux")]
+    listener.set_multicast_all_v4(false).unwrap();
     let listener = std::net::UdpSocket::from(listener);
     listener.join_multicast_v4(&group, &std::net::Ipv4Addr::LOCALHOST).unwrap();
     listener.set_read_timeout(Some(time::Duration::from_secs(60))).unwrap();
     listener
 }
 
-// The datagrams carrying the label heard in the group up to a packet the test sends there now, which arrives after whatever had
-// been sent before.
-fn stealth_heard_so_far(listener: &std::net::UdpSocket, group: std::net::Ipv4Addr, label: &str) -> Vec<Vec<u8>> {
+// Sends the datagram to the group on the loopback, port 5353.
+fn stealth_send_to_group(group: std::net::Ipv4Addr, datagram: &[u8]) {
     let loopback = std::net::Ipv4Addr::LOCALHOST;
-    let sentinel = Uuid::new_v4().as_hyphenated().to_string();
     let sender = std::net::UdpSocket::bind((loopback, 0)).unwrap();
     socket2::SockRef::from(&sender).set_multicast_if_v4(&loopback).unwrap();
     sender.set_multicast_loop_v4(true).unwrap();
-    sender.send_to(sentinel.as_bytes(), (group, 5353)).unwrap();
+    sender.send_to(datagram, (group, 5353)).unwrap();
+}
+
+// The datagrams carrying the label heard in the group up to a packet the test sends there now, which arrives after whatever had
+// been sent before.
+fn stealth_heard_so_far(listener: &std::net::UdpSocket, group: std::net::Ipv4Addr, label: &str) -> Vec<Vec<u8>> {
+    let sentinel = Uuid::new_v4().as_hyphenated().to_string();
+    stealth_send_to_group(group, sentinel.as_bytes());
 
     let mut buffer = [0u8; 9_000];
     let mut heard = Vec::new();
@@ -162,4 +170,12 @@ fn stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group() {
 
     let of_the_responder = stealth_heard_so_far(&listener, mdns, &label).len();
     assert_eq!(of_the_responder, 0, "the responder sent its name to the mDNS group on the loopback");
+
+    // What is counted is what goes to the mDNS group: the name sent to ours, which another socket of the host is in, is not, and
+    // the name sent to the mDNS group is.
+    let _member_of_ours = stealth_listen_to(stealth_interface::STEALTH_LOOPBACK_GROUP);
+    stealth_send_to_group(stealth_interface::STEALTH_LOOPBACK_GROUP, hostname.as_bytes());
+    stealth_send_to_group(mdns, hostname.as_bytes());
+    let counted = stealth_heard_so_far(&listener, mdns, &label).len();
+    assert_eq!(counted, 1, "the count is not of the datagrams sent to the mDNS group");
 }
