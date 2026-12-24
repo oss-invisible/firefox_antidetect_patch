@@ -584,7 +584,7 @@
   ],
   "defect": "our units read nICEr's nr_stun_client_ctx without the USE_ICE and USE_TURN that nicer.gyp builds the library with, so StealthExitStun.cpp read results.stun_binding_response.mapped_addr at another offset: the STUN binding of the exit answered and the command still said false, the exit's IPv6 never reached the deposit, and a declared IPv6 gave a page one host candidate instead of two (candidate 49061443448: the wrapper e2e test_a_declared_ipv6_gives_two_host_names_ranked_127_and_126 red)",
   "fix": "oss-invisible/firefox_antidetect_patch@242903a39cbbf6510f3f12ab6eadebdb1f5087ea",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51530027852",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/49077392592",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#119",
   "added": "2026-12-13",
