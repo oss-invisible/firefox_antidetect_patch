@@ -2,11 +2,14 @@
 
 Category: spoof
 Prefs: none read directly
-Test: TODO
+Test: gtest StealthPlayReadyNames.TheStatusKnowsTheWindowsNames; wrapper e2e tests/test_playready_names_answer_like_windows_e2e.py
 
 ## What it does
 
-TODO: one paragraph, from the notes below.
+A retail Firefox on Windows knows the three PlayReady key systems (`com.microsoft.playready.recommendation`,
+`.3000`, `.3000.clearlead`) and, when the site may not use the CDM, refuses their configuration ("Key system
+configuration is not supported"). A build without the Media Foundation CDM refused the names themselves ("Key system is
+unsupported"). The folder makes the names known on such a build; Mozilla's code writes the refusal.
 
 ## Hooks in Mozilla files
 

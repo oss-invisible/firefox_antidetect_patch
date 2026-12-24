@@ -456,7 +456,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthPasswordCharacter.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": ""
+  "test": "gtest:StealthPasswordCharacter.TheLookAndFeelAnswersWindows"
  },
  {
   "file": "widget/nsXPLookAndFeel.cpp",
@@ -464,6 +464,6 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (const char16_t c = StealthPasswordCharacter()) return c;  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": ""
+  "test": "gtest:StealthPasswordCharacter.TheLookAndFeelAnswersWindows"
  }
 ]
