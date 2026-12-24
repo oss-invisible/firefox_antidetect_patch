@@ -790,28 +790,10 @@
    "which": []
   },
   {
-   "key": "H|automation/shadow-root|dom/base/Element.cpp|void Element::SetSlot(const nsAString& aName, ErrorResult& aError) {|4f13e74878fa",
+   "key": "H|automation/shadow-root|dom/base/Element.cpp|ShadowRoot* Element::GetShadowRootForBindings() const {|ef6b63beb90a",
    "folder": "automation/shadow-root",
    "file": "dom/base/Element.cpp",
    "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/shadow-root|dom/base/Element.h|class Element : public FragmentOrElement {|13d840043a65",
-   "folder": "automation/shadow-root",
-   "file": "dom/base/Element.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|automation/shadow-root|dom/webidl/Element.webidl|partial interface Element {|6f883f55bb7f",
-   "folder": "automation/shadow-root",
-   "file": "dom/webidl/Element.webidl",
-   "hunk": 1,
    "churn": 0,
    "which": []
   },
