@@ -46,7 +46,7 @@
   "dom/media/webrtc/transport/nr_stealth_network.cpp": "2ae43ae5f162c031beb5adf2f57f84de180f4988b8ac64d482765e97da91d898",
   "dom/media/webrtc/transport/nr_stealth_network.h": "905a763b0d9caf8d4fb2ec424f62c766cbeef119a61bffc1562da1e1aba5018e",
   "dom/media/webrtc/transport/nr_stealth_nicer_config.h": "4278f578314a471e6c5b91e194e99ad3057702accb821f0f813c0454dc9a9c83",
-  "dom/media/webrtc/transport/nr_stealth_socket.cpp": "f0e5afe03f191d0c0f5b20864cbc6aa6d3e2fce0da1c5529918c0f7007bc297b",
+  "dom/media/webrtc/transport/nr_stealth_socket.cpp": "4173fa6078306a9680db2496bde75719696d499765559a7db6c1728623c47077",
   "dom/media/webrtc/transport/nr_stealth_socket.h": "4ebb02997cfa90fe21ca20d064f3b9b7d43ed72a4b8b895adf1070b0032387cd",
   "dom/media/webrtc/transport/stealth.build": "178d20f388f223544f9b377153b10f1e22146be808a36288e23cdab93061ed6d",
   "dom/media/webrtc/transport/test/gtest/TestStealthDeclaredNetwork.cpp": "5ead00b439d40011965a0ee64d408a230578b13700d18058215d05cf4e15bbc3",

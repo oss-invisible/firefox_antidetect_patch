@@ -1124,7 +1124,7 @@ jobs:
           - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: only, suffix: "-controls" }
           # the stock twin, one row and one file per test (dnd, select, tooltip, intersection, bodies, worker_canvas, orb): Playwright's own Firefox driven by stock Playwright as the
           # reference, next to ours, in the same tests; each row that needs it says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read
-          # that flag. The retail Firefox reference (INVPW_RETAIL_FIREFOX) is read by .select, .tooltip, .bodies and .fonts only (.bodies has no other reference), by wrapper.e2e.doh and wrapper.e2e.doh_native, by the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner; the Linux leg does not read it), and by wrapper.e2e.suite.windows.6, which runs the same test file
+          # that flag. The retail Firefox reference (INVPW_RETAIL_FIREFOX) is read by .select, .tooltip, .bodies and .fonts only (.bodies has no other reference), by wrapper.e2e.doh and wrapper.e2e.doh_native, by the Windows leg of wrapper.e2e.compositing (it compares the host's text and WebGL bytes with retail on the same runner; the Linux leg does not read it), by wrapper.e2e.coherence.1 to .4 on Windows, and by wrapper.e2e.suite.windows.6, which runs the same test file
           - { suite: wrapper.e2e.stock_twin.dnd, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.dnd, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.select, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
@@ -1168,6 +1168,16 @@ jobs:
           - { suite: wrapper.e2e.suite.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.suite.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.suite.windows.control_a, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          # the coherence bench on every value of every family (71 seeds in four blocks): each leg reads and writes its readings (Windows: the retail Firefox too, the rows say
+          # needs_retail on windows), and wrapper-e2e-complete judges the Linux readings against the retail of Windows once, red if one seed is missing.
+          - { suite: wrapper.e2e.coherence.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.coherence.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.coherence.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.coherence.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.coherence.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.coherence.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.coherence.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.coherence.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # THE BROWSER UNDER TEST ON EACH LINUX DISTRIBUTION, AS THE OFFICIAL FIREFOX (the wrapper's ci/linux-images): every cell is a container of an image pinned by digest,
           # in which the build of this run and the official Firefox of the same version are started the same way; a cell where the official one starts and ours does not is red.
           # The wrapper splits the cells in six rows (one row is one junit), each leg runs its part one container after the other. The time of a leg is not measured yet: 40 is
@@ -2511,6 +2521,39 @@ jobs:
           parts=(ab-parts-host/*/ab-host)
           if [ "${#parts[@]}" -eq 0 ]; then echo "::error::the host oracle has no part on linux"; exit 1; fi
           python scripts/ci_ab_host.py ab-join --candidate --leg linux-x86_64 --parts "${parts[@]}" --out ab-join/host
+      # THE VERDICT OF THE COHERENCE BENCH ON EVERY VALUE, the only one: its Linux legs compare nothing with the retail, which only the Windows legs have. The readings of the
+      # eight legs (evidence-<row>-<os>) are judged once, --all-values: a seed with no reading of the retail, of ours or of what ours is declared to read is red. A round whose list
+      # (the candidate's or main's) has no coherence row yet says so and judges nothing; a list that drops main's rows is judged all the same.
+      - name: The readings of the coherence bench
+        id: download_16
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        if: ${{ always() }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'evidence-wrapper.e2e.coherence.*'
+          path: coherence-readings
+      - name: The readings of the coherence bench (second attempt)
+        timeout-minutes: 5
+        if: always() && steps.download_16.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'evidence-wrapper.e2e.coherence.*'
+          path: coherence-readings
+      - name: Linux reads every value as the retail Firefox of Windows does, on every seed
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          listed=0
+          for list in ci/required-suites.json wrapper-main/ci/required-suites.json; do
+            if [ -f "$list" ] && grep -q '"wrapper\.e2e\.coherence\.' "$list"; then listed=1; fi
+          done
+          if [ "$listed" = 0 ]; then echo "::warning::neither wrapper_ref nor wrapper main lists a coherence row yet: the bench on every value is said, not judged"; exit 0; fi
+          JUDGE=scripts/coherence_judge.py
+          if grep -qs -- '--all-values' wrapper-main/scripts/coherence_judge.py; then JUDGE=wrapper-main/scripts/coherence_judge.py; fi
+          python "$JUDGE" coherence-readings --all-values
       - name: Keep the joined transcripts and diffs of the network oracle
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

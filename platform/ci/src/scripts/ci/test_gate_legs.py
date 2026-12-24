@@ -184,8 +184,17 @@ def cases() -> list:
     add("gate legs: the job of the verdict joins the parts of the network oracle on both systems, red when a system has none, even after another red step",
         len(joins) == 1 and joins[0].get("if") == "${{ always() }}" and not joins[0].get("continue-on-error")
         and "for os in linux windows; do" in joins[0]["run"] and 'red=1; continue' in joins[0]["run"] and 'exit "$red"' in joins[0]["run"]
-        and fetched == ["part-result-wrapper.e2e.doh-part*-windows", "result-*", "wrapper.e2e.ab_network*-linux", "wrapper.e2e.ab_network*-windows",
+        and fetched == ["evidence-wrapper.e2e.coherence.*", "part-result-wrapper.e2e.doh-part*-windows", "result-*", "wrapper.e2e.ab_network*-linux", "wrapper.e2e.ab_network*-windows",
                             "{wrapper.e2e.ab_host-linux,wrapper.e2e.ab_host-part2-linux}"])
+    # the coherence bench on every value: four blocks of seeds on each system, and the job of the verdict judges the eight legs' readings once, every seed
+    coherence = sorted((r.get("suite"), r.get("os")) for r in gate_legs.legs(gate) if str(r.get("suite", "")).startswith("wrapper.e2e.coherence."))
+    add("gate legs: the coherence bench runs its blocks .1 to .4 on Linux and on Windows",
+        coherence == [("wrapper.e2e.coherence.%d" % i, o) for i in (1, 2, 3, 4) for o in ("linux", "windows")])
+    judges = [s for s in done if "coherence-readings --all-values" in str(s.get("run", ""))]
+    add("gate legs: the job of the verdict judges the coherence readings on every value, even after another red step, and nothing lets it pass",
+        len(judges) == 1 and judges[0].get("if") == "${{ always() }}" and not judges[0].get("continue-on-error")
+        and "exit 0" in judges[0]["run"].split("if [ \"$listed\" = 0 ]; then", 1)[-1].split("fi", 1)[0]
+        and judges[0]["run"].rstrip().endswith('python "$JUDGE" coherence-readings --all-values'))
     # the parts of the host oracle: two on Linux, the whole run on Windows (its stock control is of one run), and one join that judges them
     host_rows = [r for r in gate_legs.legs(gate) if r.get("suite") == "wrapper.e2e.ab_host"]
     add("gate legs: the host oracle runs the parts 1/2 and 2/2 on Linux and whole on Windows, the second part with a suffix of its own",
