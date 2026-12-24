@@ -2373,5 +2373,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@33bf397e4cd7c3bead1763d973d1009453afcacc",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
+ },
+ {
+  "test": "node:juggler/tests/a_bound_on_the_input_counts_only_the_time_this_process_ran.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "Juggler bounded its wait on the page's input with one timer: in a parent stopped for longer than the bound, the timer was served before the confirmation already queued, and an input the page had handled failed as 'did not handle ... within 30 s'",
+  "fix": "oss-invisible/firefox_antidetect_patch@2d15abc9b587f7db1d46ea2ccbfa5fb0de1604a3",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
+  "added": "2026-12-24"
  }
 ]
