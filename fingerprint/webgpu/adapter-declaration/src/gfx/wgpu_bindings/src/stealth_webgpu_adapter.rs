@@ -133,8 +133,9 @@ fn cut_to_host(
     Some(asked)
 }
 
-// STEALTH-MIRROR(webgpu-stage-limits): steps 7-9 of "a new device", which
-// wgpu-core applies to the limits it gives a device and keeps private.
+// STEALTH-MIRROR(webgpu-stage-limits): the steps of "a new device" on the
+// limits of a stage, which wgpu-core applies to the limits it gives a device
+// and keeps private.
 fn normalize_stage_limits(limits: &mut wgt::Limits) {
     let buffers = limits
         .max_storage_buffers_per_shader_stage

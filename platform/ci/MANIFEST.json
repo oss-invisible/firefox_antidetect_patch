@@ -209,7 +209,7 @@
   "scripts/ci/binary_series.py": "04daac02319c4b7439352eb3e1b27f9ff4aea1b92de7f9e75b1ee6c295264489",
   "scripts/ci/cache_rules.py": "5352ef1bf09d8f6b7d6ac5a1baf298210fbf2710757b1d38e218c06f5f41ddb4",
   "scripts/ci/cargo_junit.py": "b88c00836e4291634031385723580b2e599d7f6032aeb98e31127843d6406a89",
-  "scripts/ci/cargo_oracles.py": "82901f19cafda92d9f57c6c9969bc5c194b859cd3e4933d75797b1c87414804e",
+  "scripts/ci/cargo_oracles.py": "0c94102f95c545fb1fc0ef270bdb3883157ec64550e56cb59d830f1c94e8282b",
   "scripts/ci/export_commit_names.py": "e4683dda46be27e49cbfa182f70f1e915d248e5a1c43a98f8f26799fece48e4a",
   "scripts/ci/fetch_closed.py": "1a17e7791c50af0cb178886b5c3e4fe5f95747f96b2275ae0659f60dd3bc61b9",
   "scripts/ci/floors.json": "bfb35d086b9798d5f6e2ba0c0f94855d632a9327814158cb7f4b24ab7f08aa17",

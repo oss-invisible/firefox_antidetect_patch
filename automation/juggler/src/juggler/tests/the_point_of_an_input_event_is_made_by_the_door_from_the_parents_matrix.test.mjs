@@ -325,10 +325,13 @@ test('the idl of the doors: the <browser> is an argument, and no door has more t
   }
   // The mouse door takes no argument that every caller would pass as the same constant.
   assert.doesNotMatch(idlLine('jugglerSendMouseEvent'), /aIgnoreRootScrollFrame/);
-  assert.equal(argumentsOf(idlLine('jugglerSendMouseEvent')), 10);
+  // The event's own ten, and aBeginsDrag.
+  assert.equal(argumentsOf(idlLine('jugglerSendMouseEvent')), 11);
   assert.ok(!/jugglerRollupForWheel/.test(idl), 'the apart rollup door is gone');
 });
 
 test('negative control: a door with one argument more than XPConnect takes is found', () => {
-  assert.equal(argumentsOf(idlLine('jugglerSendMouseEvent').replace('in float aX,', 'in float aX,' + ' in boolean aExtra,'.repeat(6))), 16);
+  const line = idlLine('jugglerSendMouseEvent');
+  const extra = ' in boolean aExtra,'.repeat(16 - argumentsOf(line));
+  assert.equal(argumentsOf(line.replace('in float aX,', 'in float aX,' + extra)), 16);
 });

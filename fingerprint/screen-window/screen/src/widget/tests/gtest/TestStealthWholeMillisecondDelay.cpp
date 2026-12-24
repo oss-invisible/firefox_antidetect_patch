@@ -8,11 +8,13 @@
 
 #if defined(XP_LINUX)
 #  include "SoftwareVsyncSource.h"
-#  include "mozilla/Monitor.h"
+#  include "mozilla/Mutex.h"
 #  include "mozilla/RefPtr.h"
+#  include "mozilla/SpinEventLoopUntil.h"
 #  include "mozilla/TimeStamp.h"
 #  include "mozilla/VsyncDispatcher.h"
 #  include "nsTArray.h"
+#  include "nsThreadUtils.h"
 #endif
 
 using mozilla::TimeDuration;
@@ -60,31 +62,35 @@ class VsyncTimes final : public mozilla::VsyncObserver {
   NS_INLINE_DECL_THREADSAFE_REFCOUNTING(VsyncTimes, override)
 
  public:
+  // On the thread of the source. The last one tells the main thread, which
+  // spins its event loop until then.
   void NotifyVsync(const mozilla::VsyncEvent& aVsync) override {
-    mozilla::MonitorAutoLock lock(mMonitor);
-    if (mTimes.Length() < kVsyncs) {
-      mTimes.AppendElement(aVsync.mTime);
-      mMonitor.Notify();
+    mozilla::MutexAutoLock lock(mMutex);
+    if (mTimes.Length() == kVsyncs) {
+      return;
+    }
+    mTimes.AppendElement(aVsync.mTime);
+    if (mTimes.Length() == kVsyncs) {
+      NS_DispatchToMainThread(NS_NewRunnableFunction(
+          "VsyncTimes::All", [self = RefPtr{this}] { self->mAll = true; }));
     }
   }
 
-  // The limit only keeps a source that stopped from hanging the test.
-  nsTArray<mozilla::TimeStamp> Wait() {
-    mozilla::MonitorAutoLock lock(mMonitor);
-    while (mTimes.Length() < kVsyncs) {
-      if (lock.Wait(TimeDuration::FromSeconds(30)) ==
-          mozilla::CVStatus::Timeout) {
-        break;
-      }
-    }
+  // Main thread.
+  bool All() const { return mAll; }
+
+  nsTArray<mozilla::TimeStamp> Times() {
+    mozilla::MutexAutoLock lock(mMutex);
     return mTimes.Clone();
   }
 
  private:
   ~VsyncTimes() = default;
 
-  mozilla::Monitor mMonitor MOZ_UNANNOTATED{"VsyncTimes"};
-  nsTArray<mozilla::TimeStamp> mTimes;
+  mozilla::Mutex mMutex{"VsyncTimes"};
+  nsTArray<mozilla::TimeStamp> mTimes MOZ_GUARDED_BY(mMutex);
+  // Main thread only.
+  bool mAll = false;
 };
 
 }  // namespace
@@ -103,10 +109,13 @@ TEST(StealthSoftwareVsync, NoVsyncComesSoonerThanThePeriod)
   RefPtr<VsyncTimes> observer = new VsyncTimes();
 
   dispatcher->AddVsyncObserver(observer);
-  const nsTArray<mozilla::TimeStamp> times = observer->Wait();
+  const bool all = mozilla::SpinEventLoopUntil(
+      "NoVsyncComesSoonerThanThePeriod"_ns, [&] { return observer->All(); });
   dispatcher->RemoveVsyncObserver(observer);
+  const nsTArray<mozilla::TimeStamp> times = observer->Times();
   source->Shutdown();
 
+  ASSERT_TRUE(all);
   ASSERT_EQ(times.Length(), kVsyncs);
   for (size_t i = 1; i < times.Length(); ++i) {
     EXPECT_GE((times[i] - times[i - 1] + tick).ToMilliseconds(),

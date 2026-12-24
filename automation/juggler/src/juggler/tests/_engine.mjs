@@ -577,6 +577,8 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     '@mozilla.org/uuid-generator;1': { getService: () => ({ generateUUID: () => ({ toString: () => '{' + crypto.randomUUID() + '}' }) }) },
     '@mozilla.org/security/certoverride;1': { getService: () => certOverride },
     '@mozilla.org/juggler/body-tee;1': { getService: () => bodyTee },
+    // Read by the TargetRegistry of a base older than this file, when a test is run against it: with it the base reaches the assertion.
+    '@mozilla.org/uriloader/external-helper-app-service;1': { getService: () => ({ setDownloadInterceptor() {} }) },
     '@mozilla.org/network/protocol-proxy-service;1': { getService: () => proxyService },
     // convertString (NetworkObserver.js): a string input stream, a stream loader and the stream converter service. The converter
     // is the decoder of node for the encodings a response says (gzip, deflate, br); it hands the bytes to the loader at the stop.

@@ -21,7 +21,7 @@
   "dom/webgpu/StealthWebGPUDeclaration.cpp": "e7c71be87e316f67ae50bfac8d6ae43857b26acd9e9b48bdabc132525326b1d7",
   "dom/webgpu/StealthWebGPUDeclaration.h": "9f7cf5f46e9eecc34fbe719e2fa30478f92d87832b74fea13f6644474af3163c",
   "gfx/tests/gtest/TestStealthWebGPUDeclaration.cpp": "1db447ac6fdf40785ad2d790bc491ae388a41255cfc7ee2b31cafa887ee4afb7",
-  "gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs": "e0d7ed3368185dbef4f616a8f9031ac85399e4e8503155fb70fdb3c865159097"
+  "gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs": "57a1c748a042f8d142e30adf9ffb2296b5e89dd25bd1ce7b14f4e6453f10a4a3"
  },
  "inventory": [
   {

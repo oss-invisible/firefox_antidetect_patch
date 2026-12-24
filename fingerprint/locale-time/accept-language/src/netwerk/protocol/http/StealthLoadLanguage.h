@@ -9,7 +9,9 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/OriginAttributes.h"
+#include "mozilla/RefPtr.h"
 #include "mozilla/StaticPrefs_stealthfox.h"
+#include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "mozilla/net/rust_helper.h"
 #include "nsILoadInfo.h"
@@ -17,6 +19,18 @@
 #include "nsString.h"
 
 namespace mozilla::net {
+
+// Whether a request has a BrowsingContext, its own or the one it is associated
+// with: the two HttpBaseChannel::Init asks for. A context that was discarded is
+// none, as it is there.
+inline bool StealthLoadHasABrowsingContext(nsILoadInfo* aLoadInfo) {
+  RefPtr<dom::BrowsingContext> context;
+  aLoadInfo->GetBrowsingContext(getter_AddRefs(context));
+  if (!context) {
+    aLoadInfo->GetAssociatedBrowsingContext(getter_AddRefs(context));
+  }
+  return !!context;
+}
 
 // The languageOverride HttpBaseChannel::Init hands to
 // AddStandardRequestHeaders: what Accept-Language is made of. An empty value
@@ -41,13 +55,12 @@ namespace mozilla::net {
 // through, and a request with a BrowsingContext and one without it say the same
 // bytes in the same context. A single tag prepares to itself.
 inline nsCString StealthAcceptLanguageOfALoad(
-    bool aHasBrowsingContext, nsILoadInfo* aLoadInfo,
-    const nsCString& aLanguageOverride) {
+    nsILoadInfo* aLoadInfo, const nsCString& aLanguageOverride) {
   nsCString language(aLanguageOverride);
-  if (!aHasBrowsingContext) {
-    if (!aLoadInfo) {
-      return language;
-    }
+  if (!aLoadInfo) {
+    return language;
+  }
+  if (!StealthLoadHasABrowsingContext(aLoadInfo)) {
     nsIPrincipal* principal = aLoadInfo->TriggeringPrincipal();
     if (!principal || principal->IsSystemPrincipal() ||
         principal->GetIsExpandedPrincipal()) {

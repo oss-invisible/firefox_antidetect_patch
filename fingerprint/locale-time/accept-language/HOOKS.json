@@ -16,8 +16,8 @@
   "function": "nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,",
   "kind": "rewrite",
   "form": "wrap-expression",
-  "line": "      StealthAcceptLanguageOfALoad(!!browsingContext, mLoadInfo, languageOverride));  // STEALTH-HOOK(fingerprint/locale-time/accept-language)",
+  "line": "      StealthAcceptLanguageOfALoad(mLoadInfo, languageOverride));  // STEALTH-HOOK(fingerprint/locale-time/accept-language)",
   "removed": "      languageOverride);",
-  "test": "gtest:StealthAcceptLanguageOfALoadWithNoContext.ARequestOfAContextWithALanguageAndNoPageCarriesIt"
+  "test": ""
  }
 ]
