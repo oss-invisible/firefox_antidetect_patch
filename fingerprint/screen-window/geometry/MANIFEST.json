@@ -77,7 +77,7 @@
   "dom/ipc/StealthChromeDelta.h": "85af0a8e69ede28092971ef43e4fa28efb6b6dedbc696ff590b408880a66ee09",
   "dom/ipc/StealthChromeOffset.h": "9b6d25d7de44abb4808930f99b3e87900d3a57ddbbda95b7fbe43248da9a1c51",
   "dom/ipc/StealthGetDimensionInfo.h": "5632b31c4c08101551bca76d1d63fc91e61eca67db5490b9b0d7eea19af7962c",
-  "dom/ipc/StealthScreenToReal.cpp": "d6dffa4d7f9882687e70296bc17756184c6d3dbdc87e728129422a16c13b08b9",
+  "dom/ipc/StealthScreenToReal.cpp": "7a6c0c5f94030392fa1848ddf79382cf6373f35f07730f1ab64b08f8001ca50d",
   "dom/ipc/StealthScreenToReal.h": "e3064b3933b73db4f7ba2e9ccef7c394b79ed2c17ba2f81c7d2eb0a21676fb15",
   "dom/ipc/StealthWindowOrigin.h": "5a8eca6385af9f7af2ad8cfdebf6607928603e9a9544193575f2d07d383c25bb",
   "dom/ipc/gtest/StealthWindowGeometryIpcGtests.mozbuild": "51426415c19299ef35d435d2d7d891d8771132dda5cb21549c86d3e155fc7c1d",

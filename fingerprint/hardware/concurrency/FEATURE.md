@@ -14,6 +14,8 @@ The internal thread pools (JS helpers, Stylo, WebRender, decoders) stay on the h
 
 The logic is in `dom/workers/StealthHardwareConcurrency.h` (header-only on purpose: its one includer is `RuntimeService.cpp`, so no line is added to `dom/workers/moz.build`): `StealthClampedHardwareConcurrency(uint32_t*)` answers false when the pref is not above 0 and otherwise fills its out parameter. The header includes `mozilla/StaticPrefs_zoom.h`, which `RuntimeService.cpp` does not include itself.
 
+The internal pools keep the host count through `StealthClampedThreadPoolCount` in `dom/workers/StealthHardwareConcurrency.h`.
+
 ## Hooks in Mozilla files
 
 - `dom/workers/RuntimeService.cpp`:

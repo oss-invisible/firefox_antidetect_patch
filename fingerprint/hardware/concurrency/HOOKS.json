@@ -19,8 +19,64 @@
   "file": "dom/workers/RuntimeService.cpp",
   "function": "uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,",
   "kind": "add",
-  "form": "guard",
+  "form": "unknown",
   "line": "  if (uint32_t stealth; StealthClampedHardwareConcurrency(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
   "test": "gtest:StealthHardwareConcurrency.RuntimeServiceAnswersTheDeclaredCountAtBirth"
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  if (aRFPTiered && PR_GetNumberOfProcessors() > 16) {  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    int32_t half = PR_GetNumberOfProcessors() / 2;  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    if (half < 4) {  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "      half = 4;  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    }  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "    return uint32_t(half);  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,",
+  "kind": "add",
+  "form": "unknown",
+  "line": "  }  // STEALTH-HOOK(fingerprint/hardware/concurrency)",
+  "test": ""
  }
 ]

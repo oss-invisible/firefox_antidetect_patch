@@ -11,7 +11,7 @@ index 3efdf2f5dc5616f1902d165f0c3520f7d2e22f18..e7ac04c0f33740eb0098ba3c62608928
  LOCAL_INCLUDES += ["/dom/base"]
  
 diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
-index d9b4a1e916cde5aad02d4678fa11137c3ac40787..8ba829cd4d3eb571b93f0716d4710aade2290d11 100644
+index d9b4a1e916cde5aad02d4678fa11137c3ac40787..4d86bf71e2c93304bbc9294342f48a6b9110cc90 100644
 --- a/dom/workers/RuntimeService.cpp
 +++ b/dom/workers/RuntimeService.cpp
 @@ -88,6 +88,8 @@
@@ -23,11 +23,18 @@ index d9b4a1e916cde5aad02d4678fa11137c3ac40787..8ba829cd4d3eb571b93f0716d4710aad
  #define WORKERS_SHUTDOWN_TOPIC "web-workers-shutdown"
  
  static mozilla::LazyLogModule gWorkerShutdownDumpLog("WorkerShutdownDump");
-@@ -2101,6 +2103,7 @@ void RuntimeService::MemoryPressureAllWorkers() {
+@@ -2101,6 +2103,14 @@ void RuntimeService::MemoryPressureAllWorkers() {
  
  uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,
                                                      bool aRFPTiered) const {
 +  if (uint32_t stealth; StealthClampedHardwareConcurrency(&stealth)) return stealth;  // STEALTH-HOOK(fingerprint/hardware/concurrency)
++  if (aRFPTiered && PR_GetNumberOfProcessors() > 16) {  // STEALTH-HOOK(fingerprint/hardware/concurrency)
++    int32_t half = PR_GetNumberOfProcessors() / 2;  // STEALTH-HOOK(fingerprint/hardware/concurrency)
++    if (half < 4) {  // STEALTH-HOOK(fingerprint/hardware/concurrency)
++      half = 4;  // STEALTH-HOOK(fingerprint/hardware/concurrency)
++    }  // STEALTH-HOOK(fingerprint/hardware/concurrency)
++    return uint32_t(half);  // STEALTH-HOOK(fingerprint/hardware/concurrency)
++  }  // STEALTH-HOOK(fingerprint/hardware/concurrency)
    // The Firefox Hardware Report says 34% of Firefox users have exactly 4 cores.
    // When the resistFingerprinting pref is set, we want to blend into the crowd
    // so spoof navigator.hardwareConcurrency = 4 to reduce user uniqueness. On

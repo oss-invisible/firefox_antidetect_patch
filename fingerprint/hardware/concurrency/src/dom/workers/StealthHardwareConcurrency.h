@@ -29,12 +29,40 @@ namespace mozilla::dom {
 // machine. Not gated by the engine: a build launched without invisible_core has
 // the pref at -1 and keeps the host's count (answers false). The count goes
 // out through a parameter, as the other declared values do.
+// (a) lines of RuntimeService::ClampedHardwareConcurrency, copied.
+inline uint32_t StealthHostProcessorCount() {
+  static Atomic<uint32_t> unclampedHardwareConcurrency;
+
+  // No need to loop here: if compareExchange fails, that just means that some
+  // other worker has initialized numberOfProcessors, so we're good to go.
+  if (!unclampedHardwareConcurrency) {
+    int32_t numberOfProcessors = 0;
+#if defined(XP_MACOSX)
+    if (nsMacUtilsImpl::IsTCSMAvailable()) {
+      // On failure, zero is returned from GetPhysicalCPUCount()
+      // and we fallback to PR_GetNumberOfProcessors below.
+      numberOfProcessors = nsMacUtilsImpl::GetPhysicalCPUCount();
+    }
+#endif
+    if (numberOfProcessors == 0) {
+      numberOfProcessors = PR_GetNumberOfProcessors();
+    }
+    if (numberOfProcessors <= 0) {
+      numberOfProcessors = 1;  // Must be one there somewhere
+    }
+    (void)unclampedHardwareConcurrency.compareExchange(0, numberOfProcessors);
+    }
+  }
+  return unclampedHardwareConcurrency;
+}
+
 inline bool StealthClampedHardwareConcurrency(uint32_t* aOut) {
   int32_t hwc = StaticPrefs::zoom_stealth_hw_concurrency();
   if (hwc > 0) {
     *aOut = uint32_t(hwc);
     return true;
   }
+  *aOut = StealthHostProcessorCount();
   return false;
 }
 

@@ -121,3 +121,7 @@ void CanonicalBrowsingContext::StealthWindowFollowsViewport(bool aClientChose,
 
 }  // namespace dom
 }  // namespace mozilla
+
+int32_t StealthHalvedScreenOffset(int32_t aValue) {
+  return aValue / 2;
+}

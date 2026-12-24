@@ -44,7 +44,7 @@ index ced898d0af8b48a5bbd188681a9fdac9b3689310..983106654cf6e2f92ba2c4e736405b37
  IPDL_SOURCES += [
      "IPCNavigationPreloadState.ipdlh",
 diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
-index 8ba829cd4d3eb571b93f0716d4710aade2290d11..bf5d2d366f3bac65605dffa01a63742976299ee1 100644
+index 4d86bf71e2c93304bbc9294342f48a6b9110cc90..3c9b0ce4e65c5c436f72bf8e021ca24b2041e343 100644
 --- a/dom/workers/RuntimeService.cpp
 +++ b/dom/workers/RuntimeService.cpp
 @@ -88,6 +88,7 @@

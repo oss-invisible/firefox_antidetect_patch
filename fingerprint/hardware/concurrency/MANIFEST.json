@@ -9,7 +9,7 @@
  },
  "sha256": {
   "dom/base/test/gtest/TestStealthHardwareConcurrency.cpp": "5a8426645d8402dae2cbe839eee51edd4fcc7864f5bddd682a3cb4a28deb6420",
-  "dom/workers/StealthHardwareConcurrency.h": "ede44fe854a74fbe61b171ed0e99064139149db7fa882477076425f4fe9a6396"
+  "dom/workers/StealthHardwareConcurrency.h": "903e92094732811454c04a93e8f78037f9a8dd28d50cc871a328af67ad92c6dd"
  },
  "inventory": [
   {
@@ -32,10 +32,10 @@
    "prefs": [
     "zoom.stealth.hw_concurrency"
    ],
-   "added": 3,
+   "added": 10,
    "removed": 0,
    "hunks": 2,
-   "inline_logic_lines": 0,
+   "inline_logic_lines": 8,
    "hookable": "already-hook",
    "anchor": "RuntimeService::ClampedHardwareConcurrency",
    "notes": "The declared core count is answered by a guard at the top of ClampedHardwareConcurrency, where the count is born (before PR_GetNumberOfProcessors and the resistFingerprinting branches). Navigator::HardwareConcurrency and WorkerNavigator::HardwareConcurrency both ask it, so the window and its workers read one value; the include sits in a block of ours after Mozilla's includes.",
