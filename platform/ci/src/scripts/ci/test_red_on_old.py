@@ -42,7 +42,7 @@ BUILD_IF = ("!cancelled() && needs.plan.result == 'success' && needs.py-deps-bui
             "&& needs.py-deps-build-mach.result == 'success' && needs.py-deps-build-lavapipe.result == 'success'")
 GTEST_CROSS_IF = "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success'"
 GTEST_LINUX_IF = "!cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.linux-deps-gtest.result == 'success'"
-GATE_IF = "needs.plan.outputs.stop_after != 'objects' && needs.plan.outputs.kind != 'red-on-old'"
+GATE_IF = "needs.plan.outputs.stop_after == '' && needs.plan.outputs.kind != 'red-on-old'"
 
 #: What runs for red-on-old, and what never does.
 RUNS = ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "linux-deps-gtest", "gtest-cross", "gtest-linux",

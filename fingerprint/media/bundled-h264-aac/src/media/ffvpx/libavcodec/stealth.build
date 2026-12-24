@@ -48,5 +48,7 @@ if (CONFIG['OS_TARGET'] == 'Linux' and CONFIG['TARGET_CPU'] == 'x86_64'
         'sinewin.c',
         'startcode.c',
     ]
+    # asm.h: MANGLE is rip-relative only with PIC, which FFmpeg's configure passes.
+    DEFINES['PIC'] = True
     # cbrtf and log2f of the AAC decoder (StealthConfigH264Aac.h).
     DEFINES['STEALTH_FFVPX_FDLIBM_FLOAT'] = True

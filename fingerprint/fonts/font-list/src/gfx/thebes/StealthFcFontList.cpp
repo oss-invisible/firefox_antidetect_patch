@@ -95,10 +95,8 @@ bool StealthDropPatternWithoutFamily(
   return !aFamily;
 }
 
-bool StealthSkipsSystemFontSetCore(bool aBundleOnly) { return aBundleOnly; }
-
 bool StealthSkipsSystemFontSet(const gfxPlatformFontList* aList) {
-  return StealthSkipsSystemFontSetCore(aList->StealthBundleOnly());
+  return true;
 }
 
 void StealthDeclareTextOptions(FcPattern* aPattern) {
@@ -234,8 +232,7 @@ already_AddRefed<UnscaledFont> StealthBundleUnscaledFont(const uint8_t* aData,
 }  // namespace mozilla::gfx
 
 bool StealthPopulateSharedList(gfxFcPlatformFontList* aList) {
-  return aList->StealthBundleOnly() &&
-         StealthPopulateSharedList(aList->SharedFontList());
+  return StealthPopulateSharedList(aList->SharedFontList());
 }
 
 bool StealthPopulateSharedList(fontlist::FontList* aList) {
@@ -338,7 +335,7 @@ already_AddRefed<gfxFontEntry> StealthCreateBundleFontEntry(
   // Setting mShmemFace here was necessary for that second consequence and NOT
   // sufficient: ReadCMAP still refused to publish, because it asked
   // `!IsUserFont()` and every bundled face is built from file data. That half
-  // is fixed separately, in gfxFontEntry::ShouldPublishCharacterMap.
+  // is fixed separately, by StealthPublishCharacterMap.
   StealthFcAccess::InitializeFrom(fe.get(), aFace, aFamily);
   // A face of the bundle is an installed font, as on Windows: the constructor's
   // "data font" mark would give it what a web font gets.

@@ -116,19 +116,18 @@ index 227af79e468910110659d9aa542b51cda0527c6a..9afa7df14dfa82b3e9e196f503479e9c
  
  SOURCES += [
 diff --git a/gfx/thebes/gfxPlatform.cpp b/gfx/thebes/gfxPlatform.cpp
-index a174be937ab47b44e4ef5bf406e91695d3b38d06..67ae983d935b80417e177a2f30d125be9005a874 100644
+index f4195c8aa738c6944f5442487a1243b2ad25d03e..1b0551a4af81ea8ae1b45cf74ffe3a196d9fec91 100644
 --- a/gfx/thebes/gfxPlatform.cpp
 +++ b/gfx/thebes/gfxPlatform.cpp
-@@ -154,6 +154,8 @@ static const uint32_t kDefaultGlyphCacheSize = -1;
+@@ -154,6 +154,7 @@ static const uint32_t kDefaultGlyphCacheSize = -1;
  #include "nscore.h"  // for NS_FREE_PERMANENT_DATA
  #include "prsystem.h"
  
 +#include "mozilla/webgpu/StealthWebGPUDeclaration.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-+
+ #include "StealthColorProfile.h"  // STEALTH-HOOK(fingerprint/canvas/color-profile)
+ 
  using namespace mozilla;
- using namespace mozilla::layers;
- using namespace mozilla::gl;
-@@ -3240,7 +3242,8 @@ void gfxPlatform::InitWebGPUConfig() {
+@@ -3243,7 +3244,8 @@ void gfxPlatform::InitWebGPUConfig() {
      featureExternalTexture.Disable(FeatureStatus::Blocklisted, message.get(),
                                     failureId);
    }
@@ -139,21 +138,19 @@ index a174be937ab47b44e4ef5bf406e91695d3b38d06..67ae983d935b80417e177a2f30d125be
        FeatureStatus::Blocked,
        "WebGPU external textures are not supported on this Operating System",
 diff --git a/gfx/wgpu_bindings/src/server.rs b/gfx/wgpu_bindings/src/server.rs
-index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..5eb7740e6ee79eb7ee3d93bc61ede272aa39b261 100644
+index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..056b4d2ae3604b11cf764e55a71c1fb56cd57f1a 100644
 --- a/gfx/wgpu_bindings/src/server.rs
 +++ b/gfx/wgpu_bindings/src/server.rs
-@@ -48,6 +48,10 @@ use windows::Win32::{Foundation, Graphics::Direct3D12};
+@@ -48,6 +48,8 @@ use windows::Win32::{Foundation, Graphics::Direct3D12};
  #[cfg(target_os = "linux")]
  use ash::{khr, vk};
  
-+#[path = "stealth_webgpu_env.rs"] mod stealth_webgpu_env; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-+use stealth_webgpu_env::StealthInstanceFlagsEnv as _; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 +#[path = "stealth_webgpu_adapter.rs"] mod stealth_webgpu_adapter; // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 +
  // The seemingly redundant u64 suffix helps cbindgen with generating the right C++ code.
  // See https://github.com/mozilla/cbindgen/issues/849#issuecomment-4759987548.
  
-@@ -334,11 +338,12 @@ pub extern "C" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {
+@@ -334,6 +336,7 @@ pub extern "C" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {
          );
          wgt::Backends::from_comma_list(&backends_pref)
      };
@@ -161,22 +158,7 @@ index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..5eb7740e6ee79eb7ee3d93bc61ede272
  
      let mut instance_flags = (wgt::InstanceFlags::from_build_config()
          | wgt::InstanceFlags::AUTOMATIC_TIMESTAMP_NORMALIZATION
-         | wgt::InstanceFlags::STRICT_WEBGPU_COMPLIANCE)
--        .with_env();
-+        .stealth_with_env(); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-     if !static_prefs::pref!("dom.webgpu.hal-labels") {
-         instance_flags.insert(wgt::InstanceFlags::DISCARD_HAL_LABELS);
-     }
-@@ -606,7 +611,7 @@ unsafe fn adapter_request_device(
-         }
-     };
- 
--    if let Some(env_dir) = std::env::var_os("WGPU_TRACE") {
-+    if let Some(env_dir) = stealth_webgpu_env::stealth_var_os("WGPU_TRACE") { // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-         match create_next_numbered_dir(&std::path::PathBuf::from(env_dir)) {
-             Ok(path) => sanitized_desc.trace = wgt::Trace::Directory(path),
-             Err(err) => log::warn!("Failed to create directory for wgpu recording: {err:?}"),
-@@ -2745,6 +2750,7 @@ unsafe fn process_message(
+@@ -2745,6 +2748,7 @@ unsafe fn process_message(
                      }
                  }
              }

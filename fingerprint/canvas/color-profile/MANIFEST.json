@@ -1,8 +1,7 @@
 {
  "modified": [
   "gfx/tests/gtest/moz.build",
-  "gfx/thebes/gfxPlatformGtk.cpp",
-  "gfx/thebes/gfxWindowsPlatform.cpp",
+  "gfx/thebes/gfxPlatform.cpp",
   "gfx/thebes/moz.build"
  ],
  "added": {
@@ -15,7 +14,7 @@
  },
  "sha256": {
   "gfx/tests/gtest/TestStealthColorProfile.cpp": "489ff86de06e7c14159704fbf68cd78d2cf30fd52a40f783ae56ee68d6a56c75",
-  "gfx/thebes/StealthColorProfile.cpp": "9f42b62c88e48592eb3cb5ba13b32dc06a3c4f8a09743dbb12ff63741bbea2da",
+  "gfx/thebes/StealthColorProfile.cpp": "fc82d847029e22227f6ed91ae633f97c620e2b037015537d3ae3219fdb34443b",
   "gfx/thebes/StealthColorProfile.h": "f53cdc9dff11b3b9108cabc3ebfe3526e178ba54a0bb79b3595fb8d044a2eeb5",
   "gfx/thebes/StealthColorProfile.mozbuild": "a622cf2a4c001d64c6df295c350239095067d0f34c16e0a9a265759a05e28fc8",
   "gfx/thebes/StealthColorProfileData.inc": "0670bf87bcf55e3769239910cd8c3c2dffd17a118ccefcb9539d7a1aff562635",
@@ -36,7 +35,7 @@
    "notes": "Builds the gtests of the declared colour profile."
   },
   {
-   "file": "gfx/thebes/gfxPlatformGtk.cpp",
+   "file": "gfx/thebes/gfxPlatform.cpp",
    "category": "spoof",
    "feature": "canvas-color-profile",
    "prefs": [],
@@ -45,25 +44,8 @@
    "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
-   "anchor": "the block of ours after the includes, and the first line of both gfxPlatformGtk::GetPlatformCMSOutputProfileData",
-   "notes": "With the engine on, the output colour profile is the declared one: the X11 _ICC_PROFILE atoms, the EDID and the display_profile pref are never read."
-  },
-  {
-   "file": "gfx/thebes/gfxWindowsPlatform.cpp",
-   "category": "spoof",
-   "feature": "canvas-color-profile",
-   "prefs": [],
-   "added": 3,
-   "removed": 0,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "the block of ours after the includes, and the first line of gfxWindowsPlatform::GetPlatformCMSOutputProfileData_Impl, before the pref and GetICMProfileW",
-   "notes": "With the engine on, the output colour profile is the one the engine declares (the Windows sRGB display profile, built from its values and the sRGB curve), and the monitor profile (GetICMProfileW) is never read.",
-   "verifier": {
-    "changed": [],
-    "why": "Checked against the diff; no correction needed."
-   }
+   "anchor": "",
+   "notes": ""
   },
   {
    "file": "gfx/thebes/moz.build",

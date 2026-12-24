@@ -131,13 +131,10 @@ FontFamily StealthDefaultFontForPlatform(
     FontVisibilityProvider* aFontVisibilityProvider);
 
 // AddPatternToFontList: true when the pattern arrives with no family (see the
-// comment above). InitFontListForPlatform: true under bundle-only, when only
+// comment above). InitFontListForPlatform: true, as only
 // the app-bundled set (processed just before the hook) populates the list.
-// The Core takes the flag as a value so a test can see the answer of stock
-// Firefox.
 bool StealthDropPatternWithoutFamily(
     const RefPtr<gfxFontconfigFontFamily>& aFamily);
-bool StealthSkipsSystemFontSetCore(bool aBundleOnly);
 bool StealthSkipsSystemFontSet(const gfxPlatformFontList* aList);
 
 // Bundle-only: builds the shared family list and, eagerly (Linux builds faces

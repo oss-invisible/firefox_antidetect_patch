@@ -209,6 +209,7 @@ export class PageAgent {
         barrier: () => undefined,
         firstPaint: this._firstPaint.bind(this),
         adoptNode: this._adoptNode.bind(this),
+        getContentSecurityPolicy: this._getContentSecurityPolicy.bind(this),
         describeNode: this._describeNode.bind(this),
         frameBoxTransform: this._frameBoxTransform.bind(this),
         frameViewport: this._frameViewport.bind(this),
@@ -876,6 +877,13 @@ export class PageAgent {
       };
     });
     return {quads, rootFrameId: rootFrame.id(), viewport: {width: win.innerWidth, height: win.innerHeight}};
+  }
+
+  _getContentSecurityPolicy({frameId}) {
+    const frame = this._frameTree.frame(frameId);
+    if (!frame)
+      throw new Error('Failed to find frame with id = ' + frameId);
+    return {policy: frame.domWindow().document.cspJSON};
   }
 
   _describeNode({objectId, frameId}) {

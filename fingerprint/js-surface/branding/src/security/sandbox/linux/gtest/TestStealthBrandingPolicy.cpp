@@ -10,7 +10,10 @@
 
 #include <stdio.h>
 
+#include <unistd.h>
+
 #include "broker/SandboxBroker.h"
+#include "broker/SandboxBrokerPolicyFactory.h"
 #include "broker/StealthLinuxSandboxBranding.h"
 #include "gtest/gtest.h"
 #include "mozilla/Preferences.h"
@@ -115,6 +118,30 @@ TEST(StealthBranding, SandboxPolicyAddsNothingForAnUnusableDeclaration)
     StealthBrandingAddReadRule(&policy);
     EXPECT_TRUE(policy.IsEmpty());
   }
+}
+
+// The policy the factory builds for a content process carries the rule. Engine
+// off is the control: it shows that no other rule of the factory's covers the
+// file.
+TEST(StealthBranding, TheContentPolicyOfTheFactoryAllowsTheDeclaredArchive)
+{
+  StealthDeclaredFile declared("stealth-branding-gtest-factory.zip",
+                               kStealthBrandingZip, sizeof(kStealthBrandingZip));
+  {
+    SandboxBrokerPolicyFactory factory;
+    UniquePtr<SandboxBroker::Policy> policy =
+        factory.GetContentPolicy(getpid(), /* aFileProcess */ false);
+    ASSERT_TRUE(policy);
+    EXPECT_EQ(0, policy->Lookup(declared.mPath) & SandboxBroker::MAY_READ);
+  }
+
+  Preferences::SetInt(kSeedPref, 7);
+  SandboxBrokerPolicyFactory factory;
+  UniquePtr<SandboxBroker::Policy> policy =
+      factory.GetContentPolicy(getpid(), /* aFileProcess */ false);
+  ASSERT_TRUE(policy);
+  EXPECT_EQ(SandboxBroker::MAY_ACCESS | SandboxBroker::MAY_READ,
+            policy->Lookup(declared.mPath));
 }
 
 }  // namespace mozilla

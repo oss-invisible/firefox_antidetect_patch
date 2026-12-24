@@ -1,5 +1,5 @@
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..7082b2a26977b1043c748cfe822ef33e8d47fbfe 100644
+index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..6b131059452c8ee13efae83de2d4be8954999ddf 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -116,6 +116,8 @@
@@ -15,7 +15,7 @@ index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..7082b2a26977b1043c748cfe822ef33e
  
    NativeShow(aState);
    RefreshWindowClass();
-+  StealthFocusAtShow(this, aState, mAlwaysOnTop, mPiPType, mIsAlert, StealthNoWindowManager());  // STEALTH-HOOK(fingerprint/screen-window/focus)
++  StealthFocusAtShow(this, aState, mAlwaysOnTop, mPiPType, mIsAlert, StealthGtkWindow::StealthNoWindowManager(this));  // STEALTH-HOOK(fingerprint/screen-window/focus)
  }
  
  LayoutDeviceIntPoint nsWindow::ToLayoutDevicePixels(
@@ -23,7 +23,7 @@ index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..7082b2a26977b1043c748cfe822ef33e
        }
  #endif
      }
-+    if (StealthActivatesAtRaise(toplevelWindow, toplevelWindow->mIsShown)) toplevelWindow->RollupAllMenus(), toplevelWindow->DispatchActivateEvent();  // STEALTH-HOOK(fingerprint/screen-window/focus)
++    StealthFocusAccess::ActivateAtRaise(toplevelWindow);  // STEALTH-HOOK(fingerprint/screen-window/focus)
      return;
    }
  
@@ -36,6 +36,18 @@ index 4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3..7082b2a26977b1043c748cfe822ef33e
        RollupAllMenus();
      }
  
+diff --git a/widget/gtk/nsWindow.h b/widget/gtk/nsWindow.h
+index 8613fdfd1976a3df90d995ce59753c2ef1919f7f..ef2d805bc99450631128db0d4e0a7218ff8cc4a6 100644
+--- a/widget/gtk/nsWindow.h
++++ b/widget/gtk/nsWindow.h
+@@ -270,6 +270,7 @@ class nsWindow : public nsIWidget {
+                                    nsIRunnable* aCallback) override;
+   already_AddRefed<mozilla::widget::Screen> GetWidgetScreen() override;
+   nsresult MakeFullScreen(bool aFullScreen) override;
++  friend struct StealthFocusAccess;  // STEALTH-HOOK(fingerprint/screen-window/focus)
+   void HideWindowChrome(bool aShouldHide) override;
+ 
+   /**
 diff --git a/xpfe/appshell/AppWindow.cpp b/xpfe/appshell/AppWindow.cpp
 index 30846e962723cc7103b22531fa72cae88db70a96..d6ec22e9f4d84d9a9b832a2fc971ef5bb3d4e980 100644
 --- a/xpfe/appshell/AppWindow.cpp

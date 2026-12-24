@@ -2772,7 +2772,7 @@ TEST(StealthConnectTarget, ASocks5ProxyOnARoadThatSendsTheNameIsHeldForTheLookup
   };
   const NotHeld notHeld[] = {
       {"socks5, address", "socks", "0=socks5,name,address,v4"},
-      {"socks5, address, both families", "socks", "0=socks5,name,address,v4,v6:2001:db8::1,udp"},
+      {"socks5, address, both families", "socks", "0=socks5,name,address,v4,v6:2001:db8::1"},
       {"socks4, names only", "socks4", "0=socks4,name,v4"},
       {"socks4, unmeasured", "socks4", "0=socks4,v4"},
       {"socks4, address", "socks4", "0=socks4,name,address,v4"},

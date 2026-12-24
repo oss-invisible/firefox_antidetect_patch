@@ -10,7 +10,7 @@
   "dom/media/gtest/TestStealthSilentCubeb.cpp": "100644"
  },
  "sha256": {
-  "dom/media/StealthSilentCubeb.cpp": "67b4f646602fa4be67fe47e32d220dccf21b426337871be7f8a61d7f2bc5462d",
+  "dom/media/StealthSilentCubeb.cpp": "4a4deabc6175ffd315ef7f09dc71c7f279a97e86803cece20b95846259d6fde0",
   "dom/media/StealthSilentCubeb.h": "7a0a9837c2ea03a6903a883882ffcb78ff4501a5f3249d873f71a4d9ea3dc31e",
   "dom/media/gtest/TestStealthSilentCubeb.cpp": "6a07f403f399e0191096bba5e257cea629e10f3ba7dec1194ea14e19e4772eee"
  },

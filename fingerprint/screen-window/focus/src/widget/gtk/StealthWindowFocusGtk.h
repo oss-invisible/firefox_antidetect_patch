@@ -16,6 +16,7 @@
 #include "nsIDocShell.h"
 #include "nsIWidget.h"
 #include "nsPIDOMWindow.h"
+#include "nsWindow.h"
 
 // The widget of the window the focus manager holds as active, or null.
 inline already_AddRefed<nsIWidget> StealthActiveWidget() {
@@ -31,15 +32,22 @@ inline already_AddRefed<nsIWidget> StealthActiveWidget() {
   return base->GetMainWidget();
 }
 
-// nsWindow::SetFocus(Raise::Yes): true when aToplevel is to be activated now.
-inline bool StealthActivatesAtRaise(nsIWidget* aToplevel, bool aIsShown) {
-  if (!mozilla::StaticPrefs::zoom_stealth_focus_ignore_os_deactivation() ||
-      !aIsShown || !aToplevel->IsTopLevelWidget()) {
-    return false;
+// nsWindow::SetFocus(Raise::Yes): a shown top-level window that is not the
+// active one is activated now, its menus rolled up first.
+struct StealthFocusAccess {
+  static void ActivateAtRaise(nsWindow* aToplevel) {
+    if (!mozilla::StaticPrefs::zoom_stealth_focus_ignore_os_deactivation() ||
+        !aToplevel->IsVisible() || !aToplevel->IsTopLevelWidget()) {
+      return;
+    }
+    nsCOMPtr<nsIWidget> active = StealthActiveWidget();
+    if (active == aToplevel) {
+      return;
+    }
+    aToplevel->RollupAllMenus();
+    aToplevel->DispatchActivateEvent();
   }
-  nsCOMPtr<nsIWidget> active = StealthActiveWidget();
-  return active != aToplevel;
-}
+};
 
 // nsWindow::OnContainerFocusOutEvent, around "roll the menus up": false for the
 // late focus-out of a window whose activation has already moved to another one,

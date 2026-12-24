@@ -126,6 +126,24 @@ TEST(StealthTabletMode, ANotificationOfTheHostDoesNotPutADeclaredMachineInTablet
   EXPECT_FALSE(WindowsUIUtils::GetInWin11TabletMode());
 }
 
+// The Windows 10 entry of the same notification: on a Windows 11 runner Mozilla returns from it at once, so the
+// state left by the host path is still on unless the declaration answers first.
+TEST(StealthTabletMode, TheWindows10NotificationPathAnswersADeclaredMachineToo)
+{
+  ASSERT_TRUE(IsWin11OrLater());
+  auto restore = MakeScopeExit([] {
+    Preferences::SetInt(kSeed, 7);
+    WindowsUIUtils::UpdateInWin11TabletMode(WindowsUIUtils::TabletModeUpdateReason::Notification);
+    Preferences::ClearUser(kSeed);
+  });
+  Preferences::ClearUser(kSeed);
+  WindowsUIUtils::UpdateInWin11TabletMode(WindowsUIUtils::TabletModeUpdateReason::Notification);
+  ASSERT_TRUE(WindowsUIUtils::GetInWin11TabletMode()) << "with the engine off the host path does not reach tablet mode";
+  Preferences::SetInt(kSeed, 7);
+  WindowsUIUtils::UpdateInWin10TabletMode();
+  EXPECT_FALSE(WindowsUIUtils::GetInWin11TabletMode());
+}
+
 TEST(StealthOrientationLock, ADeclaredMachineDoesNotTakeTheLockOfAHostThatCanRotate)
 {
   ASSERT_TRUE(PutRotationDouble());

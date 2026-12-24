@@ -12,7 +12,7 @@ index 5dae4fdc9ec9f882b88306777d2d2c3d3cc3eddb..1fb1f28ffade83f9636093fbea1cd9f7
      if (!shader.IsCompiled()) return;
      ret.success = true;
 diff --git a/dom/canvas/WebGLContext.h b/dom/canvas/WebGLContext.h
-index b149bbcef42161dd828f2a7181620c01a9a0d788..d6f7005e117e5a001e2a84310c86438b4117f5c4 100644
+index 00fa0ad9e4f2416c990ab376465926563b85a51a..37208292f03d4e035909482e1dfb5d6d62be1bb8 100644
 --- a/dom/canvas/WebGLContext.h
 +++ b/dom/canvas/WebGLContext.h
 @@ -954,6 +954,7 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {

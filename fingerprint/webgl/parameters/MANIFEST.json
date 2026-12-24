@@ -15,12 +15,14 @@
  "added": {
   "dom/canvas/StealthWebGLParams.cpp": "100644",
   "dom/canvas/StealthWebGLParams.h": "100644",
-  "dom/canvas/gtest/TestStealthWebGLParams.cpp": "100644"
+  "dom/canvas/gtest/TestStealthWebGLParams.cpp": "100644",
+  "gfx/thebes/StealthWebGLPersona.h": "100644"
  },
  "sha256": {
-  "dom/canvas/StealthWebGLParams.cpp": "a493d3edf4853f17d53a4e7c93f10f0333c6dd458f2aa8231ca987e797444f99",
-  "dom/canvas/StealthWebGLParams.h": "f18723767928d1705e26ab7811b2fd2a21953d236b8fc4b701c37f81efe450bf",
-  "dom/canvas/gtest/TestStealthWebGLParams.cpp": "f34f4dcf2f74dc1b15deccc0d1519db301ebd0e5dce40840ea705e8b63e0e50f"
+  "dom/canvas/StealthWebGLParams.cpp": "3824ab9eb9177a6148235804870e38c926808d4fe0bf15e7a4e2c383b581a356",
+  "dom/canvas/StealthWebGLParams.h": "15a36cc542450e8c5cf7a447385b888e6160eae9a8d67fc3b5c5bfcd235a458b",
+  "dom/canvas/gtest/TestStealthWebGLParams.cpp": "4571c5d28669fec85ad943cb54035b4e0f8a349c059d612de931bb39bb9bbc05",
+  "gfx/thebes/StealthWebGLPersona.h": "6e6db21eecc1d8d09f2bab75de0e31f74750f632b524628c2614ef22f6782fe8"
  },
  "inventory": [
   {
@@ -75,7 +77,7 @@
    "prefs": [
     "zoom.stealth.webgl.int_params"
    ],
-   "added": 2,
+   "added": 3,
    "removed": 0,
    "hunks": 2,
    "inline_logic_lines": 0,

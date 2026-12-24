@@ -65,18 +65,19 @@ index ee2efa6b904273b7cc10a1a0c91515a93d9c15f4..5dae4fdc9ec9f882b88306777d2d2c3d
      host->mContext = this;
    }
 diff --git a/dom/canvas/WebGLContext.h b/dom/canvas/WebGLContext.h
-index c05f835489beab0ef0ac3d7581223930b5d6cec8..b149bbcef42161dd828f2a7181620c01a9a0d788 100644
+index c05f835489beab0ef0ac3d7581223930b5d6cec8..00fa0ad9e4f2416c990ab376465926563b85a51a 100644
 --- a/dom/canvas/WebGLContext.h
 +++ b/dom/canvas/WebGLContext.h
-@@ -973,6 +973,7 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {
+@@ -973,6 +973,8 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {
    uint32_t mGLMaxProgramTexelOffset = 0;
    uint32_t mGLMaxVertexUniformBlocks = 0;
    uint32_t mGLMaxFragmentUniformBlocks = 0;
 +  friend void StealthDeclareContextLimits(WebGLContext&);  // STEALTH-HOOK(fingerprint/webgl/parameters)
++  friend void StealthDeclareLimits(const WebGLContext&, webgl::Limits*);  // STEALTH-HOOK(fingerprint/webgl/parameters)
  
   public:
    auto GLMaxDrawBuffers() const { return mLimits->maxColorDrawBuffers; }
-@@ -995,6 +996,7 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {
+@@ -995,6 +997,7 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {
    uint32_t mGLMaxRenderbufferSize = 0;
  
   public:
@@ -232,7 +233,7 @@ index 2d8a66a1f8cddcbb238c7ee83da65089f03f625c..a6566dfba411f88b39431b251330d41d
    // 4.0.0. We create a default VAO for all core profiles,
    // regardless of version.
 diff --git a/dom/canvas/WebGLProgram.cpp b/dom/canvas/WebGLProgram.cpp
-index 39a20304195b204fb8d51aea1e3139b265735e31..8c8a16522d47d493cca7353b691331314b973755 100644
+index 39a20304195b204fb8d51aea1e3139b265735e31..3df1ee08a3e06210b239d780d0c7275a547a880a 100644
 --- a/dom/canvas/WebGLProgram.cpp
 +++ b/dom/canvas/WebGLProgram.cpp
 @@ -20,6 +20,8 @@
@@ -248,7 +249,7 @@ index 39a20304195b204fb8d51aea1e3139b265735e31..8c8a16522d47d493cca7353b69133131
      }
    }
  
-+  if (StealthWebGLSamplerLimitExceeded(*mContext, *mVertShader, *mFragShader, mLinkLog)) return false;  // STEALTH-HOOK(fingerprint/webgl/parameters)
++  if (StealthWebGLSamplerLimitExceeded(*mContext, *mVertShader, *mFragShader, mLinkLog, SamplerBaseType)) return false;  // STEALTH-HOOK(fingerprint/webgl/parameters)
 +
    return true;
  }
@@ -279,7 +280,7 @@ index 8fe59e0bb18af21c7457884c5fbf1e9e33ef01d5..01a51d691d6ae7c255162f64fd188d86
    }
  };
 diff --git a/dom/canvas/gtest/moz.build b/dom/canvas/gtest/moz.build
-index 9c90b6fa7791ac30f5c860553da2b85563bb1cd3..0deb32986fd66632ef1eb8ed51171ed0a4481a69 100644
+index 0910017369eda6f080775f29307797810b85ead6..9ee7910fc3bc21e6f811f7058a66c98ea34dc4c9 100644
 --- a/dom/canvas/gtest/moz.build
 +++ b/dom/canvas/gtest/moz.build
 @@ -12,6 +12,7 @@ UNIFIED_SOURCES += [
@@ -287,7 +288,7 @@ index 9c90b6fa7791ac30f5c860553da2b85563bb1cd3..0deb32986fd66632ef1eb8ed51171ed0
      "TestWebGLTextureUploadInit.cpp",
  ]
 +UNIFIED_SOURCES += ["TestStealthWebGLParams.cpp"]  # STEALTH-HOOK(fingerprint/webgl/parameters)
- UNIFIED_SOURCES += ["TestStealthCanvasPageSnapshot.cpp"]  # STEALTH-HOOK(fingerprint/canvas/text-metrics)
+ UNIFIED_SOURCES += ["TestStealthCanvasPageSnapshot.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
  
  include("/ipc/chromium/chromium-config.mozbuild")
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build

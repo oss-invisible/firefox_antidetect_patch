@@ -52,11 +52,8 @@ using mozilla::fontlist::Face;
 using mozilla::fontlist::Family;
 
 // ---------------------------------------------------------------------------
-// .ttc support for gfxFontUtils (feature font-ttc-face-index).
-//
-// The hook in gfxFontUtils::FindTableDirEntry (gfxFontUtils.cpp) calls this to
-// find the sfnt header of face aFaceIndex. Before it, the table lookup read
-// only the file header, so only the first face of a collection was readable.
+// .ttc support (feature font-ttc-face-index): Mozilla's table lookup reads only
+// the file header, so only the first face of a collection is readable with it.
 //
 // Resolve the sfnt header for a given face within a buffer of font data. For
 // single-face sfnt data, returns aFontData (aFaceIndex is ignored). For a .ttc
@@ -66,12 +63,11 @@ using mozilla::fontlist::Family;
 // validated buffer: no length check is made here.
 //
 // Table offsets inside a face are always relative to the beginning of the
-// file, even for faces within a .ttc collection. So GetTableFromFontData adds
+// file, even for faces within a .ttc collection. So StealthGetTableFromFontData adds
 // dir->offset to aFontData, never to the face offset returned here.
 // ---------------------------------------------------------------------------
-/* static */
-const mozilla::SFNTHeader* gfxFontUtils::FindSfntOffset(const void* aFontData,
-                                                       uint32_t aFaceIndex) {
+const mozilla::SFNTHeader* StealthFindSfntOffset(const void* aFontData,
+                                                 uint32_t aFaceIndex) {
   const auto* data = reinterpret_cast<const uint8_t*>(aFontData);
   const SFNTHeader* sfnt = reinterpret_cast<const SFNTHeader*>(data);
   if (sfnt->sfntVersion == 0x74746366u) {  // 'ttcf'
@@ -96,33 +92,31 @@ const mozilla::SFNTHeader* gfxFontUtils::FindSfntOffset(const void* aFontData,
 // nothing is found, as the null the three-argument form returned).
 const mozilla::SFNTHeader* StealthSfntHeader(const mozilla::SFNTHeader* aHeader) {
   static const SFNTHeader sEmptyHeader = {0, 0, 0, 0, 0};
-  const SFNTHeader* face = gfxFontUtils::FindSfntOffset(aHeader, 0);
+  const SFNTHeader* face = StealthFindSfntOffset(aHeader, 0);
   return face ? face : &sEmptyHeader;
 }
 
 // The table directory entry of aTag in face aFaceIndex of a collection (or in
 // the one face of a plain sfnt, whatever the index): the sfnt header of that
 // face goes to Mozilla's function, which searches its directory.
-/* static */
-mozilla::TableDirEntry* gfxFontUtils::FindTableDirEntry(const void* aFontData,
-                                                        uint32_t aTableTag,
-                                                        uint32_t aFaceIndex) {
-  const SFNTHeader* header = FindSfntOffset(aFontData, aFaceIndex);
+mozilla::TableDirEntry* StealthFindTableDirEntry(const void* aFontData,
+                                                 uint32_t aTableTag,
+                                                 uint32_t aFaceIndex) {
+  const SFNTHeader* header = StealthFindSfntOffset(aFontData, aFaceIndex);
   if (!header) {
     return nullptr;
   }
-  return FindTableDirEntry(header, aTableTag);
+  return gfxFontUtils::FindTableDirEntry(header, aTableTag);
 }
 
 // The blob of a table of face aFaceIndex. Table offsets are relative to the
 // start of the file in every face of a collection, so the blob is made from
 // aFontData and the entry's offset, as Mozilla's two-argument function does.
-/* static */
-hb_blob_t* gfxFontUtils::GetTableFromFontData(const void* aFontData,
-                                              uint32_t aTableTag,
-                                              uint32_t aFaceIndex) {
+hb_blob_t* StealthGetTableFromFontData(const void* aFontData,
+                                       uint32_t aTableTag,
+                                       uint32_t aFaceIndex) {
   const mozilla::TableDirEntry* dir =
-      FindTableDirEntry(aFontData, aTableTag, aFaceIndex);
+      StealthFindTableDirEntry(aFontData, aTableTag, aFaceIndex);
   if (dir) {
     return hb_blob_create(
         reinterpret_cast<const char*>(aFontData) + dir->offset, dir->length,
@@ -581,7 +575,7 @@ hb_blob_t* StealthBundleFontList::GetFaceNameTable(const nsACString& aFile,
   }
   // The table points into the cached bytes, which outlive every caller: the
   // cache is never cleared (see the comment on GetFaceBlob's borrowers).
-  return gfxFontUtils::GetTableFromFontData(
+  return StealthGetTableFromFontData(
       blob->Data(), TRUETYPE_TAG('n', 'a', 'm', 'e'), aIndex);
 }
 
@@ -813,12 +807,11 @@ void StealthAppendWindowsFallbackNames(FontPresentation aPresentation,
 }
 
 // gfxFontGroup::FindFallbackFaceForChar (gfxTextRun.cpp) asks the same
-// predicate as GlobalFontFallback: StealthMayDeferCmapLoadingCore
-// (StealthFontListHooks.cpp), with the flag read from the font list.
+// predicate as GlobalFontFallback: StealthMayDeferCmapLoading
+// (StealthFontListHooks.cpp).
 bool StealthFallbackMayDefer(bool aAsyncPref) {
-  return StealthMayDeferCmapLoadingCore(
-      gfxPlatformFontList::PlatformFontList()->StealthBundleOnly(),
-      aAsyncPref);
+  return StealthMayDeferCmapLoading(gfxPlatformFontList::PlatformFontList(),
+                                    aAsyncPref);
 }
 
 /* static */
@@ -834,8 +827,8 @@ StealthBundleFontList* StealthBundleFontList::Get() {
     // font declaration revert to the host's own fonts without a word:
     // enumeration, vertical metrics, aliases, the per-script fallback table and
     // the generic families, twelve sites across the three platform back ends.
-    // That is the worst failure mode this build has, because mStealthBundleOnly
-    // is on unconditionally (the gfxPlatformFontList constructor) and the
+    // That is the worst failure mode this build has, because it is always
+    // bundle-only and the
     // browser would keep running and rendering, fingerprinting as whatever
     // machine it is on.
     //
@@ -851,26 +844,6 @@ StealthBundleFontList* StealthBundleFontList::Get() {
         "refusing to run with host fonts");
   }();
   return sInstance;
-}
-
-// ---------------------------------------------------------------------------
-// gfxFontEntry::ShouldPublishCharacterMap (hook in gfxFontEntry.cpp).
-// ---------------------------------------------------------------------------
-
-bool StealthBundleFontList::ShouldPublishCharacterMap(
-    const gfxFontEntry& aEntry) {
-  // Not a face from the shared list: there is no slot to publish into. This
-  // alone excludes every downloaded @font-face, which is never built from a
-  // fontlist::Face and so never has an mShmemFace. For the rest the rule is
-  // the one the hooks of the back ends use (StealthPublishCharacterMap,
-  // StealthFontListHooks.cpp: a src:local() borrow never publishes, an
-  // installed face does, a data face only under bundle-only).
-  return aEntry.mShmemFace &&
-         StealthPublishCharacterMap(&aEntry, !aEntry.IsUserFont());
-}
-
-bool gfxFontEntry::ShouldPublishCharacterMap() const {
-  return StealthBundleFontList::ShouldPublishCharacterMap(*this);
 }
 
 // ---------------------------------------------------------------------------
@@ -925,19 +898,14 @@ void StealthReportBundleFiles(mozilla::MallocSizeOf aMallocSizeOf,
   }
 }
 
-// gfxPlatformFontList::mStealthBundleOnly (declared in gfxPlatformFontList.h):
-// Stealth bundle-only: always true in this patched build. The platform font
-// list is built from the bundled fonts ALONE; the host font enumeration is
-// skipped entirely (see the InitFontList backends), so host system fonts
-// never enter it. The exposed set is exactly the bundle - no external
-// allow-list. Set in the constructor.
-
-// Stealth: true in this patched build. Set in the constructor and never
-// mutated, so it is safe to read without holding mLock. Needed outside this
+// This patched build is ALWAYS bundle-only: the platform font list is built from
+// the bundled fonts ALONE; the host font enumeration is skipped entirely (see the
+// InitFontList backends), so host system fonts never enter it. The exposed set is
+// exactly the bundle - no external allow-list. The hooks that return early call
+// this predicate and not an inline constant, so Mozilla's code below them stays
+// compiled and no compiler warns about code that cannot run. Needed outside this
 // class because "is this face one of ours" cannot be answered by IsUserFont().
-bool gfxPlatformFontList::StealthBundleOnly() const {
-  return mStealthBundleOnly;
-}
+bool gfxPlatformFontList::StealthBundleOnly() const { return true; }
 
 // The three gfxPlatformFontList members below are STEALTH [B317]: they give
 // the bundle's faces the alias, PostScript and full names a platform gives its
@@ -957,10 +925,10 @@ bool gfxPlatformFontList::StealthBundleOnly() const {
 void gfxPlatformFontList::RecordFaceNamesFromTable(
     fontlist::Family* aFamily, uint32_t aFaceIndex, const nsACString& aKey,
     const nsCString& aFamilyName, const char* aNameTable, uint32_t aLength) {
-  // The same reading gfxDWriteFontList::ReadFaceNamesForFamily does for an
-  // installed font (that loop keeps its upstream text), so that the bundle's
-  // faces get exactly what DirectWrite gives an installed font, and nothing
-  // that could drift from it.
+  // STEALTH-MIRROR(readfacenames-table) gfxDWriteFontList::ReadFaceNamesForFamily, gfxDWriteFontList.cpp at FIREFOX_159_0_RELEASE
+  // The same reading that function does for an installed font, so that the
+  // bundle's faces get exactly what DirectWrite gives an installed font. Its
+  // loop is bound to the IDWriteFontCollection and cannot be called on bytes.
   const fontlist::Pointer* facePtrs = aFamily->Faces(SharedFontList());
   AutoTArray<nsCString, 4> otherFamilyNames;
   gfxFontUtils::ReadOtherFamilyNamesForFace(aFamilyName, aNameTable, aLength,
@@ -1002,9 +970,6 @@ void gfxPlatformFontList::ReadFaceNamesForFamily(
   // STEALTH [B317]: a platform that reads names while enumerating (fontconfig)
   // has nothing to do here for its own fonts; the bundle's faces were never
   // enumerated by any platform, so their names are read here, on every one.
-  if (!mStealthBundleOnly) {
-    return;
-  }
   if (!aFamily->IsInitialized() && !InitializeFamily(aFamily)) {
     return;
   }
@@ -1050,7 +1015,7 @@ bool gfxPlatformFontList::StealthReadFaceNames(const fontlist::Family* aFamily,
   return !aPSName.IsEmpty() || !aFullName.IsEmpty();
 }
 
-bool StealthCommonFallbackFromManifest(bool aBundleOnly, uint32_t aCh,
+bool StealthCommonFallbackFromManifest(uint32_t aCh,
                                        mozilla::intl::Script aRunScript,
                                        FontPresentation aPresentation,
                                        nsTArray<const char*>& aOut) {
@@ -1088,68 +1053,27 @@ bool StealthCommonFallbackFromManifest(bool aBundleOnly, uint32_t aCh,
   // (gfxPlatformFontList::CommonFontFallback); the hook that calls it
   // (StealthReplaceCommonFallbackFonts) replaces that list with this one when
   // this returns true, and keeps it when the manifest has no fallback table (a
-  // pre-v4 file: GetCommonFallback returns false before appending anything) or
-  // the font list is not bundle-only.
+  // pre-v4 file: GetCommonFallback returns false before appending anything).
   // STEALTH-MIRROR(fallback-common-tail) gfxWindowsPlatform::GetCommonFallbackFonts, gfxWindowsPlatform.cpp at FIREFOX_159_0_RELEASE
-  if (aBundleOnly) {
-    auto* bundle = StealthBundleFontList::Get();  // never null; it crashes first
-    const uint32_t b = aCh >> 8;
-    // mozilla::unicode:: is spelled out: gfxPlatformFontList.cpp only compiled
-    // the unqualified call because a unified-build neighbour (gfxFont.cpp:63,
-    // gfxFontEntry.cpp:32 ...) has 'using namespace mozilla::unicode'; this
-    // file is not unified.
-    const bool symbolish =
-        aRunScript == mozilla::intl::Script::COMMON ||  // stray COMMON chars
-        (b >= 0x20 && b <= 0x2b) || b == 0x2e ||        // BMP symbols/punct.
-        mozilla::unicode::GetGenCategory(aCh) == nsUGenCategory::kSymbol ||
-        mozilla::unicode::GetGenCategory(aCh) == nsUGenCategory::kPunctuation;
-    if (bundle->GetCommonFallback(int16_t(aRunScript), PrefersColor(aPresentation),
-                                  symbolish, aOut)) {
-      return true;
-    }
+  auto* bundle = StealthBundleFontList::Get();  // never null; it crashes first
+  const uint32_t b = aCh >> 8;
+  // mozilla::unicode:: is spelled out: gfxPlatformFontList.cpp only compiled
+  // the unqualified call because a unified-build neighbour (gfxFont.cpp:63,
+  // gfxFontEntry.cpp:32 ...) has 'using namespace mozilla::unicode'; this
+  // file is not unified.
+  const bool symbolish =
+      aRunScript == mozilla::intl::Script::COMMON ||  // stray COMMON chars
+      (b >= 0x20 && b <= 0x2b) || b == 0x2e ||        // BMP symbols/punct.
+      mozilla::unicode::GetGenCategory(aCh) == nsUGenCategory::kSymbol ||
+      mozilla::unicode::GetGenCategory(aCh) == nsUGenCategory::kPunctuation;
+  if (bundle->GetCommonFallback(int16_t(aRunScript), PrefersColor(aPresentation),
+                                symbolish, aOut)) {
+    return true;
   }
   return false;
 }
 
-// Stealth: the ONE place that decides whether a fallback search may skip a
-// family whose character maps are not loaded yet, kicking off an async load
-// and moving on. Two sites ask (GlobalFontFallback and
-// gfxFontGroup::FindFallbackFaceForChar) and the answer has to be the same in
-// both: skipping makes the result depend on what this process happens to have
-// touched already, and that is observable in measureText widths. The condition
-// was written out by hand at the first site and was simply MISSING at the
-// second, so every text run took the deferring path while the code read as if
-// bundle-only had been handled. One predicate, two readers.
-bool gfxPlatformFontList::MayDeferCmapLoading() const {
-  // Never under bundle-only. Deferring means answering a fallback search from a
-  // partially loaded list, so the answer depends on what this process happens to
-  // have touched already - and that is observable: measured 2026-08-07, the
-  // regional-indicator pair through "Arial" gave 52.63 on BOTH platforms when it
-  // was the first thing a fresh page measured, and 63.53 (Windows) vs 80.07
-  // (Linux) once other families had been measured first. Same binary, same page;
-  // the divergence was the load order. 68 bundled families is a small enough list
-  // to search synchronously, and a deterministic answer is the whole point of
-  // moving fallback into the manifest.
-  //
-  // The condition used to be spelled out in GlobalFontFallback, and the same
-  // condition was MISSING at the other site that asks it
-  // (gfxFontGroup::FindFallbackFaceForChar, in gfxTextRun.cpp). It lives in one
-  // place - here - which carries the measurement and the reason.
-  //
-  // Stealth: gfxFontGroup::FindFallbackFaceForChar (gfxTextRun.cpp) is the site
-  // the bundle-only condition was missing from. The twin site in
-  // GlobalFontFallback spelled it out by hand, this one (FindFallbackFaceForChar)
-  // did not, and under bundle-only NO family is ever fully initialized - so every
-  // text run that needed a fallback face within a family took this early return
-  // in the content process. MayDeferCmapLoading is now the single answer for
-  // both.
-  return StealthMayDeferCmapLoadingCore(
-             mStealthBundleOnly,
-             StaticPrefs::gfx_font_rendering_fallback_async()) &&
-         !XRE_IsParentProcess();
-}
-
-void StealthApplyAlias(bool aBundleOnly, nsACString& aKey) {
+void StealthApplyAlias(nsACString& aKey) {
   // Applies the manifest's canonical Windows substitute table, on every OS,
   // before the family list is consulted.
   //
@@ -1167,9 +1091,6 @@ void StealthApplyAlias(bool aBundleOnly, nsACString& aKey) {
   // fontconfig one after its -moz-sentinel pass, so one hook covers them all.
   // The platform tables are suppressed separately (see gfxDWriteFontList's
   // GetFontSubstitutes call site) so this is the ONLY source of aliases.
-  if (!aBundleOnly) {
-    return;
-  }
   nsAutoCString target;
   if (StealthBundleFontList::Get()->GetAlias(aKey, target)) {
     // What gfxPlatformFontList::GenerateFontListKey(target, key) does; that
@@ -1198,24 +1119,10 @@ void StealthApplyAlias(bool aBundleOnly, nsACString& aKey) {
 // the cmaps at once and reduce IPC traffic (and content-process file access
 // overhead, which is crippling for DirectWrite on Windows).
 //
-// The SetupFamilyCharMap call that follows in InitializeFamily used to carry
-// `&& !mStealthBundleOnly`, and that exemption was CORRECT for as long as no bundled
-// face had a character map: with every face map null, SetupFamilyCharMap takes
-// its "unusable family" branch and stores the EMPTY map deliberately so it will
-// not retry, and from there SearchAllFontsForChar returns on its second line for
-// every codepoint, both CommonFontFallback and GlobalFontFallback funnel through
-// it, SystemFindFontForChar returns null, and every character needing system
-// fallback rendered as a hex box. Measured 2026-08-08: U+2764 through "Arial"
-// gave 31.77 on Windows and 40.03 on Linux, and neither is a font - both are the
-// hex box, whose advance is max(aveCharWidth, 13px) of the REQUESTED font, where
-// retail Firefox gives 69.97 (Segoe UI Symbol, a family we bundle and could not
-// reach).
-//
-// The exemption is gone because its PREMISE is gone:
-// gfxFontEntry::ShouldPublishCharacterMap now lets a bundled face publish into
-// the shared list, so the union computed there is a real union and not an empty
-// map. What the exemption cost while it stood is the whole reason this changed:
-// with no family map, IsFullyInitialized() is false for all 68 families forever,
+// The SetupFamilyCharMap call that follows in InitializeFamily runs for the
+// bundle too, because StealthPublishCharacterMap lets a bundled face publish
+// into the shared list, so the union computed there is a real union and not an
+// empty map. Without a family map, IsFullyInitialized() is false for all 68 families forever,
 // so SearchAllFontsForChar could never reject a family cheaply AND every search
 // re-ran InitializeFamily through IPC because nothing was ever cached. Measured
 // 2026-08-13 on the cost bench: 176.9 ms per fallback lookup, and 206.7 ms on

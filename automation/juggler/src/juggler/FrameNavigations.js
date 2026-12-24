@@ -355,13 +355,17 @@ export class FrameNavigations {
       traceNavigations('navigations', 'cut not held: the navigation is not pending or replaced', {frameId, navigationId});
       return false;   // committed or ended already: nothing to hold
     }
+    this._holdCut(frameId, navigationId, errorText);
+    return true;
+  }
+
+  _holdCut(frameId, navigationId, errorText) {
     let cuts = this._cuts.get(frameId);
     if (!cuts) {
       cuts = new Map();
       this._cuts.set(frameId, cuts);
     }
     cuts.set(navigationId, errorText);
-    return true;
   }
 
   // The last document request of a navigation ended in the parent otherwise than cut: it finished, or failed with another
@@ -381,12 +385,7 @@ export class FrameNavigations {
       traceNavigations('navigations', 'content end dropped: told by the docShell the navigation left', {frameId, navigationId, errorText: told.errorText, reporter: told.reporter, when: 'request ended'});
       return false;
     }
-    let cuts = this._cuts.get(frameId);
-    if (!cuts) {
-      cuts = new Map();
-      this._cuts.set(frameId, cuts);
-    }
-    cuts.set(navigationId, told.errorText);
+    this._holdCut(frameId, navigationId, told.errorText);
     return true;
   }
 

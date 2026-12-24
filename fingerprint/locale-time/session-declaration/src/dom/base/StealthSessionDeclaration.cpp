@@ -219,44 +219,6 @@ void SetDeclaredRealmTimeAndLanguage(JS::RealmOptions& aOptions,
   }
 }
 
-void ExplodeLocalTime(PRTime aTime, const Document* aDocument,
-                      PRExplodedTime* aExploded) {
-  MOZ_ASSERT(aDocument);
-  if (aDocument->ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC)) {
-    PR_ExplodeTime(aTime, PR_GMTParameters, aExploded);
-    return;
-  }
-  nsAutoString declared;
-  GetDeclaredTimezone(aDocument, declared);
-  if (declared.IsEmpty()) {
-    PR_ExplodeTime(aTime, PR_LocalTimeParameters, aExploded);
-    return;
-  }
-  NS_ConvertUTF16toUTF8 zone(declared);
-  int32_t offsetMs = 0;
-  int32_t dstMs = 0;
-  auto created = intl::TimeZone::TryCreate(
-      Some(Span<const char>(zone.get(), zone.Length())));
-  if (created.isOk()) {
-    UniquePtr<intl::TimeZone> timeZone = created.unwrap();
-    const int64_t utcMs = aTime / PR_USEC_PER_MSEC;
-    auto offset = timeZone->GetOffsetMs(utcMs);
-    auto dst = timeZone->GetDSTOffsetMs(utcMs);
-    if (offset.isOk() && dst.isOk()) {
-      offsetMs = offset.unwrap();
-      dstMs = dst.unwrap();
-    }
-  }
-  // The wall clock of the zone is UTC moved by the zone's whole offset at
-  // that instant. The parameters split that offset into standard time and
-  // daylight saving, as PR_LocalTimeParameters does; EXSLT's date prints
-  // their sum.
-  PR_ExplodeTime(aTime + PRTime(offsetMs) * PR_USEC_PER_MSEC, PR_GMTParameters,
-                 aExploded);
-  aExploded->tm_params.tp_gmt_offset = (offsetMs - dstMs) / 1000;
-  aExploded->tm_params.tp_dst_offset = dstMs / 1000;
-}
-
 void StealthExplodeTime(const Document* aDocument, PRTime aTime,
                         PRTimeParamFn aParams, PRExplodedTime* aExploded) {
   MOZ_ASSERT(aDocument);

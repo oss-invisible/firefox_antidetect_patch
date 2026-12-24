@@ -250,7 +250,7 @@ index 117d60adeb75f0210bc0c19fba1d46f119543b6c..4e7fec0adc683201070efe63327c68d3
    }
  
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 3f0b4c204bbc1c24ecde63d86a52e95f26c7dcb9..5dd49d0f20f7282fc7baffaf672a247ce32bf0db 100644
+index ba7a835007b6bbba7114ba24bf8a27fc0656843c..e279d10b0a41d2a131c42357c064ddf5b0255dfc 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
 @@ -128,6 +128,8 @@
@@ -262,7 +262,7 @@ index 3f0b4c204bbc1c24ecde63d86a52e95f26c7dcb9..5dd49d0f20f7282fc7baffaf672a247c
  #  if defined(MOZ_LAUNCHER_PROCESS)
  #    include "mozilla/LauncherRegistryInfo.h"
  #  endif
-@@ -766,7 +768,7 @@ nsIXULRuntime::ContentWin32kLockdownState GetLiveWin32kLockdownState() {
+@@ -767,7 +769,7 @@ nsIXULRuntime::ContentWin32kLockdownState GetLiveWin32kLockdownState() {
    // Win32k lockdown is available on Win8+, but we are initially limiting it to
    // Windows 10 v1709 (build 16299) or later. Before this COM initialization
    // currently fails if user32.dll has loaded before it is called.

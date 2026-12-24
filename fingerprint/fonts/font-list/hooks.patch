@@ -365,18 +365,10 @@ index cabecffc5c4f9a21f5d069738f82d866c2bcbeb2..270b284bb759b84feac5767c1a46ad69
      aFamily->SetupFamilyCharMap(list);
    }
 diff --git a/gfx/thebes/gfxPlatformFontList.h b/gfx/thebes/gfxPlatformFontList.h
-index 4719c99e05d8b71dc8ccc95f57f3918b8f4fef17..2db798036371613750d969d23829bea67769b344 100644
+index 4719c99e05d8b71dc8ccc95f57f3918b8f4fef17..ff04c36be674a82b6aa65772a6723c4e93278a22 100644
 --- a/gfx/thebes/gfxPlatformFontList.h
 +++ b/gfx/thebes/gfxPlatformFontList.h
-@@ -433,6 +433,7 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
-                                       bool aLoadCmaps = false);
-   void InitializeFamily(uint32_t aGeneration, uint32_t aFamilyIndex,
-                         bool aLoadCmaps);
-+  bool MayDeferCmapLoading() const;  // STEALTH-HOOK(fingerprint/fonts/font-list)
- 
-   // name lookup table methods
- 
-@@ -456,6 +457,7 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
+@@ -456,6 +456,7 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
        MOZ_REQUIRES(mLock);
  
    bool NeedFullnamePostscriptNames() { return mExtraNames != nullptr; }
@@ -384,7 +376,7 @@ index 4719c99e05d8b71dc8ccc95f57f3918b8f4fef17..2db798036371613750d969d23829bea6
  
    /**
     * Read PSName and FullName of the given face, for src:local lookup,
-@@ -464,12 +466,16 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
+@@ -464,12 +465,16 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
    virtual bool ReadFaceNames(const mozilla::fontlist::Family* aFamily,
                               const mozilla::fontlist::Face* aFace,
                               nsCString& aPSName, nsCString& aFullName) {
@@ -401,7 +393,7 @@ index 4719c99e05d8b71dc8ccc95f57f3918b8f4fef17..2db798036371613750d969d23829bea6
  
    // pure virtual functions, to be provided by concrete subclasses
  
-@@ -1004,9 +1010,10 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
+@@ -1004,9 +1009,10 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
     * part of initially populating the font list with family records, in which
     * case this method is unused.
     */
@@ -413,14 +405,6 @@ index 4719c99e05d8b71dc8ccc95f57f3918b8f4fef17..2db798036371613750d969d23829bea6
  
    typedef nsRefPtrHashtable<nsCStringHashKey, gfxFontFamily> FontFamilyTable;
    typedef nsRefPtrHashtable<nsCStringHashKey, gfxFontEntry> FontEntryTable;
-@@ -1109,6 +1116,7 @@ class gfxPlatformFontList : public gfxFontInfoLoader {
- 
-   nsTArray<nsCString> mEnabledFontsList;
-   nsTHashSet<nsCString> mIconFontsSet;
-+  bool mStealthBundleOnly = true;  // STEALTH-HOOK(fingerprint/fonts/font-list)
- 
-   // This is an owning reference; we are responsible to delete the FontList at
-   // appropriate times.
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
 index 600423bfa44672bee5e7b9587cc98b62b19e8f86..8a1800e7e3b9bec89046103110d373efa9fece32 100644
 --- a/gfx/thebes/moz.build
@@ -447,7 +431,7 @@ index 26753001966ab944c524b4ede79d58afe3b4f4de..0b50aa3c5419d44000e2816b31584c45
  
  #if defined(ANDROID)
 diff --git a/widget/gtk/nsLookAndFeel.cpp b/widget/gtk/nsLookAndFeel.cpp
-index a2b5aa458018964a800f2d0d55abeb78f213db67..5d34b00c3d4e744e4f1af0c7f8408dfece592522 100644
+index a2b5aa458018964a800f2d0d55abeb78f213db67..70a4a86c0b186b5e3a37551396fd9b7b89e50a16 100644
 --- a/widget/gtk/nsLookAndFeel.cpp
 +++ b/widget/gtk/nsLookAndFeel.cpp
 @@ -52,6 +52,7 @@
@@ -466,11 +450,12 @@ index a2b5aa458018964a800f2d0d55abeb78f213db67..5d34b00c3d4e744e4f1af0c7f8408dfe
    static constexpr nsLiteralCString kObservedSettings[] = {
        // Affects system font sizes.
        "notify::gtk-xft-dpi"_ns,
-@@ -2599,6 +2601,7 @@ void nsLookAndFeel::PerThemeData::Init() {
- 
+@@ -2600,7 +2602,7 @@ void nsLookAndFeel::PerThemeData::Init() {
  // virtual
  char16_t nsLookAndFeel::GetPasswordCharacterImpl() {
-+  if (StealthAnswersPasswordCharacter()) return StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter);  // STEALTH-HOOK(fingerprint/fonts/font-list)
    EnsureInit();
-   return mSystemTheme.mInvisibleCharacter;
+-  return mSystemTheme.mInvisibleCharacter;
++  return StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter);  // STEALTH-HOOK(fingerprint/fonts/font-list)
  }
+ 
+ bool nsLookAndFeel::GetEchoPasswordImpl() { return false; }

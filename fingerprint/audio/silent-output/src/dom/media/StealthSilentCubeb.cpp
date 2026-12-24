@@ -15,6 +15,7 @@
 
 #include "../../media/libcubeb/src/cubeb-internal.h"
 #include "mozilla/RandomNum.h"
+#include "mozilla/StaticPrefs_media.h"
 #include "mozilla/StaticPrefs_zoom.h"
 #include "nsProxyRelease.h"
 
@@ -164,8 +165,8 @@ int SilentMinLatency(cubeb*, cubeb_stream_params aParams, uint32_t* aFrames) {
 }
 
 int SilentPreferredRate(cubeb*, uint32_t* aRate) {
-  *aRate = uint32_t(std::max(
-      1, mozilla::StaticPrefs::zoom_stealth_audio_sample_rate()));
+  *aRate = std::max<uint32_t>(
+      1, mozilla::StaticPrefs::media_cubeb_force_sample_rate());
   return CUBEB_OK;
 }
 

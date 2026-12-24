@@ -25,6 +25,11 @@ through a header of ours, needs chromium-config in its directory's moz.build:
 that is what puts ipc/ipdl/_ipdlheaders on the include path. The sessions
 directory lacked it and stopped on mozilla/dom/PrefsTypes.h 80 minutes in.
 
+And a build file of ours in media/ffvpx that compiles a source reaching
+MANGLE() (the CABAC inline assembly) defines PIC: without it libavutil/x86/asm.h
+addresses the tables absolutely and libmozavcodec.so does not link, which a
+compile of the objects alone does not show.
+
 Run: python build/stealth_check_build_files.py   (exit 1 on any problem)
      python build/stealth_check_build_files.py <file>...   (only those)
      python build/stealth_check_build_files.py --self-test
@@ -32,6 +37,7 @@ Run: python build/stealth_check_build_files.py   (exit 1 on any problem)
 
 import glob
 import os
+import posixpath
 import re
 import subprocess
 import sys
@@ -138,6 +144,46 @@ def ipc_config_problems():
             for s in missing_ipc_config([f for f in files if OUR_SOURCE.search(f)], read, generated, build_text)]
 
 
+def missing_pic(build_text, sources, read):
+    """The sources of one build file that reach a use of MANGLE() while it does
+    not define PIC. read(path) gives the text of a file of ffvpx (None when
+    there is none)."""
+    if re.search(r"""DEFINES\[["']PIC["']\]\s*=""", build_text):
+        return []
+    out = []
+    for s in sources:
+        seen, todo = {s}, [s]
+        while todo:
+            f = todo.pop()
+            text = read(f) or ""
+            if any("MANGLE(" in l and not re.match(r"\s*(#|//|/?\*)", l) for l in text.splitlines()):
+                out.append(s)
+                break
+            for inc in re.findall(r'#\s*include\s*"([^"]+)"', text):
+                for n in (posixpath.join(posixpath.dirname(f), inc), posixpath.join("media/ffvpx", inc)):
+                    if n not in seen and read(n) is not None:
+                        seen.add(n)
+                        todo.append(n)
+    return out
+
+
+def pic_problems():
+    def read(rel):
+        try:
+            return open(os.path.join(TREE, rel), encoding="utf-8", errors="replace").read()
+        except OSError:
+            return None
+
+    out = []
+    for build in git("ls-files", "media/ffvpx/*stealth.build").split():
+        text = read(build) or ""
+        d = posixpath.dirname(build)
+        sources = [posixpath.join(d, n) for n in re.findall(r"""["']([^"']+\.c)["']""", text)]
+        out += [f"{build}: {s} reaches MANGLE() and the file does not define PIC"
+                for s in missing_pic(text, sources, read)]
+    return out
+
+
 def our_build_files():
     out = []
     for dp, dirs, fs in os.walk(TREE):
@@ -220,6 +266,7 @@ def main(argv):
     if not argv:
         problems += orphan_problems()
         problems += ipc_config_problems()
+        problems += pic_problems()
     problems = sorted(set(problems))
     for line in problems:
         print(line)
@@ -243,6 +290,12 @@ def self_test():
     got = missing_ipc_config(["a/StealthA.cpp", "b/StealthB.cpp", "c/StealthC.cpp", "d/StealthD.cpp"],
                              texts.get, {"PrefsTypes.h"}, builds.get)
     assert got == ["a/StealthA.cpp"], got
+    asm = {"m/c.c": '#include "f.h"\n', "m/f.h": '#include "x86/cabac.h"\n',
+           "m/x86/cabac.h": '    "lea "MANGLE(tables)", %0"\n', "m/d.c": "#define MANGLE(a) a\n"}
+    got = missing_pic("SOURCES += ['c.c', 'd.c']\n", ["m/c.c", "m/d.c"], asm.get)
+    assert got == ["m/c.c"], got
+    got = missing_pic("DEFINES['PIC'] = True\n", ["m/c.c"], asm.get)
+    assert got == [], got
     print("self-test ok")
 
 

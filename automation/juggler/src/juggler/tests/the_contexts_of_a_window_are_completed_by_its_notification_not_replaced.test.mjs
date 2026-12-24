@@ -70,7 +70,7 @@ function setup({ href = 'about:blank', innerWindowId = 100 } = {}) {
   };
   const tree = Object.create(FrameTree.prototype);
   tree._isolatedWorlds = new Map();
-  tree._docShellSettings = { bypassCSP: true };
+  tree._docShellSettings = { interceptFileChooser: true };
   tree._webSocketEventService = { addListener() {}, removeListener() {}, hasListenerFor: () => false };
   tree.emit = (...args) => emitted.push(args);
   tree._announceIfLocal = () => false;
@@ -217,7 +217,7 @@ test('the docShell settings are written once per notification, and the notificat
   frame._onGlobalObjectCleared();
   declare(tree);
   tree._onDOMWindowCreated(window);
-  assert.deepEqual(plain(writes), ['bypassCSPEnabled']);
+  assert.deepEqual(plain(writes), ['fileInputInterceptionEnabled']);
 });
 
 test('the about:blank a tree finds before its location is set is still committed by the notification', () => {

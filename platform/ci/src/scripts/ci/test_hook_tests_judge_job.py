@@ -52,7 +52,7 @@ def cases() -> list:
         pub_if.startswith("!cancelled()") and all(("needs.%s.result == 'success'" % n) in pub_if for n in jobs["publish"]["needs"] if n != "plan")
         and "needs.plan.result == 'success'" in pub_if)
     add("hook-tests-judge: it runs whatever the gate and the gtests said (always()), never on a compile-only run or a failed build",
-        str(call.get("if", "")).startswith("always()") and "stop_after != 'objects'" in str(call.get("if", "")) and "needs.build.result == 'success'" in str(call.get("if", "")))
+        str(call.get("if", "")).startswith("always()") and "stop_after == ''" in str(call.get("if", "")) and "needs.build.result == 'success'" in str(call.get("if", "")))
     add("hook-tests-judge: the publish needs it, and the reuse gate is NOT among its needs (a skipped ancestor would skip the publish: actions/runner#2205)",
         "hook-tests-judge" in jobs["publish"]["needs"] and "gate-reuse" not in call["needs"] and "hook-tests-judge-reuse" not in jobs["publish"]["needs"])
     add("hook-tests-judge: a run that reused a green build is judged too, after the reuse gate, on the gtest reports of the run it found",
@@ -133,7 +133,8 @@ def cases() -> list:
     keep = next((s for s in tree if s.get("name") == "Keep the junit of Juggler's tests"), {})
     add("checks: Juggler's tests run one file at a time with a junit each at junit-node/<tree path>.xml, and a red file is a red step",
         "juggler/tests/*.test.mjs" in node.get("run", "") and "--test-reporter=junit" in node["run"] and 'junit-node/$f.xml' in node["run"]
-        and "|| rc=1" in node["run"] and node["run"].rstrip().endswith('exit "$rc"') and "if" not in node and "continue-on-error" not in node)
+        and "|| rc=1" in node["run"] and node["run"].rstrip().endswith('exit "$rc"') and node.get("if") == "${{ !cancelled() && steps.materialize.outcome == 'success' }}"
+        and "continue-on-error" not in node)
     import test_every_upload_is_tried_a_second_time as upload_rule
 
     add("checks: the junit is kept whatever the tests said (always) as junit-node, after the tests, the first attempt the last but one step of the job `tree` of checks.yml "

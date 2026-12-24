@@ -13,8 +13,8 @@
   "dom/media/gtest/TestStealthMediaDeclaration.cpp": "100644"
  },
  "sha256": {
-  "dom/media/StealthMediaDeclaration.cpp": "0e0b451fc075f5e8d5595cd011af13798a91aead2d47b2276b22035231f4e465",
-  "dom/media/StealthMediaDeclaration.h": "d627e454525bceba06162508839092604d048dbe009e78b371d46cb93f562da3",
+  "dom/media/StealthMediaDeclaration.cpp": "5b1f80f60bad0a24a4f60b7e493d5ac3fd036eb362060c06eaf5f6a379b0e321",
+  "dom/media/StealthMediaDeclaration.h": "19f45654827619e72a66cfaf9c372a543e0cc3d6f065506529b437dd82d0a8c3",
   "dom/media/gtest/TestStealthMediaDeclaration.cpp": "cbb93ac92c732a322179dd4f34a1fa64be0b458dbc0578fc3a1b2fa4e4853749"
  },
  "inventory": [

@@ -16,6 +16,7 @@
 
 #include "js/CharacterEncoding.h"
 #include "js/CompilationAndEvaluation.h"
+#include "js/ContextOptions.h"
 #include "js/Conversions.h"
 #include "js/Debug.h"
 #include "js/Exception.h"
@@ -23,6 +24,7 @@
 #include "js/PropertyAndElement.h"
 #include "js/Realm.h"
 #include "js/SourceText.h"
+#include "js/Stack.h"
 #include "js/Wrapper.h"
 #include "jsfriendapi.h"
 #include "mozilla/NullPrincipal.h"
@@ -178,6 +180,19 @@ struct StealthDebugger : public DevTools {
     return chars ? std::string(chars.get()) : std::string("probe failed");
   }
 
+  // Whether the debuggee realm is in debug mode (Realm::isDebuggee). When
+  // async stacks are asked of debuggees only, the public answer for a realm
+  // that did not enable them itself is that bit.
+  bool TargetIsDebuggee() {
+    JSAutoRealm ar(cx, mTarget.get());
+    JS::ContextOptions& options = JS::ContextOptionsRef(cx);
+    const JS::ContextOptions saved = options;
+    options.setAsyncStack(true).setAsyncStackCaptureDebuggeeOnly(true);
+    const bool isDebuggee = JS::IsAsyncStackCaptureEnabledForRealm(cx);
+    JS::ContextOptionsRef(cx) = saved;
+    return isDebuggee;
+  }
+
   static bool IsCycle(const std::string& aMessage) {
     return aMessage.find("already debugging the debugger") !=
            std::string::npos;
@@ -196,6 +211,17 @@ TEST_F(StealthDebugger, ARealmShowsNoDebuggerOnlyWhenTheDebuggerIsInStealthMode)
   ASSERT_TRUE(SetUpGlobals());
   ASSERT_TRUE(Attach(true)) << mLastError;
   EXPECT_EQ(CycleProbe(), "no cycle");
+}
+
+TEST_F(StealthDebugger, ARealmEntersDebugModeOnlyWithoutStealthMode) {
+  ASSERT_TRUE(_initialized);
+  AutoJSAPI jsapi;
+  ASSERT_TRUE(jsapi.Init(xpc::PrivilegedJunkScope()));
+  ASSERT_TRUE(SetUpGlobals());
+  ASSERT_TRUE(Attach(true)) << mLastError;
+  EXPECT_FALSE(TargetIsDebuggee());
+  ASSERT_TRUE(Attach(false)) << mLastError;
+  EXPECT_TRUE(TargetIsDebuggee());
 }
 
 TEST_F(StealthDebugger, WithoutStealthModeTheRealmShowsTheDebugger) {

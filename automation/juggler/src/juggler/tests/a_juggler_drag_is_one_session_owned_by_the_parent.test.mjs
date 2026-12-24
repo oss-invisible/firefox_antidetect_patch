@@ -329,7 +329,7 @@ test('Mozilla\'s premises of the route still hold in the tree', () => {
   assert.match(parent, /RecvInvokeDragSession/);
   assert.match(parent, /BeginTrackingRemoteDragGesture\(/);
   // The moves of the mouse door are DOM-synthesized, which is what makes the parent's session synthesized.
-  assert.match(handlerSource, /true \/\* isDOMEventSynthesized \*\/[\s\S]{0,40}false \/\* isWidgetEventSynthesized \*\//);
+  assert.match(strip(read(DOOR_FILE)), /options\.mIsDOMEventSynthesized = true;\s*options\.mIsWidgetEventSynthesized = false;/);
 });
 
 test('negative control: a tree without the early return before the native loop is found', () => {

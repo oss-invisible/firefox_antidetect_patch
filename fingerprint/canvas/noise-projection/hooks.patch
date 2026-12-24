@@ -1,3 +1,25 @@
+diff --git a/dom/canvas/CanvasRenderingContext2D.cpp b/dom/canvas/CanvasRenderingContext2D.cpp
+index 2f28cb5686188778c4f836a2a4ac942d7494b1d2..06f18045a01de8a34574399de875bc239989e01d 100644
+--- a/dom/canvas/CanvasRenderingContext2D.cpp
++++ b/dom/canvas/CanvasRenderingContext2D.cpp
+@@ -2671,7 +2671,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
+     nsICanvasRenderingContextInternal* srcCanvas = canvas->GetCurrentContext();
+     if (srcCanvas) {
+       // This might not be an Azure canvas!
+-      RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
++      RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
+       if (!srcSurf) {
+         aError.ThrowInvalidStateError(
+             "CanvasRenderingContext2D.createPattern() failed to snapshot source"
+@@ -2713,7 +2713,7 @@ already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(
+     nsICanvasRenderingContextInternal* srcCanvas =
+         offscreenCanvas->GetContext();
+     if (srcCanvas) {
+-      RefPtr<SourceSurface> srcSurf = srcCanvas->GetSurfaceSnapshot();
++      RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
+       if (!srcSurf) {
+         aError.ThrowInvalidStateError(
+             "Passed-in canvas failed to create snapshot");
 diff --git a/dom/canvas/ClientWebGLContext.cpp b/dom/canvas/ClientWebGLContext.cpp
 index 097d20229785c61c89dc5c7e4c22799c48fb7c12..dade7ffd84008eebcddab3a0a7efd06a8bb768de 100644
 --- a/dom/canvas/ClientWebGLContext.cpp
@@ -140,6 +162,18 @@ index f7db258e2e1ac8ad40966f0ed3931cc3f189635a..fb777ab3ce6191111fcd7db68ad23813
    already_AddRefed<mozilla::layers::Image> GetAsImage();
    UniquePtr<uint8_t[]> GetImageBuffer(
        CanvasUtils::ImageExtraction aExtractionBehavior, int32_t* aOutFormat,
+diff --git a/dom/canvas/gtest/moz.build b/dom/canvas/gtest/moz.build
+index e1fd0c7e9f8d4e9d0f7b8e6c430ce5b8a4679e5a..0910017369eda6f080775f29307797810b85ead6 100644
+--- a/dom/canvas/gtest/moz.build
++++ b/dom/canvas/gtest/moz.build
+@@ -12,6 +12,7 @@ UNIFIED_SOURCES += [
+     "TestSanitizeRenderer.cpp",
+     "TestWebGLTextureUploadInit.cpp",
+ ]
++UNIFIED_SOURCES += ["TestStealthCanvasPageSnapshot.cpp"]  # STEALTH-HOOK(fingerprint/canvas/noise-projection)
+ 
+ include("/ipc/chromium/chromium-config.mozbuild")
+ 
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
 index b5809a1fca1bed238396bfdac6dec054a7a72a4d..175c23cd389b6ac8205c399192b3988aa023de80 100644
 --- a/dom/canvas/moz.build
@@ -161,6 +195,18 @@ index b5809a1fca1bed238396bfdac6dec054a7a72a4d..175c23cd389b6ac8205c399192b3988a
  
  # WebGL Sources
  UNIFIED_SOURCES += [
+diff --git a/dom/canvas/nsICanvasRenderingContextInternal.h b/dom/canvas/nsICanvasRenderingContextInternal.h
+index 6e066b1c21593c03a95ed0997f6298d55d674708..91a9484f0098854787e74f0552d301b25f40f9a7 100644
+--- a/dom/canvas/nsICanvasRenderingContextInternal.h
++++ b/dom/canvas/nsICanvasRenderingContextInternal.h
+@@ -132,6 +132,7 @@ class nsICanvasRenderingContextInternal : public nsISupports,
+   // if one is returned.
+   virtual already_AddRefed<mozilla::gfx::SourceSurface> GetSurfaceSnapshot(
+       gfxAlphaType* out_alphaType = nullptr) = 0;
++  already_AddRefed<mozilla::gfx::SourceSurface> StealthGetSurfaceSnapshot();  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
+ 
+   // Like GetSurfaceSnapshot, but will attempt to optimize the snapshot for the
+   // provided DrawTarget, which may be nullptr. By default, this will defer to
 diff --git a/dom/html/HTMLCanvasElement.cpp b/dom/html/HTMLCanvasElement.cpp
 index e40c9fef90e5a0b4a6df73a5d7a2ed74304ecdaa..3863517363d150e611aed0bbc0c51e29e50c2598 100644
 --- a/dom/html/HTMLCanvasElement.cpp
@@ -181,7 +227,7 @@ index e40c9fef90e5a0b4a6df73a5d7a2ed74304ecdaa..3863517363d150e611aed0bbc0c51e29
    return nullptr;
  }
 diff --git a/dom/html/HTMLCanvasElement.h b/dom/html/HTMLCanvasElement.h
-index 0cbe628a4797ed0d5cf2f67162f83da06127cccf..e6e137b105f29232617b54d8878f9c085a028a48 100644
+index 4280abcde7c0449e3c6ce5ddd5b4e6664dc0c628..4b9f8e751cb5dd590cb8ab0d7b7348dc3906a42f 100644
 --- a/dom/html/HTMLCanvasElement.h
 +++ b/dom/html/HTMLCanvasElement.h
 @@ -225,6 +225,7 @@ class HTMLCanvasElement final : public nsGenericHTMLElement,
@@ -189,9 +235,9 @@ index 0cbe628a4797ed0d5cf2f67162f83da06127cccf..e6e137b105f29232617b54d8878f9c08
        gfx::DrawTarget* aTarget = nullptr);
  
 +  already_AddRefed<gfx::SourceSurface> GetSurfaceSnapshotAsDrawn(gfxAlphaType* aOutAlphaType = nullptr, gfx::DrawTarget* aTarget = nullptr);  // STEALTH-HOOK(fingerprint/canvas/noise-projection)
-   already_AddRefed<gfx::SourceSurface> StealthGetSurfaceSnapshot(uint32_t aSurfaceFlags, gfxAlphaType* aOutAlphaType = nullptr, gfx::DrawTarget* aTarget = nullptr);  // STEALTH-HOOK(fingerprint/canvas/as-drawn)
- 
    using SurfaceSnapshotPromise =
+       MozPromise<RefPtr<gfx::SourceSurface>, nsresult, true>;
+ 
 diff --git a/dom/html/moz.build b/dom/html/moz.build
 index 0a91baabcbd50ca9c178e4d9fb20560833f9bbb0..92d1bc0454b051d6db2d77e806b7f1fd30c172c9 100644
 --- a/dom/html/moz.build

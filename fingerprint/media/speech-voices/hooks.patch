@@ -1,5 +1,5 @@
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 569289b06eb94d5a65af740c742f42496f4c0b35..57df55980ab5b446b07f4ac2114262ca96bf5f54 100644
+index b73e9333896bf1983655626a4a9130876a0d409c..12301ae5d491d9f6afa4a325df9539e7d49647ee 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
 @@ -18,6 +18,7 @@ UNIFIED_SOURCES += ["TestStealthContainerTimezone.cpp"]  # STEALTH-HOOK(fingerpr

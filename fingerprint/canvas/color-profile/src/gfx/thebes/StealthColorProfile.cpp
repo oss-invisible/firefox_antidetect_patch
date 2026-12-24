@@ -5,9 +5,8 @@
 
 // The output colour profile the stealth engine declares (see StealthColorProfile.h). It
 // replaces what the host answers (Windows GetICMProfileW, Linux's _ICC_PROFILE and EDID
-// atoms) at the point where the platform would read it, in
-// gfxWindowsPlatform::GetPlatformCMSOutputProfileData_Impl and
-// gfxPlatformGtk::GetPlatformCMSOutputProfileData.
+// atoms) at the getter both platforms call before they read it,
+// gfxPlatform::GetPrefCMSOutputProfileData.
 
 #include "StealthColorProfile.h"
 

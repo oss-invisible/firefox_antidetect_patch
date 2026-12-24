@@ -11,7 +11,7 @@
   "widget/tests/gtest/TestStealthHtmlClipboard.cpp": "100644"
  },
  "sha256": {
-  "widget/gtk/StealthHtmlClipboard.cpp": "050ed242e106a3a77bb6bcad535a8fad48d8be14e087626ec31be0535ece8421",
+  "widget/gtk/StealthHtmlClipboard.cpp": "973219145f064f19130054bf029437a8dda62dbe26a2119263e3e9a44127def1",
   "widget/gtk/StealthHtmlClipboard.h": "af92f2b65fe738b7203e7983d8006f1da6d78651d67dc6f6f40c1f23d6351ee1",
   "widget/tests/gtest/TestStealthHtmlClipboard.cpp": "7ff90a2439a8b4aaf5ce6c53e0dd0bb47d7da6b4210bc23bef60ca01fcd7f742"
  },

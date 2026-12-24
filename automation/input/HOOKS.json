@@ -12,10 +12,10 @@
   "function": "Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthSetJugglerId(mouseOrPointerEvent, aMouseEventData.mJugglerEventId);  // STEALTH-HOOK(automation/input)",
-  "test": "wrapper:tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py::test_each_pointer_call_answers_after_the_page_handled_its_event",
-  "anchor": "mouseOrPointerEvent.mButton = aMouseEventData.mButton;",
-  "why": "the id of the synthesized event belongs on the event Mozilla has just begun to fill (mouseOrPointerEvent); it does not exist at the top of SynthesizeMouseEvent, so no guard or wrap there can reach it"
+  "line": "  StealthSetJugglerId(mouseOrPointerEvent);  // STEALTH-HOOK(automation/input)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "dom/base/nsContentUtils.cpp",
@@ -92,8 +92,8 @@
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
-  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in float aPressure, in unsigned short aInputSourceArg, in boolean aIsDOMEventSynthesized, in boolean aIsWidgetEventSynthesized, in long aButtons, in unsigned long aIdentifier, in double aLatency);  // STEALTH-HOOK(automation/input)",
-  "test": "node:juggler/tests/the_point_of_an_input_event_is_made_by_the_door_from_the_parents_matrix.test.mjs#a mouse event is given the page's point times the zoom and the browser element, at every step of the browser element's move"
+  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aLatency);  // STEALTH-HOOK(automation/input)",
+  "test": ""
  },
  {
   "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
@@ -288,14 +288,5 @@
   "line": "           StealthReadJugglerEventId(aReader, aResult, ReadParam(aReader, &aResult->mInputSource));  // STEALTH-HOOK(automation/input)",
   "removed": "           ReadParam(aReader, &aResult->mInputSource);",
   "test": "gtest:StealthMouseEventIPC.TheIdSurvivesTheMessage"
- },
- {
-  "file": "xpcom/reflect/xptinfo/xptinfo.h",
-  "function": "static_assert(sizeof(nsXPTMethodInfo) == 8, \"wrong size\");",
-  "kind": "rewrite",
-  "form": "declared-value",
-  "line": "#  define PARAM_BUFFER_COUNT 15  // STEALTH-HOOK(automation/input)",
-  "removed": "#  define PARAM_BUFFER_COUNT 14",
-  "test": "wrapper:tests/test_a_pointer_event_is_handled_before_the_call_returns_e2e.py::test_each_pointer_call_answers_after_the_page_handled_its_event"
  }
 ]

@@ -120,15 +120,7 @@
  },
  {
   "file": "dom/base/test/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)",
-  "test": "gtest:StealthContainerTimezone.AnIdMatchesWholeOrNotAtAll"
- },
- {
-  "file": "dom/base/test/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [",
+  "function": "UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"]  # STEALTH-HOOK(fingerpri",
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthTimezone.cpp\"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)",
@@ -136,7 +128,7 @@
  },
  {
   "file": "dom/base/test/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [",
+  "function": "UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"]  # STEALTH-HOOK(fingerpri",
   "kind": "add",
   "form": "registration",
   "line": "LOCAL_INCLUDES += [\"/dom/workers\"]  # STEALTH-HOOK(fingerprint/locale-time/timezone)",
@@ -152,20 +144,22 @@
  },
  {
   "file": "dom/xslt/xslt/txEXSLTFunctions.cpp",
-  "function": "",
+  "function": "nsresult txEXSLTFunctionCall::evaluate(txIEvalContext* aContext,",
   "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthExsltTime.h\"  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
-  "test": "node:juggler/tests/exslt_time_finds_the_source_document_as_the_file_does.test.mjs#ours finds the source document the way getSourceDocument does, and explodes in its zone"
+  "form": "anchor",
+  "line": "      StealthTimeDocumentScope stealthTimeDocument(sourceDoc);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "dom/xslt/xslt/txEXSLTFunctions.cpp",
   "function": "nsresult txEXSLTFunctionCall::evaluate(txIEvalContext* aContext,",
   "kind": "rewrite",
   "form": "wrap-call",
-  "line": "      StealthExplodeTime(aContext, time, timezone, &prtime);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
+  "line": "      StealthExplodeTime(time, timezone, &prtime);  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
   "removed": "      PR_ExplodeTime(time, timezone, &prtime);",
-  "test": "node:juggler/tests/exslt_time_finds_the_source_document_as_the_file_does.test.mjs#ours finds the source document the way getSourceDocument does, and explodes in its zone"
+  "test": ""
  },
  {
   "file": "js/xpconnect/src/Sandbox.cpp",

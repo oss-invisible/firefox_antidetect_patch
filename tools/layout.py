@@ -119,6 +119,7 @@ FEATURES = {
     "canvas-as-drawn-readers": "fingerprint/canvas/as-drawn",
     "canvas-snapshot-readback": "fingerprint/canvas/as-drawn",
     "canvas-2d-text-metrics": "fingerprint/canvas/text-metrics",
+    "gfx-status": "fingerprint/webgl/graphics-status",
     "webgl-parameters": "fingerprint/webgl/parameters",
     "webgl-shader-output-language": "fingerprint/webgl/shader-language",
     "webgl-multisample": "fingerprint/webgl/multisample",

@@ -16,7 +16,7 @@
   "third_party/python/vsdownload/stealth_download_watchdog.py": "100644"
  },
  "sha256": {
-  "build/stealth_check_build_files.py": "f5c36242984bd8afd03f7848e29120072962f8247b2119465ac6a8f5d7fc9bfa",
+  "build/stealth_check_build_files.py": "522201b234eadbce8c9ac63155686986b205a0cc02c66bf390584ce1b0abb1dd",
   "build/stealth_check_sources.py": "d9fe36fdb286d5dd24a9549013fe33c03d9422011e5928a5b2d45bd3c43589b1",
   "build/stealth_check_version_reads.py": "8346d415f92d45f7e37a0b444e74f18c845a87f9314f2b46080c46882e71e873",
   "build/stealth_version_reads.json": "f02e199bb8eb4d8f6133946e821f94db7c4c741aaa5d54061370d9f2c9e0a5b4",

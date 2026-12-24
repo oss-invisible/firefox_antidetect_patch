@@ -188,24 +188,8 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthScreenToReal.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthScreenToReal.APointInDevicePixelsLosesTheDelta"
- },
- {
-  "file": "dom/ipc/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthChromeOffset.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthChromeOffset.TheSnapIsTheRoundingOfGetChildProcessOffset"
- },
- {
-  "file": "dom/ipc/gtest/moz.build",
-  "function": "LOCAL_INCLUDES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "LOCAL_INCLUDES += [\"/dom/ipc\", \"/layout/generic\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthChromeOffset.TheSnapIsTheRoundingOfGetChildProcessOffset"
+  "line": "include(\"StealthWindowGeometryIpcGtests.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
  },
  {
   "file": "dom/ipc/moz.build",
@@ -329,16 +313,8 @@
   "function": "SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "SOURCES += [\"StealthFullscreenGtk.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen"
- },
- {
-  "file": "widget/gtk/moz.build",
-  "function": "SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "SOURCES += [\"StealthFrameGtk.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame"
+  "line": "include(\"StealthWindowGeometryGtk.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -363,36 +339,36 @@
   "function": "void nsWindow::Show(bool aState) {",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthDeferredSizeMode(false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window",
-  "anchor": "`mIsShown = aState;` in nsWindow::Show (the statement after the early return `if (aState == mIsShown)`, before the MOZ_LOGGING block)",
-  "why": "the hook applies the maximize the window recorded before it was shown, and it must run after Mozilla has stored the new shown state (it reads mIsShown); one line earlier it would see the old state, and at the head of Show the early return would skip it. It does not move"
+  "line": "  StealthGtkWindow::StealthDeferredSizeMode(this, false);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
   "function": "void nsWindow::Move(const DesktopPoint& aTopLeft) {",
   "kind": "add",
   "form": "notice",
-  "line": "  StealthDeferredSizeMode(true);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
+  "line": "  StealthGtkWindow::StealthDeferredSizeMode(this, true);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
   "function": "void nsWindow::SetSizeMode(nsSizeMode aMode) {",
   "kind": "rewrite",
   "form": "wrap-call",
-  "line": "      StealthMaximize(GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "line": "      StealthGtkWindow::StealthMaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "      gtk_window_maximize(GTK_WINDOW(mShell));",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
   "function": "void nsWindow::SetSizeMode(nsSizeMode aMode) {",
   "kind": "rewrite",
   "form": "wrap-call",
-  "line": "        StealthUnmaximize(GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "line": "        StealthGtkWindow::StealthUnmaximize(this, GTK_WINDOW(mShell));  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "        gtk_window_unmaximize(GTK_WINDOW(mShell));",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -422,87 +398,42 @@
   "file": "widget/gtk/nsWindow.cpp",
   "function": "nsresult nsWindow::MakeFullScreen(bool aFullScreen) {",
   "kind": "add",
-  "form": "anchor",
-  "line": "    if (StealthMakeFullScreenWithoutWM(aFullScreen)) return NS_OK;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_fullscreen_without_wm_e2e.py::test_fullscreen_without_a_window_manager_is_the_declared_screen",
-  "anchor": "if (GdkIsX11Display() && !IsFullscreenSupported(mShell)) {  (Mozilla's own condition: the hook is the first statement inside this block, Mozilla's `return NS_ERROR_NOT_AVAILABLE;` stays below it)",
-  "why": "the hook needs Mozilla's computation of `no window manager` (IsFullscreenSupported: gdk_x11_screen_supports_net_wm_hint); a guard at the head of MakeFullScreen would copy that test (G16), and a wrap of MakeFullScreen would read the refusal from the return code, which the kiosk unfullscreen path also returns. In 160 the enclosing block is `if (!IsFullscreenSupported()) {` (a member): the hook text is the same in 159 and 160 and never names IsFullscreenSupported"
+  "form": "guard",
+  "line": "  if (StealthGtkWindow::StealthMakeFullScreenWithoutWM(this, aFullScreen)) return NS_OK;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthGtkWindow.h\"  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.h",
   "function": "class nsWindow : public nsIWidget {",
   "kind": "rewrite",
-  "form": "excepted",
-  "line": "  bool PersistClientBounds() const override { return nsWindow::StealthPersistClientBounds(); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "form": "unknown",
+  "line": "  bool PersistClientBounds() const override { return StealthGtkWindow::StealthPersistClientBounds(this); }  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "removed": "  bool PersistClientBounds() const override { return true; }",
-  "test": "wrapper:tests/test_popup_geometry_is_the_declared_frame_e2e.py::test_a_popup_is_its_inner_size_plus_the_declared_frame",
-  "exception": "PersistClientBounds() is Mozilla's one-line override that answers true for GTK; with a declared frame the window persists its outer bounds (AppWindow then adds the frame once), so the value true is replaced by the answer of our member: a replaced return value inside a one-line inline method, which no wrap form can express because Mozilla's `true` is no longer evaluated. pm: signed the hook line 2026-12-01 (r5) and confirmed explicitly (the `pm` field holds the token approvato that G63 reads)",
-  "reason_kind": "expression",
-  "pm": "approvato"
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.h",
   "function": "class nsWindow : public nsIWidget {",
   "kind": "add",
   "form": "member",
-  "line": "  bool StealthMakeFullScreenWithoutWM(bool aFullScreen);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen"
+  "line": "  friend struct StealthGtkWindow;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
  },
  {
   "file": "widget/gtk/nsWindow.h",
   "function": "class nsWindow : public nsIWidget {",
   "kind": "add",
   "form": "member",
-  "line": "  void StealthMaximize(GtkWindow* aWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
- },
- {
-  "file": "widget/gtk/nsWindow.h",
-  "function": "class nsWindow : public nsIWidget {",
-  "kind": "add",
-  "form": "member",
-  "line": "  void StealthUnmaximize(GtkWindow* aWindow);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
- },
- {
-  "file": "widget/gtk/nsWindow.h",
-  "function": "class nsWindow : public nsIWidget {",
-  "kind": "add",
-  "form": "member",
-  "line": "  bool StealthMaximizeWithoutWM(bool aMaximize);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
- },
- {
-  "file": "widget/gtk/nsWindow.h",
-  "function": "class nsWindow : public nsIWidget {",
-  "kind": "add",
-  "form": "member",
-  "line": "  void StealthDeferredSizeMode(bool aMove);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
- },
- {
-  "file": "widget/gtk/nsWindow.h",
-  "function": "class nsWindow : public nsIWidget {",
-  "kind": "add",
-  "form": "member",
-  "line": "  bool StealthPersistClientBounds() const; bool StealthNoWindowManager();  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_display_the_core_does_not_own_without_a_window_manager_gives_the_declared_frame"
- },
- {
-  "file": "widget/gtk/nsWindow.h",
-  "function": "class nsWindow : public nsIWidget {",
-  "kind": "add",
-  "form": "member",
-  "line": "  mozilla::Maybe<mozilla::DesktopRect> mStealthRestoreRect;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_a_popup_reads_the_retail_sizes_of_a_maximized_main_window_e2e.py::test_a_popup_with_no_size_reads_the_retail_sizes_of_the_main_window"
- },
- {
-  "file": "widget/gtk/nsWindow.h",
-  "function": "class nsWindow : public nsIWidget {",
-  "kind": "add",
-  "form": "member",
-  "line": "  bool mStealthMaximizeOnShow = false; mozilla::Maybe<bool> mStealthNoWindowManager;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:tests/test_the_declared_frame_of_a_window_follows_the_core_owned_display_linux_e2e.py::test_a_display_the_core_does_not_own_without_a_window_manager_gives_the_declared_frame"
+  "line": "  StealthGtkWindowState mStealth;  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
  },
  {
   "file": "widget/headless/HeadlessWidget.cpp",
@@ -527,24 +458,8 @@
   "function": "SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthFullscreen.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthFullscreen.TheRectOrTakesTheDeclaredScreenAndElseMozillas"
- },
- {
-  "file": "widget/moz.build",
-  "function": "SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "EXPORTS.mozilla.widget += [\"StealthDeclaredFrame.h\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
- },
- {
-  "file": "widget/moz.build",
-  "function": "SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "SOURCES += [\"StealthDeclaredFrame.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthClientToWindowMargin.APopupHasTheBorderAndTheCaption"
+  "line": "include(\"StealthWindowGeometry.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
  },
  {
   "file": "widget/nsBaseDragService.cpp",
@@ -601,51 +516,19 @@
  },
  {
   "file": "widget/tests/gtest/moz.build",
-  "function": "UNIFIED_SOURCES = [",
+  "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"gtk\":",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthFullscreen.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthFullscreen.TheDeclaredScreenInDevicePixels",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A moz.build registration goes directly after the closing `]` of the UNIFIED_SOURCES list it registers in, and that list is the churning one: Mozilla edits that list and the lines around it in releases 152 and 158. The other places (after an unrelated list, or at the end of the file) are not the list the line registers in."
-  }
- },
- {
-  "file": "widget/tests/gtest/moz.build",
-  "function": "UNIFIED_SOURCES = [",
-  "kind": "add",
-  "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"TestStealthClientToWindowMargin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A moz.build registration goes directly after the closing `]` of the UNIFIED_SOURCES list it extends; that list is the only place the gtest file can be added, whatever its churn."
-  }
- },
- {
-  "file": "widget/tests/gtest/moz.build",
-  "function": "if CONFIG[\"OS_ARCH\"] == \"WINNT\":",
-  "kind": "add",
-  "form": "registration",
-  "line": "    UNIFIED_SOURCES += [\"TestStealthDeclaredFrameWin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+  "line": "include(\"StealthWindowGeometryGtests.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
  },
  {
   "file": "widget/windows/moz.build",
   "function": "SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "SOURCES += [\"StealthFullscreenWin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "wrapper:scripts/ci_host_gate.py::invariant:fullscreen_is_the_screen"
- },
- {
-  "file": "widget/windows/moz.build",
-  "function": "SOURCES += [",
-  "kind": "add",
-  "form": "registration",
-  "line": "SOURCES += [\"StealthDeclaredFrameWin.cpp\"]  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
-  "test": "gtest:StealthDeclaredFrameWin.APopupStyleWindowHasTheDeclaredClientAndMargin"
+  "line": "include(\"StealthWindowGeometryWin.mozbuild\")  # STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": ""
  },
  {
   "file": "widget/windows/nsWindow.cpp",

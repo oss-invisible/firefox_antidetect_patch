@@ -41,7 +41,7 @@
  },
  {
   "file": "media/ffvpx/libavcodec/moz.build",
-  "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":",
+  "function": "if CONFIG['OS_TARGET'] != 'WINNT':",
   "kind": "add",
   "form": "registration",
   "line": "include(\"stealth.build\")  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
@@ -57,7 +57,7 @@
  },
  {
   "file": "media/ffvpx/libavcodec/x86/moz.build",
-  "function": "if CONFIG['TARGET_CPU'] == 'x86_64':",
+  "function": "if CONFIG['TARGET_CPU'] == 'x86':",
   "kind": "add",
   "form": "registration",
   "line": "include(\"stealth.build\")  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",
@@ -74,7 +74,7 @@
  },
  {
   "file": "media/ffvpx/libavutil/moz.build",
-  "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":",
+  "function": "OS_LIBS += CONFIG[\"LIBATOMIC_LIBS\"]",
   "kind": "add",
   "form": "registration",
   "line": "include(\"stealth.build\")  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",

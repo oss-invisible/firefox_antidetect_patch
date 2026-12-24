@@ -15,7 +15,10 @@
 
 namespace mozilla::widget {
 
-// The body of nsDataObj::BuildPlatformHTML, around the fragment.
+// STEALTH-MIRROR(buildplatformhtml) nsDataObj::BuildPlatformHTML,
+// widget/windows/nsDataObj.cpp: the body around the fragment, and the header
+// StealthBuildNativeHTML writes. The function is a member of a class that only
+// the Windows build compiles, so it cannot be called here.
 static constexpr char16_t kStartFragment[] = u"<!--StartFragment-->";
 static constexpr char16_t kEndFragment[] = u"<!--EndFragment-->";
 

@@ -5,11 +5,13 @@
  ],
  "added": {
   "netwerk/protocol/http/StealthAcceptLanguage.h": "100644",
+  "netwerk/protocol/http/StealthLoadLanguage.h": "100644",
   "netwerk/test/gtest/TestStealthAcceptLanguageOfALoadWithNoContext.cpp": "100644"
  },
  "sha256": {
-  "netwerk/protocol/http/StealthAcceptLanguage.h": "3b96ef9a4af4362a7a8c347f81bf5054578070f4a3d6addb559fdcc52cdf2d87",
-  "netwerk/test/gtest/TestStealthAcceptLanguageOfALoadWithNoContext.cpp": "f8d0a7fcc5d46388bb3b1b4ea2298c9988c934ddfd9358caad181e2fe0ba7490"
+  "netwerk/protocol/http/StealthAcceptLanguage.h": "f953e6fe212818150f16a335060906f9c6332aaa1a9f503009a6e43d9f70f8e7",
+  "netwerk/protocol/http/StealthLoadLanguage.h": "616320c4a3ba62f82da671944df12bb306932c930de3eaa19b3e2d3e54cafde4",
+  "netwerk/test/gtest/TestStealthAcceptLanguageOfALoadWithNoContext.cpp": "fc1fe72b03289528b72f0d1ad3626d11a773d35da719ae5ac0ffa0ad18e2c0ee"
  },
  "inventory": [
   {

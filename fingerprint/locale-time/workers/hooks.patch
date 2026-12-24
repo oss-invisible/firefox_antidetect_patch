@@ -1,16 +1,15 @@
-diff --git a/dom/base/test/browser.toml b/dom/base/test/browser.toml
-index 9ffd6897ad21f3a0ab87c2bddd09a9614d3325d9..65be9a24ccdb543d0cc32238a2661f14d3b7bfde 100644
---- a/dom/base/test/browser.toml
-+++ b/dom/base/test/browser.toml
-@@ -319,6 +319,8 @@ skip-if = [
-   "true", # Bug 1271028
+diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
+index 8c9e4d5ea658bf564fe3412c3a410a0308591ae8..b73e9333896bf1983655626a4a9130876a0d409c 100644
+--- a/dom/base/test/gtest/moz.build
++++ b/dom/base/test/gtest/moz.build
+@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
+     "TestXPathGenerator.cpp",
  ]
- 
-+["browser_stealth_language_workers.js"]  # STEALTH-HOOK(fingerprint/locale-time/workers)
-+
- ["browser_timeout_throttling_with_audio_playback.js"]
- 
- ["browser_timezone_override.js"]
+ UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
++UNIFIED_SOURCES += ["TestStealthContainerTimezone.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/workers)
+ UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerprint/locale-time/session-declaration)
+ UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
+ UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
 diff --git a/dom/serviceworkers/ServiceWorkerPrivate.cpp b/dom/serviceworkers/ServiceWorkerPrivate.cpp
 index cc6ab40b50f278f95aebf38d5b35ac2cc7d40aa3..5d74fdd0f4adb50af34553a8e7547aa262012145 100644
 --- a/dom/serviceworkers/ServiceWorkerPrivate.cpp
@@ -86,7 +85,7 @@ index f4c9fc969b977f32b16eaadc4fcef71c32c02d7a..3dd20cf14b30db36da931de1f3f274cf
    void BroadcastAllWorkers(const Func& aFunc);
  };
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
-index dc8cf215235fa3866072ffcf62404bb31c304956..52ff45aefcc74c62be55141f08d9a7ffcfe094aa 100644
+index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686a5916028 100644
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
 @@ -122,6 +122,7 @@
@@ -118,7 +117,7 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..52ff45aefcc74c62be55141f08d9a7ff
            JS::SetRealmLocaleOverride(realm, nullptr);
          } else {
 -          JS::SetRealmLocaleOverride(realm, aLanguageOverride.get());
-+          JS::SetRealmLocaleOverride(realm, StealthWorkerRealmLocale(aLanguageOverride.get()));  // STEALTH-HOOK(fingerprint/locale-time/workers)
++          JS::SetRealmLocaleOverride(realm, intl::StealthPrimaryLanguageTag(aLanguageOverride).get());  // STEALTH-HOOK(fingerprint/locale-time/workers)
          }
        }
      }

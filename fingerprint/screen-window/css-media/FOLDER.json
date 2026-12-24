@@ -1,7 +1,0 @@
-{
- "relation": "product",
- "on": [
-  "pref:zoom.stealth.pointer.all",
-  "pref:zoom.stealth.pointer.primary"
- ]
-}

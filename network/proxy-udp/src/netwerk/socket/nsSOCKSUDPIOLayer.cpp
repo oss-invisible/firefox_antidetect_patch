@@ -1240,7 +1240,7 @@ PRStatus PR_CALLBACK SocksUdpClose(PRFileDesc* fd) {
   // Lets the proxy go, takes our layer off the stack, frees it, and closes
   // what is below. The layer used to free itself and return, so the UDP socket
   // under it was never closed: one operating-system socket left behind per
-  // socket that had the layer (netwerk/test/gtest/TestStealthSocksCredentials.cpp).
+  // socket that had the layer (netwerk/test/gtest/TestStealthSocksUdp.cpp).
   auto* data = reinterpret_cast<SocksUdpLayerData*>(fd->secret);
   if (data) {
     data->mShared->Detach();

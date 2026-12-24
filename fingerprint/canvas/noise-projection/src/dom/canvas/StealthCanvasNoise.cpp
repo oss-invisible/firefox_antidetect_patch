@@ -46,7 +46,7 @@ gfx::StealthCanvasNoise StealthNoise(nsIPrincipal* aCanvasPrincipal) {
 // A snapshot of a WebGL or WebGPU canvas as a page reads it (a 2D canvas is
 // never projected): the canvas noise applied to its
 // stored pixels, a new data surface; the snapshot itself is left untouched,
-// because it is also what the screen and -moz-element show. aSnapshot back
+// because it is also what the screen shows. aSnapshot back
 // unchanged when the seed is 0. aPremultiplied: the snapshot's alpha type is
 // not NonPremult.
 already_AddRefed<gfx::SourceSurface> StealthProjectSnapshot(

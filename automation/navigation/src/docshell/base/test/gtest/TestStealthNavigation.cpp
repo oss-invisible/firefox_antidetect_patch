@@ -5,7 +5,7 @@
 // The navigation line of the engine, as Juggler needs it:
 //  - TestStealthLinkClickAfter: a planned navigation (a link click, a form
 //    submission) is announced once as it is made and once as it ends, by
-//    Run, by Cancel or by the death of the event (the state object).
+//    Run or by the death of the event (the state object).
 //  - TestStealthLoadInfo: a LoadInfo carries the identifier of its load, and
 //    every copy of it (Clone, CloneWithNewSecFlags, CloneForNewRequest: a
 //    redirect, a separate request) carries it too.
@@ -98,8 +98,7 @@ TEST(TestStealthLinkClickAfter, TheBeforeLeavesAsThePlanIsMade)
   after->Stop();
 }
 
-// Done sends the "after" once, whichever of Run and Cancel gets there first,
-// and the death of the event adds none.
+// Done sends the "after" once, and the death of the event adds none.
 TEST(TestStealthLinkClickAfter, DoneSendsTheAfterOnce)
 {
   RefPtr<TopicCounter> after = new TopicCounter("juggler-link-click-sync");
@@ -114,38 +113,8 @@ TEST(TestStealthLinkClickAfter, DoneSendsTheAfterOnce)
   after->Stop();
 }
 
-// While Run is inside OnLinkClickSync it says "after" itself once the
-// navigation has started, so a Cancel then (a form that stops its own
-// docshell's network) stays silent; the one "after" comes from Run.
-TEST(TestStealthLinkClickAfter, CancelledIsSilentWhileRunning)
-{
-  RefPtr<TopicCounter> after = new TopicCounter("juggler-link-click-sync");
-  after->Start();
-  StealthPlannedNavigation state(nullptr);
-  state.StealthSetRunning(true);
-  state.StealthCancelled();
-  EXPECT_EQ(after->Count(), 0);
-  state.StealthSetRunning(false);
-  state.Done();
-  EXPECT_EQ(after->Count(), 1);
-  after->Stop();
-}
-
-// A plan cancelled before it ever ran (another submission replaces it) still
-// gets its "after", once, so a client waiting on the pair is not left waiting.
-TEST(TestStealthLinkClickAfter, CancelledSendsWhenNotRunning)
-{
-  RefPtr<TopicCounter> after = new TopicCounter("juggler-link-click-sync");
-  after->Start();
-  StealthPlannedNavigation state(nullptr);
-  state.StealthCancelled();
-  EXPECT_EQ(after->Count(), 1);
-  state.Done();
-  EXPECT_EQ(after->Count(), 1);
-  after->Stop();
-}
-
-// An event dropped without Run or Cancel closes its pair as it dies.
+// An event that never says Done (dropped, or replaced by another submission)
+// closes its pair as it dies.
 TEST(TestStealthLinkClickAfter, ADroppedPlanSendsTheAfterAsItDies)
 {
   RefPtr<TopicCounter> after = new TopicCounter("juggler-link-click-sync");
@@ -219,7 +188,7 @@ TEST(TestStealthLoadInfo, ACopyOfALoadInfoWithoutOneReportsZero)
 
 // A docshell as nsDocShell::Create makes it. The docshell is not initialised
 // and is left to the cycle collector at shutdown.
-TEST(TestStealthDocShellDefaults, AFreshDocShellHasBothAttributesOff)
+TEST(TestStealthDocShellDefaults, AFreshDocShellDoesNotInterceptFileInput)
 {
   RefPtr<BrowsingContext> browsingContext =
       BrowsingContext::CreateIndependent(BrowsingContext::Type::Content, true);
@@ -230,17 +199,9 @@ TEST(TestStealthDocShellDefaults, AFreshDocShellHasBothAttributesOff)
   bool enabled = true;
   ASSERT_EQ(docShell->GetFileInputInterceptionEnabled(&enabled), NS_OK);
   EXPECT_FALSE(enabled);
-  enabled = true;
-  ASSERT_EQ(docShell->GetBypassCSPEnabled(&enabled), NS_OK);
-  EXPECT_FALSE(enabled);
 
-  // What is set is read back, each on its own.
+  // What is set is read back.
   ASSERT_EQ(docShell->SetFileInputInterceptionEnabled(true), NS_OK);
   ASSERT_EQ(docShell->GetFileInputInterceptionEnabled(&enabled), NS_OK);
-  EXPECT_TRUE(enabled);
-  ASSERT_EQ(docShell->GetBypassCSPEnabled(&enabled), NS_OK);
-  EXPECT_FALSE(enabled);
-  ASSERT_EQ(docShell->SetBypassCSPEnabled(true), NS_OK);
-  ASSERT_EQ(docShell->GetBypassCSPEnabled(&enabled), NS_OK);
   EXPECT_TRUE(enabled);
 }

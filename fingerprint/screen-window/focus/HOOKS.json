@@ -12,21 +12,20 @@
   "function": "void nsWindow::Show(bool aState) {",
   "kind": "add",
   "form": "anchor",
-  "line": "  StealthFocusAtShow(this, aState, mAlwaysOnTop, mPiPType, mIsAlert, StealthNoWindowManager());  // STEALTH-HOOK(fingerprint/screen-window/focus)",
-  "test": "wrapper:tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py::test_a_new_page_of_the_context_takes_the_focus_and_the_close_gives_it_back",
-  "anchor": "RefreshWindowClass();",
-  "why": "After NativeShow has mapped the window: a guard at the head of Show would run before the window exists, and a wrap of Show would also run for the early returns."
+  "line": "  StealthFocusAtShow(this, aState, mAlwaysOnTop, mPiPType, mIsAlert, StealthGtkWindow::StealthNoWindowManager(this));  // STEALTH-HOOK(fingerprint/screen-window/focus)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
   "function": "void nsWindow::SetFocus(Raise aRaise, mozilla::dom::CallerType aCallerType) {",
   "kind": "add",
   "form": "anchor",
-  "line": "    if (StealthActivatesAtRaise(toplevelWindow, toplevelWindow->mIsShown)) toplevelWindow->RollupAllMenus(), toplevelWindow->DispatchActivateEvent();  // STEALTH-HOOK(fingerprint/screen-window/focus)",
-  "test": "wrapper:tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py::test_every_change_of_window_is_one_blur_and_one_focus_and_the_key_finds_the_focus",
-  "anchor": "gtk_window_present_with_time(GTK_WINDOW(toplevelWindow->mShell), timestamp);",
-  "why": "The activation follows every request to the platform of the Raise::Yes branch (present, the Wayland token), which sit inside their own conditions. A guard at the top would activate before the request, and a wrap of SetFocus would also run for Raise::No and after the early returns.",
-  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51450021810"
+  "line": "    StealthFocusAccess::ActivateAtRaise(toplevelWindow);  // STEALTH-HOOK(fingerprint/screen-window/focus)",
+  "test": "",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
@@ -36,6 +35,14 @@
   "line": "    if (StealthRollupAtFocusOut(this, shouldRollupMenus)) {  // STEALTH-HOOK(fingerprint/screen-window/focus)",
   "removed": "    if (shouldRollupMenus) {",
   "test": "wrapper:tests/test_a_change_of_window_gives_the_focus_before_the_key_e2e.py::test_a_dropdown_opened_right_after_a_change_of_window_stays_open"
+ },
+ {
+  "file": "widget/gtk/nsWindow.h",
+  "function": "class nsWindow : public nsIWidget {",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend struct StealthFocusAccess;  // STEALTH-HOOK(fingerprint/screen-window/focus)",
+  "test": ""
  },
  {
   "file": "xpfe/appshell/AppWindow.cpp",

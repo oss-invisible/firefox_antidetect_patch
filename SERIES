@@ -26,7 +26,6 @@ network/proxy
 network/proxy-udp
 network/route
 network/socks
-automation/bypass-csp
 automation/docshell-attrs
 automation/downloads
 automation/element-atoms
@@ -42,10 +41,7 @@ automation/pipe
 automation/shadow-root
 automation/window-size
 fingerprint/audio/context-values
-fingerprint/audio/noise
-fingerprint/audio/sample-rate
 fingerprint/audio/silent-output
-fingerprint/canvas/as-drawn
 fingerprint/canvas/color-profile
 fingerprint/canvas/noise-projection
 fingerprint/canvas/text-metrics
@@ -61,7 +57,6 @@ fingerprint/hardware/storage-quota
 fingerprint/input/edit-commands
 fingerprint/input/event-birth
 fingerprint/input/host-pointer
-fingerprint/input/latency
 fingerprint/js-surface/branding
 fingerprint/js-surface/clipboard-html
 fingerprint/js-surface/debugger
@@ -81,13 +76,13 @@ fingerprint/media/decode-declaration
 fingerprint/media/enumeration
 fingerprint/media/presentation-times
 fingerprint/media/speech-voices
-fingerprint/screen-window/css-media
 fingerprint/screen-window/focus
 fingerprint/screen-window/geometry
 fingerprint/screen-window/occlusion
 fingerprint/screen-window/orientation
 fingerprint/screen-window/popup-position
 fingerprint/screen-window/screen
+fingerprint/webgl/graphics-status
 fingerprint/webgl/multisample
 fingerprint/webgl/own-gl
 fingerprint/webgl/parameters

@@ -5,8 +5,9 @@
 // the door whenever a button was down, which a page read in mozPressure. The vertical jitter of the humanized path added a Gaussian of mean 1 px, so every path
 // leaned downwards.
 //
-// What this test does, from the tree and without a browser: it runs the real `_dispatchMouseEvent` on a handler whose door records what it is given, on the direct
-// move, the press, the release and the humanized move; and the real `_stealthfoxHumanize.trajectory` on a level curve, with a fixed sequence of random numbers, where what a point is off
+// What this test does, from the tree and without a browser: the mouse door takes no pressure and gives each event 0 (read in its source); it runs the real
+// `_dispatchMouseEvent` on a handler whose door records what it is given, on the direct move, the press, the release and the humanized move, and each call has
+// exactly the arguments of the door's idl; what a page reads is in the wrapper's tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py, against retail; and the real `_stealthfoxHumanize.trajectory` on a level curve, with a fixed sequence of random numbers, where what a point is off
 // the line is the jitter.
 //
 // Run: node --test juggler/tests/*.test.mjs
@@ -86,10 +87,23 @@ function handler(humanize) {
 
 const ticket = {mustWait: () => false, release() {}, tagged: false, latency: () => 0};
 const event = (type, buttons) => ({type, x: 50, y: 40, button: 0, clickCount: type === 'mousemove' ? 0 : 1, modifiers: 0, buttons});
-// A mouse door call is (type, <browser>, x, y, button, clickCount, modifiers, pressure, ...).
-const PRESSURE = 7;
+const idl = fs.readFileSync(path.join(JUGGLER, '../dom/interfaces/base/nsIDOMWindowUtils.idl'), 'utf8');
+const door = fs.readFileSync(path.join(JUGGLER, '../dom/base/StealthJugglerInput.h'), 'utf8');
+const doorArguments = idl.split('\n').find(line => /\bjugglerSendMouseEvent\(/.test(line)).match(/\bin \w[^,)]*/g);
 
-test('a press, a release and a move with a button down or up give the door no pressure', async () => {
+// What the door does with the pressure of an event: it takes none from its caller and gives each event 0.
+const pressureProblem = (args, code) =>
+  args.some(a => /pressure/i.test(a)) ? 'the door takes a pressure'
+  : !/mouseEventData\.mPressure\.Construct\(0\);/.test(code) ? 'the door does not give the event pressure 0' : '';
+
+test('the mouse door takes no pressure and gives every event pressure 0', () => {
+  assert.equal(pressureProblem(doorArguments, door), '');
+  assert.notEqual(pressureProblem([...doorArguments, 'in float aPressure'], door), '');
+  assert.notEqual(pressureProblem(doorArguments, door.replace('mPressure.Construct(0)', 'mPressure.Construct(0.5)')), '');
+  assert.notEqual(pressureProblem(doorArguments, door.replace('  mouseEventData.mPressure.Construct(0);\n', '')), '');
+});
+
+test('a press, a release and a move with a button down or up give the door only what it takes', async () => {
   const off = {enabled: () => false};
   const on = {enabled: () => true, trajectory: () => [[0, 0], [10, 10], [20, 20], [50, 40]], maxTimeS: () => 1, stepMs: () => 0, _gauss: () => 0};
   for (const humanize of [off, on]) {
@@ -97,7 +111,7 @@ test('a press, a release and a move with a button down or up give the door no pr
       const {h, calls} = handler(humanize);
       await h._dispatchMouseEvent(event(type, buttons), null, ticket);
       assert.ok(calls.length > 0, type + ': the door was given an event');
-      assert.deepEqual([...new Set(calls.map(args => args[PRESSURE]))], [0], type + ' with buttons ' + buttons + ', humanized ' + humanize.enabled());
+      assert.deepEqual([...new Set(calls.map(args => args.length))], [doorArguments.length], type + ' with buttons ' + buttons + ', humanized ' + humanize.enabled());
     }
   }
 });

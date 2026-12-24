@@ -6,7 +6,6 @@
   "dom/base/nsContentUtils.cpp",
   "dom/base/nsDOMWindowUtils.cpp",
   "dom/base/test/gtest/moz.build",
-  "dom/interfaces/base/nsIDOMWindowUtils.idl",
   "dom/interfaces/base/nsITextInputProcessor.idl"
  ],
  "added": {
@@ -16,8 +15,8 @@
  },
  "sha256": {
   "dom/base/StealthInputEventBirth.cpp": "6141b2695eec76a7df1fd1ed7f3d51dfe3027533035b42c92b563e494040e016",
-  "dom/base/StealthInputEventBirth.h": "9b64cd7d44e9cef23862ccef722acbb1c3ca59e5bd7cc9063cfb4408c1935015",
-  "dom/base/test/gtest/TestStealthInputEventBirth.cpp": "210fcf151955ea06587be192f56f80e3c4f4118ea8802723a91a3142b4d2155c"
+  "dom/base/StealthInputEventBirth.h": "5cde877921e293faa118bdf694936e8d935feb3d7c9dc1a51589e88b7c530449",
+  "dom/base/test/gtest/TestStealthInputEventBirth.cpp": "4fc3d171a4337b2428fd58e642bcf66d4dc74ca74b9705add9d14306dc64bdb9"
  },
  "inventory": [
   {
@@ -89,9 +88,9 @@
    "category": "juggler",
    "feature": "input-event-birth",
    "prefs": [],
-   "added": 4,
-   "removed": 1,
-   "hunks": 3,
+   "added": 2,
+   "removed": 0,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "include of StealthInputEventBirth.h; nsDOMWindowUtils::SendWheelEvent (signature; before the GetPresContext call)",
@@ -113,19 +112,6 @@
     "changed": [],
     "why": "Added with the 2026-10-29 hook move."
    }
-  },
-  {
-   "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
-   "category": "juggler",
-   "feature": "input-event-birth",
-   "prefs": [],
-   "added": 2,
-   "removed": 1,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "nsIDOMWindowUtils: sendWheelEvent (last parameter)",
-   "notes": "sendWheelEvent takes a new optional last parameter, in double aLatency, the value the C++ SendWheelEvent passes to StealthSetInputEventBirth. Declaration only: the callback parameter line gets a comma and the new line follows."
   },
   {
    "file": "dom/interfaces/base/nsITextInputProcessor.idl",

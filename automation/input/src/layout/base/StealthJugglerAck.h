@@ -31,8 +31,8 @@ namespace mozilla {
 
 /**
  * Stealthfox [B217]: the renderer acks a juggler mouse event AFTER handling
- * it, once. Declared on the stack in PresShell::HandleEvent right after
- * RecordModifiers, so every return path of HandleEvent acks.
+ * it, once. Declared on the stack as the first statement of
+ * PresShell::HandleEvent, so every return path of HandleEvent acks.
  *
  * The id is what `jugglerSendMouseEvent` handed back in the parent; it rode the
  * event here (and through coalescing, which keeps the last id folded in).

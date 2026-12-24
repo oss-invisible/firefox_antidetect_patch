@@ -16,11 +16,7 @@
 // reads it. Every caller today is a page drawing with the canvas or reading it
 // (ImageBitmap, WebGL texture upload, VideoFrame, WebGPU
 // copyExternalImageToTexture, drawImage on a 2D context), the OffscreenCanvas
-// twin of HTMLCanvasElement::GetSurfaceSnapshot. This is a fact about the
-// callers of today, not something the code enforces: no caller asks for the
-// as-drawn variant here (nsLayoutUtils::SurfaceFromOffscreenCanvas has no
-// equivalent of the kStealthSfeAsDrawn check that the HTMLCanvasElement path
-// has), so the day one does, the fix belongs in nsLayoutUtils.
+// twin of HTMLCanvasElement::GetSurfaceSnapshot.
 //
 // The snapshot is the context's, unchanged, for every context type the noise
 // does not apply to (see StealthProjectsContextType in StealthCanvasUtils.h);
@@ -39,9 +35,8 @@
 //                               createImageBitmap.
 // GetSurfaceSnapshotAsDrawn()   the placeholder's pixels as drawn: for the
 //                               browser's own readers, which show the canvas
-//                               and never hand its bytes to a page (the screen
-//                               through GetAsImage, -moz-element, the drag
-//                               image, the taskbar preview).
+//                               and never hand its bytes to a page: the screen,
+//                               through GetAsImage.
 //
 // What a page reads of the placeholder is the worker's front buffer, through
 // the canvas noise only for a WebGL/WebGPU context, the same rule the worker's

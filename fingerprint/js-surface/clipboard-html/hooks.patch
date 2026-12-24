@@ -1,11 +1,11 @@
 diff --git a/widget/gtk/moz.build b/widget/gtk/moz.build
-index f9d5cbab9ce319df7bc05edcdc1772fcd276b6c1..283ebad7eb220f8e128438e8be9eaf41413df685 100644
+index e4be8ea072892ced0d3d6191f2ce122929e3b335..2d273c34a7a0480bf47e732b4ec3a28776841d92 100644
 --- a/widget/gtk/moz.build
 +++ b/widget/gtk/moz.build
-@@ -118,6 +118,8 @@ SOURCES += [
+@@ -117,6 +117,8 @@ SOURCES += [
+     "nsNativeThemeGTK.cpp",  # conflicts with X11 headers
      "nsWindow.cpp",  # conflicts with X11 headers
  ]
- SOURCES += ["StealthHostGLProbe.cpp"]  # STEALTH-HOOK(platform/declaration-gate)
 +SOURCES += ["StealthHtmlClipboard.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
 +EXPORTS.mozilla.widget += ["StealthHtmlClipboard.h"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
  

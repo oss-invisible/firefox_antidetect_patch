@@ -17,7 +17,7 @@
 //
 // No case makes a page: the contexts are ids of the tests' own.
 
-#include "StealthAcceptLanguage.h"
+#include "StealthLoadLanguage.h"
 #include "gtest/gtest.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/BasePrincipal.h"
@@ -25,6 +25,7 @@
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/net/rust_helper.h"
 #include "nsCOMPtr.h"
 #include "nsContentUtils.h"
 #include "nsIChannel.h"
@@ -125,13 +126,21 @@ nsCString AcceptLanguageOf(nsIPrincipal* aPrincipal) {
   return value;
 }
 
+// A list as Mozilla prepares intl.accept_languages before sending it.
+nsAutoCString Prepared(const char* aList) {
+  const nsAutoCString list(aList);
+  nsAutoCString prepared;
+  (void)rust_prepare_accept_languages(&list, &prepared);
+  return prepared;
+}
+
 // The header of a request of a context with no entry: the session's, taken from a
 // channel and not written by hand. Asserted to be what the session's list
 // prepares to, so that the control means what it says.
 nsCString SessionHeader() {
   RefPtr<BasePrincipal> principal = WebPrincipalOf(kControlContext);
   nsCString header = AcceptLanguageOf(principal.get());
-  nsAutoCString prepared = StealthPrepareAcceptLanguages(kSessionList);
+  nsAutoCString prepared = Prepared(kSessionList);
   EXPECT_FALSE(prepared.IsEmpty());
   EXPECT_TRUE(header.Equals(prepared))
       << "the session's header is `" << header.get() << "`, not `"
@@ -154,7 +163,7 @@ TEST(StealthAcceptLanguageOfALoadWithNoContext,
 
   RefPtr<BasePrincipal> principal = WebPrincipalOf(kMappedContext);
   const nsCString header = AcceptLanguageOf(principal.get());
-  nsAutoCString german = StealthPrepareAcceptLanguages(kGermanList);
+  nsAutoCString german = Prepared(kGermanList);
   EXPECT_TRUE(header.Equals(german))
       << "the request carries `" << header.get() << "`, its context says `"
       << german.get() << "`";
@@ -175,7 +184,7 @@ TEST(StealthAcceptLanguageOfALoadWithNoContext,
   RefPtr<NullPrincipal> principal = NullPrincipal::Create(attrs);
 
   const nsCString header = AcceptLanguageOf(principal.get());
-  nsAutoCString german = StealthPrepareAcceptLanguages(kGermanList);
+  nsAutoCString german = Prepared(kGermanList);
   EXPECT_TRUE(header.Equals(german))
       << "the request carries `" << header.get() << "`, its context says `"
       << german.get() << "`";

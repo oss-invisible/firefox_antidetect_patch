@@ -161,7 +161,7 @@ def cases() -> list:
     add("checks: a junit with no test that ran is a red step: `py_junit.py ran` on tree-tests.xml, right after the pytest step, before the upload, "
         "not continue-on-error (the upload is if: always(), so the junit is kept)",
         len(ran_step) == 1 and checks.index(ran_step[0]) == checks.index(tree_tests[0]) + 1 and checks.index(ran_step[0]) < checks.index(keep[0])
-        and "continue-on-error" not in ran_step[0] and not ran_step[0].get("if"))
+        and "continue-on-error" not in ran_step[0] and ran_step[0].get("if") == "${{ !cancelled() && steps.materialize.outcome == 'success' }}")
     tools_in = (ROOT / "scripts" / "ci" / "locks" / "tools.in").read_text(encoding="utf-8")
     tools_lock = (ROOT / "scripts" / "ci" / "locks" / "tools.txt").read_text(encoding="utf-8")
     add("checks: fonttools is pinned to one exact version, written once, in the tools lock's input (scripts/ci/locks/tools.in, which the lock holds with its hashes); "
@@ -193,9 +193,11 @@ def cases() -> list:
         and len({id(v[0]) for v in bare.values()}) == 1 and checks.index(next(iter(bare.values()))[0]) < checks.index(keep[0]))
     run_lines = [l.strip() for l in plan_step[0]["run"].splitlines() if l.strip()] if len(plan_step) == 1 else []
     add("checks: test_ci.py writes the junit of every case it runs (--junit junit-py/checks/plan-tests.xml, the folder the part uploads, beside tree-tests.xml), is the first command of the "
-        "step (no other script's failure keeps the junit from being written), and the step keeps every script's exit code: bash -e, no `|| true`, no `set +e`, no `if: always()` or continue-on-error on it",
-        len(run_lines) == 6 and run_lines[-1] == "python3 scripts/ci/test_juggler_union.py" and run_lines[0] == 'python3 scripts/ci/test_ci.py --titles "$RUNNER_TEMP/titles.json" --junit junit-py/checks/plan-tests.xml'
-        and plan_step[0].get("shell") == "bash" and "continue-on-error" not in plan_step[0] and "if" not in plan_step[0]
+        "step (no other script's failure keeps the junit from being written), every script runs and the step is red if one was (`|| rc=1`, `exit \"$rc\"`), no `|| true`, no `set +e`, no continue-on-error, "
+        "the `if` that only asks for the tree",
+        len(run_lines) == 8 and run_lines[0] == "rc=0" and run_lines[-1] == 'exit "$rc"' and all(l.endswith(" || rc=1") for l in run_lines[1:-1])
+        and run_lines[-2] == "python3 scripts/ci/test_juggler_union.py || rc=1" and run_lines[1] == 'python3 scripts/ci/test_ci.py --titles "$RUNNER_TEMP/titles.json" --junit junit-py/checks/plan-tests.xml || rc=1'
+        and plan_step[0].get("shell") == "bash" and "continue-on-error" not in plan_step[0] and plan_step[0].get("if") == "${{ !cancelled() && steps.materialize.outcome == 'success' }}"
         and not any(w in plan_step[0]["run"] for w in ("|| true", "set +e", "; true")))
     add("checks: the pytest line names the plan's four tests that hooks name (scripts/ci/ is left out of py_junit's list), in the same session as the tree's tests",
         len(tree_tests) == 1 and all(n in tree_tests[0]["run"] for n in ("scripts/ci/test_stealth_build_tools.py", "scripts/ci/test_stealth_download_watchdog.py",

@@ -73,14 +73,6 @@ FcConfig* StealthFcEmptyConfigForGtk() {
   return config;
 }
 
-char16_t StealthPasswordCharacterCore(bool aBundleOnly,
-                                      char16_t aOtherCharacter) {
-  return aBundleOnly ? kStealthWindowsPasswordCharacter : aOtherCharacter;
-}
-
-bool StealthAnswersPasswordCharacter() { return true; }
-
 char16_t StealthPasswordCharacter(char16_t aHeldCharacter) {
-  return StealthPasswordCharacterCore(StealthAnswersPasswordCharacter(),
-                                      aHeldCharacter);
+  return kStealthWindowsPasswordCharacter;
 }

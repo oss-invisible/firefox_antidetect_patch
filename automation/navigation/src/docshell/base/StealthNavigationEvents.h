@@ -7,6 +7,7 @@
 
 #include <inttypes.h>
 
+#include "MainThreadUtils.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/Services.h"
 #include "mozilla/dom/CanonicalBrowsingContext.h"
@@ -20,13 +21,25 @@
 
 namespace mozilla::dom {
 
+// Sends one observer notification of the navigation line. Nothing a page can
+// see. Main thread only.
+inline void StealthNotifyObservers(nsISupports* aSubject, const char* aTopic,
+                                   const char16_t* aData) {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (nsCOMPtr<nsIObserverService> observerService =
+          mozilla::services::GetObserverService()) {
+    observerService->NotifyObservers(aSubject, aTopic, aData);
+  }
+}
+
 // Tells the automation layer (observer topic
 // "juggler-navigation-started-browser") that a top-level load is about to
 // start. The subject is the browsing context, the data is the load identifier
 // of aLoadState as a decimal string. Call it right before the Mozilla
-// CanonicalBrowsingContext::LoadURI(aLoadState, true) in the two entry points
-// that start a load from a URI (LoadURI with LoadURIOptions and
-// FixupAndLoadURIString). Main thread only.
+// CanonicalBrowsingContext::LoadURI(aLoadState, true) in LoadURI with
+// LoadURIOptions, the entry point Juggler's Page.navigate uses
+// (browsingContext.loadURI); Juggler listens only while that call runs. Main
+// thread only.
 //
 // Header-only on purpose, so that docshell/base/moz.build needs no extra line:
 // it is included from CanonicalBrowsingContext.cpp, and from
@@ -35,15 +48,11 @@ inline void StealthNotifyNavigationStarted(CanonicalBrowsingContext* aContext,
                                            nsDocShellLoadState* aLoadState) {
   MOZ_ASSERT(aContext);
   MOZ_ASSERT(aLoadState);
-  nsCOMPtr<nsIObserverService> observerService =
-      mozilla::services::GetObserverService();
-  if (observerService) {
-    observerService->NotifyObservers(
-        ToSupports(aContext), "juggler-navigation-started-browser",
-        NS_ConvertASCIItoUTF16(
-            nsPrintfCString("%" PRIu64, aLoadState->GetLoadIdentifier()))
-            .get());
-  }
+  StealthNotifyObservers(
+      ToSupports(aContext), "juggler-navigation-started-browser",
+      NS_ConvertASCIItoUTF16(
+          nsPrintfCString("%" PRIu64, aLoadState->GetLoadIdentifier()))
+          .get());
 }
 
 // Tells the automation layer (observer topic "juggler-navigation-moved") that
@@ -70,16 +79,12 @@ inline void StealthNotifyNavigationMoved(CanonicalBrowsingContext* aContext,
   if (!aIsDocumentLoad || aIsNewTab) {
     return;
   }
-  nsCOMPtr<nsIObserverService> observerService =
-      mozilla::services::GetObserverService();
-  if (observerService) {
-    uint64_t childId = aContentParent ? uint64_t(aContentParent->ChildID()) : 0;
-    observerService->NotifyObservers(
-        ToSupports(aContext), "juggler-navigation-moved",
-        NS_ConvertASCIItoUTF16(
-            nsPrintfCString("%" PRIu64 " %" PRIu64, aLoadIdentifier, childId))
-            .get());
-  }
+  uint64_t childId = aContentParent ? uint64_t(aContentParent->ChildID()) : 0;
+  StealthNotifyObservers(
+      ToSupports(aContext), "juggler-navigation-moved",
+      NS_ConvertASCIItoUTF16(
+          nsPrintfCString("%" PRIu64 " %" PRIu64, aLoadIdentifier, childId))
+          .get());
 }
 
 // Tells the automation layer (observer topic "juggler-navigation-https-first-
@@ -92,16 +97,12 @@ inline void StealthNotifyHttpsFirstFallback(CanonicalBrowsingContext* aContext,
                                             uint64_t aLoadIdentifier,
                                             uint64_t aFallbackLoadIdentifier) {
   MOZ_ASSERT(aContext);
-  nsCOMPtr<nsIObserverService> observerService =
-      mozilla::services::GetObserverService();
-  if (observerService) {
-    observerService->NotifyObservers(
-        ToSupports(aContext), "juggler-navigation-https-first-fallback",
-        NS_ConvertASCIItoUTF16(
-            nsPrintfCString("%" PRIu64 " %" PRIu64, aLoadIdentifier,
-                            aFallbackLoadIdentifier))
-            .get());
-  }
+  StealthNotifyObservers(
+      ToSupports(aContext), "juggler-navigation-https-first-fallback",
+      NS_ConvertASCIItoUTF16(
+          nsPrintfCString("%" PRIu64 " %" PRIu64, aLoadIdentifier,
+                          aFallbackLoadIdentifier))
+          .get());
 }
 
 }  // namespace mozilla::dom

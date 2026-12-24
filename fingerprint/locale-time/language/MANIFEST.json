@@ -2,7 +2,7 @@
  "modified": [
   "docshell/base/BrowsingContext.cpp",
   "dom/base/nsGlobalWindowInner.cpp",
-  "intl/locale/LocaleService.cpp",
+  "intl/locale/OSPreferences.cpp",
   "intl/locale/nsLanguageAtomService.cpp",
   "intl/locale/tests/gtest/moz.build"
  ],
@@ -42,34 +42,26 @@
    "notes": "Hook calling our own code: the pref observer of the window leaves the languagechange event to the field of the browsing context when the context announces it (StealthPrefLanguageEventIsTheFields), so the event is said once per change. The include sits after the block of Mozilla's includes, on the blank line the file already has."
   },
   {
-   "file": "intl/locale/LocaleService.cpp",
+   "file": "intl/locale/OSPreferences.cpp",
    "category": "spoof",
    "feature": "session-language-declared",
    "prefs": [],
-   "added": 4,
+   "added": 1,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 1,
    "inline_logic_lines": 0,
-   "hookable": "movable",
-   "anchor": "LocaleService::GetRegionalPrefsLocales; new static helper MachineRegionalPrefsLocales",
-   "notes": "Regional locales (which feed web-exposed locales and date/time formatting) now take the declared session language first, then the OS. The ~10-line helper body (new static MachineRegionalPrefsLocales plus the two call-site edits) can move into StealthSessionPrefs.cpp, leaving two call sites here. Input-only change per the comment; upstream's en-US rule is kept. The language comes from intl::SessionLanguageTag (intl/locale/StealthSessionPrefs.cpp), which reads juggler.locale.override via StaticPrefs::juggler_locale_override (StealthSessionPrefs.cpp:16, CONFIRMED indirect read; the pref is not named in the added lines).",
-   "verifier": {
-    "changed": [
-     "prefs",
-     "inline_logic_lines",
-     "notes"
-    ],
-    "why": "prefs lists only reads in added lines (pref is read indirectly); recount of logic lines."
-   }
+   "hookable": "already-hook",
+   "anchor": "",
+   "notes": ""
   },
   {
    "file": "intl/locale/nsLanguageAtomService.cpp",
    "category": "spoof",
    "feature": "session-language-declared",
    "prefs": [],
-   "added": 4,
+   "added": 3,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "nsLanguageAtomService::GetLocaleLanguage (inside the write lock, before the regional-prefs lookup)",

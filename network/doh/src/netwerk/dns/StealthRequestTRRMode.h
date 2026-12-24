@@ -30,7 +30,7 @@ namespace mozilla::net {
 /**
  * Why the mode is TRR_ONLY: a browser context that has a proxy lives as a
  * retail Firefox in TRR mode 3 would, with every lookup answered by DoH only,
- * and its lookups are TRR_ONLY by the resolver hook (StealthApplySessionFlags,
+ * and its lookups are TRR_ONLY by the resolver hook (StealthFlagsFollowSession,
  * StealthSessionResolver.h). The global mode (network.trr.mode) stays 0, so the
  * code of Mozilla that asks the mode would otherwise see a mode 0 browser
  * making TRR_ONLY lookups, a state no retail Firefox is in. The two functions

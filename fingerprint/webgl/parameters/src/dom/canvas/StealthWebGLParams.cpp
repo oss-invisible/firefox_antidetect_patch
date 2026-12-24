@@ -43,30 +43,20 @@ namespace {
 // true if `aPname` was found and fills out the split body into `aValueOut`.
 bool LookupStealthParamEntry(const nsACString& aPref, GLenum aPname,
                              nsACString& aValueOut) {
-  if (aPref.IsEmpty()) return false;
-  const char* data = aPref.BeginReading();
-  int32_t len = int32_t(aPref.Length());
-  int32_t start = 0;
-  for (int32_t i = 0; i <= len; i++) {
-    if (i == len || data[i] == ',') {
-      if (i > start) {
-        nsDependentCSubstring entry(data + start, i - start);
-        int32_t bar = entry.FindChar('|');
-        if (bar > 0) {
-          nsDependentCSubstring namePart(entry, 0, bar);
-          nsAutoCString nameStr(namePart);
-          int32_t enumVal = 0;
-          if (sscanf(nameStr.get(), "%d", &enumVal) == 1 &&
-              GLenum(enumVal) == aPname) {
-            aValueOut = Substring(entry, bar + 1, entry.Length() - bar - 1);
-            return true;
-          }
-        }
-      }
-      start = i + 1;
-    }
+  return gfx::StealthFindParamEntry(
+      aPref, nsPrintfCString("%u", unsigned(aPname)), aValueOut);
+}
+
+// The two halves of an "a:b" value.
+bool SplitPair(const nsACString& aBody, nsAutoCString& aFirst,
+               nsAutoCString& aSecond) {
+  const int32_t colon = aBody.FindChar(':');
+  if (colon <= 0) {
+    return false;
   }
-  return false;
+  aFirst = Substring(aBody, 0, colon);
+  aSecond = Substring(aBody, colon + 1);
+  return true;
 }
 
 // The whitelist for WebGL 1 or WebGL 2: the trimmed names of the
@@ -131,11 +121,8 @@ bool StealthWebGLParameterOverride(ClientWebGLContext& aCtx, JSContext* aCx,
   }
   if (LookupStealthParamEntry(floatPref, aPname, body)) {
     nsAutoCString bodyCopy(body);
-    int32_t colon = bodyCopy.FindChar(':');
-    if (colon > 0) {
-      nsAutoCString a(Substring(bodyCopy, 0, colon));
-      nsAutoCString b(
-          Substring(bodyCopy, colon + 1, bodyCopy.Length() - colon - 1));
+    nsAutoCString a, b;
+    if (SplitPair(body, a, b)) {
       double fa = 0, fb = 0;
       if (sscanf(a.get(), "%lf", &fa) == 1 &&
           sscanf(b.get(), "%lf", &fb) == 1) {
@@ -153,12 +140,8 @@ bool StealthWebGLParameterOverride(ClientWebGLContext& aCtx, JSContext* aCx,
     }
   }
   if (LookupStealthParamEntry(int2Pref, aPname, body)) {
-    nsAutoCString bodyCopy(body);
-    int32_t colon = bodyCopy.FindChar(':');
-    if (colon > 0) {
-      nsAutoCString a(Substring(bodyCopy, 0, colon));
-      nsAutoCString b(
-          Substring(bodyCopy, colon + 1, bodyCopy.Length() - colon - 1));
+    nsAutoCString a, b;
+    if (SplitPair(body, a, b)) {
       int32_t ia = 0, ib = 0;
       if (sscanf(a.get(), "%d", &ia) == 1 && sscanf(b.get(), "%d", &ib) == 1) {
         const auto arr = std::array<int32_t, 2>{ia, ib};
@@ -255,38 +238,20 @@ Maybe<webgl::ShaderPrecisionFormat> StealthWebGLShaderPrecision(
   if (pref.IsEmpty()) {
     return Nothing();
   }
-  // Find entry "SHADERTYPE*PRECISIONTYPE|rmin:rmax:p"
-  const char* data = pref.BeginReading();
-  int32_t plen = int32_t(pref.Length());
-  int32_t start = 0;
-  for (int32_t i = 0; i <= plen; i++) {
-    if (i == plen || data[i] == ',') {
-      if (i > start) {
-        nsDependentCSubstring entry(data + start, i - start);
-        int32_t bar = entry.FindChar('|');
-        if (bar > 0) {
-          nsAutoCString key(Substring(entry, 0, bar));
-          nsAutoCString val(
-              Substring(entry, bar + 1, entry.Length() - bar - 1));
-          int32_t star = key.FindChar('*');
-          if (star > 0) {
-            unsigned int st = 0, pt = 0;
-            if (sscanf(key.get(), "%u*%u", &st, &pt) == 2 &&
-                st == aShaderType && pt == aPrecisionType) {
-              int rmin = 0, rmax = 0, prec = 0;
-              if (sscanf(val.get(), "%d:%d:%d", &rmin, &rmax, &prec) == 3) {
-                webgl::ShaderPrecisionFormat fake;
-                fake.rangeMin = static_cast<uint8_t>(rmin & 0xFF);
-                fake.rangeMax = static_cast<uint8_t>(rmax & 0xFF);
-                fake.precision = static_cast<uint8_t>(prec & 0xFF);
-                return Some(fake);
-              }
-            }
-          }
-        }
-      }
-      start = i + 1;
-    }
+  // The entry "SHADERTYPE*PRECISIONTYPE|rmin:rmax:p".
+  nsAutoCString val;
+  int rmin = 0, rmax = 0, prec = 0;
+  if (gfx::StealthFindParamEntry(
+          pref,
+          nsPrintfCString("%u*%u", unsigned(aShaderType),
+                          unsigned(aPrecisionType)),
+          val) &&
+      sscanf(val.get(), "%d:%d:%d", &rmin, &rmax, &prec) == 3) {
+    webgl::ShaderPrecisionFormat fake;
+    fake.rangeMin = static_cast<uint8_t>(rmin & 0xFF);
+    fake.rangeMax = static_cast<uint8_t>(rmax & 0xFF);
+    fake.precision = static_cast<uint8_t>(prec & 0xFF);
+    return Some(fake);
   }
   return Nothing();
 }
@@ -325,6 +290,20 @@ bool StealthDeclaredExtension(const bool aIsWebGL2, const WebGLExtensionID aExt,
 
 void StealthDeclareLimits(const WebGLContext& aWebGL, webgl::Limits* aLimits) {
   StealthDeclareExtensions(aWebGL.IsWebGL2(), aLimits->supportedExtensions);
+  const auto narrow = [&](const StealthLimit aLimit, uint32_t& aValue) {
+    aValue = StealthEnforcedLimit(aWebGL.mStealthDeclared, aLimit, aValue);
+  };
+  narrow(StealthLimit::MaxTex2dSize, aLimits->maxTex2dSize);
+  narrow(StealthLimit::MaxTexCubeSize, aLimits->maxTexCubeSize);
+  narrow(StealthLimit::MaxTex3dSize, aLimits->maxTex3dSize);
+  narrow(StealthLimit::MaxTexArrayLayers, aLimits->maxTexArrayLayers);
+  narrow(StealthLimit::MaxCombinedTextureImageUnits, aLimits->maxTexUnits);
+  narrow(StealthLimit::MaxVertexAttribs, aLimits->maxVertexAttribs);
+  narrow(StealthLimit::MaxDrawBuffers, aLimits->maxColorDrawBuffers);
+  narrow(StealthLimit::MaxUniformBufferBindings,
+         aLimits->maxUniformBufferBindings);
+  narrow(StealthLimit::UniformBufferOffsetAlignment,
+         aLimits->uniformBufferOffsetAlignment);
 }
 
 bool StealthWebGLExtensionServed(const WebGLContext* const aCtx,
@@ -408,51 +387,30 @@ constexpr std::array<GLenum, size_t(StealthLimit::Count)> kStealthLimitPnames{
     LOCAL_GL_MAX_TRANSFORM_FEEDBACK_SEPARATE_COMPONENTS,
 };
 
-bool IsSamplerUniformType(const GLenum aType) {
-  switch (aType) {
-    case LOCAL_GL_SAMPLER_2D:
-    case LOCAL_GL_SAMPLER_CUBE:
-    case LOCAL_GL_SAMPLER_3D:
-    case LOCAL_GL_SAMPLER_2D_ARRAY:
-    case LOCAL_GL_SAMPLER_2D_SHADOW:
-    case LOCAL_GL_SAMPLER_CUBE_SHADOW:
-    case LOCAL_GL_SAMPLER_2D_ARRAY_SHADOW:
-    case LOCAL_GL_INT_SAMPLER_2D:
-    case LOCAL_GL_INT_SAMPLER_CUBE:
-    case LOCAL_GL_INT_SAMPLER_3D:
-    case LOCAL_GL_INT_SAMPLER_2D_ARRAY:
-    case LOCAL_GL_UNSIGNED_INT_SAMPLER_2D:
-    case LOCAL_GL_UNSIGNED_INT_SAMPLER_CUBE:
-    case LOCAL_GL_UNSIGNED_INT_SAMPLER_3D:
-    case LOCAL_GL_UNSIGNED_INT_SAMPLER_2D_ARRAY:
-      return true;
-    default:
-      return false;
-  }
-}
-
-size_t CountSamplersOf(const sh::ShaderVariable& aVariable) {
+size_t CountSamplersOf(const sh::ShaderVariable& aVariable,
+                       const StealthSamplerType aSamplerType) {
   size_t elements = 1;
   for (const auto size : aVariable.arraySizes) {
     elements *= size;
   }
   if (!aVariable.isStruct()) {
-    return IsSamplerUniformType(aVariable.type) ? elements : 0;
+    return aSamplerType(aVariable.type) ? elements : 0;
   }
   size_t fields = 0;
   for (const auto& field : aVariable.fields) {
-    fields += CountSamplersOf(field);
+    fields += CountSamplersOf(field, aSamplerType);
   }
   return fields * elements;
 }
 
 // As ANGLE's linker counts them: the active samplers, those in structs and
 // arrays included.
-size_t CountActiveSamplers(const std::vector<sh::ShaderVariable>& aUniforms) {
+size_t CountActiveSamplers(const std::vector<sh::ShaderVariable>& aUniforms,
+                           const StealthSamplerType aSamplerType) {
   size_t count = 0;
   for (const auto& uniform : aUniforms) {
     if (uniform.active) {
-      count += CountSamplersOf(uniform);
+      count += CountSamplersOf(uniform, aSamplerType);
     }
   }
   return count;
@@ -522,31 +480,9 @@ void StealthNarrowLimit(webgl::StealthDeclaredLimits& aDeclared,
 
 void StealthDeclareContextLimits(WebGLContext& aWebGL) {
   auto& declared = aWebGL.mStealthDeclared;
-  auto& limits = aWebGL.mLimits.ref();
   const auto narrow = [&](const StealthLimit aLimit, uint32_t& aValue) {
     StealthNarrowLimit(declared, aLimit, aValue);
   };
-  narrow(StealthLimit::MaxTex2dSize, limits.maxTex2dSize);
-  narrow(StealthLimit::MaxTexCubeSize, limits.maxTexCubeSize);
-  narrow(StealthLimit::MaxTex3dSize, limits.maxTex3dSize);
-  narrow(StealthLimit::MaxTexArrayLayers, limits.maxTexArrayLayers);
-  narrow(StealthLimit::MaxCombinedTextureImageUnits, limits.maxTexUnits);
-  narrow(StealthLimit::MaxVertexAttribs, limits.maxVertexAttribs);
-  narrow(StealthLimit::MaxDrawBuffers, limits.maxColorDrawBuffers);
-  narrow(StealthLimit::MaxUniformBufferBindings,
-         limits.maxUniformBufferBindings);
-  narrow(StealthLimit::UniformBufferOffsetAlignment,
-         limits.uniformBufferOffsetAlignment);
-  // What InitAndValidateGL already sized from the host's numbers.
-  aWebGL.mBound2DTextures.SetLength(limits.maxTexUnits);
-  aWebGL.mBoundCubeMapTextures.SetLength(limits.maxTexUnits);
-  aWebGL.mBound3DTextures.SetLength(limits.maxTexUnits);
-  aWebGL.mBound2DArrayTextures.SetLength(limits.maxTexUnits);
-  aWebGL.mBoundSamplers.SetLength(limits.maxTexUnits);
-  if (aWebGL.IsWebGL2()) {
-    aWebGL.mIndexedUniformBufferBindings.resize(
-        limits.maxUniformBufferBindings);
-  }
   narrow(StealthLimit::MaxRenderbufferSize, aWebGL.mGLMaxRenderbufferSize);
   narrow(StealthLimit::MaxFragmentTextureImageUnits,
          aWebGL.mGLMaxFragmentTextureImageUnits);
@@ -631,11 +567,13 @@ bool StealthSamplerUnitsExceeded(const webgl::StealthDeclaredLimits& aDeclared,
 bool StealthWebGLSamplerLimitExceeded(const WebGLContext& aWebGL,
                                       const WebGLShader& aVert,
                                       const WebGLShader& aFrag,
-                                      std::string& aLog) {
+                                      std::string& aLog,
+                                      const StealthSamplerType aSamplerType) {
   return StealthSamplerUnitsExceeded(
       aWebGL.mStealthDeclared,
-      CountActiveSamplers(aVert.CompileResults()->mUniforms),
-      CountActiveSamplers(aFrag.CompileResults()->mUniforms), aLog);
+      CountActiveSamplers(aVert.CompileResults()->mUniforms, aSamplerType),
+      CountActiveSamplers(aFrag.CompileResults()->mUniforms, aSamplerType),
+      aLog);
 }
 
 }  // namespace mozilla

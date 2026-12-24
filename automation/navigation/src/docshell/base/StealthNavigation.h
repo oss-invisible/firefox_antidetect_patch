@@ -58,9 +58,9 @@ class StealthNavigationLoad final {
 // nsDocShell::OnLinkClickWithLoadState builds the event and dispatches it in the
 // same synchronous step. Every "before" gets exactly one "after" (topic
 // 'juggler-link-click-sync'), sent when the navigation starts (Run, once
-// OnLinkClickSync has started it), when the plan is cancelled (another
-// submission replaces it), or at the latest when the event dies without either,
-// so a client waiting on the pair is never left waiting.
+// OnLinkClickSync has started it) or, for a plan that starts none (another
+// submission replaced it, the event is dropped), when the event dies, so a
+// client waiting on the pair is never left waiting.
 class StealthPlannedNavigation final {
  public:
   explicit StealthPlannedNavigation(nsIContent* aContent);
@@ -69,29 +69,12 @@ class StealthPlannedNavigation final {
   StealthPlannedNavigation(const StealthPlannedNavigation&) = delete;
   StealthPlannedNavigation& operator=(const StealthPlannedNavigation&) = delete;
 
-  // Run() brackets OnLinkClickSync with these.
-  void StealthSetRunning(bool aRunning) { mRunning = aRunning; }
-
-  // Cancel(): Mozilla's comment there says it can be called from
-  // OnLinkClickSync(); it is, for a form: InternalLoad stops this docshell's
-  // network, which cancels its planned form navigation - the one running
-  // here - before the navigation is announced. While Run is inside
-  // OnLinkClickSync it says "after" itself once the navigation has started,
-  // so Cancel stays silent then.
-  void StealthCancelled() {
-    if (!mRunning) {
-      Done();
-    }
-  }
-
-  // Sends the "after", once, whichever of Run, Cancel and the destructor comes
-  // first.
+  // Sends the "after", once, whichever of Run and the destructor comes first.
   void Done();
 
  private:
   // Not owned: the event's own reference to it outlives this member.
   nsIContent* const mContent;
-  bool mRunning = false;
   bool mNotified = false;
 };
 

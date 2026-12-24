@@ -448,10 +448,6 @@ export class TargetRegistry {
 
     this._defaultContext = new BrowserContext(this, undefined, undefined);
 
-    Services.obs.addObserver({
-      observe: (subject, topic, data) => this._onFrameLoaderCrashed(subject, data),
-    }, 'oop-frameloader-crashed');
-
     // A root whose browsing context is discarded has no process to wait for: without this its endpoint
     // would stay in the page's mux with no actor. The main root is not touched here; it changes its
     // browsing context with the top and ends with the page.
@@ -657,23 +653,9 @@ export class TargetRegistry {
     // proxy" from "my proxy was refused", and cannot tell either from a
     // session that quietly goes out in the clear.
     newProxyInfoFor(proxy);
-    const previous = this._browserProxy;
-    const previousRoad = this._browserRoad;
-    const previousDoH = this._dohRoads().launch;
-    this._browserProxy = proxy;
-    this._browserRoad = proxy.road;
-    // A new road of the same proxy starts with the outcome of the one it replaces, a road of another proxy with none (dohOfANewRoad).
-    this._dohRoads().launch = dohOfANewRoad(previous, previousDoH, proxy);
-    try {
-      // Before the hold is lifted: no channel leaves with a proxy and without DoH.
-      this._deriveRoad();
-    } catch (e) {
-      this._browserProxy = previous;
-      this._browserRoad = previousRoad;
-      this._dohRoads().launch = previousDoH;
-      throw e;
-    }
-    this._decideBrowserProxy();
+    // A new road of the same proxy starts with the outcome of the one it replaces, a road of another proxy with none
+    // (dohOfANewRoad). Before the hold is lifted: no channel leaves with a proxy and without DoH.
+    this._decideRoad(proxy, proxy.road, dohOfANewRoad(this._browserProxy, this._dohRoads().launch, proxy));
     // What a refusal or a rollback does is done above, in this turn and with a throw, as it always was. What follows is the first
     // observation of the exit just decided: the promise settles when it is over, and the command answers then.
     // The type of the road of the UDP of a PeerConnection is declared with it, in the same turn, and the command answers after both,
@@ -780,16 +762,25 @@ export class TargetRegistry {
   // The session goes out with no proxy: an explicit decision, so that the
   // filter answers the channels that waited with the default road.
   setNoBrowserProxy(road) {
+    // The proxy is gone, and so is the outcome of the confirmation of its DoH: it was the outcome of that road.
+    // DoH stays on while a context still has a proxy; otherwise it goes off before the held channels are answered with
+    // the default road.
+    this._decideRoad(null, road, undefined);
+    // The direct road of this machine is the exit of the session now: observed like the exit of a proxy, and answered after.
+    const declared = declareUdpRoad(null, undefined);
+    return Promise.all([observeExit(null, false), declared]).then(() => {});
+  }
+
+  // The road of the browser becomes this one, and the channels that waited are answered. If the prefs that follow it
+  // cannot be written, the road stays as it was and the command fails.
+  _decideRoad(proxy, road, doh) {
     const previous = this._browserProxy;
     const previousRoad = this._browserRoad;
     const previousDoH = this._dohRoads().launch;
-    this._browserProxy = null;
+    this._browserProxy = proxy;
     this._browserRoad = road;
-    // The proxy is gone, and so is the outcome of the confirmation of its DoH: it was the outcome of that road.
-    this._dohRoads().launch = undefined;
+    this._dohRoads().launch = doh;
     try {
-      // DoH stays on while a context still has a proxy; otherwise it goes off
-      // before the held channels are answered with the default road.
       this._deriveRoad();
     } catch (e) {
       this._browserProxy = previous;
@@ -798,9 +789,6 @@ export class TargetRegistry {
       throw e;
     }
     this._decideBrowserProxy();
-    // The direct road of this machine is the exit of the session now: observed like the exit of a proxy, and answered after.
-    const declared = declareUdpRoad(null, undefined);
-    return Promise.all([observeExit(null, false), declared]).then(() => {});
   }
 
   // Whether the proxy of the default context (userContextId 0) is the proxy of the launch: the same type, host, port and credentials.
@@ -971,10 +959,6 @@ export class TargetRegistry {
     return Array.from(this._browserToTarget.values());
   }
 
-  targetForBrowser(browser) {
-    return this._browserToTarget.get(browser);
-  }
-
   targetForBrowserId(browserId) {
     return this._browserIdToTarget.get(browserId);
   }
@@ -998,46 +982,6 @@ export class TargetRegistry {
     const key = rootKey(browserId, rootId);
     if (this._rootActors.get(key) === actor)
       this._rootActors.delete(key);
-  }
-
-  // ⛔ AN IFRAME'S PROCESS CRASHING IS NOT THE TAB CRASHING. The owner element of an out-of-process iframe's
-  // BrowserParent is the <browser> of the TAB (BrowserBridgeParent::Init, SetOwnerElement), so the notification comes
-  // with the tab's frameloader for either crash, and before the engine passed the crashed BrowsingContext's id as `data`
-  // (nsFrameLoader::MaybeNotifyCrashed) the tab branch closed the whole page for a crash of one iframe. `data` is that
-  // id, empty when the notification does not say (a frameloader that failed to build: a tab).
-  //
-  // A context that is named but already gone (the iframe was removed, or the page navigated, in the same turn as the
-  // crash) is neither: there is nothing of it to tell, and the tab is not what crashed.
-  _onFrameLoaderCrashed(frameLoader, data) {
-    const browser = frameLoader.ownerElement;
-    if (!browser) {
-      return;
-    }
-    const target = this._browserToTarget.get(browser);
-    if (!target) {
-      return;
-    }
-    if (data) {
-      const crashed = BrowsingContext.get(data);
-      if (!crashed) {
-        return;
-      }
-      if (crashed.parent) {
-        target.frameCrashed(crashed);
-        return;
-      }
-    }
-    target.emit(PageTarget.Events.Crashed);
-    target.dispose();
-    target.closeCrashedTab();
-  }
-
-  targetForId(targetId) {
-    for (const target of this._browserToTarget.values()) {
-      if (target.id() === targetId)
-        return target;
-    }
-    return null;
   }
 }
 
@@ -1105,6 +1049,8 @@ export class PageTarget {
       helper.addObserver(this._onPopupResizedByPage.bind(this), 'stealth-popup-resized-by-page'),
       helper.addProgressListener(tab.linkedBrowser, navigationListener, Ci.nsIWebProgress.NOTIFY_LOCATION),
       helper.addEventListener(this._linkedBrowser, 'DOMModalDialogClosed', event => this._updateModalDialogs()),
+      helper.addEventListener(this._linkedBrowser, 'oop-browser-crashed', event => this._onProcessCrashed(event)),
+      helper.addEventListener(this._linkedBrowser, 'oop-browser-buildid-mismatch', event => this._onProcessCrashed(event)),
       // The chrome window's "fullscreen" event, on entering and on leaving
       // (nsGlobalWindowOuter::FinishFullscreenChange): the pin follows.
       helper.addEventListener(this._window, 'fullscreen', () => this.updateViewportSize().catch(e => {})),
@@ -1125,6 +1071,22 @@ export class PageTarget {
       this.setActor(actor, actor.browsingContext.id);
 
     this._registry.emit(TargetRegistry.Events.TargetCreated, this);
+  }
+
+  // Firefox's FrameCrashedEvent, dispatched on the tab's <browser> for the crash of the tab's process and for the
+  // crash of an out-of-process iframe's process alike: `isTopFrame` tells them apart.
+  _onProcessCrashed(event) {
+    if (!event.isTopFrame) {
+      // A frame already gone (removed, or the page navigated, in the same turn): there is nothing to tell.
+      const crashed = BrowsingContext.get(event.browsingContextId);
+      if (crashed)
+        this.frameCrashed(crashed);
+      return;
+    }
+    this.emit(PageTarget.Events.Crashed);
+    this.dispose();
+    // After the dispatch: Firefox's own handlers of this event, above the <browser>, still find the tab.
+    Services.tm.dispatchToMainThread(() => this.closeCrashedTab());
   }
 
   // Whether a person looking at the screen has this page in front: a key let go reaches that page alone.

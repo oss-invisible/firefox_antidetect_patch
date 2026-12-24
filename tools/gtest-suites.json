@@ -25,11 +25,6 @@
   "linux_only": false
  },
  {
-  "suite": "StealthAudioNoise",
-  "windows_only": false,
-  "linux_only": false
- },
- {
   "suite": "StealthAudioOutput",
   "windows_only": false,
   "linux_only": false
@@ -45,7 +40,8 @@
   "linux_only": false,
   "linux_only_tests": [
    "SandboxPolicyAddsNothingForAnUnusableDeclaration",
-   "SandboxPolicyAllowsTheDeclaredArchive"
+   "SandboxPolicyAllowsTheDeclaredArchive",
+   "TheContentPolicyOfTheFactoryAllowsTheDeclaredArchive"
   ]
  },
  {
@@ -256,11 +252,6 @@
   "linux_only": true
  },
  {
-  "suite": "StealthFrameCrash",
-  "windows_only": false,
-  "linux_only": false
- },
- {
   "suite": "StealthFullscreen",
   "windows_only": false,
   "linux_only": false
@@ -417,7 +408,7 @@
   "linux_only": false
  },
  {
-  "suite": "StealthPasswordCharacterCore",
+  "suite": "StealthPasswordCharacter",
   "windows_only": false,
   "linux_only": true
  },
@@ -520,9 +511,9 @@
   "linux_only": false
  },
  {
-  "suite": "StealthSurfaceFlags",
+  "suite": "StealthSyntheticBoldFont",
   "windows_only": false,
-  "linux_only": false
+  "linux_only": true
  },
  {
   "suite": "StealthSyntheticBoldRule",
@@ -605,14 +596,6 @@
   "linux_only": false
  },
  {
-  "suite": "StealthWebGPUInstanceEnv",
-  "windows_only": false,
-  "linux_only": false,
-  "windows_only_tests": [
-   "TheHostsVariablesDoNotReachTheInstance"
-  ]
- },
- {
   "suite": "StealthWindowGeometry",
   "windows_only": false,
   "linux_only": false,
@@ -672,11 +655,6 @@
  },
  {
   "suite": "TestStealthSessionResolver",
-  "windows_only": false,
-  "linux_only": false
- },
- {
-  "suite": "TestStealthSocksCredentials",
   "windows_only": false,
   "linux_only": false
  },

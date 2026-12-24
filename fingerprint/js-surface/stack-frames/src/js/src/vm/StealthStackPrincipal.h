@@ -79,7 +79,8 @@ inline StealthStackRealm StealthTagPrincipals(RealmT* aRealm) {
 }
 
 // Mozilla's own test of whether a reader may see a frame tagged with |aFrame|
-// (SavedFrameSubsumedByPrincipals, SavedStacks.cpp).
+// (SavedFrameSubsumedByPrincipals, SavedStacks.cpp), which is file-static there.
+// STEALTH-MIRROR(stack-frame-subsumes) SavedFrameSubsumedByPrincipals, the subsumes callback and its absence
 template <typename CxT>
 inline bool StealthSubsumes(CxT* aCx, JSPrincipals* aReader,
                             JSPrincipals* aFrame) {
@@ -88,8 +89,8 @@ inline bool StealthSubsumes(CxT* aCx, JSPrincipals* aReader,
 }
 
 // The principal a stack string or a frame is read with, for |aRealm| (the
-// realm of the current context at two sites, the realm of the error at the
-// third). A realm that has a stack principal reads with it, so that it sees
+// realm of the error, ErrorObject::getStack_impl). A realm that has a stack
+// principal reads with it, so that it sees
 // its own frames and the page's; a realm that has none reads with its own,
 // which the frames tagged with a stack principal are not subsumed by. When
 // |aRealm| is not the realm of the reader (the error is the realm's, the

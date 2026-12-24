@@ -469,7 +469,7 @@ def cases() -> list:
         rrun = rstep.get("run", "")
         keep = next((s for s in rsteps if str(s.get("uses", "")).startswith("actions/upload-artifact")
                      and (s.get("with") or {}).get("name") == "junitpart-regressions-series-" + os_name), {})
-        return (bool(rstep) and rstep.get("env", {}).get("ROWS_OS") == os_name and "if" not in rstep and "continue-on-error" not in rstep
+        return (bool(rstep) and rstep.get("env", {}).get("ROWS_OS") == os_name and rstep.get("if") == "${{ !cancelled() && steps.judge_core.outcome == 'success' }}" and "continue-on-error" not in rstep
                 and not upload_rule.pair_problems_of(rsteps, next((s for s in rsteps if (s.get("with") or {}).get("name") == "junitpart-regressions-series-" + os_name), {}))
                 and "set -euo pipefail" in rrun and 'json.load(open("tools/regressions.json"' in rrun and 'sys.argv[1] in (row.get("os") or ["linux", "windows"])' in rrun
                 and 'python -m pytest "${ids[@]}"' in rrun and '--junitxml "$d/$ROWS_OS.xml"' in rrun and "-p no:rerunfailures" in rrun

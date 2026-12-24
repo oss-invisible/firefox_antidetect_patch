@@ -16,7 +16,7 @@
 // widget may include it (the parent-side maps of the screen coordinates do).
 // The one out-of-line definition, BrowserParent::GetDimensionInfo, is in
 // StealthGetDimensionInfo.h, which BrowserParent.cpp ALONE includes. The
-// arithmetic is in gfx/thebes/StealthDeclarationGate
+// arithmetic is in gfx/thebes/StealthWindowArithmetic
 // (StealthDeclaredWindowDimensions, StealthRealOuterRequest), where the gtests
 // call it.
 //

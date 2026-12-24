@@ -227,7 +227,7 @@ test('no other code decides: neither the HTTP channel, nor the DNS service, nor 
 
 test('the build lists the source, and the gtest runs in a suite the candidate filter selects', (t) => {
   assert.match(read('netwerk/base/moz.build'), /UNIFIED_SOURCES \+= \["StealthExitFamily\.cpp", "StealthIPv6Literal\.cpp"\]\s+# STEALTH-HOOK\(network\/ipv6-literal\)/);
-  assert.match(read('netwerk/test/gtest/moz.build'), /include\("stealth\.build"\)  # STEALTH-HOOK\(network\/socks\)/);
+  assert.match(read('netwerk/test/gtest/moz.build'), /include\("stealth\.build"\)  # STEALTH-HOOK\(network\/proxy-udp\)/);
   assert.match(read('netwerk/test/gtest/stealth.build'), /SOURCES \+= \[[^\]]*"TestStealthIPv6Literal\.cpp",/);
   const test = read('netwerk/test/gtest/TestStealthIPv6Literal.cpp');
   assert.match(test, /TEST\(StealthDeclaredNetwork, AnIPv6LiteralFailsLikeAHostWithNoIPv6Route\)/);
@@ -257,7 +257,7 @@ test('the UDP socket of HTTP/3 is refused before its bind, as the first statemen
   assert.match(udp, /\n#include "StealthHttp3Socks\.h"  \/\/ STEALTH-HOOK\(network\/proxy-udp\)\n#include "StealthIPv6Literal\.h"  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n/);
   const init = body(udp, 'nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,');
   // The guard is the first statement, with the marker, and the only line of the folder in the function.
-  assert.match(init, /bool isInTunnel\) \{\n  if \(StealthUdpPeerRefused\(this, aPeerAddr, isInTunnel\)\) return NS_ERROR_CONNECTION_REFUSED;  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n  mSocket = aSocket;\n/);
+  assert.match(init, /bool isInTunnel\) \{\n  if \(StealthUdpPeerRefused\(this, aPeerAddr, isInTunnel\)\) return StealthUdpRefusal\(mConnInfo, NS_ERROR_CONNECTION_REFUSED, mErrorBeforeConnect, mSocket\);  \/\/ STEALTH-HOOK\(network\/ipv6-literal\)\n  mSocket = aSocket;\n/);
   assert.equal((udp.match(/StealthUdpPeerRefused\(/g) || []).length, 1);
   // Before every bind of the function.
   assert.ok(init.indexOf('StealthUdpPeerRefused(') < init.indexOf('InitWithAddress('));
@@ -347,7 +347,7 @@ test('the order of the answer of a lookup of the session is made where the answe
   assert.equal((dns.match(/StealthSessionContextOfLookup\(/g) || []).length, 4);
   assert.match(body(dns, 'bool StealthSessionRetryTRR(nsIRequest::TRRMode aMode,'), /StealthSessionContextOfLookup\(aMode, aTrrServer, aOriginSuffix\)/);
   assert.match(body(dns, 'Maybe<bool> StealthSessionRetriesAfterProxyAuth('), /StealthSessionContextOfLookup\(aMode, aTrrServer, aOriginSuffix\)/);
-  assert.match(body(dns, 'Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,'), /StealthContextHasProxy\(contextId, roads\)/);
+  assert.match(body(dns, 'Maybe<uint32_t> StealthSessionContextOfLookup(nsIRequest::TRRMode aMode,'), /StealthContextHasProxy\(contextId, StealthDeclaredRoads\(\)\)/);
   // The family rule is written once, in the file of the fact; the CONNECT and the order of the record both call it.
   const family = read('netwerk/base/StealthExitFamily.cpp');
   const impl = read('netwerk/base/StealthIPv6Literal.cpp');

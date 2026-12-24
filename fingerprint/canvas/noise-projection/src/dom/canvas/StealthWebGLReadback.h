@@ -11,8 +11,7 @@
 // ClientWebGLContext.cpp.
 //
 // Where the noise is NOT applied: ClientWebGLContext::GetSurfaceSnapshot. Its
-// snapshot is also what the screen, -moz-element and the GPU-side copies are
-// made from. A page reads it through HTMLCanvasElement::GetSurfaceSnapshot or
+// snapshot is also what the screen and the GPU-side copies are made from. A page reads it through HTMLCanvasElement::GetSurfaceSnapshot or
 // through the readers below, which apply gfx::StealthProjectPixels once, on
 // these stored pixels. The async snapshot (captureStream) is projected in
 // DoReadPixelsAsync, through ProjectAsyncSnapshot.
@@ -305,9 +304,10 @@ struct StealthWebGLReadback final {
     }
   }
 
-  // The same IPC read as ClientWebGLContext::GetBufferParameter, for the
-  // projection's own use. Nothing() when the context is lost or the host does
-  // not answer.
+  // STEALTH-MIRROR(buffer-parameter): the IPC read of
+  // ClientWebGLContext::GetBufferParameter, which answers only into a JS value,
+  // for the projection's own use. Nothing() when the context is lost or the
+  // host does not answer.
   static Maybe<double> BufferParameter(const ClientWebGLContext& aCtx,
                                        const GLenum aTarget,
                                        const GLenum aPname) {

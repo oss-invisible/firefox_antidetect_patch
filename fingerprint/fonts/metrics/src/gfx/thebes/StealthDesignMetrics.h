@@ -201,6 +201,9 @@ inline bool StealthDesignGlyphBounds(gfxFT2FontBase& aFont, uint16_t aGID,
  *   families in gfx.font_rendering.cleartype_params.force_gdi_classic_for_families,
  *   which Firefox ships empty ("We no longer force GDI Classic mode on any
  *   fonts by default", all.js), and never while a rendering mode is declared.
+ *
+ * STEALTH-MIRROR(designmetrics-subpixel) gfxDWriteFont::ComputeMetrics,
+ * gfxDWriteFonts.cpp: the choice of mUseSubpixelPositions.
  */
 inline bool StealthDWriteSubpixelPositions() {
   constexpr int32_t kClearTypeQuality = 5;  // CLEARTYPE_QUALITY
@@ -315,6 +318,9 @@ inline void StealthDWriteXAndCapUnits(gfxFT2FontBase& aFont, uint16_t aUpem,
  *
  * Not mirrored: the CJK bitmap-strike case, where Windows rounds the size and
  * leaves design space (gfxDWriteFontEntry::HasBitmapStrikeForSize).
+ *
+ * STEALTH-MIRROR(designmetrics-avecharwidth) gfxDWriteFont::ComputeMetrics,
+ * gfxDWriteFonts.cpp: aveCharWidth.
  */
 inline void StealthDWriteAveCharWidth(gfxFT2FontBase& aFont,
                                       gfxFont::Metrics& aMetrics) {

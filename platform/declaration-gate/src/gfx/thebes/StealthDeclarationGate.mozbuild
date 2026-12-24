@@ -5,18 +5,27 @@
 # Read by gfx/thebes/moz.build (one include line).
 
 EXPORTS += [
+    "StealthCanvasDeclaration.h",
     "StealthCoreOwnedDisplay.h",
     "StealthDeclarationGate.h",
     "StealthDeclaredPopup.h",
+    "StealthDeclaredScreenValues.h",
+    "StealthEngineActive.h",
     "StealthGfxFeatureStatus.h",
     "StealthLibraries.h",
+    "StealthPopupArithmetic.h",
+    "StealthWebGLPersona.h",
+    "StealthWindowArithmetic.h",
 ]
 
 # Non-unified: file-static helpers with short names.
 SOURCES += [
     "StealthCoreOwnedDisplay.cpp",
     "StealthDeclarationGate.cpp",
+    "StealthDeclaredScreenValues.cpp",
     "StealthGfxFeatureStatus.cpp",
+    "StealthPopupArithmetic.cpp",
+    "StealthWindowArithmetic.cpp",
 ]
 
 # The gate's own gtests (the graphics feature declaration).
