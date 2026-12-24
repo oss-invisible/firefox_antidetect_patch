@@ -184,6 +184,39 @@ def pic_problems():
     return out
 
 
+def ffmpeg_objs(listed, ours, mozilla):
+    """listed: the text of stealth_ffmpeg_objs.txt, the objects FFmpeg links
+    for our decoders; ours and mozilla: the sources (no extension) of our build
+    files and of Mozilla's. Every listed object is in one of the two, and every
+    source of ours is listed."""
+    rows = {l.split()[0] for l in listed.splitlines() if l.strip() and not l.startswith("#")}
+    return ([f"FFmpeg links {o} and no build file of media/ffvpx compiles it" for o in sorted(rows - ours - mozilla)]
+            + [f"stealth.build compiles {o}, which FFmpeg does not link for what we turn on"
+               for o in sorted(ours - rows)])
+
+
+def ffmpeg_objs_problems():
+    def read(rel):
+        with open(os.path.join(TREE, rel), encoding="utf-8") as f:
+            return f.read()
+
+    listed_in, pinned_in = "media/ffvpx/stealth_ffmpeg_objs.txt", "media/ffvpx/stealth_ffmpeg_sources.sha256"
+    if not os.path.exists(os.path.join(TREE, listed_in)):
+        return []
+    found = {}
+    for name in ("stealth.build", "moz.build"):
+        found[name] = set()
+        for d, prefix in (("media/ffvpx/libavcodec", ""), ("media/ffvpx/libavcodec/x86", "x86/")):
+            found[name] |= {prefix + n for n in re.findall(r"""["']([^"']+)\.(?:c|asm)["']""", read(f"{d}/{name}"))}
+    listed = read(listed_in)
+    out = [f"{listed_in}: {p}" for p in ffmpeg_objs(listed, found["stealth.build"], found["moz.build"])]
+    revision = re.search(r"at ([0-9a-f]{40})", read(pinned_in)).group(1)
+    if revision not in listed:
+        out.append(f"{listed_in}: written from another FFmpeg revision than {pinned_in}; "
+                   "run build/stealth_gen_ffmpeg_objs.py")
+    return out
+
+
 def our_build_files():
     out = []
     for dp, dirs, fs in os.walk(TREE):
@@ -266,7 +299,7 @@ def main(argv):
     if not argv:
         problems += orphan_problems()
         problems += ipc_config_problems()
-        problems += pic_problems()
+        problems += pic_problems() + ffmpeg_objs_problems()
     problems = sorted(set(problems))
     for line in problems:
         print(line)
@@ -296,6 +329,8 @@ def self_test():
     assert got == ["m/c.c"], got
     got = missing_pic("DEFINES['PIC'] = True\n", ["m/c.c"], asm.get)
     assert got == [], got
+    got = ffmpeg_objs("# at x\ndec CONFIG_A\ntables CONFIG_A\nx86/dsp CONFIG_B\n", {"dec", "old"}, {"x86/dsp"})
+    assert [g.split()[2].rstrip(",") for g in got] == ["tables", "old"], got
     print("self-test ok")
 
 

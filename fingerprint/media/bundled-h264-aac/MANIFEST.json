@@ -10,6 +10,7 @@
   "media/ffvpx/libavutil/moz.build"
  ],
  "added": {
+  "build/stealth_gen_ffmpeg_objs.py": "100644",
   "dom/media/gtest/TestStealthBundledCodecs.cpp": "100644",
   "dom/media/platforms/ffmpeg/StealthFfvpxDecodes.h": "100644",
   "media/ffvpx/LICENSE.ffvpx.txt": "100644",
@@ -69,6 +70,7 @@
   "media/ffvpx/libavcodec/cbrt_data.c": "100644",
   "media/ffvpx/libavcodec/cbrt_data.h": "100644",
   "media/ffvpx/libavcodec/cbrt_tablegen.h": "100644",
+  "media/ffvpx/libavcodec/cbrt_tablegen_common.c": "100644",
   "media/ffvpx/libavcodec/h264.h": "100644",
   "media/ffvpx/libavcodec/h2645_parse.c": "100644",
   "media/ffvpx/libavcodec/h2645_parse.h": "100644",
@@ -168,9 +170,11 @@
   "media/ffvpx/libavutil/softfloat.h": "100644",
   "media/ffvpx/libavutil/softfloat_tables.h": "100644",
   "media/ffvpx/libavutil/stealth.build": "100644",
+  "media/ffvpx/stealth_ffmpeg_objs.txt": "100644",
   "media/ffvpx/stealth_ffmpeg_sources.sha256": "100644"
  },
  "sha256": {
+  "build/stealth_gen_ffmpeg_objs.py": "7067f28fe3c621dbcad758aff21cb366e3e74648e0f74b0e4271840ba61cf3f8",
   "dom/media/gtest/TestStealthBundledCodecs.cpp": "db8f643344b40ffb0c0acaf8ad14450bfdc0744f3574b87304fc1b9465d6cd5a",
   "dom/media/platforms/ffmpeg/StealthFfvpxDecodes.h": "17a5f8ebe372e5467863f36f141e40ca29e697d739ead45b03a285ef1a75e2af",
   "media/ffvpx/LICENSE.ffvpx.txt": "615fb20f10e2fcc0a34e296f8e28b84c5755931e149e56426b01a321507757bc",
@@ -230,6 +234,7 @@
   "media/ffvpx/libavcodec/cbrt_data.c": "d89af06c0ec6c4d4f2e90abf33128cbac29b58cb2e2a7e0e88bd8761af436c2c",
   "media/ffvpx/libavcodec/cbrt_data.h": "9efac0095962118e46724491e2a32546dd309d8822f205d771990b9e0dde4090",
   "media/ffvpx/libavcodec/cbrt_tablegen.h": "be6f1dcfe5523aa9945467b9e1bda45033c946f89c445dbbde8f53f69b745324",
+  "media/ffvpx/libavcodec/cbrt_tablegen_common.c": "19163d9173202c23755a184f4e6e7a40fb15bf79a981706d6273558aecafdd67",
   "media/ffvpx/libavcodec/h264.h": "1b6a3724e55b2d5dac875bed666f9499ed33f404c14b37a560433bc34bde64c1",
   "media/ffvpx/libavcodec/h2645_parse.c": "6a4cade0f22e2320db8f958df87d4af24f6e2f9b84d0fc70802e1012d27f6fac",
   "media/ffvpx/libavcodec/h2645_parse.h": "526b8a277e7fc370854b7b007f90ab7ca65738cd20903a5196c82c756874ebaf",
@@ -292,7 +297,7 @@
   "media/ffvpx/libavcodec/sinewin.h": "b486c555871a4d098500ed0f389dff5f5cb07c17df8c70c8c155b5bd3f15f5f9",
   "media/ffvpx/libavcodec/sinewin_tablegen.h": "a2defd94fb60f2c6b838e51219afedf6a0991f393fccae6dd9d205a60b5c78de",
   "media/ffvpx/libavcodec/startcode.c": "c3d8b98d90fbeebbff0dd92b19f02249886723c3e0765d60ea4b7850d8a1f35c",
-  "media/ffvpx/libavcodec/stealth.build": "0cebe88b9d1c3f5ede5166f038ba9ce8d18fc8a9ffb08d4f67a32be75d255531",
+  "media/ffvpx/libavcodec/stealth.build": "c6bd84395975e0de135d5b9fd4f559357358ee8e3e32ad429961af8036ebfa21",
   "media/ffvpx/libavcodec/vvc.h": "501ebb796d3befc1b3c8715390eb2a4c75fe7e6bb4770281faf385ac7c35af85",
   "media/ffvpx/libavcodec/x86/aacpsdsp.asm": "be29f11612fa4f8cc86d51f3c3ee38114968da5fe1bcc70fbf49e1917c189f40",
   "media/ffvpx/libavcodec/x86/aacpsdsp_init.c": "aca9717a10a907785a459488246eac22c51bf1ae5afb52bfcdb874f9f68a43ed",
@@ -329,7 +334,8 @@
   "media/ffvpx/libavutil/softfloat.h": "e38ea839e8d2f38186a359d1221f84c4656f07a9ae77371d93fe1b6dc88aa6e2",
   "media/ffvpx/libavutil/softfloat_tables.h": "2dd8aa42e7a9025fa2f0c2dbf81fdb17628d4e05099021ef42f114aa052c2362",
   "media/ffvpx/libavutil/stealth.build": "1eaa7868379093d914ef58f39ee96402b163d97aae0b099596ec9bed1bf1d9e9",
-  "media/ffvpx/stealth_ffmpeg_sources.sha256": "9a102d4d7a1e83a9e9c98c92bd074050d440a24c17b1681ead491e1becd0010f"
+  "media/ffvpx/stealth_ffmpeg_objs.txt": "6e4d74e05d6ed471d91c9c642083f4524263fa84911b271495799d35e04a2778",
+  "media/ffvpx/stealth_ffmpeg_sources.sha256": "0775904989830fcb933dbd6193cb659df4cab0ac563ae2eadc9517e049a8d67d"
  },
  "inventory": [
   {
