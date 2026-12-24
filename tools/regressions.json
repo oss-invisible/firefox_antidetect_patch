@@ -2249,7 +2249,7 @@
   ],
   "why_os": "the H.264 and AAC decoders of ffvpx are built only on Linux x86_64",
   "defect": "libmozavcodec.so did not link on Linux: cbrt_tablegen_common.c, which FFmpeg compiles for the AAC decoder without hardcoded tables, was not in our list of sources (found by run 51473879899)",
-  "fix": "oss-invisible/firefox_antidetect_patch@1219007a5fd36df207960acebc426eb99a87de3d",
+  "fix": "oss-invisible/firefox_antidetect_patch@eaf8adef8d4b125e55cbdd1b93b074559064d147",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51473879899/job/159072266622",
   "red_kind": "compile-on-base",
   "error": "ld.lld: error: undefined symbol: ff_cbrt_dbl_tableinit",
@@ -2263,7 +2263,7 @@
    "windows"
   ],
   "defect": "behind a SOCKS5 proxy whose exit has no IPv6, the refusal of an HTTP/3 peer inside Start() left the establisher holding its callback, so the connection attempt kept the establisher and the transaction alive until the browser ended",
-  "fix": "oss-invisible/firefox_antidetect_patch@9b5544dc918d20ab7f9228b60f0540c4c31a0b35",
+  "fix": "oss-invisible/firefox_antidetect_patch@f47b750b368bc861254742bd68c89f4af2495c0b",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51431255117",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
@@ -2276,7 +2276,7 @@
    "windows"
   ],
   "defect": "the refusal of an HTTP/3 peer was delivered inside Start(), and an attempt abandoned around it was never freed",
-  "fix": "oss-invisible/firefox_antidetect_patch@9b5544dc918d20ab7f9228b60f0540c4c31a0b35",
+  "fix": "oss-invisible/firefox_antidetect_patch@f47b750b368bc861254742bd68c89f4af2495c0b",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51431255117",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#0",
