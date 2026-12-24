@@ -21,6 +21,12 @@ never removes it. The listener keeps the instance, and the instance keeps its li
 - `juggler/moz.build` (folder automation/juggler): `"StealthBreachList.sys.mjs"` in the list of modules packaged under `modules/juggler`.
 - Alternative rejected: a WeakRef in the listener. It changes three lines of Mozilla's and puts logic in Mozilla's file, against one hook and no line removed.
 
+## Shape
+
+chosen: hooks=1 files=1 removed=0 conflicts=0; a WeakRef in the listener: hooks=3 files=1 removed=3 conflicts=0; why the WeakRef rewrites three lines of Mozilla and writes our logic in Mozilla's file, while one added line at the end of the module leaves every line of Mozilla as it is.
+
+The folder copies no code of Mozilla. It exists for a defect of Mozilla's (D76, relation `defect`), so the next port first checks whether Firefox still has it: if the listener of `getAllBreaches()` is removed, or the instance is no longer kept by it, the folder goes. If not, the hook goes back to the last line of the module. It falls if `BreachAlertsData` leaves `toolkit/components/passwordmgr/BreachAlertsData.sys.mjs` or is renamed, or if `getAllBreaches` or `subscribe` are renamed.
+
 ## Our own files
 
 - `juggler/StealthBreachList.sys.mjs`: `stealthShareBreachList(BreachAlertsData)` wraps `getAllBreaches` and `subscribe` so that one instance, made at the first question, answers for all.
