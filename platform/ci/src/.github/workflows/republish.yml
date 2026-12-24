@@ -73,6 +73,7 @@ jobs:
   plan:
     needs: mains
     runs-on: ubuntu-24.04
+    permissions: { contents: read }
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       num: ${{ steps.plan.outputs.num }}

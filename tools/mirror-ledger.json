@@ -962,39 +962,6 @@
   "sha": "f16efa52613a"
  },
  {
-  "id": "webgl-readback-call",
-  "folder": "fingerprint/canvas/noise-projection",
-  "ours": {
-   "file": "dom/canvas/StealthWebGLReadback.h",
-   "marker": "STEALTH-MIRROR(webgl-readback-call)"
-  },
-  "mozilla": {
-   "file": "dom/canvas/ClientWebGLContext.cpp",
-   "function": "Maybe<double> ClientWebGLContext::GetNumber(",
-   "from": null,
-   "to": null
-  },
-  "lines_at_tag": "2137-2151",
-  "sha": "050fb33e8bc6"
- },
- {
-  "id": "recorded-event-members",
-  "folder": "fingerprint/canvas/noise-projection",
-  "ours": {
-   "file": "gfx/2d/StealthRecordedProjection.h",
-   "marker": "STEALTH-MIRROR(recorded-event-members)"
-  },
-  "mozilla": {
-   "file": "gfx/2d/RecordedEventImpl.h",
-   "function": "MOZ_IMPLICIT RecordedDrawTargetDestruction(",
-   "from": null,
-   "to": null,
-   "through": "std::string GetName("
-  },
-  "lines_at_tag": "65-76",
-  "sha": "4edcb6893120"
- },
- {
   "id": "gfx-feature-table",
   "folder": "fingerprint/webgl/graphics-status",
   "ours": {
