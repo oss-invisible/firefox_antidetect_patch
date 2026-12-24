@@ -127,7 +127,7 @@ Tests: `StealthIceResolverContext.*`; e2e `test_nothing_of_a_context_leaves_the_
 `the_ice_name_is_resolved_in_the_context_of_the_peer_connection`, `the_ocsp_request_keeps_the_context_of_the_page`,
 `the_safebrowsing_completion_keeps_the_context_of_the_page`, `parental_controls_are_declared_off_where_the_os_is_read`,
 `trr_connection_info_is_not_cached_in_this_build`, `the_profile_lock_looks_up_no_host_name`, `trr_follows_the_proxies_present` (the engine never writes or clears
-`network.trr.exclude-etc-hosts`; the gtests `TestStealthTRRRequestMode.ANameOfTheHostsFile*` say when the file counts),
+`network.trr.exclude-etc-hosts`; the gtests `TestStealthRequestTRRMode.ANameOfTheHostsFile*` say when the file counts),
 `no_channel_leaves_before_the_session_proxy_is_decided`, `warnings_reach_a_sink_that_is_not_gated`.
 
 ## Hooks in Mozilla files
