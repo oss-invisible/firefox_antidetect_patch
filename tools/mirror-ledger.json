@@ -407,10 +407,13 @@
  {
   "id": "popup-clamp-axis",
   "folder": "fingerprint/screen-window/popup-position",
-  "ours": [
-   "gfx/thebes/StealthPopupArithmetic.cpp",
-   "gfx/thebes/StealthPopupArithmetic.h"
-  ],
+  "ours": {
+   "files": [
+    "gfx/thebes/StealthPopupArithmetic.cpp",
+    "gfx/thebes/StealthPopupArithmetic.h"
+   ],
+   "marker": "STEALTH-MIRROR(popup-clamp-axis)"
+  },
   "mozilla": {
    "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
    "function": "static void SizeOpenedWindow",
@@ -471,9 +474,10 @@
  {
   "id": "widget-css-to-device-scale",
   "folder": "fingerprint/screen-window/popup-position",
-  "ours": [
-   "gfx/thebes/StealthPopupArithmetic.cpp"
-  ],
+  "ours": {
+   "file": "gfx/thebes/StealthPopupArithmetic.cpp",
+   "marker": "STEALTH-MIRROR(widget-css-to-device-scale)"
+  },
   "mozilla": {
    "file": "widget/nsIBaseWindow.cpp",
    "function": "CSSToLayoutDeviceScale nsIBaseWindow::UnscaledDevicePixelsPerCSSPixel(",
@@ -486,9 +490,10 @@
  {
   "id": "appwindow-size-shell",
   "folder": "fingerprint/screen-window/popup-position",
-  "ours": [
-   "gfx/thebes/StealthPopupArithmetic.cpp"
-  ],
+  "ours": {
+   "file": "gfx/thebes/StealthPopupArithmetic.cpp",
+   "marker": "STEALTH-MIRROR(appwindow-size-shell)"
+  },
   "mozilla": {
    "file": "xpfe/appshell/AppWindow.cpp",
    "function": "void AppWindow::SizeShell(",
@@ -501,10 +506,13 @@
  {
   "id": "sizeopenedwindow-size",
   "folder": "fingerprint/screen-window/popup-position",
-  "ours": [
-   "gfx/thebes/StealthPopupArithmetic.cpp",
-   "gfx/thebes/StealthPopupArithmetic.h"
-  ],
+  "ours": {
+   "files": [
+    "gfx/thebes/StealthPopupArithmetic.cpp",
+    "gfx/thebes/StealthPopupArithmetic.h"
+   ],
+   "marker": "STEALTH-MIRROR(sizeopenedwindow-size)"
+  },
   "mozilla": {
    "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
    "function": "static void SizeOpenedWindow(",
@@ -517,10 +525,13 @@
  {
   "id": "appwindow-stagger-position",
   "folder": "fingerprint/screen-window/popup-position",
-  "ours": [
-   "gfx/thebes/StealthPopupArithmetic.cpp",
-   "gfx/thebes/StealthPopupArithmetic.h"
-  ],
+  "ours": {
+   "files": [
+    "gfx/thebes/StealthPopupArithmetic.cpp",
+    "gfx/thebes/StealthPopupArithmetic.h"
+   ],
+   "marker": "STEALTH-MIRROR(appwindow-stagger-position)"
+  },
   "mozilla": {
    "file": "xpfe/appshell/AppWindow.cpp",
    "function": "void AppWindow::StaggerPosition(",
@@ -533,9 +544,10 @@
  {
   "id": "nswindow-constrain-position",
   "folder": "fingerprint/screen-window/popup-position",
-  "ours": [
-   "gfx/thebes/StealthPopupArithmetic.cpp"
-  ],
+  "ours": {
+   "file": "gfx/thebes/StealthPopupArithmetic.cpp",
+   "marker": "STEALTH-MIRROR(nswindow-constrain-position)"
+  },
   "mozilla": {
    "file": "widget/windows/nsWindow.cpp",
    "function": "void nsWindow::ConstrainPosition(",
@@ -548,9 +560,10 @@
  {
   "id": "nsiwidget-constrain-to-bounds",
   "folder": "fingerprint/screen-window/popup-position",
-  "ours": [
-   "gfx/thebes/StealthPopupArithmetic.cpp"
-  ],
+  "ours": {
+   "file": "gfx/thebes/StealthPopupArithmetic.cpp",
+   "marker": "STEALTH-MIRROR(nsiwidget-constrain-to-bounds)"
+  },
   "mozilla": {
    "file": "widget/nsIWidget.cpp",
    "function": "DesktopIntPoint nsIWidget::ConstrainPositionToBounds(",
@@ -563,9 +576,10 @@
  {
   "id": "appwindow-saved-size",
   "folder": "fingerprint/screen-window/popup-position",
-  "ours": [
-   "gfx/thebes/StealthPopupArithmetic.cpp"
-  ],
+  "ours": {
+   "file": "gfx/thebes/StealthPopupArithmetic.cpp",
+   "marker": "STEALTH-MIRROR(appwindow-saved-size)"
+  },
   "mozilla": {
    "file": "xpfe/appshell/AppWindow.cpp",
    "function": "void AppWindow::MaybeSavePersistentPositionAndSize(",
@@ -578,9 +592,10 @@
  {
   "id": "appwindow-specified-size",
   "folder": "fingerprint/screen-window/popup-position",
-  "ours": [
-   "gfx/thebes/StealthPopupArithmetic.cpp"
-  ],
+  "ours": {
+   "file": "gfx/thebes/StealthPopupArithmetic.cpp",
+   "marker": "STEALTH-MIRROR(appwindow-specified-size)"
+  },
   "mozilla": {
    "file": "xpfe/appshell/AppWindow.cpp",
    "function": "void AppWindow::SetSpecifiedSize(",
@@ -641,9 +656,10 @@
  {
   "id": "gfxinfo-display-connection",
   "folder": "fingerprint/webgl/graphics-status",
-  "ours": [
-   "gfx/thebes/StealthGfxFeatureStatus.cpp"
-  ],
+  "ours": {
+   "file": "gfx/thebes/StealthGfxFeatureStatus.cpp",
+   "marker": "STEALTH-MIRROR(gfxinfo-display-connection)"
+  },
   "mozilla": {
    "file": "widget/gtk/GfxInfo.cpp",
    "function": "void GfxInfo::GetData(",
@@ -840,7 +856,7 @@
  },
  {
   "id": "buffer-parameter",
-  "folder": "canvas/noise-projection",
+  "folder": "fingerprint/canvas/noise-projection",
   "ours": {
    "file": "dom/canvas/StealthWebGLReadback.h",
    "marker": "STEALTH-MIRROR(buffer-parameter)"
