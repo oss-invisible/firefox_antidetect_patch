@@ -1,19 +1,5 @@
 [
  {
-  "key": "C22|automation/bypass-csp|dom/base/Document.cpp|nsresult Document::InitCSP(nsIChannel* aChannel) {|d3d5ccfc8033",
-  "rule": "C22",
-  "folder": "automation/bypass-csp",
-  "file": "dom/base/Document.cpp",
-  "text": "if (CSP_IsBypassedFor(*this)) return NS_OK; // STEALTH-HOOK(automation/bypass-csp)"
- },
- {
-  "key": "C22|automation/bypass-csp|dom/security/nsCSPUtils.cpp|void CSP_ApplyMetaCSPToDoc(mozilla::dom::Document& aDoc,|8c12d75400d2",
-  "rule": "C22",
-  "folder": "automation/bypass-csp",
-  "file": "dom/security/nsCSPUtils.cpp",
-  "text": "if (CSP_IsBypassedFor(aDoc)) return; // STEALTH-HOOK(automation/bypass-csp)"
- },
- {
   "key": "C22|automation/downloads|uriloader/exthandler/nsExternalHelperAppService.cpp|NS_IMETHODIMP nsExternalAppHandler::Cancel(nsresult aReason) {|3e50b6c53898",
   "rule": "C22",
   "folder": "automation/downloads",
@@ -91,13 +77,6 @@
   "text": "mozilla::StealthSetHybridXrays(priv, options, sandbox, principal); // STEALTH-HOOK(automation/hybrid-xrays)"
  },
  {
-  "key": "C22|automation/hybrid-xrays|js/xpconnect/src/Sandbox.cpp|nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,|8c42d19753d8",
-  "rule": "C22",
-  "folder": "automation/hybrid-xrays",
-  "file": "js/xpconnect/src/Sandbox.cpp",
-  "text": "MOZ_RELEASE_ASSERT(priv->hybridXrays == options.hybridXrays); // STEALTH-HOOK(automation/hybrid-xrays)"
- },
- {
   "key": "C22|automation/hybrid-xrays|js/xpconnect/wrappers/WrapperFactory.cpp|JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,|0b4fec49f7e4",
   "rule": "C22",
   "folder": "automation/hybrid-xrays",
@@ -105,25 +84,11 @@
   "text": "!mozilla::StealthTargetWantsXrays(cx, targetCompartmentPrivate->wantXrays) && // STEALTH-HOOK(automation/hybrid-xrays)"
  },
  {
-  "key": "C22|automation/hybrid-xrays|js/xpconnect/wrappers/WrapperFactory.cpp|JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,|32b5ad64cfb6",
-  "rule": "C22",
-  "folder": "automation/hybrid-xrays",
-  "file": "js/xpconnect/wrappers/WrapperFactory.cpp",
-  "text": "else if (mozilla::StealthNotCallerObject(originSubsumesTarget == targetSubsumesOrigin) && // STEALTH-HOOK(automation/hyb"
- },
- {
   "key": "C22|automation/hybrid-xrays|js/xpconnect/wrappers/WrapperFactory.cpp|JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,|3802f4b386db",
   "rule": "C22",
   "folder": "automation/hybrid-xrays",
   "file": "js/xpconnect/wrappers/WrapperFactory.cpp",
   "text": "wrapper = mozilla::StealthSelectedWrapper(cx, SelectWrapper(securityWrapper, xrayType, waiveXrays, obj)); // STEALTH-HOO"
- },
- {
-  "key": "C22|automation/hybrid-xrays|js/xpconnect/wrappers/WrapperFactory.cpp|JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,|4916187404c5",
-  "rule": "C22",
-  "folder": "automation/hybrid-xrays",
-  "file": "js/xpconnect/wrappers/WrapperFactory.cpp",
-  "text": "mozilla::StealthNoteCallerObject(origin, target, targetIsChrome, targetSubsumesOrigin); // STEALTH-HOOK(automation/hybri"
  },
  {
   "key": "C22|automation/hybrid-xrays|js/xpconnect/wrappers/WrapperFactory.cpp|JSObject* WrapperFactory::Rewrap(JSContext* cx, HandleObject existing,|b53c19db2447",
@@ -152,13 +117,6 @@
   "folder": "automation/ignore-https-errors",
   "file": "security/manager/ssl/nsCertOverrideService.cpp",
   "text": "if (StealthJugglerPipeConnected()) return true; // STEALTH-HOOK(automation/ignore-https-errors)"
- },
- {
-  "key": "C22|automation/input|dom/base/nsContentUtils.cpp|Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(|ebb38852d71e",
-  "rule": "C22",
-  "folder": "automation/input",
-  "file": "dom/base/nsContentUtils.cpp",
-  "text": "StealthSetJugglerId(mouseOrPointerEvent, aMouseEventData.mJugglerEventId); // STEALTH-HOOK(automation/input)"
  },
  {
   "key": "C22|automation/input|dom/base/nsContentUtils.cpp|Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(|f4422c47cc37",
@@ -231,53 +189,11 @@
   "text": "WriteParam(aWriter, aParam.mJugglerEventId); // STEALTH-HOOK(automation/input)"
  },
  {
-  "key": "C22|automation/input|xpcom/reflect/xptinfo/xptinfo.h|static_assert(sizeof(nsXPTMethodInfo) == 8, \"wrong size\");|6a9b7543e1f6",
-  "rule": "C22",
-  "folder": "automation/input",
-  "file": "xpcom/reflect/xptinfo/xptinfo.h",
-  "text": "# define PARAM_BUFFER_COUNT 15 // STEALTH-HOOK(automation/input)"
- },
- {
-  "key": "C22|automation/juggler|dom/base/nsFrameLoader.cpp|void nsFrameLoader::MaybeNotifyCrashed(BrowsingContext* aBrowsingContext,|2feb866efdfc",
-  "rule": "C22",
-  "folder": "automation/juggler",
-  "file": "dom/base/nsFrameLoader.cpp",
-  "text": "os->NotifyObservers(ToSupports(this), \"oop-frameloader-crashed\", StealthCrashedContextScope(aBrowsingContext, nullptr));"
- },
- {
-  "key": "C22|automation/navigation|docshell/base/CanonicalBrowsingContext.cpp|void CanonicalBrowsingContext::FixupAndLoadURIString(|c823b89dad55",
-  "rule": "C22",
-  "folder": "automation/navigation",
-  "file": "docshell/base/CanonicalBrowsingContext.cpp",
-  "text": "StealthNotifyNavigationStarted(this, loadState); // STEALTH-HOOK(automation/navigation)"
- },
- {
   "key": "C22|automation/navigation|docshell/base/CanonicalBrowsingContext.cpp|void CanonicalBrowsingContext::LoadURI(nsIURI* aURI,|c823b89dad55",
   "rule": "C22",
   "folder": "automation/navigation",
   "file": "docshell/base/CanonicalBrowsingContext.cpp",
   "text": "StealthNotifyNavigationStarted(this, loadState); // STEALTH-HOOK(automation/navigation)"
- },
- {
-  "key": "C22|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|2c1f99a71302",
-  "rule": "C22",
-  "folder": "automation/navigation",
-  "file": "docshell/base/nsDocShell.cpp",
-  "text": "mStealth.StealthCancelled(); // STEALTH-HOOK(automation/navigation)"
- },
- {
-  "key": "C22|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|30fda9d1da98",
-  "rule": "C22",
-  "folder": "automation/navigation",
-  "file": "docshell/base/nsDocShell.cpp",
-  "text": "mStealth.StealthSetRunning(false); // STEALTH-HOOK(automation/navigation)"
- },
- {
-  "key": "C22|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|e7ab7a7c3bbb",
-  "rule": "C22",
-  "folder": "automation/navigation",
-  "file": "docshell/base/nsDocShell.cpp",
-  "text": "mStealth.StealthSetRunning(true); // STEALTH-HOOK(automation/navigation)"
  },
  {
   "key": "C22|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|f9cc7e3342f2",
@@ -364,74 +280,11 @@
   "text": "if (TimeDuration stealth; StealthAudioOutputLatency(IsStarted(), rv, mAudioStreamState, mFallbackDriverState, &stealth))"
  },
  {
-  "key": "C22|fingerprint/audio/noise|dom/media/webaudio/AnalyserNode.cpp|void AnalyserNode::GetFloatFrequencyData(const Float32Array& aArray) {|80008cf06772",
-  "rule": "C22",
-  "folder": "fingerprint/audio/noise",
-  "file": "dom/media/webaudio/AnalyserNode.cpp",
-  "text": "StealthAddFrequencyNoise(aData, length); // STEALTH-HOOK(fingerprint/audio/noise)"
- },
- {
-  "key": "C22|fingerprint/audio/noise|dom/media/webaudio/AnalyserNode.cpp|void AnalyserNode::GetFloatTimeDomainData(const Float32Array& aArray) {|199a5685c97d",
-  "rule": "C22",
-  "folder": "fingerprint/audio/noise",
-  "file": "dom/media/webaudio/AnalyserNode.cpp",
-  "text": "StealthAddTimeDomainNoise(aData, length); // STEALTH-HOOK(fingerprint/audio/noise)"
- },
- {
-  "key": "C22|fingerprint/audio/noise|dom/media/webaudio/AudioDestinationNode.cpp|class OfflineDestinationNodeEngine final : public AudioNodeEngine {|4376246bd6fa",
-  "rule": "C22",
-  "folder": "fingerprint/audio/noise",
-  "file": "dom/media/webaudio/AudioDestinationNode.cpp",
-  "text": "StealthAddOfflineAudioNoise(aInput.IsNull(), i, inputChannelCount, mWriteIndex, mLength, duration, outputData); // STEAL"
- },
- {
-  "key": "C22|fingerprint/audio/noise|dom/media/webaudio/DynamicsCompressorNode.h|class DynamicsCompressorNode final : public AudioNode {|84ab0ab6ff12",
-  "rule": "C22",
-  "folder": "fingerprint/audio/noise",
-  "file": "dom/media/webaudio/DynamicsCompressorNode.h",
-  "text": "aReduction = StealthPerturbCompressorReduction(aReduction); // STEALTH-HOOK(fingerprint/audio/noise)"
- },
- {
-  "key": "C22|fingerprint/audio/sample-rate|dom/media/CubebUtils.cpp|uint32_t PreferredSampleRate(bool aShouldResistFingerprinting) {|66286651251c",
-  "rule": "C22",
-  "folder": "fingerprint/audio/sample-rate",
-  "file": "dom/media/CubebUtils.cpp",
-  "text": "if (uint32_t stealth; StealthDeclaredSampleRate(&stealth)) return stealth; // STEALTH-HOOK(fingerprint/audio/sample-rate"
- },
- {
   "key": "C22|fingerprint/audio/silent-output|dom/media/CubebUtils.cpp|RefPtr<CubebHandle> GetCubebUnlocked() {|0fdd1473347f",
   "rule": "C22",
   "folder": "fingerprint/audio/silent-output",
   "file": "dom/media/CubebUtils.cpp",
   "text": "StealthSilentCubeb(sCubebHandle, sCubebState, CubebState::Initialized); // STEALTH-HOOK(fingerprint/audio/silent-output)"
- },
- {
-  "key": "C22|fingerprint/canvas/as-drawn|layout/base/nsLayoutUtils.cpp|SurfaceFromElementResult nsLayoutUtils::SurfaceFromElement(|9bbe94bd0779",
-  "rule": "C22",
-  "folder": "fingerprint/canvas/as-drawn",
-  "file": "layout/base/nsLayoutUtils.cpp",
-  "text": "result.mSourceSurface = aElement->StealthGetSurfaceSnapshot(aSurfaceFlags, pAlphaType, aTarget); // STEALTH-HOOK(fingerp"
- },
- {
-  "key": "C22|fingerprint/canvas/as-drawn|layout/painting/nsImageRenderer.cpp|bool nsImageRenderer::PrepareImage() {|ae528ae3948d",
-  "rule": "C22",
-  "folder": "fingerprint/canvas/as-drawn",
-  "file": "layout/painting/nsImageRenderer.cpp",
-  "text": "mImageElementSurface = nsLayoutUtils::StealthSurfaceFromElementAsDrawn(paintElement); // STEALTH-HOOK(fingerprint/canvas"
- },
- {
-  "key": "C22|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatformGtk.cpp|nsTArray<uint8_t> gfxPlatformGtk::GetPlatformCMSOutputProfileData() {|4494844b468e",
-  "rule": "C22",
-  "folder": "fingerprint/canvas/color-profile",
-  "file": "gfx/thebes/gfxPlatformGtk.cpp",
-  "text": "if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract(); // STEALTH-HOOK(fingerpr"
- },
- {
-  "key": "C22|fingerprint/canvas/color-profile|gfx/thebes/gfxWindowsPlatform.cpp|nsTArray<uint8_t> gfxWindowsPlatform::GetPlatformCMSOutputProfileData_Impl() {|4494844b468e",
-  "rule": "C22",
-  "folder": "fingerprint/canvas/color-profile",
-  "file": "gfx/thebes/gfxWindowsPlatform.cpp",
-  "text": "if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract(); // STEALTH-HOOK(fingerpr"
  },
  {
   "key": "C22|fingerprint/canvas/noise-projection|dom/canvas/ClientWebGLContext.cpp|ClientWebGLContext::DoReadPixelsAsync() {|2ed36d2c55a4",
@@ -497,25 +350,11 @@
   "text": "OffscreenCanvasDisplayHelper::GetSurfaceSnapshotAsDrawn() { // STEALTH-HOOK(fingerprint/canvas/noise-projection)"
  },
  {
-  "key": "C22|fingerprint/canvas/noise-projection|dom/canvas/OffscreenCanvasDisplayHelper.cpp|already_AddRefed<layers::Image> OffscreenCanvasDisplayHelper::GetAsImage() {|2eb0a1b6baed",
-  "rule": "C22",
-  "folder": "fingerprint/canvas/noise-projection",
-  "file": "dom/canvas/OffscreenCanvasDisplayHelper.cpp",
-  "text": "RefPtr<gfx::SourceSurface> surface = GetSurfaceSnapshotAsDrawn(); // STEALTH-HOOK(fingerprint/canvas/noise-projection)"
- },
- {
   "key": "C22|fingerprint/canvas/noise-projection|dom/canvas/OffscreenCanvasDisplayHelper.h|class OffscreenCanvasDisplayHelper final {|5b3f2362481e",
   "rule": "C22",
   "folder": "fingerprint/canvas/noise-projection",
   "file": "dom/canvas/OffscreenCanvasDisplayHelper.h",
   "text": "already_AddRefed<mozilla::gfx::SourceSurface> GetSurfaceSnapshotAsDrawn(); // STEALTH-HOOK(fingerprint/canvas/noise-proj"
- },
- {
-  "key": "C22|fingerprint/canvas/noise-projection|dom/html/HTMLCanvasElement.cpp|already_AddRefed<SourceSurface> HTMLCanvasElement::GetSurfaceSnapshot(|ee0ffd772b18",
-  "rule": "C22",
-  "folder": "fingerprint/canvas/noise-projection",
-  "file": "dom/html/HTMLCanvasElement.cpp",
-  "text": "return mOffscreenDisplay->GetSurfaceSnapshotAsDrawn(); // STEALTH-HOOK(fingerprint/canvas/noise-projection)"
  },
  {
   "key": "C22|fingerprint/canvas/noise-projection|dom/html/HTMLCanvasElement.cpp|void HTMLCanvasElement::SetFrameCapture(|0a3cd2854f61",
@@ -558,20 +397,6 @@
   "folder": "fingerprint/canvas/noise-projection",
   "file": "gfx/2d/RecordedEventImpl.h",
   "text": "#define FOR_EACH_EVENT_MOZILLA(f) /* STEALTH-HOOK(fingerprint/canvas/noise-projection) */ \\"
- },
- {
-  "key": "C22|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|774a88814e0a",
-  "rule": "C22",
-  "folder": "fingerprint/canvas/text-metrics",
-  "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-  "text": "RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot(); // STEALTH-HOOK(fingerprint/canvas/text-metrics)"
- },
- {
-  "key": "C22|fingerprint/canvas/text-metrics|dom/canvas/CanvasRenderingContext2D.cpp|already_AddRefed<CanvasPattern> CanvasRenderingContext2D::CreatePattern(|e2b2b3ee6ee3",
-  "rule": "C22",
-  "folder": "fingerprint/canvas/text-metrics",
-  "file": "dom/canvas/CanvasRenderingContext2D.cpp",
-  "text": "RefPtr<SourceSurface> srcSurf = srcCanvas->StealthGetSurfaceSnapshot(); // STEALTH-HOOK(fingerprint/canvas/text-metrics)"
  },
  {
   "key": "C22|fingerprint/fonts/bundle|gfx/2d/ScaledFontDWrite.cpp|bool UnscaledFontDWrite::GetFontDescriptor(FontDescriptorOutput aCb,|46b71326e0ee",
@@ -819,13 +644,6 @@
   "text": "virtual void ReadFaceNamesForFamily_Mozilla(mozilla::fontlist::Family* aFamily, // STEALTH-HOOK(fingerprint/fonts/font-l"
  },
  {
-  "key": "C22|fingerprint/fonts/font-list|widget/gtk/nsLookAndFeel.cpp|char16_t nsLookAndFeel::GetPasswordCharacterImpl() {|29df959a7217",
-  "rule": "C22",
-  "folder": "fingerprint/fonts/font-list",
-  "file": "widget/gtk/nsLookAndFeel.cpp",
-  "text": "if (StealthAnswersPasswordCharacter()) return StealthPasswordCharacter(mSystemTheme.mInvisibleCharacter); // STEALTH-HOO"
- },
- {
   "key": "C22|fingerprint/fonts/idwr|modules/libpref/Preferences.cpp|already_AddRefed<Preferences> Preferences::GetInstanceForService() {|0d04d168c7c5",
   "rule": "C22",
   "folder": "fingerprint/fonts/idwr",
@@ -873,13 +691,6 @@
   "folder": "fingerprint/fonts/metrics",
   "file": "gfx/thebes/gfxDWriteFonts.cpp",
   "text": "HRESULT hr = StealthDWriteFactory(Factory::GetDWriteFactory())->CreateRenderingParams( // STEALTH-HOOK(fingerprint/fonts"
- },
- {
-  "key": "C22|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,|ca70650afb66",
-  "rule": "C22",
-  "folder": "fingerprint/fonts/metrics",
-  "file": "gfx/thebes/gfxFT2FontBase.cpp",
-  "text": "StealthDesignAdvance(*this, aGID, bold.x, aAdvance); // STEALTH-HOOK(fingerprint/fonts/metrics)"
  },
  {
   "key": "C22|fingerprint/fonts/metrics|gfx/thebes/gfxFT2FontBase.cpp|bool gfxFT2FontBase::GetGlyphBounds(uint16_t aGID, gfxRect* aBounds,|c6fc2c5b8b23",
@@ -980,13 +791,6 @@
   "text": "if (uint32_t stealth; StealthClampedHardwareConcurrency(&stealth)) return stealth; // STEALTH-HOOK(fingerprint/hardware/"
  },
  {
-  "key": "C22|fingerprint/hardware/profile|dom/base/Navigator.cpp|uint32_t Navigator::MaxTouchPoints(CallerType aCallerType) {|6c2d84fba210",
-  "rule": "C22",
-  "folder": "fingerprint/hardware/profile",
-  "file": "dom/base/Navigator.cpp",
-  "text": "if (uint32_t stealthTouch; StealthMaxTouchPoints(aCallerType, &stealthTouch)) return stealthTouch; // STEALTH-HOOK(finge"
- },
- {
   "key": "C22|fingerprint/input/event-birth|dom/base/TextInputProcessor.cpp|TextInputProcessor::CommitCompositionWith(const nsAString& aCommitString,|d30c37c1212a",
   "rule": "C22",
   "folder": "fingerprint/input/event-birth",
@@ -1027,20 +831,6 @@
   "folder": "fingerprint/input/event-birth",
   "file": "dom/base/TextInputProcessor.cpp",
   "text": "StealthKeyBirthScope::Stamp(keyEvent); // STEALTH-HOOK(fingerprint/input/event-birth)"
- },
- {
-  "key": "C22|fingerprint/input/event-birth|dom/base/nsContentUtils.cpp|Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(|ec522e1932a7",
-  "rule": "C22",
-  "folder": "fingerprint/input/event-birth",
-  "file": "dom/base/nsContentUtils.cpp",
-  "text": "StealthSetMouseEventBirth(mouseOrPointerEvent, aMouseEventData, aPresShell); // STEALTH-HOOK(fingerprint/input/event-bir"
- },
- {
-  "key": "C22|fingerprint/input/event-birth|dom/base/nsDOMWindowUtils.cpp|nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,|d26134f6083d",
-  "rule": "C22",
-  "folder": "fingerprint/input/event-birth",
-  "file": "dom/base/nsDOMWindowUtils.cpp",
-  "text": "StealthSetInputEventBirth(wheelEvent, aLatency, GetDocument()); // STEALTH-HOOK(fingerprint/input/event-birth)"
  },
  {
   "key": "C22|fingerprint/input/host-pointer|widget/gtk/nsWindow.cpp|void nsWindow::OnEnterNotifyEvent(GdkEventCrossing* aEvent) {|c5fa2946b310",
@@ -1148,39 +938,11 @@
   "text": "if (Services.prefs.getBoolPref(\"zoom.stealth.debugger.force_detach\", false)) return; // STEALTH-HOOK(fingerprint/js-surf"
  },
  {
-  "key": "C22|fingerprint/js-surface/debugger|js/src/debugger/Debugger.cpp|bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {|0c51d5928ba0",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/debugger",
-  "file": "js/src/debugger/Debugger.cpp",
-  "text": "if (invisibleDebuggee_) return mozilla::StealthDebuggerReleaseGuards(globalDebuggersGuard, debuggeesGuard, debuggeeZones"
- },
- {
-  "key": "C22|fingerprint/js-surface/debugger|js/src/debugger/Debugger.cpp|bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {|23b106487034",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/debugger",
-  "file": "js/src/debugger/Debugger.cpp",
-  "text": "mozilla::StealthDebuggerReleaseIfInvisible(invisibleDebuggee_, globalDebuggersGuard); // STEALTH-HOOK(fingerprint/js-sur"
- },
- {
-  "key": "C22|fingerprint/js-surface/debugger|js/src/debugger/Debugger.cpp|bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {|9c8efd7153c6",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/debugger",
-  "file": "js/src/debugger/Debugger.cpp",
-  "text": "mozilla::StealthDebuggerReadMode(cx, object, &invisibleDebuggee_); // STEALTH-HOOK(fingerprint/js-surface/debugger)"
- },
- {
   "key": "C22|fingerprint/js-surface/eval-name|js/src/debugger/Frame.cpp|static bool EvaluateInEnv(|4f5006fa3d7c",
   "rule": "C22",
   "folder": "fingerprint/js-surface/eval-name",
   "file": "js/src/debugger/Frame.cpp",
   "text": "evalOptions.filename() ? evalOptions.filename() : \"eval code\"; // STEALTH-HOOK(fingerprint/js-surface/eval-name)"
- },
- {
-  "key": "C22|fingerprint/js-surface/eval-name|js/src/debugger/Frame.cpp|static bool EvaluateInEnv(|cffc7c861c55",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/eval-name",
-  "file": "js/src/debugger/Frame.cpp",
-  "text": ".setIntroductionType(\"eval\") // STEALTH-HOOK(fingerprint/js-surface/eval-name)"
  },
  {
   "key": "C22|fingerprint/js-surface/gzip-os-code|third_party/rust/zlib-rs/src/c_api.rs|impl gz_header {|5b6858fb0f12",
@@ -1209,20 +971,6 @@
   "folder": "fingerprint/js-surface/opfs-names",
   "file": "dom/fs/shared/FileSystemHelpers.cpp",
   "text": "if (StealthIsReservedName(aName)) return false; // STEALTH-HOOK(fingerprint/js-surface/opfs-names)"
- },
- {
-  "key": "C22|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|JSString* js::ComputeStackString(JSContext* cx) {|22a59cbc6d1a",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/stack-frames",
-  "file": "js/src/vm/ErrorObject.cpp",
-  "text": "if (!BuildStackString(cx, StealthObserverPrincipals(cx, cx->realm())->principals(), stack, &str)) { // STEALTH-HOOK(fing"
- },
- {
-  "key": "C22|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool JS::ErrorReportBuilder::populateUncaughtExceptionReportUTF8VA(|ae9fc7b0fb83",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/stack-frames",
-  "file": "js/src/vm/ErrorObject.cpp",
-  "text": "cx, UnwrapSavedFrame(cx, StealthObserverPrincipals(cx, cx->realm())->principals(), stack, // STEALTH-HOOK(fingerprint/js"
  },
  {
   "key": "C22|fingerprint/js-surface/stack-frames|js/src/vm/ErrorObject.cpp|bool js::ErrorObject::getStack_impl(JSContext* cx, const CallArgs& args) {|9436773a0a8b",
@@ -1260,13 +1008,6 @@
   "text": "nextFrame = StealthFirstVisibleFrame(cx, principals, parent, // STEALTH-HOOK(fingerprint/js-surface/stack-frames)"
  },
  {
-  "key": "C22|fingerprint/js-surface/stack-frames|js/src/vm/SavedStacks.cpp|JS_PUBLIC_API bool BuildStackString(JSContext* cx, JSPrincipals* principals,|e5ee2b49005b",
-  "rule": "C22",
-  "folder": "fingerprint/js-surface/stack-frames",
-  "file": "js/src/vm/SavedStacks.cpp",
-  "text": "if (!FormatV8StackFrame(cx, sb, frame, indent, StealthIsLastFrame(!nextFrame))) { // STEALTH-HOOK(fingerprint/js-surface"
- },
- {
   "key": "C22|fingerprint/js-surface/stack-frames|js/src/vm/SavedStacks.cpp|bool SavedStacks::insertFrames(JSContext* cx, MutableHandle<SavedFrame*> frame,|ff8d07827d15",
   "rule": "C22",
   "folder": "fingerprint/js-surface/stack-frames",
@@ -1300,20 +1041,6 @@
   "folder": "fingerprint/locale-time/language",
   "file": "dom/base/nsGlobalWindowInner.cpp",
   "text": "if (StealthPrefLanguageEventIsTheFields(this, !IsCurrentInnerWindow())) { // STEALTH-HOOK(fingerprint/locale-time/langua"
- },
- {
-  "key": "C22|fingerprint/locale-time/language|intl/locale/LocaleService.cpp|LocaleService::GetRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {|41f8c7c9afc5",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/language",
-  "file": "intl/locale/LocaleService.cpp",
-  "text": "if (StealthDeclaredRegionalPrefsLocales(aRetVal)) return NS_OK; // STEALTH-HOOK(fingerprint/locale-time/language)"
- },
- {
-  "key": "C22|fingerprint/locale-time/language|intl/locale/LocaleService.cpp|LocaleService::GetRegionalPrefsLocales(nsTArray<nsCString>& aRetVal) {|dcc6eba1ed77",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/language",
-  "file": "intl/locale/LocaleService.cpp",
-  "text": "if (!StealthDeclaredRegionalPrefsLocales(regionalPrefsLocales)) // STEALTH-HOOK(fingerprint/locale-time/language)"
  },
  {
   "key": "C22|fingerprint/locale-time/language|intl/locale/nsLanguageAtomService.cpp|nsAtom* nsLanguageAtomService::GetLocaleLanguage() {|10ebe0834fb7",
@@ -1407,13 +1134,6 @@
   "text": "StealthDocumentContainerSet(this, aContainer); // STEALTH-HOOK(fingerprint/locale-time/timezone)"
  },
  {
-  "key": "C22|fingerprint/locale-time/timezone|dom/xslt/xslt/txEXSLTFunctions.cpp|nsresult txEXSLTFunctionCall::evaluate(txIEvalContext* aContext,|1707cd688548",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/timezone",
-  "file": "dom/xslt/xslt/txEXSLTFunctions.cpp",
-  "text": "StealthExplodeTime(aContext, time, timezone, &prtime); // STEALTH-HOOK(fingerprint/locale-time/timezone)"
- },
- {
   "key": "C22|fingerprint/locale-time/timezone|js/xpconnect/src/Sandbox.cpp|nsresult xpc::CreateSandboxObject(JSContext* cx, MutableHandleValue vp,|601663e89439",
   "rule": "C22",
   "folder": "fingerprint/locale-time/timezone",
@@ -1440,13 +1160,6 @@
   "folder": "fingerprint/locale-time/workers",
   "file": "dom/workers/WorkerPrivate.cpp",
   "text": "StealthDeclareWorkerLanguageAndZone(mLoadInfo); // STEALTH-HOOK(fingerprint/locale-time/workers)"
- },
- {
-  "key": "C22|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateLanguageOverrideInternal(|268b9be50dce",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/workers",
-  "file": "dom/workers/WorkerPrivate.cpp",
-  "text": "JS::SetRealmLocaleOverride(realm, StealthWorkerRealmLocale(aLanguageOverride.get())); // STEALTH-HOOK(fingerprint/locale"
  },
  {
   "key": "C22|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateLanguageOverrideInternal(|803afeb8de7d",
@@ -1540,27 +1253,6 @@
   "text": "if (auto declared = StealthDeclaredWebrtcEncodeSupport(aConfig)) return declared; // STEALTH-HOOK(fingerprint/media/deco"
  },
  {
-  "key": "C22|fingerprint/media/enumeration|dom/media/MediaManager.cpp|MediaManager::EnumerateRawDevices(EnumerationParams aParams) {|0d91b2b1c977",
-  "rule": "C22",
-  "folder": "fingerprint/media/enumeration",
-  "file": "dom/media/MediaManager.cpp",
-  "text": "if (StealthHostSpeakersRequested(aParams.mFlags.contains(EnumerationFlag::EnumerateAudioOutputs))) { // STEALTH-HOOK(fin"
- },
- {
-  "key": "C22|fingerprint/media/enumeration|dom/media/MediaManager.cpp|MediaManager::EnumerateRawDevices(EnumerationParams aParams) {|802f6c41f461",
-  "rule": "C22",
-  "folder": "fingerprint/media/enumeration",
-  "file": "dom/media/MediaManager.cpp",
-  "text": "if (StealthHostSpeakersForCorrelation(videoBackend == realBackend)) { // STEALTH-HOOK(fingerprint/media/enumeration)"
- },
- {
-  "key": "C22|fingerprint/media/enumeration|dom/media/MediaManager.cpp|MediaManager::MaybeRequestPermissionAndEnumerateRawDevices(|86a188a689db",
-  "rule": "C22",
-  "folder": "fingerprint/media/enumeration",
-  "file": "dom/media/MediaManager.cpp",
-  "text": "StealthHostSpeakersRequested(aParams.mFlags.contains(EnumerationFlag::EnumerateAudioOutputs)); // STEALTH-HOOK(fingerpri"
- },
- {
   "key": "C22|fingerprint/media/enumeration|dom/media/MediaManager.cpp|RefPtr<ConstDeviceSetPromise> MediaManager::GetPhysicalDevices() {|5fcacac519a8",
   "rule": "C22",
   "folder": "fingerprint/media/enumeration",
@@ -1573,13 +1265,6 @@
   "folder": "fingerprint/media/enumeration",
   "file": "dom/media/MediaManager.cpp",
   "text": "}), // STEALTH-HOOK(fingerprint/media/enumeration)"
- },
- {
-  "key": "C22|fingerprint/media/enumeration|dom/media/MediaManager.cpp|bool MediaManager::EnumerationParams::RealDeviceRequested() const {|c3b0fd411d3a",
-  "rule": "C22",
-  "folder": "fingerprint/media/enumeration",
-  "file": "dom/media/MediaManager.cpp",
-  "text": "StealthHostSpeakersRequested(mFlags.contains(EnumerationFlag::EnumerateAudioOutputs)); // STEALTH-HOOK(fingerprint/media"
  },
  {
   "key": "C22|fingerprint/media/presentation-times|dom/media/platforms/ffmpeg/FFmpegDecoderModule.h|class FFmpegDecoderModule : public PlatformDecoderModule {|9e1305a34f51",
@@ -1638,25 +1323,11 @@
   "text": "if (StealthHostNotifySuppressed()) return NS_OK; // STEALTH-HOOK(fingerprint/media/speech-voices)"
  },
  {
-  "key": "C22|fingerprint/screen-window/css-media|layout/style/nsMediaFeatures.cpp|static PointerCapabilities GetPointerCapabilities(const Document* aDocument,|8e3ce1097a64",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/css-media",
-  "file": "layout/style/nsMediaFeatures.cpp",
-  "text": "if (PointerCapabilities stealth; StealthDeclaredPointerCapabilities(aID, &stealth)) return stealth; // STEALTH-HOOK(fing"
- },
- {
   "key": "C22|fingerprint/screen-window/focus|widget/gtk/nsWindow.cpp|void nsWindow::OnContainerFocusOutEvent(GdkEventFocus* aEvent) {|767bf70d53ec",
   "rule": "C22",
   "folder": "fingerprint/screen-window/focus",
   "file": "widget/gtk/nsWindow.cpp",
   "text": "if (StealthRollupAtFocusOut(this, shouldRollupMenus)) { // STEALTH-HOOK(fingerprint/screen-window/focus)"
- },
- {
-  "key": "C22|fingerprint/screen-window/focus|widget/gtk/nsWindow.cpp|void nsWindow::Show(bool aState) {|6b2e911ef40b",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/focus",
-  "file": "widget/gtk/nsWindow.cpp",
-  "text": "StealthFocusAtShow(this, aState, mAlwaysOnTop, mPiPType, mIsAlert, StealthNoWindowManager()); // STEALTH-HOOK(fingerprin"
  },
  {
   "key": "C22|fingerprint/screen-window/focus|xpfe/appshell/AppWindow.cpp|void AppWindow::WindowActivated() {|671291a68c82",
@@ -1785,39 +1456,11 @@
   "text": "if (StealthGtkHasDeclaredFrame(this)) return StealthDeclaredClientSize(this, GetBounds().Size()); // STEALTH-HOOK(finger"
  },
  {
-  "key": "C22|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::MakeFullScreen(bool aFullScreen) {|daf8f5dcc1e9",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/geometry",
-  "file": "widget/gtk/nsWindow.cpp",
-  "text": "if (StealthMakeFullScreenWithoutWM(aFullScreen)) return NS_OK; // STEALTH-HOOK(fingerprint/screen-window/geometry)"
- },
- {
   "key": "C22|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {|291d0be15168",
   "rule": "C22",
   "folder": "fingerprint/screen-window/geometry",
   "file": "widget/gtk/nsWindow.cpp",
   "text": "if (StealthGtkHasDeclaredFrame(this)) mozilla::widget::StealthClampConstraintsToDeclaredMinimum(this, mSizeConstraints);"
- },
- {
-  "key": "C22|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|66de97caf508",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/geometry",
-  "file": "widget/gtk/nsWindow.cpp",
-  "text": "StealthMaximize(GTK_WINDOW(mShell)); // STEALTH-HOOK(fingerprint/screen-window/geometry)"
- },
- {
-  "key": "C22|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::SetSizeMode(nsSizeMode aMode) {|a6aa90fe6259",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/geometry",
-  "file": "widget/gtk/nsWindow.cpp",
-  "text": "StealthUnmaximize(GTK_WINDOW(mShell)); // STEALTH-HOOK(fingerprint/screen-window/geometry)"
- },
- {
-  "key": "C22|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Show(bool aState) {|f10b989cbf2f",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/geometry",
-  "file": "widget/gtk/nsWindow.cpp",
-  "text": "StealthDeferredSizeMode(false); // STEALTH-HOOK(fingerprint/screen-window/geometry)"
  },
  {
   "key": "C22|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp|void HeadlessWidget::ResizeInternal(int32_t aWidth, int32_t aHeight,|cf59451430e5",
@@ -1986,20 +1629,6 @@
   "folder": "fingerprint/screen-window/popup-position",
   "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
   "text": "mozilla::StealthPlacePopupAtDefault(aIsCallerChrome, treeOwnerAsWin, aSizeSpec, left, top, positionSpecified); // STEALT"
- },
- {
-  "key": "C22|fingerprint/screen-window/screen|toolkit/xre/nsAppRunner.cpp|nsresult XREMain::XRE_mainRun() {|523ebb2bb668",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/screen",
-  "file": "toolkit/xre/nsAppRunner.cpp",
-  "text": "mozilla::widget::StealthRefreshScreensFromDeclaration(); // STEALTH-HOOK(fingerprint/screen-window/screen)"
- },
- {
-  "key": "C22|fingerprint/screen-window/screen|widget/gtk/ScreenHelperGTK.cpp|ScreenHelperGTK::ScreenHelperGTK() {|ff9ec22220ac",
-  "rule": "C22",
-  "folder": "fingerprint/screen-window/screen",
-  "file": "widget/gtk/ScreenHelperGTK.cpp",
-  "text": "ScreenManager::Refresh(StealthDeclaredScreens(std::move(screenList))); // STEALTH-HOOK(fingerprint/screen-window/screen)"
  },
  {
   "key": "C22|fingerprint/screen-window/screen|widget/gtk/ScreenHelperGTK.cpp|void ScreenGetterGtk::AddScreen(RefPtr<Screen> aScreen) {|449f1b5e83a6",
@@ -2191,13 +1820,6 @@
   "text": "StealthDeclareTfComponents(*mContext, linkInfo->transformFeedbackBufferMode, maxComponentsPerIndex); // STEALTH-HOOK(fin"
  },
  {
-  "key": "C22|fingerprint/webgl/parameters|dom/canvas/WebGLProgram.cpp|bool WebGLProgram::ValidateForLink() {|8e71902e65ab",
-  "rule": "C22",
-  "folder": "fingerprint/webgl/parameters",
-  "file": "dom/canvas/WebGLProgram.cpp",
-  "text": "if (StealthWebGLSamplerLimitExceeded(*mContext, *mVertShader, *mFragShader, mLinkLog)) return false; // STEALTH-HOOK(fin"
- },
- {
   "key": "C22|fingerprint/webgl/shader-language|dom/canvas/WebGLContext.cpp|webgl::CompileResult WebGLContext::GetCompileResult(|c329170cadab",
   "rule": "C22",
   "folder": "fingerprint/webgl/shader-language",
@@ -2268,25 +1890,11 @@
   "text": "StealthWebGPUZeroLuid(aOutLuid); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)"
  },
  {
-  "key": "C22|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {|0772e6cc9941",
-  "rule": "C22",
-  "folder": "fingerprint/webgpu/adapter-declaration",
-  "file": "gfx/wgpu_bindings/src/server.rs",
-  "text": ".stealth_with_env(); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)"
- },
- {
   "key": "C22|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {|23ad3ed7bb0a",
   "rule": "C22",
   "folder": "fingerprint/webgpu/adapter-declaration",
   "file": "gfx/wgpu_bindings/src/server.rs",
   "text": "let backends = stealth_webgpu_adapter::stealth_bundled_vulkan(backends); // STEALTH-HOOK(fingerprint/webgpu/adapter-decl"
- },
- {
-  "key": "C22|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|unsafe fn adapter_request_device(|31bec89a30af",
-  "rule": "C22",
-  "folder": "fingerprint/webgpu/adapter-declaration",
-  "file": "gfx/wgpu_bindings/src/server.rs",
-  "text": "if let Some(env_dir) = stealth_webgpu_env::stealth_var_os(\"WGPU_TRACE\") { // STEALTH-HOOK(fingerprint/webgpu/adapter-dec"
  },
  {
   "key": "C22|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|unsafe fn process_message(|8ce51e8b57fe",
@@ -2322,20 +1930,6 @@
   "folder": "fingerprint/webrtc/declared-network",
   "file": "dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp",
   "text": "StealthTcpSocketBorn(this, &prAddr); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
- },
- {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/mdns_service/src/lib.rs|impl MDNSService {|41d54de8ba94",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/mdns_service/src/lib.rs",
-  "text": "for addr in stealth_interface::stealth_note_first(addrs) { // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
- },
- {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/mdns_service/src/lib.rs|impl MDNSService {|caafb73b0154",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/mdns_service/src/lib.rs",
-  "text": "stealth_interface::set_multicast_if(&socket); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
  },
  {
   "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocket::create(nr_transport_addr* addr) {|3ef0abe5c5dc",
@@ -2399,13 +1993,6 @@
   "folder": "fingerprint/webrtc/declared-network",
   "file": "dom/media/webrtc/transport/test/gtest_utils.h",
   "text": "StealthDeclareTestNetwork(); // STEALTH-HOOK(fingerprint/webrtc/declared-network)"
- },
- {
-  "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp|static void nr_ice_srvrflx_stun_finished_cb(NR_SOCKET sock, int how, void *cb_ar|06675babf45e",
-  "rule": "C22",
-  "folder": "fingerprint/webrtc/declared-network",
-  "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_candidate.cpp",
-  "text": "nr_transport_addr_copy(&cand->addr, nr_stealth_exit_reflex_observed(cb_arg, &cand->u.srvrflx.stun->results.stun_binding_"
  },
  {
   "key": "C22|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp|int nr_ice_set_local_addresses(nr_ice_ctx *ctx,|16358a620670",
@@ -2497,13 +2084,6 @@
   "folder": "network/doh",
   "file": "netwerk/dns/nsDNSService2.cpp",
   "text": "if (StealthRequestTRRMode(aMode)) return NS_OK; // STEALTH-HOOK(network/doh)"
- },
- {
-  "key": "C22|network/doh|netwerk/dns/nsHostResolver.cpp|bool nsHostResolver::MaybeRetryTRRLookup(|99505c9474c9",
-  "rule": "C22",
-  "folder": "network/doh",
-  "file": "netwerk/dns/nsHostResolver.cpp",
-  "text": "if (auto done = StealthSessionRetryTRR(aAddrRec->mEffectiveTRRMode, aAddrRec->mTrrServer, aAddrRec->originSuffix, aAddrR"
  },
  {
   "key": "C22|network/doh|netwerk/dns/nsHostResolver.cpp|nsHostResolver::LookupStatus nsHostResolver::CompleteLookupLocked(|1bb925072ab1",
@@ -2828,13 +2408,6 @@
   "text": "status = StealthConnect(this, fd, &prAddr, NS_SOCKET_CONNECT_TIMEOUT); // STEALTH-HOOK(network/ipv6-literal)"
  },
  {
-  "key": "C22|network/ipv6-literal|netwerk/socket/nsSOCKSIOLayer.cpp|PRStatus nsSOCKSSocketInfo::ConnectToProxy(PRFileDesc* fd) {|d19165240f88",
-  "rule": "C22",
-  "folder": "network/ipv6-literal",
-  "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
-  "text": "status = StealthHopConnect(this, fd->lower->methods->connect)(fd->lower, &prProxy, mTimeout); // STEALTH-HOOK(network/ip"
- },
- {
   "key": "C22|network/proxy-udp|dom/media/webrtc/jsapi/PeerConnectionImpl.cpp|nsresult PeerConnectionImpl::SetConfiguration(|f7d1eb4e9bf8",
   "rule": "C22",
   "folder": "network/proxy-udp",
@@ -3031,55 +2604,6 @@
   "text": "stealth_urlretrieve(payload, destname, fileid, download=lambda: urllib.request.urlretrieve(payload[\"url\"], destname)) # "
  },
  {
-  "key": "C22|platform/declaration-gate|toolkit/xre/nsAppRunner.cpp|nsresult XREMain::XRE_mainRun() {|9979c7643dcb",
-  "rule": "C22",
-  "folder": "platform/declaration-gate",
-  "file": "toolkit/xre/nsAppRunner.cpp",
-  "text": "mozilla::gfx::StealthMarkUserPrefsRead(); // STEALTH-HOOK(platform/declaration-gate)"
- },
- {
-  "key": "C22|platform/declaration-gate|toolkit/xre/nsAppRunner.cpp|nsresult XREMain::XRE_mainRun() {|cdc5073d69dd",
-  "rule": "C22",
-  "folder": "platform/declaration-gate",
-  "file": "toolkit/xre/nsAppRunner.cpp",
-  "text": "mozilla::widget::StealthFireHostGLProbeIfStock(); // STEALTH-HOOK(platform/declaration-gate)"
- },
- {
-  "key": "C22|platform/declaration-gate|widget/GfxInfoBase.cpp|GfxInfoBase::GetFeatureStatus(int32_t aFeature, nsACString& aFailureId,|36e930372b00",
-  "rule": "C22",
-  "folder": "platform/declaration-gate",
-  "file": "widget/GfxInfoBase.cpp",
-  "text": "if (mozilla::gfx::StealthGfxDeclaredStatus(this, aFeature, aFailureId, aStatus)) return NS_OK; // STEALTH-HOOK(platform/"
- },
- {
-  "key": "C22|platform/declaration-gate|widget/GfxInfoBase.cpp|GfxInfoBase::GetFeatureSuggestedDriverVersion(int32_t aFeature,|6f00c0daa26b",
-  "rule": "C22",
-  "folder": "platform/declaration-gate",
-  "file": "widget/GfxInfoBase.cpp",
-  "text": "if (mozilla::gfx::StealthGfxSuggestedDriverVersion(aVersion)) return NS_OK; // STEALTH-HOOK(platform/declaration-gate)"
- },
- {
-  "key": "C22|platform/declaration-gate|widget/GfxInfoBase.cpp|void GfxInfoBase::EvaluateDownloadedBlocklist(|6051e0a4b38c",
-  "rule": "C22",
-  "folder": "platform/declaration-gate",
-  "file": "widget/GfxInfoBase.cpp",
-  "text": "if (mozilla::gfx::StealthGfxDeclarationActive()) return; // STEALTH-HOOK(platform/declaration-gate)"
- },
- {
-  "key": "C22|platform/declaration-gate|widget/gtk/GfxInfo.cpp|bool GfxInfo::FireGLXTestProcess() {|47e30b894e1a",
-  "rule": "C22",
-  "folder": "platform/declaration-gate",
-  "file": "widget/gtk/GfxInfo.cpp",
-  "text": "if (gfx::StealthNoHostGLProbe()) return false; // STEALTH-HOOK(platform/declaration-gate)"
- },
- {
-  "key": "C22|platform/declaration-gate|widget/gtk/GfxInfo.cpp|void GfxInfo::GetData() {|518d5d9704ef",
-  "rule": "C22",
-  "folder": "platform/declaration-gate",
-  "file": "widget/gtk/GfxInfo.cpp",
-  "text": "if (gfx::StealthFillGtkGfxInfoWithoutHost(mTestType, mGlxTestError, mAdapterRAM, mIsWayland, mIsXWayland)) return; // ST"
- },
- {
   "key": "C22|platform/hidden-desktop|third_party/libwebrtc/modules/desktop_capture/cropping_window_capturer_win.cc|bool CroppingWindowCapturerWin::ShouldUseScreenCapturer() {|4db14257fea2",
   "rule": "C22",
   "folder": "platform/hidden-desktop",
@@ -3120,13 +2644,6 @@
   "folder": "platform/script-cache",
   "file": "js/xpconnect/loader/ScriptPreloader.cpp",
   "text": "StealthReportWrittenCache(aHandleReport, aData); // STEALTH-HOOK(platform/script-cache)"
- },
- {
-  "key": "C22|platform/startup-cache|startupcache/StartupCache.cpp|void StartupCache::MaybeWriteOffMainThread(WriteType aWriteType,|2207abe9bcaa",
-  "rule": "C22",
-  "folder": "platform/startup-cache",
-  "file": "startupcache/StartupCache.cpp",
-  "text": "if (StealthWritesMayLowerIOPriority(aUseLowPriorityIO)) { // STEALTH-HOOK(platform/startup-cache)"
  },
  {
   "key": "C22|platform/untrusted-modules|toolkit/xre/dllservices/UntrustedModulesData.cpp|void ModuleRecord::GetVersionAndVendorInfo(const nsAString& aPath) {|e5bb696a5b2f",
@@ -3269,13 +2786,6 @@
   "text": "if (ChromeUtils.importESModule(\"resource://gre/modules/psm/StealthSecurityState.sys.mjs\").StealthSecurityState.ownsSync("
  },
  {
-  "key": "C22|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|export function sendStandalonePing(endpoint, payload, extraHeaders = {}) {|1855ca269bd5",
-  "rule": "C22",
-  "folder": "stillborn/telemetry",
-  "file": "toolkit/components/telemetry/app/TelemetrySend.sys.mjs",
-  "text": "StealthPingsender.attachRoute(request, endpoint); // STEALTH-HOOK(stillborn/telemetry)"
- },
- {
   "key": "C22|stillborn/telemetry|toolkit/components/telemetry/app/TelemetrySend.sys.mjs|export var TelemetrySendImpl = {|fc5a36d29f11",
   "rule": "C22",
   "folder": "stillborn/telemetry",
@@ -3337,12 +2847,5 @@
   "folder": "stillborn/updater",
   "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
   "text": "updates = StealthNoneOffered(this.#parseUpdates(request)); // STEALTH-HOOK(stillborn/updater)"
- },
- {
-  "key": "C22|stillborn/updater|toolkit/mozapps/update/UpdateService.sys.mjs|export class UpdateService {|d516949f2872",
-  "rule": "C22",
-  "folder": "stillborn/updater",
-  "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
-  "text": "if (StealthUpdate.refusesDownload()) return Ci.nsIApplicationUpdateService.DOWNLOAD_FAILURE_GENERIC; // STEALTH-HOOK(sti"
  }
 ]
