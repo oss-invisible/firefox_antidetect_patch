@@ -26,14 +26,6 @@
   "why": "the WebRender options are built flag by flag in the middle of the function: a line at its top is overwritten by options.flags = 0"
  },
  {
-  "file": "gfx/2d/moz.build",
-  "function": "if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"gtk\":",
-  "kind": "add",
-  "form": "registration",
-  "line": "    EXPORTS.mozilla.gfx += [\"StealthMultistrikeBold.h\"]  # STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
- },
- {
   "file": "gfx/thebes/gfxFT2FontBase.cpp",
   "function": "",
   "kind": "add",

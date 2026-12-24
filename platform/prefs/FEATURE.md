@@ -52,3 +52,10 @@ Translation is browser chrome and no web API exposes the pref. What a page can
 observe (its document, the requests its server sees, the load times) is compared
 with a retail Firefox that has translations on by
 wrapper:tests/test_a_long_page_reads_the_same_with_translations_off_as_on_retail_e2e.py::test_a_long_page_in_another_language_reads_as_on_retail.
+
+## Shape
+
+chosen: hooks=9 files=5 removed=2 conflicts=0; an entry in sDynamicPrefOverrideList: hooks=7 files=5 removed=2 conflicts=0; why a row of a table has no form in the hook contract and would be an exception to it.
+
+The other shape touches modules/libpref/Preferences.cpp: our prefix is one more row of Mozilla's list instead of a call to a function of ours.
+It saves our source file, its build line and the test of the function.

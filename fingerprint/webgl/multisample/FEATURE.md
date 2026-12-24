@@ -12,9 +12,9 @@ every identity, which every declared GPU pairs with: its declared MAX_SAMPLES is
 instead: on the Microsoft Basic Render Driver, the software D3D device every
 Windows machine without a GPU renders on, it is dropped (bug 978966, a Windows 8
 blending bug), and a page read `antialias: false` and `SAMPLES 0`, a fact about
-the host. The decision is taken back where it is born: when the core declares
-samples and the driver can draw them, the context has them, whatever the
-renderer. A declared 0 needs nothing here (Mozilla turns antialias off for every
+the host. The decision is taken back where it is born, by the renderer Mozilla drops it
+for: when the core declares samples and the renderer is that one, the context
+has them after the workarounds. A declared 0 needs nothing here (Mozilla turns antialias off for every
 context). The software device blends correctly into a 4x target: the gtest
 draws one and reads the resolved pixel on the Windows CI host, which has no GPU.
 
@@ -51,16 +51,7 @@ covered by wrapper:tests/test_the_coverage_levels_of_a_multisample_edge_follow_t
 
 ## Hooks in Mozilla files
 
-Both hooks of `GLContext::InitImpl` are anchors: the feature as the driver
-reports it exists only between `InitFeatures()` and the driver workarounds, and
-`MarkUnsupported` also clears four extension bits (ANGLE_/APPLE_/EXT_framebuffer_multisample,
-EXT_multisampled_render_to_texture) that a page reads in the extension list; the
-hooks have the effect of the feature bit back and the extension bits
-cleared, so no single wrap or guard gives the same bits.
-
-- `gfx/gl/GLContext.cpp`, anchor after `InitFeatures();`: `StealthNoteReportedMultisample(this, mStealthReportedMultisample);` notes the feature as the driver reports it, before Mozilla's driver workarounds run.
-- `gfx/gl/GLContext.cpp`, anchor after the `if (WorkAroundDriverBugs()) { ... }` block: `StealthRestoreMultisample(mAvailableFeatures, mStealthReportedMultisample);` puts the feature bit back when the core declares samples (webgl.msaa-samples > 0, StealthDeclaredMultisample): the declaration decides, not the host renderer. Never more than the driver reports.
-- `gfx/gl/GLContext.h`, member after `mAvailableFeatures`: `bool mStealthReportedMultisample = false;`, the field the two anchors share (the value is written and read in the same call of InitImpl).
+- `gfx/gl/GLContext.cpp`, anchor after the `if (WorkAroundDriverBugs()) { ... }` block: `StealthRestoreMultisample(mAvailableFeatures, Renderer());` puts the feature bit back when the renderer is the Basic Render Driver and the core declares samples (webgl.msaa-samples > 0, StealthDeclaredMultisample). The four extension bits that `MarkUnsupported` cleared stay cleared.
 - `gfx/gl/GLContext.cpp`: the include of `StealthGLMultisample.h`, in a block of ours after Mozilla's includes.
 - `gfx/gl/gtest/moz.build`: builds TestStealthGLMultisample.cpp.
 - `gfx/gl/moz.build`: builds StealthGLMultisample.cpp.
@@ -73,3 +64,10 @@ cleared, so no single wrap or guard gives the same bits.
 - `gfx/gl/StealthGLSampleCounts.h`
 - `gfx/gl/gtest/TestStealthGLMultisample.cpp`
 - `gfx/gl/gtest/TestStealthGLSampleCounts.cpp`
+
+## Shape
+
+chosen: hooks=14 files=7 removed=1 conflicts=0; noting the feature the driver reports before the workarounds: hooks=16 files=7 removed=1 conflicts=0; why the renderer Mozilla drops the feature for is known after the workarounds, so nothing has to be noted before them.
+
+The other shape touches gfx/gl/GLContext.cpp a second time and adds a member to the class in gfx/gl/GLContext.h.
+It puts the feature back only if the driver reported it; the chosen one puts it back on the Basic Render Driver, which reports it in both context versions the browser creates there.

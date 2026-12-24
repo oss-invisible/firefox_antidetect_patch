@@ -1350,5 +1350,11 @@
   "name": "zoom.stealth.storage.quota_mb",
   "reason": "Replaced in the 78 by zoom.stealth.storage.disk_capacity_kib: the engine takes the declared disk capacity and Firefox's code derives the quota.",
   "decided_by": "pm 24/12"
+ },
+ {
+  "kind": "removed",
+  "name": "zoom.stealth.max_touch_points",
+  "reason": "fingerprint/hardware/profile: the 78 declares the touch point count with Firefox's own pref dom.maxtouchpoints.testing.value, set by the core at launch.",
+  "decided_by": "pm 24/12"
  }
 ]

@@ -1832,14 +1832,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"gtk\":|1b01bbf683c6",
-   "folder": "fingerprint/fonts/synthetic-bold",
-   "file": "gfx/2d/moz.build",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFT2FontBase.cpp||d5d253060117",
    "folder": "fingerprint/fonts/synthetic-bold",
    "file": "gfx/thebes/gfxFT2FontBase.cpp",
@@ -1993,24 +1985,6 @@
    "key": "H|fingerprint/hardware/concurrency|dom/workers/RuntimeService.cpp|void RuntimeService::MemoryPressureAllWorkers() {|03055ef4a263",
    "folder": "fingerprint/hardware/concurrency",
    "file": "dom/workers/RuntimeService.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/hardware/profile|widget/PuppetWidget.cpp||16d2051d32c6",
-   "folder": "fingerprint/hardware/profile",
-   "file": "widget/PuppetWidget.cpp",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|fingerprint/hardware/profile|widget/PuppetWidget.cpp|LayoutDeviceIntRect PuppetWidget::GetScreenBounds() {|3476cc53f447",
-   "folder": "fingerprint/hardware/profile",
-   "file": "widget/PuppetWidget.cpp",
    "hunk": 2,
    "churn": 0,
    "which": []
@@ -4743,18 +4717,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.cpp|bool GLContext::InitImpl() {|2843658c2781",
+   "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.cpp|bool GLContext::InitImpl() {|8f2bbe31d276",
    "folder": "fingerprint/webgl/multisample",
    "file": "gfx/gl/GLContext.cpp",
    "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.cpp|bool GLContext::InitImpl() {|187c18a8f595",
-   "folder": "fingerprint/webgl/multisample",
-   "file": "gfx/gl/GLContext.cpp",
-   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -4769,18 +4735,10 @@
    ]
   },
   {
-   "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.h|class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {|7d4e7e2aacd4",
-   "folder": "fingerprint/webgl/multisample",
-   "file": "gfx/gl/GLContext.h",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.h|class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {|923d6664e9de",
    "folder": "fingerprint/webgl/multisample",
    "file": "gfx/gl/GLContext.h",
-   "hunk": 3,
+   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -8542,7 +8500,7 @@
    "which": []
   },
   {
-   "key": "H|platform/prefs|modules/libpref/moz.build|UNIFIED_SOURCES += [|a8cf73ada906",
+   "key": "H|platform/prefs|modules/libpref/moz.build|UNIFIED_SOURCES += [|9f38b1c537d1",
    "folder": "platform/prefs",
    "file": "modules/libpref/moz.build",
    "hunk": 2,
