@@ -2,7 +2,7 @@
 
 Category: other, spoof
 Prefs: zoom.stealth.debugger.force_detach (read in JS by ThreadActor.attach, default false, no entry in StaticPrefList.yaml)
-Test: gtest:StealthDebugger.* (devtools/shared/heapsnapshot/tests/gtest/TestStealthDebugger.cpp: a Debugger with stealthMode leaves no debugger in the debuggee realm and does not put it in debug mode; attach, removal and collection; the control of each case is the same Debugger without stealthMode), node:juggler/tests/a_forced_detach_returns_before_the_thread_attaches.test.mjs (the guard of attach() runs before any statement of Mozilla's)
+Test: gtest:StealthDebugger.* (devtools/shared/heapsnapshot/tests/gtest/TestStealthDebugger.cpp: a Debugger with stealthMode leaves no debugger in the debuggee realm and does not put it in debug mode; attach, removal and collection; the control of each case is the same Debugger without stealthMode; StealthDebugger.RemovingAStealthDebuggeeLeavesTheRealmItsOtherDebugger: removing a stealth debuggee leaves the realm its other debugger), node:juggler/tests/a_forced_detach_returns_before_the_thread_attaches.test.mjs (the guard of attach() runs before any statement of Mozilla's)
 
 ## What it does
 

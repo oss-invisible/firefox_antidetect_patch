@@ -24,7 +24,7 @@ Juggler runs the client's scripts through the debugger (`Debugger.Object.execute
 juggler/content/Runtime.js, the pages' and the workers' alike). Every call passes `url: 'eval code'`, the name of ordinary eval
 code: without a url the engine names the code "debugger eval code", and a page reads the name in `Error.stack`. A
 `//# sourceURL` of the client's script still wins, and the developer tools console keeps Mozilla's name. Test: node
-`juggler/tests/every_script_juggler_evaluates_is_named_eval_code.test.mjs`; wrapper e2e
+`juggler/tests/juggler_evaluates_only_with_the_url_of_eval_code.test.mjs`; wrapper e2e
 `tests/test_the_evaluated_code_has_no_debugger_name_e2e.py`.
 
 ## The proxy of the session (juggler/SessionRoute.js)
