@@ -40,6 +40,8 @@ Tests: `TestStealthTRRContext.*`, `TestStealthSessionResolver.*`, `TestStealthRe
   address is held in the connection info (`StealthConnectLiteral`), outside its hash key and the IPC, and kept by its clones.
   Transactions and speculative connections that meet a connection info before the lookup ends wait on one list and are resumed in
   the order they came. The IPv6 literal is bracketed by Mozilla's own function.
+- The DNS phase of the connection that waited for the lookup of its origin ends at that connection's connectStart
+  (`StealthConnectDnsPhase`, StealthConnectTarget.cpp), as at a user at home; every other connection keeps the end of the lookup.
 - The lookups ask for the families the prefetch of the channel asks for, so they join its records. The address is the first of a
   family the exit has; there is no retry on another.
 - The host and port of an HTTPS record are followed; SNI, certificate check and the Host of the request stay the origin's.

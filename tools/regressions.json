@@ -2384,5 +2384,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@2d15abc9b587f7db1d46ea2ccbfa5fb0de1604a3",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
   "added": "2026-12-24"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.TheDnsPhaseEndsWhereTheFirstConnectionThatWaitedForTheLookupStarts",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy a page read 1-2 ms between domainLookupEnd and connectStart: the end of the lookup was read at its verdict and the start of the connection one turn of the manager's queue later",
+  "fix": "oss-invisible/firefox_antidetect_patch@9c6ea901674b4a20c2fcaef2c04527359a6ff5d4",
+  "pr": "oss-invisible/firefox_antidetect_patch#157",
+  "added": "2026-12-24"
  }
 ]
