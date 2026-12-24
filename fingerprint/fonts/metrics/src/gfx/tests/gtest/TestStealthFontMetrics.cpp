@@ -50,6 +50,8 @@
 #include "mozilla/RWLock.h"
 #include "mozilla/RecursiveMutex.h"
 #include "mozilla/ScopeExit.h"
+#include "mozilla/SpinEventLoopUntil.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/StealthGlyphCoverage.h"
 #include "nsCOMPtr.h"
@@ -58,10 +60,9 @@
 #include "nsFontMetrics.h"
 #include "nsIFile.h"
 #include "nsIInputStream.h"
+#include "nsITimer.h"
 #include "nsMathUtils.h"
 #include "nsNetUtil.h"
-#include "prinrval.h"
-#include "prthread.h"
 #include "nsStreamUtils.h"
 #include "nsString.h"
 #include "nsThreadUtils.h"
@@ -178,15 +179,24 @@ struct StealthShaperPeek : gfxHarfBuzzShaper {
 
 // Waits for aDone. The deadline only turns a deadlock into a failure: on a
 // correct engine the condition always comes true, on a wrong lock order never.
+// The repeating timer only wakes the event loop.
 template <typename F>
 bool StealthWaitFor(F&& aDone) {
-  for (int i = 0; i < 3000; ++i) {
-    if (aDone()) {
-      return true;
-    }
-    PR_Sleep(PR_MillisecondsToInterval(10));
+  nsCOMPtr<nsITimer> wake;
+  if (NS_FAILED(NS_NewTimerWithFuncCallback(
+          getter_AddRefs(wake), [](nsITimer*, void*) {}, nullptr, 10,
+          nsITimer::TYPE_REPEATING_SLACK, "StealthWaitFor"_ns))) {
+    return false;
   }
-  return false;
+  const auto deadline =
+      mozilla::TimeStamp::Now() + mozilla::TimeDuration::FromSeconds(30);
+  bool done = false;
+  mozilla::SpinEventLoopUntil("StealthWaitFor"_ns, [&] {
+    done = aDone();
+    return done || mozilla::TimeStamp::Now() > deadline;
+  });
+  wake->Cancel();
+  return done;
 }
 
 }  // namespace

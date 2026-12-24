@@ -29,11 +29,8 @@
 #include "nsIObserverService.h"
 #include "nsIProxyInfo.h"
 #include "nsIRequest.h"
-#include "nsIStandardURL.h"
-#include "nsIURIMutator.h"
 #include "nsIURI.h"
 #include "nsIXPConnect.h"
-#include "nsNetCID.h"
 #include "nsNetUtil.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -71,8 +68,7 @@ nsIDNSService::DNSFlags StealthResolverFlags(nsIDNSService::DNSFlags aFlags,
       (aFlags & ~nsIDNSService::RESOLVE_TRR_MODE_MASK) | mode);
 }
 
-// The host name of the DoH server, as TRRService::MaybeBootstrap reads it from
-// the service's URI.
+// The host name of the DoH server, read from the service's URI.
 static bool HostIsTRRServer(TRRService* aService, const nsACString& aHost) {
   nsAutoCString uri;
   aService->GetURI(uri);
@@ -80,11 +76,7 @@ static bool HostIsTRRServer(TRRService* aService, const nsACString& aHost) {
     return false;
   }
   nsCOMPtr<nsIURI> url;
-  nsresult rv =
-      NS_MutateURI(NS_STANDARDURLMUTATOR_CONTRACTID)
-          .Apply(&nsIStandardURLMutator::Init, nsIStandardURL::URLTYPE_STANDARD,
-                 443, uri, nullptr, nullptr, nullptr)
-          .Finalize(url);
+  nsresult rv = NS_NewURI(getter_AddRefs(url), uri);
   if (NS_FAILED(rv) || !url) {
     return false;
   }

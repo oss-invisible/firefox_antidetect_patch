@@ -117,6 +117,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
   setTimeout: "resource://gre/modules/Timer.sys.mjs",
 });
 
+// STEALTH-MIRROR(security-state-classes) CertInfo and the revocation states, RemoteSecuritySettings.sys.mjs at FIREFOX_159_0_RELEASE
 class CertInfo {
   constructor(cert, subject) {
     this.cert = cert;

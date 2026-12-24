@@ -501,6 +501,8 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     prefs, obs, perms,
     clearData: fakeClearData(perms),
     ppmm: { sharedData },
+    // no window of the double has the front
+    focus: { activeWindow: null },
     scriptSecurityManager: {
       createContentPrincipal: (uri, attrs) => ({
         spec: uri.spec,

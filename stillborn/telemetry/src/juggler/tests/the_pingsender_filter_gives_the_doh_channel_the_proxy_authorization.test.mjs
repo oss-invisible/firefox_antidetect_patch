@@ -124,7 +124,7 @@ function world({ env, service, missing = false }) {
     // What a ping to `endpoint` would carry from here: the callbacks of the road, if the task took one.
     callbacksFor: endpoint => {
       const request = { channel: {} };
-      modules.pingsender.attachRoute(request, endpoint);
+      modules.pingsender.stealthAttachRoute(request, endpoint);
       return request.channel.notificationCallbacks;
     },
   };

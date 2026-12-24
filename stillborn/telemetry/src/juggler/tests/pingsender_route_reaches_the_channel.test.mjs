@@ -121,7 +121,7 @@ function world({ env, dropHooks } = {}) {
   modules.appConstants = { AppConstants: { MOZ_APP_NAME: 'firefox', platform: 'win' } };
   modules.pingsender = moduleFunction(read(OWN_FILE), ctx)(resolve);
   // Mozilla's function, with our module where TelemetrySend imports it.
-  globals.stealthAttachRoute = modules.pingsender.attachRoute;
+  globals.stealthAttachRoute = modules.pingsender.stealthAttachRoute;
   const standalone = vm.runInContext(
     `(function () {\n${sendStandalonePingText({ dropHooks }).replace(/^export /, '')}\nreturn sendStandalonePing;\n})`, ctx)();
   // The module that the task imports sendStandalonePing from (and, before the

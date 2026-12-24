@@ -11,7 +11,7 @@
   "widget/gtk/StealthHostGLProbe.cpp": "100644"
  },
  "sha256": {
-  "gfx/thebes/StealthGfxFeatureStatus.cpp": "7511f038512c15fda1c5eb3c676fb07ae3fa161992dfa272a80d74430c197dd7",
+  "gfx/thebes/StealthGfxFeatureStatus.cpp": "4bde3da74c25202beaeed88befbc8079663c638303487e944eeacd79efbd1752",
   "gfx/thebes/StealthGfxFeatureStatus.h": "bb41e5399851e11c0aaca43b9b7e45f0f6fb96d346d08b80feb2b25f7c67f1ec",
   "gfx/thebes/gtest/TestStealthGfxFeatureStatus.cpp": "694aafaa18bfc12a00bf1f692dd6eef134222d098b7cf548110f11c240968d7f",
   "widget/gtk/StealthHostGLProbe.cpp": "139f766ac4f3fc595003d0a3b05adc3b803ad423d2fa32354cf503e503f4b159"
