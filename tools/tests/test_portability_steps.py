@@ -16,6 +16,8 @@ CANDIDATE = "${{ %s && contains(github.workflow_ref, '/release.yml@') }}" % AFTE
 STEPS = [("rules", "python tools/engine.py deferred", CANDIDATE),
          ("rules", "python tools/engine.py check", "${{ %s }}" % AFTER_A_RED),
          ("port-dry", 'python tools/engine.py port-dry --source "$RUNNER_TEMP/port-dry.git"', None)]
+# (job, id) of the step whose outcome the conditions above read: skipped or passed, the checks are skipped and the job stays green
+GIVERS = [("rules", "packages")]
 
 
 def _doc():
@@ -38,6 +40,10 @@ def problems(doc) -> list:
             out.append("%s: `%s` has another condition" % (name, command))
         if found[0].get("continue-on-error") or job.get("continue-on-error"):
             out.append("%s: `%s` can fail and pass" % (name, command))
+    for name, ident in GIVERS:
+        found = [s for s in doc["jobs"].get(name, {}).get("steps", []) if s.get("id") == ident]
+        if len(found) != 1 or "if" in found[0] or found[0].get("continue-on-error"):
+            out.append("%s: the step `%s` is not one step that always runs and fails the job" % (name, ident))
     return out
 
 
@@ -54,6 +60,16 @@ def test_a_step_taken_out_skipped_or_passed_is_red(name, command, condition):
         doc = copy.deepcopy(_doc())
         change(doc["jobs"][name], _steps(doc, name, command)[0])
         assert any(command in problem for problem in problems(doc))
+
+
+@pytest.mark.parametrize("name, ident", GIVERS)
+def test_a_giving_step_taken_out_doubled_skipped_or_passed_is_red(name, ident):
+    for change in (lambda steps, step: steps.remove(step), lambda steps, step: steps.append(dict(step)),
+                   lambda steps, step: step.__setitem__("if", False), lambda steps, step: step.__setitem__("continue-on-error", True)):
+        doc = copy.deepcopy(_doc())
+        steps = doc["jobs"][name]["steps"]
+        change(steps, next(s for s in steps if s.get("id") == ident))
+        assert any("`%s`" % ident in problem for problem in problems(doc))
 
 
 def _check_reads_the_copies(source: str) -> bool:
