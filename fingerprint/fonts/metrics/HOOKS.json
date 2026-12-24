@@ -107,9 +107,11 @@
   "file": "gfx/thebes/gfxFT2FontBase.cpp",
   "function": "bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,",
   "kind": "add",
-  "form": "scope",
+  "form": "anchor",
   "line": "  const StealthDesignAdvance design(*this, aGID, aAdvance);  // STEALTH-HOOK(fingerprint/fonts/metrics)",
-  "test": "gtest:StealthFontMetrics.AnAdvanceTakesTheEntryLockBeforeTheFace"
+  "test": "gtest:StealthFontMetrics.AnAdvanceTakesTheEntryLockBeforeTheFace",
+  "anchor": "",
+  "why": ""
  },
  {
   "file": "gfx/thebes/gfxFT2FontBase.cpp",
