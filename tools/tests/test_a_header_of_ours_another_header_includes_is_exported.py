@@ -20,6 +20,7 @@ def _tree(tmp_path, export_line):
     (folder / "src" / "netwerk" / "base").mkdir(parents=True)
     (folder / "src" / "netwerk" / "base" / "StealthFileDriveURL.h").write_text("#pragma once\n", encoding="utf-8")
     (folder / "hooks.patch").write_text(PATCH % export_line, encoding="utf-8")
+    (tmp_path / "SERIES").write_text("", encoding="utf-8")
     return tmp_path
 
 
