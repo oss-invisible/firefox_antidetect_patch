@@ -556,15 +556,15 @@ def ci03_cases() -> list:
         "dump-68" not in gate_text and "firefox-68" not in gate_text)
     flag_step = [s for s in e2e_steps if s.get("name") == "The row says whether the suite needs Playwright's own Firefox"]
     twin_rows = ("wrapper.e2e.stock_twin.dnd", "wrapper.e2e.stock_twin.select", "wrapper.e2e.stock_twin.tooltip", "wrapper.e2e.stock_twin.intersection",
-                 "wrapper.e2e.stock_twin.bodies", "wrapper.e2e.stock_twin.worker_canvas",
+                 "wrapper.e2e.stock_twin.bodies", "wrapper.e2e.stock_twin.worker_canvas", "wrapper.e2e.stock_twin.popup_blocker",
                  "wrapper.e2e.stock_twin.orb", "wrapper.e2e.stock_twin.translations", "wrapper.e2e.stock_twin.ice")
     all_legs = {(r.get("suite"), r.get("os")) for r in gate_legs.legs(gate)}
     fonts_row = "wrapper.e2e.stock_twin.fonts"
     fonts_legs = [r for r in gate_legs.legs(gate) if r.get("suite") == fonts_row]
-    add("ci-03 gate.yml: the stock twin is ten rows: nine (dnd, select, tooltip, intersection, bodies, worker_canvas, orb, translations, ice) with a Linux and a Windows leg each, and fonts with one Windows leg on windows-11-arm (the image with the font files of the reference set), and no leg of the one row it was",
+    add("ci-03 gate.yml: the stock twin is eleven rows: ten (dnd, select, tooltip, intersection, bodies, worker_canvas, popup_blocker, orb, translations, ice) with a Linux and a Windows leg each, and fonts with one Windows leg on windows-11-arm (the image with the font files of the reference set), and no leg of the one row it was",
         all_legs >= {(row, os_) for row in twin_rows for os_ in ("linux", "windows")} and not any(suite_id == "wrapper.e2e.stock_twin" for suite_id, _ in all_legs)
         and len(fonts_legs) == 1 and (fonts_legs[0].get("os"), fonts_legs[0].get("runner")) == ("windows", "windows-11-arm")
-        and len([r for r in gate_legs.legs(gate) if str(r.get("suite", "")).startswith("wrapper.e2e.stock_twin")]) == 19)
+        and len([r for r in gate_legs.legs(gate) if str(r.get("suite", "")).startswith("wrapper.e2e.stock_twin")]) == 21)
     add("ci-03 gate.yml: the step before the install reads the row's stock_firefox into STOCK_FIREFOX (every row of the twin says it in the wrapper's list: the legs of .dnd and .intersection get Playwright's Firefox from it alone)",
         len(flag_step) == 1 and "stock_firefox" in str(flag_step[0].get("run", "")) and "STOCK_FIREFOX" in str(flag_step[0].get("run", ""))
         and names.index(flag_step[0]["name"]) < fetch[0])
