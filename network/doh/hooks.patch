@@ -150,7 +150,7 @@ index 4c42d75695e82977ec53c3db90c95f5955d086c8..d80b633d0d3961131dbd812a1885af11
  };
  
 diff --git a/netwerk/dns/TRR.cpp b/netwerk/dns/TRR.cpp
-index a960b375a00d55f8dc4baee1049b4af6859ff360..b851ead06c3b3622ebc8c085d0552669823c0445 100644
+index a960b375a00d55f8dc4baee1049b4af6859ff360..f52fdfdea5eee01bac670d8988c67c4850ba4fe6 100644
 --- a/netwerk/dns/TRR.cpp
 +++ b/netwerk/dns/TRR.cpp
 @@ -44,6 +44,8 @@
@@ -170,15 +170,7 @@ index a960b375a00d55f8dc4baee1049b4af6859ff360..b851ead06c3b3622ebc8c085d0552669
    // This is essentially the "run" method - created from nsHostResolver
    if (mCancelled) {
      return NS_ERROR_FAILURE;
-@@ -304,6 +307,7 @@ nsresult TRR::SendHTTPRequest() {
-     LOG(("TRR:SendHTTPRequest: NewChannel failed!\n"));
-     return rv;
-   }
-+  if (StealthTRRApplyContext(mOriginSuffix, channel, &rv, &mTimeoutMs)) return rv;  // STEALTH-HOOK(network/doh)
- 
-   auto loadFlags = nsIRequest::LOAD_ANONYMOUS | nsIRequest::INHIBIT_CACHING |
-                    nsIRequest::LOAD_BYPASS_CACHE |
-@@ -353,7 +357,7 @@ nsresult TRR::SendHTTPRequest() {
+@@ -353,7 +356,7 @@ nsresult TRR::SendHTTPRequest() {
    // When using OHTTP, the we can't use cached connection info, since we
    // need to connect to the relay, not the TRR server.
    if (UseDefaultServer() && !useOHTTP &&
