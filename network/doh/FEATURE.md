@@ -172,9 +172,8 @@ Declared with STEALTH-MIRROR and a row of tools/mirror-ledger.json: `interim-1xx
   name after that wait; a SOCKS road that also takes addresses fails the page, where the retail browser behind the same
   proxy loads it at once. No test covers this, and it is open.
 
-- Behind the SOCKS5 proxy, a site more than 50 ms from the exit gets one connection here where the retail browser at the exit opens two,
-  until its delay passes the cost of the tunnel: the site cannot know the IPv4 attempt is missing. A silent IPv6 costs that much more
-  before IPv4 is tried. The netem cells of the wrapper expect it.
+- Behind the SOCKS5 proxy the delay between two attempts counts the cost of the tunnel, so a silent IPv6 costs that much more before
+  IPv4 is tried. The netem cells of the wrapper compare the connections a site counts with the retail browser at the exit.
 
 ## Our own files
 
