@@ -25,6 +25,7 @@ import ab_package  # noqa: E402
 import lavapipe_build  # noqa: E402
 import published_release  # noqa: E402
 import py_junit  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 ELF = b"\x7fELF" + b"\x02\x01\x01" + b"\0" * 40
@@ -94,9 +95,7 @@ def make_tgz(path, files):
 
 
 def make_zip(path, files):
-    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
-        for name, data in files.items():
-            zf.writestr(name, data)
+    Path(path).write_bytes(zipped(files, zipfile.ZIP_DEFLATED))
 
 
 def package(ja=None, **changes):
@@ -146,13 +145,13 @@ def test_a_file_added_is_red():
 
 def test_a_file_added_that_a_source_of_ours_explains_is_green_and_names_its_source():
     """A new file of ours (the series adds it under <folder>/src/<tree path>) is explained like a changed one, by the rule of the basename or of juggler/."""
-    ja = dict(JA_FILES, **{"modules/StealthLaunchCounterLoader.sys.mjs": b"loader\n", "modules/juggler/StealthAtoms.sys.mjs": b"atoms\n"})
-    sources = ["browser/components/StealthLaunchCounterLoader.sys.mjs", "juggler/StealthAtoms.sys.mjs"]
+    ja = dict(JA_FILES, **{"modules/StealthLaunchCounter.sys.mjs": b"counter\n", "modules/juggler/StealthAtoms.sys.mjs": b"atoms\n"})
+    sources = ["browser/components/StealthLaunchCounter.sys.mjs", "juggler/StealthAtoms.sys.mjs"]
     report = compare(package(), package(ja=ja), sources=sources)
     assert report["verdict"] == "green" and "added" not in report["red"], report["red"]
-    assert {r["path"]: r["explained"] for r in report["added"]} == {"omni.ja!modules/StealthLaunchCounterLoader.sys.mjs": [sources[0]],
+    assert {r["path"]: r["explained"] for r in report["added"]} == {"omni.ja!modules/StealthLaunchCounter.sys.mjs": [sources[0]],
                                                                     "omni.ja!modules/juggler/StealthAtoms.sys.mjs": [sources[1]]}
-    assert "(explained by browser/components/StealthLaunchCounterLoader.sys.mjs)" in ab_package.summary(report)
+    assert "(explained by browser/components/StealthLaunchCounter.sys.mjs)" in ab_package.summary(report)
     report = compare(package(), package(ja=ja), sources=sources[:1])    # the atoms module has no source named: that one is red
     assert report["verdict"] == "red" and report["red"] == {"added": 1}
     assert [r["path"] for r in report["added"] if not r["explained"]] == ["omni.ja!modules/juggler/StealthAtoms.sys.mjs"]
@@ -705,7 +704,7 @@ def test_the_rule_reads_every_workflow_and_every_script_but_the_tests():
     names = [path.relative_to(ROOT).as_posix() for path, _ in rule_files()]
     assert len([n for n in names if n.startswith(".github/workflows/")]) >= 12 and len(names) >= 50, names
     assert ".github/workflows/package-ab.yml" in names and "scripts/ci/leg_toolchain.sh" in names and "scripts/stock_parity.py" in names
-    assert "scripts/ci/published_release.py" in names and "scripts/make_release.sh" in names
+    assert "scripts/ci/published_release.py" in names and "scripts/ci/package_linux.sh" in names
     assert not any("/test_" in n or "/tests/" in n or "__pycache__" in n for n in names), names
 
 
@@ -1482,6 +1481,15 @@ def test_a_row_whose_cited_file_lacks_the_call_is_red_and_its_import_stays_red()
             assert declared(linux(), linux(FC_CALLS[:1]), [intended_row(source=src)], source)["red"] == {"new_host_import": 1, "intended_invalid": 1}, src
 
 
+def test_a_comment_that_names_the_call_does_not_satisfy_a_row():
+    for text in ("// FcConfigCreate();\n", "  int x; // was FcConfigCreate(a)\n", "/* FcConfigCreate(); */\n", "/*\n * FcConfigCreate(a)\n */\n"):
+        with cited_tree(text) as source:
+            report = declared(linux(), linux(FC_CALLS[:1]), [intended_row()], source)
+            assert report["red"] == {"new_host_import": 1, "intended_invalid": 1}, (text, report["red"])
+    with cited_tree('/* two\n   lines */\n  u = "http://x /*"; a = FcConfigCreate(); // FcConfigCreate(\n') as source:
+        assert ab_package.find_row(intended_row(), source) == ([3], None)
+
+
 def test_a_source_that_cites_a_line_is_refused_with_the_fix_by_the_loader_and_by_the_check():
     with cited_tree() as source:
         found = ab_package.check_row(intended_row(source="gfx/Fc.cpp:20"), source)
@@ -2106,6 +2114,135 @@ def test_the_workflow_step_passes_rows_at_the_newer_commit_and_the_newer_is_rele
     assert 'NEWER=""' in head and 'NEWER="--newer-is-release"' in branch and 'TO="$CAND_FROM"' in branch, (head, branch)
     assert "--newer-is-release" not in other and "NEWER=" not in other.split("fi\n", 1)[0], "the flag is set outside the CAND_TAG branch"
     assert run.index('NEWER=""') < run.index('if [ -n "$CAND_TAG" ]') < run.index("--rows-at"), run
+
+
+GREPREFS = b'//@line 1 "$SRCDIR/modules/libpref/init/all.js"\npref("a.kept", 1);\npref("a.changed", 1);\n'
+PREFS = {"modules/libpref/init/all.js": {"added": ['pref("a.changed", 2);', 'pref("a.added", true);'], "removed": ['pref("a.changed", 1);']},
+         "browser/app/profile/firefox.js": {"added": ['pref("a.elsewhere", 1);'], "removed": []}}
+
+
+def _greprefs(data):
+    return package(ja=dict(JA_FILES, **{"greprefs.js": data}))
+
+
+def test_greprefs_is_explained_when_every_differing_line_is_a_pref_that_a_generator_changed():
+    new = GREPREFS.replace(b'"a.changed", 1', b'"a.changed", 2') + b'pref("a.added", true);\n'
+    report = compare(_greprefs(GREPREFS), _greprefs(new), prefs=PREFS)  # the markers did not move: no source is needed for them
+    assert report["verdict"] == "green", report["red"]
+    assert [r["explained"] for r in report["changed_ja_entry"] if r["path"] == "omni.ja!greprefs.js"] == [["modules/libpref/init/all.js"]]
+    # one line whose pref no generator changed (firefox.js is not named by a marker of greprefs.js) keeps the whole file red
+    for extra in (b'pref("a.nobody", 1);\n', b'pref("a.elsewhere", 1);\n', b"// words\n"):
+        report = compare(_greprefs(GREPREFS), _greprefs(new + extra), prefs=PREFS)
+        assert report["red"] == {"changed_ja_entry_unexplained": 1}, (extra, report["red"])
+
+
+def test_greprefs_is_red_when_the_package_has_another_value_or_loses_the_line():
+    for new in (GREPREFS.replace(b'"a.changed", 1', b'"a.changed", 3'),  # the source says 2
+                GREPREFS.replace(b'pref("a.changed", 1);\n', b""),  # the source gives it a new line: the package lost it
+                GREPREFS + b'pref("a.changed", 2);\n',  # the source replaced the old line: the package kept it
+                GREPREFS.replace(b'pref("a.kept", 1);\n', b"")):
+        report = compare(_greprefs(GREPREFS), _greprefs(new), prefs=PREFS)
+        assert report["red"] == {"changed_ja_entry_unexplained": 1}, (new, report["red"])
+
+
+def test_greprefs_line_markers_that_moved_are_explained_by_a_changed_source_of_the_series_only():
+    moved = GREPREFS.replace(b"//@line 1 ", b"//@line 3 ")
+    report = compare(_greprefs(GREPREFS), _greprefs(moved), sources=["modules/libpref/init/all.js"], prefs=PREFS)
+    assert report["verdict"] == "green", report["red"]
+    report = compare(_greprefs(GREPREFS), _greprefs(moved), sources=["browser/app/profile/firefox.js"], prefs=PREFS)
+    assert report["red"] == {"changed_ja_entry_unexplained": 1}, report["red"]
+
+
+def _fonts(*names, precomplete=None):
+    files = package(**{"fonts/" + n: b"font" for n in names})
+    if precomplete is not None:
+        files["precomplete"] = precomplete
+    return files
+
+
+def test_a_font_that_the_install_manifest_dropped_is_explained_and_any_other_missing_file_is_red():
+    old = _fonts("dropped.ttf", "kept.ttf")
+    report = compare(old, _fonts("kept.ttf"), removed_fonts=["dropped.ttf"])
+    assert report["verdict"] == "green" and [(r["path"], r["explained"]) for r in report["missing"]] == [("fonts/dropped.ttf", [ab_package.FONT_MANIFEST])], report["red"]
+    report = compare(old, _fonts(), removed_fonts=["dropped.ttf"])  # kept.ttf is still in the manifest
+    assert report["red"] == {"missing": 1}, report["red"]
+    report = compare(package(), package(**{"defaults/pref/channel-prefs.js": None}), removed_fonts=["channel-prefs.js"])  # not a font
+    assert report["red"] == {"missing": 1}, report["red"]
+
+
+def test_precomplete_is_explained_only_by_the_files_the_package_gains_and_loses():
+    old = _fonts("dropped.ttf", precomplete=b'remove "firefox"\nremove "fonts/dropped.ttf"\nrmdir "fonts/"\n')
+    new = _fonts(precomplete=b'remove "firefox"\n')
+    report = compare(old, new, removed_fonts=["dropped.ttf"])
+    assert report["verdict"] == "green", report["red"]
+    report = compare(old, _fonts(precomplete=b'remove "firefox"\nremove "nobody"\n'), removed_fonts=["dropped.ttf"])
+    assert report["red"] == {"changed_non_binary_unexplained": 1}, report["red"]
+    report = compare(old, new)  # the font itself is not explained: neither is the list that lost it
+    assert report["red"] == {"missing": 1, "changed_non_binary_unexplained": 1}, report["red"]
+
+
+def test_a_file_the_packaging_script_stages_owes_precomplete_no_line():
+    old = package(precomplete=b'remove "firefox"\n')
+    new = package(precomplete=b'remove "firefox"\n', **{"NOTICE.txt": b"n"})
+    report = compare(old, dict(new, precomplete=b'remove "firefox" \n'), sources=["x/NOTICE.txt"], staged=["NOTICE.txt"])
+    assert report["red"] == {"changed_non_binary_unexplained": 1}, report["red"]  # no line gained or lost: nothing to explain the change by
+    old = package(precomplete=b'remove "firefox"\nremove "fonts/dropped.ttf"\nrmdir "fonts/"\n', **{"fonts/dropped.ttf": b"font"})
+    report = compare(old, new, sources=["x/NOTICE.txt"], removed_fonts=["dropped.ttf"], staged=["NOTICE.txt"])
+    assert report["verdict"] == "green", report["red"]
+    report = compare(old, new, sources=["x/NOTICE.txt"], removed_fonts=["dropped.ttf"])  # nobody stages it: its line is missing
+    assert report["red"] == {"changed_non_binary_unexplained": 1}, report["red"]
+
+
+def test_explain_names_the_files_that_a_packaging_script_stages():
+    with tempfile.TemporaryDirectory() as repo:
+        _git(repo, "init", "-q")
+        script = Path(repo, "platform/ci/src/scripts/ci/package_linux.sh")
+        script.parent.mkdir(parents=True)
+        script.write_text('cp -aL "$DIST/." "$STAGING/"\ncp a/LICENSE.txt "$STAGING/LICENSE.txt"\ncp -a b/x.so b/v.json "$STAGING/lavapipe/"\n# cp c "$STAGING/no"\n', encoding="utf-8", newline="\n")
+        _git(repo, "add", "-A")
+        _git(repo, "commit", "-qm", "c")
+        assert ab_package.staged_files(repo, _git(repo, "rev-parse", "HEAD")) == ["LICENSE.txt"]
+
+
+def test_explain_names_the_changed_prefs_and_the_fonts_the_manifest_dropped():
+    with tempfile.TemporaryDirectory() as repo:
+        _git(repo, "init", "-q")
+
+        def commit(patch, prefs, manifest):
+            for rel, text in (("a/hooks.patch", patch), ("b/src/modules/libpref/init/StealthPrefs.js", prefs), ("c/src/" + ab_package.FONT_MANIFEST, manifest)):
+                path = Path(repo, rel)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(text, encoding="utf-8", newline="\n")
+            Path(repo, "b/src/a.ttf").write_bytes(b"\x9f\x00" + prefs.encode())  # a binary file of the series that changes is not read
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-qm", "c")
+            return _git(repo, "rev-parse", "HEAD")
+
+        patch = 'diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js\n@@ -1 +1 @@\n-pref("p.hook", 1);\n+pref("p.hook", %d);\n'
+        manifest = "FINAL_TARGET_FILES.fonts += [\n%s]\n"
+        old = commit(patch % 2, 'pref("s.kept", 1);\npref("s.changed", 1);\n', manifest % '    "a.ttf",\n    "b.ttf",\n')
+        new = commit(patch % 3, 'pref("s.kept", 1);\npref("s.changed", 2);\n', manifest % '    # "a.ttf", see [1]\n    "b.ttf",\n')
+        result = ab_package.explain(repo, old, new)
+        assert result["prefs"] == {"modules/libpref/init/all.js": {"added": ['pref("p.hook", 3);'], "removed": ['pref("p.hook", 2);']},
+                                   "modules/libpref/init/StealthPrefs.js": {"added": ['pref("s.changed", 2);'], "removed": ['pref("s.changed", 1);']}}, result["prefs"]
+        assert result["removed_fonts"] == ["a.ttf"], result
+
+
+def test_a_declared_import_is_found_by_the_plain_name_or_by_via():
+    chain = {"modules/fdlibm/inexact-math-override/math.h": "#define powf fdlibm_powf\n", "modules/fdlibm/src/e_powf.cpp": "float powf(float a, float b) { return scalbnf(a, 1); }\n"}
+
+    def row(**more):
+        return intended_row(**dict({"library": "libm.so.6", "symbol": "scalbnf@GLIBC_2.2.5", "via": "powf"}, **more))
+
+    with cited_tree("  int n = sscanf(s, f);\n  y = powf(a, b);\n", **chain) as source:
+        assert ab_package.check_row(intended_row(symbol="__isoc99_sscanf@GLIBC_2.7"), source) is None
+        assert ab_package.check_row(row(), source) is None
+        assert "calls scalbnf(" in ab_package.check_row(intended_row(symbol="scalbnf@GLIBC_2.2.5"), source)
+        assert "via is for a call of libm" in ab_package.check_row(row(library="libc.so.6"), source)
+        assert "calls getaddrinfo(" in ab_package.check_row(row(symbol="getaddrinfo@GLIBC_2.2.5"), source)
+        assert "does not rename atan2f" in ab_package.check_row(row(via="atan2f"), source)
+    with cited_tree("  y = powf(a, b);\n") as source:  # the Firefox tree without the override: the chain cannot be proved
+        assert "does not rename powf" in ab_package.check_row(row(), source)
 
 
 def cases() -> list:
