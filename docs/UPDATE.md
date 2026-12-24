@@ -158,6 +158,8 @@ gh workflow run release.yml --ref latitude/<name> -f kind=candidate -f stop_afte
 
 Both legs (Linux and Windows x86_64) compile the objects of every directory the series touches, then stop: no link, no package, no gtest, no gate. All the errors of all the directories come out in one run, listed by file in the summary. Fix each error in our files; if a hook is the cause, in its form, never by adding lines to it. Push again; a newer push cancels the older run.
 
+A port that adds or removes library sources, `moz.build` entries, symbols or assembly (new tag or not) is tried with `-f stop_after=link`: the same, then the browser's build up to the link of its binaries and libraries, where a missing symbol or a bad relocation shows ([ci-01](decisions/ci-01-builds-from-main-or-latitude-branches.md)).
+
 ## 9. The core of the new version
 
 The core is the package that declares the identity values the engine reads. It follows the engine, so the same move happens there, on a branch of its own:
