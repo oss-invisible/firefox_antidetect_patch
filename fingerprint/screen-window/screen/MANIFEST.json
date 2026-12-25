@@ -8,22 +8,26 @@
  "added": {
   "gfx/thebes/StealthDeclaredScreenValues.cpp": "100644",
   "gfx/thebes/StealthDeclaredScreenValues.h": "100644",
+  "gfx/thebes/StealthVsyncGrid.h": "100644",
   "gfx/thebes/StealthWholeMillisecondDelay.h": "100644",
   "widget/StealthDeclaredScreen.cpp": "100644",
   "widget/StealthDeclaredScreen.h": "100644",
   "widget/tests/gtest/StealthScreenGtests.mozbuild": "100644",
   "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "100644",
+  "widget/tests/gtest/TestStealthVsyncGrid.cpp": "100644",
   "widget/tests/gtest/TestStealthWholeMillisecondDelay.cpp": "100644"
  },
  "sha256": {
   "gfx/thebes/StealthDeclaredScreenValues.cpp": "18deadc4c6fe9208a8657ca67025dbfb9b3e41e2a6e4faae00c3093a806b18c8",
   "gfx/thebes/StealthDeclaredScreenValues.h": "a48b47d6587c1a24a1ad4015fad889d97b184f6371a779ee7f8db2b185371555",
+  "gfx/thebes/StealthVsyncGrid.h": "741ae266f359e109a4c688a56cb84738e85a4be4375c16ed5402aad7099ee843",
   "gfx/thebes/StealthWholeMillisecondDelay.h": "ebdf78efc26b826d8719aa689f35be065b12b8063f500a9a4fe87a8f71cd7db8",
   "widget/StealthDeclaredScreen.cpp": "a6f32ed598987842a050ac1f48161b74ba7b684fd3207239bb284c1150440159",
   "widget/StealthDeclaredScreen.h": "4067ab908ef9459c59cd6484ad79cbdbad80946b737ffb2c90b74dc0387daac6",
-  "widget/tests/gtest/StealthScreenGtests.mozbuild": "2f5df144fa9d81e172a49ae15f80a8978fc79ab1c179492757766fe13b4fe1dd",
+  "widget/tests/gtest/StealthScreenGtests.mozbuild": "ed3223d798066177907a5669964b5a64de86d95088e264f252a64dae01f5278b",
   "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "b7312128d2b44241611b11045da31716e5b2d043c66db4b048c1948f7abdf587",
-  "widget/tests/gtest/TestStealthWholeMillisecondDelay.cpp": "d7014edd9afe31d7d5e6f531ce2d3935f485a054fc68d51574f7e5bf4fbf6c90"
+  "widget/tests/gtest/TestStealthVsyncGrid.cpp": "0c1aea87b182b681f3f0fc264ded4a9f15fe690c752b1f25dfafab77e70bdf33",
+  "widget/tests/gtest/TestStealthWholeMillisecondDelay.cpp": "01a77345b40118115feddbf89bb43a4e3339765e05aee561e9d9312fe896b0c7"
  },
  "inventory": [
   {
@@ -31,9 +35,9 @@
    "category": "spoof",
    "feature": "screen-metrics",
    "prefs": [],
-   "added": 2,
+   "added": 3,
    "removed": 0,
-   "hunks": 2,
+   "hunks": 3,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "SoftwareVsyncSource::ScheduleNextVsync, before PostDelayedTask",

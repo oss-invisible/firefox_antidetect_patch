@@ -456,6 +456,25 @@ class PrefRestorer {
   const uint32_t mOld;
 };
 
+// A boolean pref put back as it was.
+class BoolPrefRestorer {
+ public:
+  explicit BoolPrefRestorer(const char* aName)
+      : mName(aName), mHadUserValue(Preferences::HasUserValue(aName)), mOld(Preferences::GetBool(aName)) {}
+  ~BoolPrefRestorer() {
+    if (mHadUserValue) {
+      Preferences::SetBool(mName, mOld);
+    } else {
+      Preferences::ClearUser(mName);
+    }
+  }
+
+ private:
+  const char* mName;
+  const bool mHadUserValue;
+  const bool mOld;
+};
+
 // A string pref put back as it was.
 class CStringPrefRestorer {
  public:
@@ -1160,6 +1179,7 @@ struct ResolverOfAProxiedContext {
   PrefRestorer mAnyPriorityThreads{"network.dns.max_any_priority_threads"};
   PrefRestorer mHighPriorityThreads{"network.dns.max_high_priority_threads"};
   PrefRestorer mTrrMode{"network.trr.mode"};
+  BoolPrefRestorer mGetTtl{"network.dns.get-ttl"};
   nsCOMPtr<nsINativeDNSResolverOverride> mOverride = do_GetService("@mozilla.org/network/native-dns-override;1");
   OriginAttributes mContext;
   ResolverWithItsThreadHeld mFixture;
@@ -1170,6 +1190,9 @@ struct ResolverOfAProxiedContext {
     ASSERT_EQ(Preferences::SetUint("network.dns.max_any_priority_threads", 1), NS_OK);
     ASSERT_EQ(Preferences::SetUint("network.dns.max_high_priority_threads", 0), NS_OK);
     ASSERT_EQ(Preferences::SetUint("network.trr.mode", static_cast<uint32_t>(nsIDNSService::MODE_TRROFF)), NS_OK);
+    // On Windows a native answer is followed by a second lookup, for its TTL, on the resolver's thread (nsHostResolver::CompleteLookupLocked): its end
+    // drops the DoH query of the record (OnResolveComplete) while a test holds it.
+    ASSERT_EQ(Preferences::SetBool("network.dns.get-ttl", false), NS_OK);
     nsCOMPtr<nsIDNSService> dns = StartTheDNSServiceWithItsTRRService();
     ASSERT_TRUE(dns);
     ASSERT_TRUE(mOverride);

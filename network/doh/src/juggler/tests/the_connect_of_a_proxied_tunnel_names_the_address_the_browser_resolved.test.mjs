@@ -90,25 +90,28 @@ test('the SNI, the certificate name and the Host of the request are not touched:
   }
   const target = read(`${HTTP}StealthConnectTarget.cpp`) + read(`${HTTP}StealthConnectTarget.h`);
   assert.doesNotMatch(target, /OriginDns|StealthConnectTiming|StealthConnectHoldTransaction/);
-  // The times of a connect that a caller hands over are read for the cost of the tunnel and for the end of the lookup kept on the connection
-  // info (where the connection that waited for it starts), and for nothing else: that overload writes no timing of a transaction and goes on
-  // to the phase.
+  // The times of a connect that a caller hands over are read for the cost of the tunnel, and for nothing else: that overload writes no timing of
+  // a transaction, gives a connection opened for one who waited its connectStart and goes on to the phase.
   const impl = read(`${HTTP}StealthConnectTarget.cpp`);
   const measured = body(impl, 'void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,');
   assert.deepEqual(measured.split('\n').slice(2, -2).map(l => l.trim()).filter(l => !l.startsWith('//')), [
     'const TimingStruct connect = aNullTrans ? aNullTrans->Timings() : aObserved;',
     'StealthTunnelCostRecordConnect(aTrans->ConnectionInfo(), connect.connectStart, connect.tcpConnectEnd);',
     'if (nsHttpConnectionInfo* ci = aTrans->ConnectionInfo()) {',
-    'EndTheLookupWhereTheConnectionStarts(ci->StealthConnectLiteralOf(), aTrans, !!aNullTrans, connect.connectStart);',
+    'StartTheConnectionAtTheEndOfTheLookup(ci->StealthConnectLiteralOf(), aConn, aTrans, !!aNullTrans);',
     '}',
     'StealthConnectDnsPhase(aConn, aTrans);',
   ]);
-  // It writes the end of the lookup and who waited for it, on the connection info, and reads no clock: the value is the connectStart handed over.
-  const ends = body(impl, 'static void EndTheLookupWhereTheConnectionStarts(');
-  assert.deepEqual([...ends.matchAll(/(\w+(?:\.\w+)*)(?: = (?![=])|\.Clear\(\))/g)].map(m => m[1]).filter(n => n !== 'request' && n !== 'waited'),
-    ['aTarget.mLookupEnd', 'aTarget.mWaited', 'aTarget.mSpeculationWaited']);
-  assert.match(ends, /aTarget\.mLookupEnd = aConnectStart;/);
-  assert.doesNotMatch(ends, /TimeStamp::Now|Timings\(|\bSet[A-Z]\w*\(/);
+  // connectStart is the end of the lookup, the moment the connection was decided, as Happy Eyeballs takes it at a user at home
+  // (HappyEyeballsConnectionAttempt.cpp:591-592): the connection is given that value and no other, no clock is read, and the end of the lookup
+  // is written by nothing else.
+  const starts = body(impl, 'static void StartTheConnectionAtTheEndOfTheLookup(');
+  assert.deepEqual(starts.match(/\bSet\w+\([^;]*;/g),
+    ['SetConnectBootstrapTimings(aTarget.mLookupEnd, TimeStamp(), TimeStamp(), TimeStamp());']);
+  assert.doesNotMatch(starts, /TimeStamp::Now|Timings\(\)|mLookupEnd = /);
+  assert.equal(impl.match(/\bmLookupEnd = /g).length, 2, 'reset when the lookup starts, written when it ends');
+  // Nothing after it writes the start again: the 200 of a tunnel made ahead only ends the connect phase.
+  assert.doesNotMatch(read(`${HTTP}StealthTunnelSpeculation.cpp`), /SetConnectBootstrapTimings/);
   assert.equal(impl.match(/TimingStruct/g).length, 2, 'the parameter and the copy of it');
   assert.equal(read(`${HTTP}StealthConnectTarget.h`).match(/TimingStruct/g).length, 2, 'the forward declaration and the parameter');
   const phase = body(impl, 'void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans) {');
@@ -374,7 +377,8 @@ test('the literal lives in the connection info, which is neither in the hash key
   assert.match(header, /#include "StealthConnectTarget\.h"  \/\/ STEALTH-HOOK\(network\/doh\)/);
   assert.match(header, /  StealthConnectLiteral& StealthConnectLiteralOf\(\) \{ return mStealthConnectLiteral; \}  \/\/ STEALTH-HOOK\(network\/doh\)/);
   assert.match(header, /  StealthConnectLiteral mStealthConnectLiteral;  \/\/ STEALTH-HOOK\(network\/doh\)/);
-  assert.equal(header.match(/StealthConnect/g).length, 6, 'the include, the accessor and the member');
+  assert.match(header, /  void SetEchConfig\(const nsACString& aEchConfig\) \{ mEchConfig = StealthConnectEchConfig\(this, aEchConfig\); \}  \/\/ STEALTH-HOOK\(network\/doh\)/);
+  assert.equal(header.match(/StealthConnect/g).length, 7, 'the include, the accessor, the member and the setter of the ECH configuration');
   // Not in the key (two transactions of one key share their connections whatever address each resolved), not copied by a clone or
   // by the serialization to the socket process: a connection info that did not pass the manager's guard has no literal.
   // The two lines in the cpp are the clone and the host the ban on local addresses tests. The clone: a transaction told to leave HTTP/2

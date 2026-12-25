@@ -1817,37 +1817,71 @@ TEST(StealthConnectTarget, TheHoldForTheLookupAndItsEndWriteNoDnsTimeAndBootstra
   });
 }
 
-// The end of the DNS phase is the connectStart of the first connection opened for a transaction that waited for the lookup. A connection
-// opened for one that did not wait, and a later one, keep the end as it is: their DNS phase does not stretch to their own start.
-TEST(StealthConnectTarget, TheDnsPhaseEndsWhereTheFirstConnectionThatWaitedForTheLookupStarts)
+// The connectStart of every connection opened for one who waited for the lookup is the end of that lookup, the moment the connection was
+// decided: at a user at home Happy Eyeballs takes it there (HappyEyeballsConnectionAttempt.cpp:591-592), ours reaches its socket later. One
+// that did not wait keeps the start of its socket, and one who waited is served once. Read as a page reads it, on the request the connection
+// hands its connect phase to.
+TEST(StealthConnectTarget, AConnectionOpenedForOneWhoWaitedForTheLookupStartsWhereTheLookupEnds)
 {
   Kit k;
+  // A speculative connection is held on a road only.
+  PrefGuard roads("network.trr.stealth.roads", "0=http,address,v4"_ns);
   nsHttpConnectionInfo* ci = k.Conn(k.Proxy("https"), "origin.test");
   RunOnSts([&] {
     StealthConnectLiteral& target = ci->StealthConnectLiteralOf();
     target.mState = StealthConnectState::kResolving;
     RefPtr<nsHttpTransaction> held = MakeTransaction(ci);
+    RefPtr<nsHttpTransaction> heldToo = MakeTransaction(ci);
     RefPtr<nsHttpTransaction> other = MakeTransaction(ci);
     EXPECT_TRUE(StealthConnectTargetPending(nullptr, held));
+    EXPECT_TRUE(StealthConnectTargetPending(nullptr, heldToo));
+    // Two speculative connections wait for the same lookup.
+    const auto nothing = [](nsresult) {};
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, nothing, nothing));
+    EXPECT_TRUE(StealthConnectHoldSpeculation(ci, 0, nothing, nothing));
     Outcome outcome;
     Finish(ci, NS_OK, outcome);
-    ASSERT_EQ(outcome.mProcessed, 1);
+    ASSERT_EQ(outcome.mProcessed, 2);
     const TimeStamp now = TimeStamp::Now();
-    const TimeStamp verdict = now - TimeDuration::FromMilliseconds(5);
+    const TimeStamp decided = now - TimeDuration::FromMilliseconds(5);
     target.mLookupStart = now - TimeDuration::FromMilliseconds(10);
-    target.mLookupEnd = verdict;
-    TimingStruct observed;
+    target.mLookupEnd = decided;
+    TimingStruct socket;
+    socket.connectStart = decided + TimeDuration::FromMilliseconds(2);
+    socket.tcpConnectEnd = now - TimeDuration::FromMilliseconds(1);
+    socket.connectEnd = now;
 
-    StealthConnectDnsPhase(nullptr, held, nullptr, observed);
-    EXPECT_TRUE(target.mLookupEnd == verdict) << "no connectStart: the end of the lookup";
-    observed.connectStart = now;
-    StealthConnectDnsPhase(nullptr, other, nullptr, observed);
-    EXPECT_TRUE(target.mLookupEnd == verdict) << "it did not wait";
-    StealthConnectDnsPhase(nullptr, held, nullptr, observed);
-    EXPECT_TRUE(target.mLookupEnd == observed.connectStart);
-    observed.connectStart = now + TimeDuration::FromMilliseconds(30000);
-    StealthConnectDnsPhase(nullptr, held, nullptr, observed);
-    EXPECT_TRUE(target.mLookupEnd == now) << "a later connection does not move it";
+    // What SetupConn does for a connection opened for aTrans, then what its activation does for the request aRequest.
+    const auto read = [&](nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans, nsHttpTransaction* aRequest) {
+      RefPtr<nsHttpConnection> conn = new nsHttpConnection();
+      // Its destructor reads its connection info: the one of the test, given the way Firefox gives it, with a connection that failed, so no
+      // socket is asked for. Close at the end lets the connection go: its TLS handshaker holds it until then.
+      EXPECT_NS_SUCCEEDED(conn->Init(ci, 0, nullptr, nullptr, nullptr, false, NS_ERROR_NOT_CONNECTED, nullptr, 0, false));
+      conn->BootstrapTimings(aNullTrans ? aNullTrans->Timings() : socket);
+      StealthConnectDnsPhase(conn, aTrans, aNullTrans, socket);
+      conn->HandOffConnectPhase(aRequest);
+      conn->Close(NS_ERROR_ABORT);
+    };
+    read(held, nullptr, held);
+    EXPECT_TRUE(held->GetConnectStart() == decided);
+    EXPECT_TRUE(held->GetDomainLookupEnd() == decided);
+    EXPECT_TRUE(held->Timings().connectEnd == socket.connectEnd) << "only the start is the decision";
+    read(heldToo, nullptr, heldToo);
+    EXPECT_TRUE(heldToo->GetConnectStart() == decided) << "every one who waited, not the first alone";
+    read(other, nullptr, other);
+    EXPECT_TRUE(other->GetConnectStart() == socket.connectStart) << "it did not wait";
+    read(held, nullptr, held);
+    EXPECT_TRUE(held->GetConnectStart() == socket.connectStart) << "served once";
+
+    // Each of the next two connections made ahead starts at the decision, the third where its socket does.
+    for (int made = 0; made < 3; ++made) {
+      RefPtr<NullHttpTransaction> ahead = new NullHttpTransaction(ci, nullptr, 0);
+      ahead->OnTransportStatus(nullptr, NS_NET_STATUS_CONNECTING_TO, 0);
+      RefPtr<nsHttpTransaction> page = MakeTransaction(ci);
+      read(ahead, ahead, page);
+      EXPECT_TRUE(page->GetConnectStart() == (made < 2 ? decided : ahead->Timings().connectStart)) << made;
+    }
+    EXPECT_TRUE(target.mLookupEnd == decided) << "nothing writes the end of the lookup again";
   });
 }
 
@@ -4557,7 +4591,8 @@ TEST(StealthConnectTarget, ANewConnectionHasTheLookupAsItsDnsPhaseAndAReusedOneN
   EXPECT_TRUE(first->GetDomainLookupStart() <= given) << "the DNS phase is the lookup of the origin";
   EXPECT_FALSE(first->GetConnectStart().IsNull());
   EXPECT_TRUE(first->GetDomainLookupStart() <= first->GetDomainLookupEnd());
-  // Red on the old code: the end of the lookup was read at its verdict and the start of the connection one turn of the queue later.
+  // At a user at home Happy Eyeballs takes connectStart when it decides to connect (HappyEyeballsConnectionAttempt.cpp:591-592): the end of
+  // the lookup, and not the start of the socket one turn of the queue later.
   EXPECT_TRUE(first->GetDomainLookupEnd() == first->GetConnectStart()) << "the lookup ends where the connection starts";
   EXPECT_TRUE(second->GetDomainLookupStart().IsNull()) << "a connection already used has no DNS phase";
   EXPECT_TRUE(second->GetDomainLookupEnd().IsNull());
@@ -4606,7 +4641,9 @@ void ThePageTakesTheConnectionMadeAheadAndReadsItsLookup(const nsACString& aOrig
   EXPECT_TRUE(page->GetDomainLookupStart() == lookupStart) << "the DNS phase is the lookup of the origin";
   EXPECT_TRUE(page->GetDomainLookupEnd() == lookupEnd);
   EXPECT_FALSE(page->GetConnectStart().IsNull());
-  EXPECT_TRUE(page->GetDomainLookupEnd() == page->GetConnectStart()) << "the lookup ends where the connection starts";
+  // Also after the 200 of a tunnel made ahead to an http origin (StealthTunnelAnswered): connectStart is the decision
+  // (HappyEyeballsConnectionAttempt.cpp:591-592).
+  EXPECT_TRUE(page->GetConnectStart() == lookupEnd) << "the connection starts where the lookup ends";
   thread->Shutdown();
 }
 
@@ -4614,7 +4651,7 @@ void ThePageTakesTheConnectionMadeAheadAndReadsItsLookup(const nsACString& aOrig
 
 TEST(StealthConnectTarget, ThePageOnAConnectionMadeAheadOnARoadThatSendsTheNameHasTheLookupAsItsDnsPhase)
 {
-  NativeLookupLab lab("0=http,name,port80,v4");
+  NativeLookupLab lab("0=http,name,v4");
   lab.Add("ahead.test", "203.0.113.7");
   ThePageTakesTheConnectionMadeAheadAndReadsItsLookup("ahead.test"_ns);
 }

@@ -10,6 +10,7 @@
 #include <memory>
 
 #include "nr_socket_prsock.h"
+#include "nr_stealth_network.h"
 
 namespace mozilla {
 
@@ -26,7 +27,8 @@ class StealthNrSocket : public NrSocket {
    * address with the bound port, and a declared UDP socket is registered as one of ours, as the last step. A bind the
    * system refuses because the port is not available is R_ALREADY (the caller takes the next port), not R_INTERNAL. */
   int create(nr_transport_addr* addr) override;
-  /* To another socket of this browser at our declared address the datagram goes on the kernel's loopback, same port. */
+  /* To another socket of this browser at our declared address the datagram goes on the kernel's loopback, same port.
+   * "Of this browser": open now, or one this socket already exchanged with (both directions). */
   int sendto(const void* msg, size_t len, int flags, const nr_transport_addr* to) override;
   /* From the loopback and one of our ports, the peer is our declared address. */
   int recvfrom(void* buf, size_t maxlen, size_t* len, int flags, nr_transport_addr* from) override;
@@ -38,6 +40,13 @@ class StealthNrSocket : public NrSocket {
 
  private:
   uint16_t mOwnPort = 0;
+
+  /* nr_stealth_own_peer_to_kernel or nr_stealth_own_peer_from_kernel. */
+  using RewritePeer = int (*)(const nr_transport_addr*, const StealthOwnPorts&, nr_transport_addr*);
+  bool RewriteOwnPeer(RewritePeer aRewrite, nr_transport_addr* aPeer);
+
+  /* The ports of ours this socket has exchanged a datagram with. Lives as long as the socket. */
+  StealthOwnPorts mExchangedWith;
 };
 
 }  // namespace mozilla

@@ -7,10 +7,11 @@
 #define StealthJugglerInput_h
 
 // Members of nsDOMWindowUtils for the Juggler protocol: a mouse event with an
-// event id, a drag event, and a wheel event. They are member definitions
-// because they need the protected GetWidget and GetPresShell. This header is
-// included by dom/base/nsDOMWindowUtils.cpp and by nothing else; a second
-// includer would define the members twice and fail to link.
+// event id, a drag event, a wheel event, and the birth of a key event. They are
+// member definitions because they need the protected GetWidget and
+// GetPresShell. This header is included by dom/base/nsDOMWindowUtils.cpp and by
+// nothing else; a second includer would define the members twice and fail to
+// link.
 //
 // THE POINT IS BORN HERE, NOT IN THE CALLER. Each door takes the point of the
 // page, in CSS pixels of the chrome relative to the <browser> (the page's CSS
@@ -255,7 +256,7 @@ NS_IMETHODIMP
 nsDOMWindowUtils::JugglerSendMouseEvent(
     const nsAString& aType, mozilla::dom::Element* aBrowser, float aX,
     float aY, int32_t aButton, int32_t aClickCount, int32_t aModifiers,
-    int32_t aButtons, double aLatency, bool aBeginsDrag,
+    int32_t aButtons, double aBirthMs, bool aBeginsDrag,
     uint32_t* aJugglerEventId) {
   *aJugglerEventId = StealthNextJugglerEventId();
 
@@ -295,9 +296,7 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // (StealthClickCount.h).
   static mozilla::StealthClickCounter sClicks;
   const bool isPress = aType.EqualsLiteral("mousedown");
-  const mozilla::TimeStamp when =
-      mozilla::TimeStamp::Now() -
-      mozilla::TimeDuration::FromMilliseconds(aLatency);
+  const mozilla::TimeStamp when = mozilla::StealthBirthInstant(aBirthMs);
   // A move that stays on its pixel of the screen does not reach the page. The
   // move a release sends to begin the parent's drag session is not the
   // pointer's: the drag loop of Windows needs none, so it is always sent.
@@ -387,10 +386,10 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // Without the hit test a click on such an iframe never reaches it.
   options.mIsAsyncEnabled = true;
 
-  // The id of the event and its birth, aLatency milliseconds before the
-  // dispatch (Stealthfox [B299]): the hooks of SynthesizeMouseEvent take them.
+  // The id of the event and its birth, the instant aBirthMs (Stealthfox
+  // [B299]): the hooks of SynthesizeMouseEvent take them.
   const mozilla::StealthJugglerIdScope idScope(*aJugglerEventId);
-  const mozilla::StealthDeclaredLatencyScope latencyScope(aLatency);
+  const mozilla::StealthDeclaredBirthScope birthScope(aBirthMs);
   auto result = nsContentUtils::SynthesizeMouseEvent(
       presShell, target, aType, refPoint, mouseEventData, options,
       mozilla::dom::Optional<
@@ -419,7 +418,7 @@ nsDOMWindowUtils::JugglerSendWheelEvent(
     mozilla::dom::Element* aBrowser, float aX, float aY, double aDeltaX,
     double aDeltaY, double aDeltaZ, uint32_t aDeltaMode, int32_t aModifiers,
     int32_t aLineOrPageDeltaX, int32_t aLineOrPageDeltaY, uint32_t aOptions,
-    nsISynthesizedEventCallback* aCallback, double aLatency,
+    nsISynthesizedEventCallback* aCallback, double aBirthMs,
     bool* aConsumed) {
   *aConsumed = false;
   RefPtr<mozilla::PresShell> presShell = GetPresShell();
@@ -450,12 +449,28 @@ nsDOMWindowUtils::JugglerSendWheelEvent(
       mozilla::ViewportUtils::VisualToLayout(visualPoint,
                                              presContext->PresShell()),
       offset);
-  // Born aLatency milliseconds before its dispatch (Stealthfox [B299]): the
-  // hook of SendWheelEvent takes it.
-  const mozilla::StealthDeclaredLatencyScope latencyScope(aLatency);
+  // Born at the instant aBirthMs (Stealthfox [B299]): the hook of
+  // SendWheelEvent takes it.
+  const mozilla::StealthDeclaredBirthScope birthScope(aBirthMs);
   return SendWheelEvent(cssPoint.x, cssPoint.y, aDeltaX, aDeltaY, aDeltaZ,
                         aDeltaMode, aModifiers, aLineOrPageDeltaX,
                         aLineOrPageDeltaY, aOptions, aCallback);
+}
+
+// Playwright: the birth of a key event or of an inserted text, decided here, in
+// the parent (Stealthfox [F418]). aBirthMs is declared as that of a mouse event
+// and joins the order of births of this window's document, where those of its
+// mouse and wheel events are; the ticks returned are what the content process
+// stamps on the key (setNextKeyBirth). 0 when none is declared.
+NS_IMETHODIMP
+nsDOMWindowUtils::JugglerKeyBirth(double aBirthMs, double* aTicks) {
+  RefPtr<mozilla::PresShell> presShell = GetPresShell();
+  if (!presShell) {
+    return NS_ERROR_FAILURE;
+  }
+  *aTicks = mozilla::StealthKeyBirthAt(
+      aBirthMs, mozilla::StealthPageOfSource(presShell.get(), 0));
+  return NS_OK;
 }
 
 // Playwright: whether the declared engine is on (the same answer as every

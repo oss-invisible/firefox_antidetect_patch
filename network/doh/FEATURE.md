@@ -40,8 +40,10 @@ Tests: `TestStealthTRRContext.*`, `TestStealthSessionResolver.*`, `TestStealthRe
   address is held in the connection info (`StealthConnectLiteral`), outside its hash key and the IPC, and kept by its clones.
   Transactions and speculative connections that meet a connection info before the lookup ends wait on one list and are resumed in
   the order they came. The IPv6 literal is bracketed by Mozilla's own function.
-- The DNS phase of the connection that waited for the lookup of its origin ends at that connection's connectStart
-  (`StealthConnectDnsPhase`, StealthConnectTarget.cpp), as at a user at home; every other connection keeps the end of the lookup.
+- A connection opened for a transaction that waited for the lookup of its origin, or made ahead for a speculative connection that
+  waited, has the end of that lookup as its connectStart (`StealthConnectDnsPhase`, StealthConnectTarget.cpp): the moment it was
+  decided, where Happy Eyeballs takes it at a user at home (HappyEyeballsConnectionAttempt.cpp:591-592). Every other connection
+  keeps the start of its socket.
 - The lookups ask for the families the prefetch of the channel asks for, so they join its records. The address is the first of a
   family the exit has; there is no retry on another.
 - The host and port of an HTTPS record are followed; SNI, certificate check and the Host of the request stay the origin's.
@@ -132,6 +134,22 @@ Tests: `StealthIceResolverContext.*`; e2e `test_nothing_of_a_context_leaves_the_
 `network.trr.exclude-etc-hosts`; the gtests `TestStealthRequestTRRMode.ANameOfTheHostsFile*` say when the file counts),
 `no_channel_leaves_before_the_session_proxy_is_decided`, `warnings_reach_a_sink_that_is_not_gated`.
 
+### 7. No ECH behind a proxy
+
+- A connection that uses a proxy on a road the session declared takes no ECH configuration from the HTTPS record:
+  `StealthConnectEchConfig`, the one writer of `nsHttpConnectionInfo::SetEchConfig`, gives it an empty one. The condition is the
+  resolver's (`StealthContextHasProxy` on the context of the connection; a malformed registry counts as a proxy). With the engine off
+  Mozilla's behaviour holds: a Firefox behind a SOCKS proxy that resolves names locally has the record and uses ECH. A proxy that reads the SNI and refuses the outer name of ECH
+  answers the ClientHello in clear, and the page ends in `SSL_ERROR_RX_RECORD_TOO_LONG`.
+- What a page or a site sees: behind a proxy of the session the ClientHello carries the true name and the factory GREASE ECH, as of a Firefox
+  with no configuration for the site; a direct connection, a host bypassed by the proxy included, is unchanged.
+- The connection decides, not the context (a host the proxy settings leave out is direct), and the record and the cache of the resolver keep the configuration, so a direct context
+  of the same browser is not touched. A preference would be global and change the direct connections too: retail uses the
+  HTTPS record without DoH as well.
+
+Tests: e2e `test_a_proxied_connection_uses_no_ech_and_a_direct_one_keeps_it_e2e.py`; gtest
+`StealthConnectTarget.AProxiedConnectionOnADeclaredRoadKeepsNoEchConfiguration` (the engine on and off).
+
 ## Hooks in Mozilla files
 
 Each hook is one line with the marker; HOOKS.json lists them.
@@ -186,7 +204,9 @@ Declared with STEALTH-MIRROR and a row of tools/mirror-ledger.json: `interim-1xx
 
 ## Shape
 
-chosen: hooks=122 files=45 removed=26 conflicts=0; one IPC message shared with network/proxy-udp: hooks=116 files=41 removed=26 conflicts=0; why the two messages order two different lookups, and one message for both needs a proof of its own for the order between the processes.
+chosen: hooks=127 files=47 removed=27 conflicts=0; one IPC message shared with network/proxy-udp: hooks=116 files=41 removed=26 conflicts=0; why the two messages order two different lookups, and one message for both needs a proof of its own for the order between the processes.
 
 The other shape would replace StealthProxyLookupLoadInfo and StealthProxyLookupOrigin with one StealthProxyLookupContext, dropping a line of PSocketProcess.ipdl, SocketProcessParent.h and .cpp, ProxyConfigLookupChild.cpp and ProxyConfigLookup::Create.
 One parks the load info the lookup channel is made from (netwerk/ipc/StealthDocumentChannel.cpp), the other the context of the TRR request (netwerk/ipc/StealthTRRContext.cpp), and each is taken by its own reader.
+
+ECH behind a proxy is dropped in the one setter of `nsHttpConnectionInfo` (`SetEchConfig`), a rewrite of Mozilla's line. Two forms that leave the line untouched were discarded: hooks beside the callers need two hooks in two files, and a hook on the socket acts after the connection info has already said it uses ECH.

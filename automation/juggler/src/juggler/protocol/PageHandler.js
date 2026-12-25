@@ -582,7 +582,19 @@ export class PageHandler {
       this._releaseHeldRequests(frameId);
     };
     // Refused (the process is gone), nothing of the document is on its way either.
-    this._contentPage.send('barrier', {frameId}).then(release, () => release());
+    this._barrierOfEveryProcess(frameId).then(release, () => release());
+  }
+
+  // The barrier of the process that holds the frame now, settled once the ones it replaced for that root have said all
+  // they had to (ContentMux.departed): the new one knows nothing of a document of theirs.
+  _barrierOfEveryProcess(frameId) {
+    const afterTheDeparted = settle => {
+      const left = this._contentChannel.departed?.(frameId);
+      return left ? left.then(settle) : settle();
+    };
+    return this._contentPage.send('barrier', {frameId}).then(
+        answer => afterTheDeparted(() => answer),
+        error => afterTheDeparted(() => { throw error; }));
   }
 
   _releaseHeldRequests(frameId) {
@@ -594,25 +606,28 @@ export class PageHandler {
       this._tellNetworkEvent(protocolEventName, eventDetails, frameId);
   }
 
-  _onDocumentInserted({frameId, url, name, navigationId}) {
-    this._aroundCommit(frameId, navigationId,
-        () => this._frameNavigations.onDocumentInserted(frameId, url, name, navigationId));
+  _onDocumentInserted({frameId, url, name, navigationId, innerWindowId}) {
+    this._aroundCommit(frameId, navigationId, innerWindowId,
+        () => this._frameNavigations.onDocumentInserted(frameId, url, name, navigationId, innerWindowId));
   }
 
-  _onDocumentRestored({frameId, url, name}) {
-    this._aroundCommit(frameId, undefined, () => this._frameNavigations.onDocumentRestored(frameId, url, name));
+  _onDocumentRestored({frameId, url, name, innerWindowId}) {
+    this._aroundCommit(frameId, undefined, innerWindowId,
+        () => this._frameNavigations.onDocumentRestored(frameId, url, name, innerWindowId));
   }
 
   // A commit ends the wait for it too. The document that was waited for is told before what is held; another one comes
   // from a navigation whose request is held (it went to another process, and the barrier follows the new root), so what
   // is held leaves first, or that commit would find no navigation and the request would open one already over. A process
-  // that changed does not know the navigation it commits: its document is told apart by the window global.
-  _aroundCommit(frameId, navigationId, tell) {
+  // that changed does not know the navigation it commits: its document is told apart by the window global the commit is
+  // of.
+  _aroundCommit(frameId, navigationId, innerWindowId, tell) {
     const held = this._heldRequests().get(frameId);
     if (!held)
       return tell();
     const another = navigationId ? held.events.some(([, details]) => details.navigationId === navigationId)
-        : this._pageTarget.frameIdToBrowsingContext(frameId)?.currentWindowGlobal?.innerWindowId !== held.innerWindowId;
+        : (innerWindowId ?? this._pageTarget.frameIdToBrowsingContext(frameId)?.currentWindowGlobal?.innerWindowId) !==
+            held.innerWindowId;
     if (another)
       this._releaseHeldRequests(frameId);
     tell();
@@ -661,9 +676,10 @@ export class PageHandler {
 
   // A held cut (FrameNavigations.onDocumentRequestFailed): a request and its answer through the channel of the process
   // that holds the frame now, the same channel its documents come by, so what that process said before is in when the
-  // answer is. The mux sends it to the root of the frame and again to the next one when that root goes; a channel that
-  // is not ready keeps it and sends it at its READY, after what the process queued. Refused (no root, the page closing),
-  // nothing is on its way either: the cut is confirmed all the same.
+  // answer is; what the processes it replaced had said is in when they have left (_barrierOfEveryProcess). The mux
+  // sends it to the root of the frame and again to the next one when that root goes; a channel that is not ready keeps
+  // it and sends it at its READY, after what the process queued. Refused (no root, the page closing), nothing is on its
+  // way either: the cut is confirmed all the same.
   _confirmCut(frameId, navigationId) {
     const confirm = how => () => {
       tracePageHandler('page-handler', '_confirmCut ' + how, {frameId, navigationId, disposed: !!this._disposed});
@@ -671,7 +687,7 @@ export class PageHandler {
         this._frameNavigations.onCutConfirmed(frameId, navigationId);
     };
     tracePageHandler('page-handler', '_confirmCut sent', {frameId, navigationId});
-    this._contentPage.send('barrier', {frameId}).then(confirm('confirmed'), confirm('refused'));
+    this._barrierOfEveryProcess(frameId).then(confirm('confirmed'), confirm('refused'));
   }
 
   // An event of a frame leaves once the client knows the frame; until then it waits, in the order it came.
@@ -1013,7 +1029,7 @@ export class PageHandler {
     // `newDocument`: the commit is of a document that replaces the frame's (a navigation's, or one restored from the
     // cache); false for a document the frame is said to have already (FrameNavigations.onFrameKnown), which takes no frame
     // away and releases none. A commit that says nothing is a new document. The client is not told the flag.
-    const {newDocument = true, ...told} = params;
+    const {newDocument = true, innerWindowId, ...told} = params;
     // The workers of the frames this commit takes away end FIRST. The client drops those frames when the document
     // commits, and the stock client closes the workers of a frame at the commit before it commits (ffPage.ts
     // _onNavigationCommitted); a worker told ended AFTER the commit named a frame the client no longer has. The old
@@ -1021,9 +1037,12 @@ export class PageHandler {
     // message was dropped (the new actor was already bound), the release below sent it after the commit.
     if (newDocument)
       this._endWorkersBelow(params.frameId);
-    const document = this._pageTarget?.frameIdToBrowsingContext?.(params.frameId)?.currentWindowGlobal;
-    if (document)
-      this._toldDocuments().set(params.frameId, document.innerWindowId);
+    // The document the commit is of, not the one the parent has now: that of a process that was replaced comes after
+    // the parent has the next one. A commit that does not say it is of the parent's.
+    const document = innerWindowId ??
+        this._pageTarget?.frameIdToBrowsingContext?.(params.frameId)?.currentWindowGlobal?.innerWindowId;
+    if (document !== undefined)
+      this._toldDocuments().set(params.frameId, document);
     // The top has another document, a navigation's or one restored from the cache: a restore can bring back a
     // frameLoader already seen painted, so the next gesture asks again (_awaitFirstPaint).
     if (newDocument && typeof params.frameId === 'string' && params.frameId.startsWith('mainframe-'))
@@ -1816,10 +1835,11 @@ export class PageHandler {
       }
       return;
     }
-    // [B299] After the mouse and the wheel of the page that wait, and, for an event of a stroke, at its instant (the key
-    // itself is born in the content process, which delivers it). The instant says who receives a release: the command's
-    // own turn comes after the handler of the keydown, when a popup it opened is already in front.
-    const born = await this._passInputGate({stroke, at, latency});
+    // [B299] After the mouse and the wheel of the page that wait, and, for an event of a stroke, at its instant. The
+    // instant says who receives a release: the command's own turn comes after the handler of the keydown, when a popup
+    // it opened is already in front. The birth of the key is decided here too, right before it is sent (_keyBirth).
+    const ticket = await this._passInputGate({stroke, at, latency});
+    const instant = ticket.born();
     // Inside activateAndRun: the window is focused and the tab chosen, so the focused context is read after the
     // activation. The root is decided once, before the key's own latency, as the key is already on its way to the
     // frame that had the focus when it was sent.
@@ -1829,16 +1849,26 @@ export class PageHandler {
       // The release stays behind only when another page of the client really is in front: with none there (a window
       // just born, no active window for a moment) this page gets its keyup as ever.
       // Who had the front at the instant of the release; with no instant, or before every turn known, who has it now.
-      const then = release && born != null ? this._pageTarget.pageInFrontAt(born) : undefined;
+      const then = release && instant != null ? this._pageTarget.pageInFrontAt(instant) : undefined;
       const front = !release || broughtForward ? null
           : then !== undefined ? (then === this._pageTarget ? null : then)
           : this._pageTarget.isInFront() ? null : this._pageTarget.pageInFront();
       if (front)
-        return this._releaseBehind(front, code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at});
+        return this._releaseBehind(front, code, {type, keyCode, code, key, repeat, location, text}, ticket, latency);
       const root = await this._rootForInput(cameForward);
+      const born = this._keyBirth(this._pageTarget, ticket, latency);
       return this._contentChannel.sendTo(root, 'page', 'dispatchKeyEvent',
-          this._heldKey(code, root, {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
+          this._heldKey(code, root, {type, keyCode, code, key, repeat, location, text, born}));
     }, {goesOn: release});
+  }
+
+  // Stealthfox [F418]: the birth of a key or of an inserted text, decided here as that of a mouse event. The door of the
+  // window of `pageTarget` takes the instant (the plan's for an event of a stroke, `latency` before now for any other),
+  // joins it to the order of the births of that window, where the mouse's and the wheel's are, and gives back the ticks
+  // the content process stamps (0: none). Ask right before the command is sent, so the order of the births is that of
+  // the deliveries.
+  _keyBirth(pageTarget, ticket, latency) {
+    return pageTarget._window.windowUtils.jugglerKeyBirth(ticket.birthToDeclare(latency));
   }
 
   /** The root a key went down in is where its release goes when the page is no longer in front. */
@@ -1852,7 +1882,7 @@ export class PageHandler {
   // release to what is in front at that moment: the page in front gets the keyup, with no keydown before it (retail
   // Firefox on Windows: the popup of window.open gets it once it has the focus). The process that took the keydown
   // lets the key go with no event.
-  async _releaseBehind(front, code, event) {
+  async _releaseBehind(front, code, event, ticket, latency) {
     // The page that took the keydown may have closed: there is then no key to let go there.
     try {
       await this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
@@ -1860,12 +1890,14 @@ export class PageHandler {
     } catch (e) {
       tracePageHandler('page-handler', 'the page of the keydown took no release', {error: String(e)});
     }
-    const {type, keyCode, key, repeat, location, latency} = event;
+    const {type, keyCode, key, repeat, location} = event;
     // A page that is being born or is closing receives nothing, and the release has not failed.
     try {
       const channel = front.channel();
-      await channel.sendTo(this._focusedRootId(front, channel), 'page', 'dispatchKeyEvent',
-          {type, keyCode, code, key, repeat, location, latency});
+      const root = this._focusedRootId(front, channel);
+      // The key belongs to the window of the page in front, and is born in its order.
+      const born = this._keyBirth(front, ticket, latency);
+      await channel.sendTo(root, 'page', 'dispatchKeyEvent', {type, keyCode, code, key, repeat, location, born});
     } catch (e) {
       tracePageHandler('page-handler', 'the page in front took no release', {error: String(e)});
     }
@@ -2702,13 +2734,14 @@ export class PageHandler {
   }
 
   // A command that is not delivered here (a key, insertText: the content process does) still takes its place after the
-  // mouse and the wheel of the page that wait. Answers with the instant of its stroke, or null.
+  // mouse and the wheel of the page that wait, and, for an event of a stroke, waits for its instant. Answers with the
+  // ticket, past the gate: born() is the instant of its stroke or null, birthToDeclare() the birth of the command.
   async _passInputGate(options) {
     const ticket = this._inputGate().enter(options);
     try {
       if (ticket.mustWait())
         await ticket.due();
-      return ticket.born();
+      return ticket;
     } finally {
       ticket.release();
     }
@@ -2777,7 +2810,7 @@ export class PageHandler {
           clickCount,
           modifiers,
           buttons,
-          ticket.tagged ? ticket.latency() : (latency || 0) /* [B299] born this many ms before the dispatch */,
+          ticket.birthToDeclare(latency) /* [B299] born at this instant */,
           beginsDrag
         );
         dropped = !lastEventId && type === 'mousemove';
@@ -2822,7 +2855,7 @@ export class PageHandler {
           clickCount,
           modifiers,
           buttons,
-          latency || 0 /* [B299] born this many ms before the dispatch */
+          ticket.birthBefore(latency) /* [B299] born at this instant */
         );
         return;
       }
@@ -2884,7 +2917,7 @@ export class PageHandler {
             const point = page.inBrowser(px, py);
             try {
               lastEventId = this._sendMouseEvent(win, 'mousemove', page.browser,
-                  point.x, point.y, button, clickCount, modifiers, buttons, latency || 0, false);
+                  point.x, point.y, button, clickCount, modifiers, buttons, ticket.birthBefore(latency), false);
             } catch (e) { /* ignore per-step errors */ }
             // Jittered inter-sample delay: a real human's pointer dt is non-uniform;
             // a fixed stepMs was a behavioral tell. Gaussian around stepMs.
@@ -3057,7 +3090,7 @@ export class PageHandler {
           deltaY /* lineOrPageDeltaY */,
           win.windowUtils.WHEEL_EVENT_ASYNC_ENABLED /* the APZ hit test: an iframe of another process gets the wheel */,
           delivered /* called once the process the event went to has dispatched it */,
-          ticket.tagged ? ticket.latency() : (latency || 0) /* [B301] born this many ms before the dispatch */);
+          ticket.birthToDeclare(latency) /* [B301] born at this instant */);
       }, { muteNotificationsPopup: true });
       if (consumed)
         return {pixels};
@@ -3076,10 +3109,13 @@ export class PageHandler {
 
   // Same class as `Page.dispatchKeyEvent` above, and the same reason: it is
   // input reaching the page, so it must find the window focused.
-  async ['Page.insertText'](options) {
-    await this._passInputGate();
-    return await this._pageTarget.activateAndRun(async (activated, cameForward) =>
-      this._contentChannel.sendTo(await this._rootForInput(cameForward), 'page', 'insertText', options));
+  async ['Page.insertText']({text, latency, stroke, at}) {
+    const ticket = await this._passInputGate({stroke, at, latency});
+    return await this._pageTarget.activateAndRun(async (activated, cameForward) => {
+      const root = await this._rootForInput(cameForward);
+      const born = this._keyBirth(this._pageTarget, ticket, latency);
+      return this._contentChannel.sendTo(root, 'page', 'insertText', {text, born});
+    });
   }
 
   async ['Page.handleDialog']({dialogId, accept, promptText}) {

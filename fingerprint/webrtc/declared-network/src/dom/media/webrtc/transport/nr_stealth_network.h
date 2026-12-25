@@ -159,6 +159,7 @@ class StealthHostPorts final {
 /* R3: the ports this process's declared host sockets are bound to, per family. A datagram TO our declared address and
  * one of these ports goes to the loopback of the family (the declared address is not the host's; the kernel would
  * route it away); one FROM the loopback and one of these ports is reported as coming from our declared address.
+ * Each StealthNrSocket keeps a second set of the same kind, the ports it has exchanged with, which outlives the peer.
  * Nothing else is touched: a server on localhost (a page's STUN server on 127.0.0.1) keeps its address. */
 class StealthOwnPorts final {
  public:

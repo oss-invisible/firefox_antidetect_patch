@@ -208,7 +208,14 @@ TEST(StealthWebGLPersona, AReadingNeverSeesAMixedGPUWhileTheDeclarationChanges)
       ++reads;
     }
   });
-  for (int i = 0; i < 2000; ++i) {
+  // The changes start once the reader has read, and go on until kReads readings were made during them: a loaded
+  // machine takes longer, it never ends the test with a reader that did not run.
+  while (reads.load() == 0) {
+    std::this_thread::yield();
+  }
+  constexpr int kReads = 2000;
+  const int before = reads.load();
+  for (int i = 0; reads.load() - before < kReads; ++i) {
     Preferences::SetCString(kPersonaPref, (i % 2) ? kA : kB);
   }
   stop = true;

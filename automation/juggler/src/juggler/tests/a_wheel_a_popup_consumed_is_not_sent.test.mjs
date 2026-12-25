@@ -69,7 +69,7 @@ function handler(code, consumed) {
   return {h: object, calls, waits};
 }
 
-const ticket = {mustWait: () => false, release() {}, tagged: false, latency: () => 0};
+const ticket = {mustWait: () => false, release() {}, tagged: false, birthToDeclare: () => 0, birthBefore: () => 0};
 const wheel = {x: 5, y: 6, notchX: 0, notchY: 1, modifiers: 0, latency: 0};
 
 test('a wheel the door says is consumed is not sent, and is answered at once without a wait', async () => {

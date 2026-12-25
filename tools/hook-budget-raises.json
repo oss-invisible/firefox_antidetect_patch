@@ -911,5 +911,46 @@
   "date": "2026-12-24",
   "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group",
   "budget": "removed"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+  "from": 4,
+  "to": 5,
+  "folder": "network/doh",
+  "reason": "ECH off behind a proxy: the one setter through which a connection info receives an ECH configuration; the forms beside untouched lines need two hooks in two files or act on the socket, after the connection info has said it uses ECH",
+  "decided_by": "the owner 24/12 (ECH off behind a proxy); form read by the engine lead",
+  "date": "2026-12-25",
+  "test": "wrapper:tests/test_a_proxied_connection_uses_no_ech_and_a_direct_one_keeps_it_e2e.py::test_behind_a_proxy_no_ech_is_sent_and_a_direct_connection_of_the_same_browser_keeps_it"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+  "from": 0,
+  "to": 1,
+  "folder": "network/doh",
+  "reason": "ECH off behind a proxy: the one setter through which a connection info receives an ECH configuration; the forms beside untouched lines need two hooks in two files or act on the socket, after the connection info has said it uses ECH",
+  "decided_by": "the owner 24/12 (ECH off behind a proxy); form read by the engine lead",
+  "date": "2026-12-25",
+  "test": "wrapper:tests/test_a_proxied_connection_uses_no_ech_and_a_direct_one_keeps_it_e2e.py::test_behind_a_proxy_no_ech_is_sent_and_a_direct_connection_of_the_same_browser_keeps_it",
+  "budget": "removed"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "from": 7,
+  "to": 8,
+  "folder": "network/doh",
+  "reason": "one HTTP/2 connection per site behind a proxy: the address a coalesced connection stands for is the site's, asked right after Mozilla's own GetPeerAddr, which stays untouched; no other point sees both the connection and the entry",
+  "decided_by": "the owner 24/12 (the double connections behind a proxy are fixed in the 79); form read by the engine lead",
+  "date": "2026-12-24",
+  "test": "gtest:StealthCoalescing.TwoNamesAtOneAddressMeetOnOneRoad"
+ },
+ {
+  "file": "gfx/thebes/SoftwareVsyncSource.cpp",
+  "from": 2,
+  "to": 3,
+  "folder": "fingerprint/screen-window/screen",
+  "reason": "the software vsync started its period again after every pause, unlike a screen of Windows: the grid born with the process is applied where the next vsync is computed, the only place; the logic is in a header of ours",
+  "decided_by": "the owner 25/12 (seventh defect in the 79); form read by the engine lead",
+  "date": "2026-12-25",
+  "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess"
  }
 ]

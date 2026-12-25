@@ -982,6 +982,7 @@ def main(argv=None) -> int:
                 # Imported here: engine.py imports this module at its top.
                 import engine
                 found += engine.backport_in_tag_problems(a.source, tag)
+                found += engine.backport_context_problems(a.source, tag)
             for p in found:
                 print(p)
             if not found:

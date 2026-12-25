@@ -42,6 +42,47 @@ function reporterOf(docShell) {
   }
 }
 
+// STEALTHFOX: closed shadow roots in the client's isolated world. The engine's `shadowRoot` getter is Mozilla's
+// and stays the only one (null on a closed root), so the one world that reads closed roots asks for them by name:
+// `openOrClosedShadowRoot(element)` for one element, and `closedShadowRoots()`, a Map of host to root of the
+// document's closed roots, for a walk: one question per walk, nothing per element. Chrome answers, less the
+// browser's own widgets (video controls and the like).
+// ⛔ THE LIMIT: the Map holds the roots connected in this window's document; for a host that is detached, or in
+// another window's document, ask `openOrClosedShadowRoot(element)`.
+// ⛔ Nothing is defined on an object of a window and no name of the window is read when the two are added: an expando
+// on Element.prototype made `Element` come before `Location` in the page's Object.getOwnPropertyNames(window), and
+// every `.shadowRoot` of a walk paid for it.
+function closedShadowRootOf(element) {
+  const root = element.openOrClosedShadowRoot;
+  return root && !root.isUAWidget() ? root : null;
+}
+
+function closedShadowRootsOf(doc, add) {
+  for (const root of doc.getConnectedShadowRoots()) {
+    if (root.mode === 'closed' && !root.isUAWidget())
+      add(root);
+  }
+}
+
+// Evaluated INSIDE the sandbox. The element's own `shadowRoot` goes first: it answers an open root without chrome.
+const CLOSED_SHADOW_ROOTS_SOURCE = `((closedRootOf, closedRootsOf) => {
+  const openOrClosedShadowRoot = element => element.shadowRoot ?? closedRootOf(element);
+  const closedShadowRoots = () => {
+    const hosts = new Map();
+    closedRootsOf(document, root => hosts.set(root.host, root));
+    return hosts;
+  };
+  for (const [name, value] of Object.entries({openOrClosedShadowRoot, closedShadowRoots}))
+    Object.defineProperty(globalThis, name, {configurable: true, writable: true, value});
+})`;
+
+// Not at the world's birth: a page reads the time between the response and DOMContentLoaded, and nothing of the
+// client runs at the birth of a document nobody asks about. The context calls this before the client's first code.
+function installClosedShadowRoots(sandbox) {
+  Cu.evalInSandbox(CLOSED_SHADOW_ROOTS_SOURCE, sandbox)(Cu.exportFunction(closedShadowRootOf, sandbox),
+    Cu.exportFunction(closedShadowRootsOf, sandbox));
+}
+
 export class FrameTree {
   constructor(rootBrowsingContext) {
     helper.decorateAsEventEmitter(this);
@@ -101,16 +142,19 @@ export class FrameTree {
     const flags = Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT |
                   Ci.nsIWebProgress.NOTIFY_LOCATION;
     this._eventListeners = [
-      helper.addObserver((docShell, topic, loadIdentifier) => {
-        const frame = this.frameForDocShell(docShell);
+      // The subject of the two navigation notifications is a bare nsISupports: its wrapper has docShell members only
+      // once something asked for the interface, and frameForDocShell reads browsingContext. Unasked, the frame was not
+      // found, the navigation had no id at its document, and the frame kept its old address for the client.
+      helper.addObserver((subject, topic, loadIdentifier) => {
+        const frame = this.frameForDocShell(subject.QueryInterface(Ci.nsIDocShell));
         if (!frame)
           return;
         frame._pendingNavigationId = helper.toProtocolNavigationId(loadIdentifier);
         traceFrameTree('frame-tree', 'NavigationStarted', {frameId: frame._frameId, pendingNavigationId: frame._pendingNavigationId});
         this.emit(FrameTree.Events.NavigationStarted, frame);
       }, 'juggler-navigation-started-renderer'),
-      helper.addObserver((docShell, topic, payload) => {
-        this._onNavigationFailed(docShell, payload);
+      helper.addObserver((subject, topic, payload) => {
+        this._onNavigationFailed(subject.QueryInterface(Ci.nsIDocShell), payload);
       }, 'juggler-navigation-failed-renderer'),
       helper.addObserver(this._onDOMWindowCreated.bind(this), 'content-document-global-created'),
       helper.addObserver(this._onDOMWindowCreated.bind(this), 'juggler-dom-window-reused'),
@@ -893,8 +937,9 @@ class Frame {
   //              the page's objects as the standards define them, nothing the
   //              page added or replaced. What the MACHINERY needs (selectors,
   //              actionability, serialization): a site that replaces
-  //              Element.prototype.matches must not steer it. It also sees
-  //              closed shadow roots, which the page's principal does not.
+  //              Element.prototype.matches must not steer it. It also reads
+  //              closed shadow roots (CLOSED_SHADOW_ROOTS_SOURCE, above), which
+  //              the page cannot (installClosedShadowRoots).
   //   'caller'   [B322] a sandbox with the page's principal and hybrid Xrays
   //              (`hybridXrays`, js/xpconnect/wrappers/XrayWrapper.h): a name
   //              the standard defines resolves to the standard definition,
@@ -947,7 +992,7 @@ class Frame {
     const world = this._runtime.createExecutionContext(this.domWindow(), global, {
       frameId: this.id(),
       name,
-    }, () => this._ensureSerializationSandbox());
+    }, () => this._ensureSerializationSandbox(), kind === 'isolated' ? () => installClosedShadowRoots(global) : undefined);
     this._worldNameToContext.set(name, world);
     return world;
   }

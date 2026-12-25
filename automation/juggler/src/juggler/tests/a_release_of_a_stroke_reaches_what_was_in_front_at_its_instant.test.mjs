@@ -43,7 +43,7 @@ function client() {
           .map(head => block(registry, head)).join(',\n') +
       '});\nreturn {target, cameToFront, frontTurns};')(Services, ChromeUtils, {awaitFirst: async () => true});
   const newHandler = new Function('tracePageHandler', 'return () => ({' +
-      ["async ['Page.dispatchKeyEvent'](", 'async _releaseBehind(', '_heldKey('].map(head => block(handler, head)).join(',\n') +
+      ["async ['Page.dispatchKeyEvent'](", '_keyBirth(', 'async _releaseBehind(', '_heldKey('].map(head => block(handler, head)).join(',\n') +
       '});')(() => {});
   const pages = {_browserIdToTarget: new Map(), _browserToTarget: new Map()};
   let ids = 0;
@@ -54,7 +54,7 @@ function client() {
   world.open = name => {
     const browser = {browsingContext: {browserId: ++ids}};
     const tab = {linkedBrowser: browser};
-    const window = {gBrowser: {selectedTab: tab, selectedBrowser: browser}};
+    const window = {gBrowser: {selectedTab: tab, selectedBrowser: browser}, windowUtils: {jugglerKeyBirth: at => at}};
     window.focus = () => world.give(window);
     browser.documentGlobal = window;
     const target = module.target();
@@ -64,7 +64,7 @@ function client() {
     const object = newHandler();
     Object.assign(object, {_isDragging: false, _keyRoots: new Map(), _pageTarget: target,
       // The plan of the client is the clock of this test.
-      _passInputGate: async ({stroke, at}) => stroke ? at : null,
+      _passInputGate: async ({stroke, at}) => ({born: () => stroke ? at : null, birthToDeclare: () => 0}),
       _focusedRootId: () => name,
       _rootForInput: async () => name,
       _contentChannel: {mainRootId: () => name, sendTo: async (root, namespace, method, event) => {

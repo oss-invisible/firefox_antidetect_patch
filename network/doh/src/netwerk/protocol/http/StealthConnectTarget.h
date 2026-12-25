@@ -21,6 +21,7 @@
 #include "nsString.h"
 #include "nsTArray.h"
 
+#include "StealthCoalescing.h"
 #include "StealthProxyName.h"
 #include "StealthTunnelCost.h"
 
@@ -147,10 +148,10 @@ struct StealthConnectLiteral {
   // Null when no lookup ran on this object; a clone does not carry them.
   TimeStamp mLookupStart;
   TimeStamp mLookupEnd;
-  // Who waited for that lookup: the transactions, by address (compared, never dereferenced), and whether a speculative connection did. The
-  // first connection opened for one of them moves mLookupEnd to its own connectStart (StealthConnectDnsPhase) and empties this.
+  // Who waited for that lookup: the transactions, by address (compared, never dereferenced), and how many speculative connections did. A
+  // connection opened for one of them has mLookupEnd as its connectStart (StealthConnectDnsPhase), and that one leaves the list.
   nsTArray<const ARefBase*> mWaited;
-  bool mSpeculationWaited = false;
+  uint32_t mSpeculationsWaited = 0;
   // The transactions and the speculative connections held while the lookup runs, every one of them, in the order they reached the guard.
   // The end of the lookup takes the list and gives each its answer, once, in that order: the socket thread of Mozilla runs first what
   // reached it first, and a speculative connection that came before a transaction is not made after it.
@@ -169,6 +170,17 @@ bool StealthConnectIsLiteral(const nsACString& aHost);
 // nothing and is not resolved by the browser (mHoldForLookup and mBrowserResolvesTheOrigin are false): the CONNECT names the origin, as
 // the retail browser's does, and the lookup of the origin is Mozilla's strategy of the proxy. Any thread.
 StealthRoute StealthRouteOfConnection(const nsHttpConnectionInfo* aCi);
+
+// The ECH configuration a connection info keeps, asked where Mozilla writes it (nsHttpConnectionInfo::SetEchConfig): none when the
+// connection goes through a proxy and the session has declared a road through a proxy for its user context (StealthContextHasProxy, the
+// entry of the context or "*"; a malformed registry counts as a proxy), aEchConfig otherwise. A direct connection (no proxy, or a host
+// the proxy settings of the context leave out) keeps it, and so does a proxy the session has declared no road for: with the engine off
+// Mozilla's behaviour holds, and a Firefox behind a SOCKS proxy that resolves names locally has the record and uses ECH. With none, the
+// ClientHello carries the name of the origin and the GREASE ECH of a Firefox that has no configuration for it. The HTTPS record itself is
+// not touched: the cache of the resolver keeps what the server answered, and the direct connections read it. On a road of the session the
+// record comes from the session's own DoH, and a proxy that reads the name of a ClientHello refuses the outer name of an ECH one. Any
+// thread.
+const nsACString& StealthConnectEchConfig(const nsHttpConnectionInfo* aCi, const nsACString& aEchConfig);
 
 // Any thread. True when a transaction of aCi waits for a lookup of ours: aCi has a proxy, is no wildcard connection info of an HTTP/2
 // proxy, is no HTTP/3 origin (connect-udp has its own routed host) and is not a request whose name is left to an HTTP proxy (the absolute
@@ -297,10 +309,10 @@ bool StealthConnectTargetPending(nsHttpConnectionMgr* aMgr, nsHttpTransaction* a
 // to the transaction of aTrans, since a tunnel hands it no connect phase.
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans);
 // The same for the hook of SetupConn, which has the connect phase of the connection too (that of aNullTrans where the connection is opened for a
-// null transaction, else aObserved): it records the cost of the tunnel of its SOCKS5 proxy (StealthTunnelCost.h) first. It then ends the
-// lookup where the connection that waited for it starts: at a user at home the transport goes from the one to the other, ours goes through
-// the queue of the manager between the two. A connection with no connectStart, one that started before the lookup ended and one that nothing
-// waited for keep the end of the lookup.
+// null transaction, else aObserved): it records the cost of the tunnel of its SOCKS5 proxy (StealthTunnelCost.h) first. A connection opened
+// for one who waited for the lookup then has the end of the lookup as its connectStart: at a user at home Happy Eyeballs takes it when it
+// decides to connect (HappyEyeballsConnectionAttempt.cpp:591-592), ours reaches its socket only after the queue of the manager. A
+// connection opened for one that did not wait keeps the start of its socket.
 void StealthConnectDnsPhase(HttpConnectionBase* aConn, nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans,
                             const TimingStruct& aObserved);
 

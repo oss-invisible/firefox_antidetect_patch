@@ -403,7 +403,7 @@
    ]
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|4366313f97f9",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|acecb37fbecb",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 1,
@@ -411,7 +411,7 @@
    "which": []
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|355d48d7920d",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|5cfed76c9223",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 2,
@@ -778,40 +778,6 @@
    "folder": "automation/pipe",
    "file": "toolkit/xre/nsWindowsWMain.cpp",
    "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/shadow-root|dom/base/Element.cpp||e074cc702130",
-   "folder": "automation/shadow-root",
-   "file": "dom/base/Element.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/shadow-root|dom/base/Element.cpp|void Element::SetSlot(const nsAString& aName, ErrorResult& aError) {|4f13e74878fa",
-   "folder": "automation/shadow-root",
-   "file": "dom/base/Element.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|automation/shadow-root|dom/base/Element.h|class Element : public FragmentOrElement {|13d840043a65",
-   "folder": "automation/shadow-root",
-   "file": "dom/base/Element.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|automation/shadow-root|dom/webidl/Element.webidl|partial interface Element {|6f883f55bb7f",
-   "folder": "automation/shadow-root",
-   "file": "dom/webidl/Element.webidl",
-   "hunk": 1,
    "churn": 0,
    "which": []
   },
@@ -2046,7 +2012,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.h|class TextInputProcessor final : public nsITextInputProcessor,|c362306cc51d",
+   "key": "H|fingerprint/input/event-birth|dom/base/TextInputProcessor.h|class TextInputProcessor final : public nsITextInputProcessor,|3619cfd87bc8",
    "folder": "fingerprint/input/event-birth",
    "file": "dom/base/TextInputProcessor.h",
    "hunk": 1,
@@ -2106,7 +2072,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/input/event-birth|dom/interfaces/base/nsITextInputProcessor.idl|interface nsITextInputProcessor : nsISupports|4c77e7144f28",
+   "key": "H|fingerprint/input/event-birth|dom/interfaces/base/nsITextInputProcessor.idl|interface nsITextInputProcessor : nsISupports|072349fd25d0",
    "folder": "fingerprint/input/event-birth",
    "file": "dom/interfaces/base/nsITextInputProcessor.idl",
    "hunk": 1,
@@ -4381,7 +4347,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp||c45685ab6ab6",
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp||2e9860cad4ce",
    "folder": "fingerprint/screen-window/screen",
    "file": "gfx/thebes/SoftwareVsyncSource.cpp",
    "hunk": 1,
@@ -4389,10 +4355,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp|void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {|a3ff720a3d89",
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp|void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {|de9b02f6efda",
    "folder": "fingerprint/screen-window/screen",
    "file": "gfx/thebes/SoftwareVsyncSource.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp|void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {|a3ff720a3d89",
+   "folder": "fingerprint/screen-window/screen",
+   "file": "gfx/thebes/SoftwareVsyncSource.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
@@ -6775,6 +6749,26 @@
    ]
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/ConnectionEntry.cpp|void ConnectionEntry::MaybeUpdateEchConfig(nsHttpConnectionInfo* aConnInfo) {|284f908e0d32",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/ConnectionEntry.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/ConnectionEntry.cpp|bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,|d5ba49aab118",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/ConnectionEntry.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/ConnectionEstablisher.cpp||562776001d20",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
@@ -7029,7 +7023,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|57bc9293c159",
+   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|86e659addd7c",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/moz.build",
    "hunk": 1,
@@ -7206,6 +7200,16 @@
    "which": []
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.h|class nsHttpConnectionInfo final : public ARefBase {|2c16faea1ab8",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+   "hunk": 4,
+   "churn": 1,
+   "which": [
+    "159"
+   ]
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp||216f602847a2",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
@@ -7214,7 +7218,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::MakeNewConnection(|1524a97253ce",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnection(|d6c03a41abbc",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 2,
@@ -7222,7 +7226,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,|98965e4df73c",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::MakeNewConnection(|1524a97253ce",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 3,
@@ -7230,10 +7234,18 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {|27e65793e299",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,|98965e4df73c",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {|27e65793e299",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+   "hunk": 5,
    "churn": 1,
    "which": [
     "152"
@@ -7243,7 +7255,7 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnection(|02ebfd9c2b13",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-   "hunk": 5,
+   "hunk": 6,
    "churn": 0,
    "which": []
   },
@@ -7251,10 +7263,20 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(|c73444a34c90",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-   "hunk": 6,
+   "hunk": 7,
    "churn": 1,
    "which": [
     "152"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.h|class nsHttpConnectionMgr final : public HttpConnectionMgrShell,|07d0465bfa0b",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
    ]
   },
   {

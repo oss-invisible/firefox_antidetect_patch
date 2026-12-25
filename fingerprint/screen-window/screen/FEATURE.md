@@ -32,7 +32,7 @@ A native headless launch (`-headless`), which the wrapper does not use, is not a
 
 ## Shape
 
-chosen: hooks=7 files=4 removed=0 conflicts=0; the list wrapped where each platform helper hands it over: hooks=9 files=5 removed=2 conflicts=0; why every helper rewrites a line of Mozilla's and is one more place to carry, and a helper left out keeps the host's screens.
+chosen: hooks=8 files=4 removed=0 conflicts=0; the list wrapped where each platform helper hands it over: hooks=9 files=5 removed=2 conflicts=0; why every helper rewrites a line of Mozilla's and is one more place to carry, and a helper left out keeps the host's screens.
 
 That shape would touch ScreenHelperWin::RefreshScreens in widget/windows/ScreenHelperWin.cpp and ScreenGetterGtk::AddScreen in widget/gtk/ScreenHelperGTK.cpp instead of widget/ScreenManager.cpp.
 All platform helpers hand their list to ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&&) in widget/ScreenManager.cpp, which keeps it and sends it to the content processes, so one added line there answers for all of them.

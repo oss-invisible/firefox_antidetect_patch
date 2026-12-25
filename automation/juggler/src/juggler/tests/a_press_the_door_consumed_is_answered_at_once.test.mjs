@@ -88,7 +88,7 @@ function handler(code, ids) {
   return {h: object, sent, waits, watchers};
 }
 
-const ticket = {mustWait: () => false, release() {}, tagged: false, latency: () => 0};
+const ticket = {mustWait: () => false, release() {}, tagged: false, birthToDeclare: () => 0, birthBefore: () => 0};
 const event = (type, button = 0) => ({type, x: 10, y: 20, button, clickCount: 1, modifiers: 0, buttons: type === 'mouseup' ? 0 : 1});
 
 test('a press the door answers 0 for sends nothing more, keeps no gesture watcher, and is answered {} at once', async () => {

@@ -38,7 +38,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthKeyBirthScope::Stamp(keyEvent);  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "node:juggler/tests/key_event_is_born_in_the_past_not_delayed.test.mjs#the processor stamps the copy of the key before it is dispatched, and setNextKeyLatency has one definition, in our file",
+  "test": "node:juggler/tests/key_event_is_born_in_the_past_not_delayed.test.mjs#the processor stamps the copy of the key before it is dispatched, and setNextKeyBirth has one definition, in our file",
   "anchor": "keyEvent.mMessage = eKeyUp;",
   "why": "The hook changes the local copy keyEvent (the parameter is const), which PrepareKeyboardEventToDispatch and DispatchKeyboardEvent use afterwards; a guard or notice cannot reach it and the copy is built by a constructor call, so a wrap would have to return a modified copy of a WidgetKeyboardEvent."
  },
@@ -56,7 +56,7 @@
   "kind": "add",
   "form": "anchor",
   "line": "  StealthKeyBirthScope::Stamp(keyEvent);  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "node:juggler/tests/key_event_is_born_in_the_past_not_delayed.test.mjs#the processor stamps the copy of the key before it is dispatched, and setNextKeyLatency has one definition, in our file",
+  "test": "node:juggler/tests/key_event_is_born_in_the_past_not_delayed.test.mjs#the processor stamps the copy of the key before it is dispatched, and setNextKeyBirth has one definition, in our file",
   "anchor": "keyEvent.mMessage = eKeyUp;",
   "why": "The hook changes the local copy keyEvent (the parameter is const), which PrepareKeyboardEventToDispatch and DispatchKeyboardEvent use afterwards; a guard or notice cannot reach it and the copy is built by a constructor call, so a wrap would have to return a modified copy of a WidgetKeyboardEvent."
  },
@@ -65,7 +65,7 @@
   "function": "class TextInputProcessor final : public nsITextInputProcessor,",
   "kind": "add",
   "form": "member",
-  "line": "  struct { double mLatencyMs = 0; uint64_t mPageId = 0; } mStealthKeyBirth;  // STEALTH-HOOK(fingerprint/input/event-birth)",
+  "line": "  struct { double mBirthTicks = 0; uint64_t mPageId = 0; } mStealthKeyBirth;  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "gtest:StealthKeyBirthScope.TheMemberOfTheProcessorHasTheShapeOfTheDeclaration"
  },
  {
@@ -74,7 +74,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthInputEventBirth.cpp\"]  # STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "gtest:StealthKeyBirthScope.SetNextKeyLatencyOfARealProcessorDeclaresTheNextKeyAndTheScopeTakesIt"
+  "test": "gtest:StealthKeyBirthScope.SetNextKeyBirthOfARealProcessorDeclaresTheNextKeyAndTheScopeTakesIt"
  },
  {
   "file": "dom/base/nsContentUtils.cpp",
@@ -127,7 +127,7 @@
   "function": "interface nsITextInputProcessor : nsISupports",
   "kind": "add",
   "form": "member",
-  "line": "  void setNextKeyLatency(in double aLatencyMs, [optional] in unsigned long long aPageId);  // STEALTH-HOOK(fingerprint/input/event-birth)",
-  "test": "gtest:StealthKeyBirthScope.SetNextKeyLatencyOfARealProcessorDeclaresTheNextKeyAndTheScopeTakesIt"
+  "line": "  void setNextKeyBirth(in double aBirthTicks, [optional] in unsigned long long aPageId);  // STEALTH-HOOK(fingerprint/input/event-birth)",
+  "test": "gtest:StealthKeyBirthScope.SetNextKeyBirthOfARealProcessorDeclaresTheNextKeyAndTheScopeTakesIt"
  }
 ]

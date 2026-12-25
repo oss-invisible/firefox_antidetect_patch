@@ -61,14 +61,14 @@ index 929e614023a6c1c84fc2899425083180830b4727..ea270cbeb236347b2cb2041771593e6f
    if (NS_WARN_IF(NS_FAILED(rv))) {
      return rv;
 diff --git a/dom/base/TextInputProcessor.h b/dom/base/TextInputProcessor.h
-index 60bb55efedebd29c2944cbce2b44e5aed5d7fdbd..dc8a57d8adc7860c3a7ce13a556abf06e907ce8a 100644
+index 60bb55efedebd29c2944cbce2b44e5aed5d7fdbd..9a7544da3b1baa055905dc722c8b30f88300452d 100644
 --- a/dom/base/TextInputProcessor.h
 +++ b/dom/base/TextInputProcessor.h
 @@ -241,6 +241,7 @@ class TextInputProcessor final : public nsITextInputProcessor,
    TextEventDispatcher* mDispatcher;  // [Weak]
    nsCOMPtr<nsITextInputProcessorCallback> mCallback;
    RefPtr<ModifierKeyDataArray> mModifierKeyDataArray;
-+  struct { double mLatencyMs = 0; uint64_t mPageId = 0; } mStealthKeyBirth;  // STEALTH-HOOK(fingerprint/input/event-birth)
++  struct { double mBirthTicks = 0; uint64_t mPageId = 0; } mStealthKeyBirth;  // STEALTH-HOOK(fingerprint/input/event-birth)
  
    bool mForTests;
  };
@@ -137,14 +137,14 @@ index e7ac04c0f33740eb0098ba3c6260892871bcb2e1..15bb65ac3eceedeb2b763592afefca7e
  LOCAL_INCLUDES += ["/dom/base"]
  
 diff --git a/dom/interfaces/base/nsITextInputProcessor.idl b/dom/interfaces/base/nsITextInputProcessor.idl
-index 3ca850fa757d21e31d7a2addb1983ec2c6d3323a..d755dfcc15240810323b9e7f08731ad601cd53b9 100644
+index 3ca850fa757d21e31d7a2addb1983ec2c6d3323a..c4be2a8bfd32e77c5cc2a06ceb6d51a4de6a12a8 100644
 --- a/dom/interfaces/base/nsITextInputProcessor.idl
 +++ b/dom/interfaces/base/nsITextInputProcessor.idl
 @@ -583,6 +583,7 @@ interface nsITextInputProcessor : nsISupports
    [optional_argc]
      boolean keyup(in Event aKeyboardEvent,
                    [optional] in unsigned long aKeyFlags);
-+  void setNextKeyLatency(in double aLatencyMs, [optional] in unsigned long long aPageId);  // STEALTH-HOOK(fingerprint/input/event-birth)
++  void setNextKeyBirth(in double aBirthTicks, [optional] in unsigned long long aPageId);  // STEALTH-HOOK(fingerprint/input/event-birth)
  
    /**
     * insertTextWithKeyPress() is designed for automated tests.  This dispatches

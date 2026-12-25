@@ -4,8 +4,18 @@
   "function": "",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"StealthWholeMillisecondDelay.h\"  // STEALTH-HOOK(fingerprint/screen-window/screen)",
-  "test": "gtest:StealthWholeMillisecondDelay.AFractionIsRoundedUp"
+  "line": "#include \"StealthVsyncGrid.h\"  // STEALTH-HOOK(fingerprint/screen-window/screen)",
+  "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51704849600"
+ },
+ {
+  "file": "gfx/thebes/SoftwareVsyncSource.cpp",
+  "function": "void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {",
+  "kind": "add",
+  "form": "rewire",
+  "line": "  nextVsync = StealthVsyncOnGrid(nextVsync, aVsyncTimestamp);  // STEALTH-HOOK(fingerprint/screen-window/screen)",
+  "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51704849600"
  },
  {
   "file": "gfx/thebes/SoftwareVsyncSource.cpp",

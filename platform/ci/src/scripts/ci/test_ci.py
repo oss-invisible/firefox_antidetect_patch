@@ -783,7 +783,7 @@ def main() -> int:
                     tree_jobs.add("%s:%s" % (name, job_name))
         every = "\n".join((wf / n).read_text(encoding="utf-8") for n in ("release.yml", "checks.yml", "publish.yml", "republish.yml"))
         cases.append(("source: every job that reads the tree materializes it from the series, none checks out a Firefox branch",
-                      tree_jobs == {"release.yml:plan", "checks.yml:tree", "checks.yml:main-titles", "checks.yml:rebuilds", "release.yml:build", "release.yml:report",
+                      tree_jobs == {"release.yml:plan", "checks.yml:tree", "checks.yml:main-titles", "checks.yml:rebuilds", "release.yml:build", "release.yml:report", "release.yml:seal",
                                     "publish.yml:publish", "republish.yml:plan"}
                       and "SOURCE_REF" not in every and "SOURCE_REPO" not in every and "source_ref" not in every
                       and "series-commit.txt" in every and "--series-commit-file" in every))

@@ -19,7 +19,6 @@ try {
   if (tracePageAgentModule && typeof tracePageAgentModule.trace === 'function')
     tracePageAgent = (...args) => { try { tracePageAgentModule.trace(...args); } catch (e) {} };
 } catch (e) {}
-const {StrokeBirth} = ChromeUtils.importESModule('resource://gre/modules/juggler/StrokeBirth.js');
 
 const dragService = Cc["@mozilla.org/widget/dragservice;1"].getService(
   Ci.nsIDragService
@@ -81,9 +80,6 @@ export class PageAgent {
     this._runtime = frameTree.runtime();
     // The browsing contexts of the attached child frames whose <iframe> this agent watches (_watchFrameName).
     this._namedFrames = new Set();
-    // The order and the births of the input of this page that this process delivers ([B299]): the keys and
-    // insertText. Made at the first command.
-    this._inputGateOfPage = null;
 
     this._workerData = new Map();
     // The document of this root is in the back-forward cache: its workers were said ended (enterCache) and are said
@@ -242,6 +238,7 @@ export class PageAgent {
         frameId: frame.id(),
         url: frame.url(),
         name: frame.name(),
+        innerWindowId: frame.domWindow()?.windowGlobalChild?.innerWindowId,
         navigationId: frame.lastCommittedNavigationId() || undefined,
         pendingNavigationId: frame.pendingNavigationId() || undefined,
       };
@@ -280,6 +277,7 @@ export class PageAgent {
       frameId: mainFrame.id(),
       url: mainFrame.url(),
       name: mainFrame.name(),
+      innerWindowId: mainFrame.domWindow()?.windowGlobalChild?.innerWindowId,
     });
     for (const frame of this._frameTree.frames()) {
       if (frame !== mainFrame)
@@ -452,12 +450,14 @@ export class PageAgent {
   }
 
   // A document appeared in a frame of this process. The parent knows whether a navigation of the frame is in flight.
+  // Every commit says which document it is of (`innerWindowId`): it can reach the parent when the parent has another.
   _onDocumentInserted(frame, navigationId) {
     const inserted = {
       frameId: frame.id(),
       navigationId,
       url: frame.url(),
       name: frame.name(),
+      innerWindowId: frame.domWindow()?.windowGlobalChild?.innerWindowId,
     };
     tracePageAgent('page-agent', 'frameDocumentInserted', inserted);
     this._framesChannel.emit('frameDocumentInserted', inserted);
@@ -472,6 +472,7 @@ export class PageAgent {
       frameId: frame.id(),
       url: frame.url(),
       name: frame.name(),
+      innerWindowId: frame.domWindow()?.windowGlobalChild?.innerWindowId,
     };
     tracePageAgent('page-agent', 'frameKnown', known);
     this._framesChannel.emit('frameKnown', known);
@@ -972,16 +973,6 @@ export class PageAgent {
     scroller.scrollIntoViewIfNeeded(element, !whole, wanted.x, wanted.y, wanted.width, wanted.height);
   }
 
-  _inputGate() {
-    if (!this._inputGateOfPage) {
-      this._inputGateOfPage = new StrokeBirth({
-        now: () => ChromeUtils.now(),
-        sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
-      });
-    }
-    return this._inputGateOfPage;
-  }
-
   /**
    * Run `send` in a task of its own, with no script of ours below it.
    *
@@ -1004,31 +995,14 @@ export class PageAgent {
     });
   }
 
-  async _dispatchKeyEvent({type, keyCode, code, key, repeat, location, text, latency, stroke, at, behind}) {
-    // Stealthfox [B299]: the event is delivered at once and is BORN `latency`
-    // ms in the past, as an input event is born in the system before a
-    // page's handler runs: the page reads a `timeStamp` that many ms below
-    // its `performance.now()` (born and handed over in one go they were
-    // equal, and a tracker that keeps only events from the past dropped
-    // them). The born-in-the-past time is set inside the text input
-    // processor (chrome only: setNextKeyLatency, taken by the next key), not
-    // by a timer: a timer in this process moved the delivery itself, and
-    // under load the page saw gaps and dwells of the timer, not of the
-    // declared timing.
-    let born = latency > 0 ? latency : 0;
-    // The key takes its place in the order of the page's input, and an event of a stroke is born where the client's
-    // plan puts it, however late it reaches here; early, or behind a command that waits, it waits (the one wait of
-    // the key, besides the task it is sent in). The ticket is released before the key is handed over, whatever
-    // happens: the tasks of two keys run in the order they were asked for.
-    const ticket = this._inputGate().enter({stroke, at, latency});
-    try {
-      if (ticket.mustWait())
-        await ticket.due();
-      if (ticket.tagged)
-        born = ticket.latency();
-    } finally {
-      ticket.release();
-    }
+  async _dispatchKeyEvent({type, keyCode, code, key, repeat, location, text, born = 0, behind}) {
+    // Stealthfox [B299] [F418]: the event is delivered at once and is BORN before a page's handler runs, as an input
+    // event is born in the system: the page reads a `timeStamp` below its `performance.now()` (born and handed over in
+    // one go they were equal, and a tracker that keeps only events from the past dropped them). `born` is that instant,
+    // in ticks of the engine's clock, decided in the parent where the mouse's and the wheel's are (jugglerKeyBirth, 0:
+    // none): nothing is computed or waited for here, and the order of the commands is that of their arrival. It is set
+    // inside the text input processor (chrome only: setNextKeyBirth, taken by the next key), not by a timer: a timer
+    // moves the delivery itself, and under load the page saw gaps and dwells of the timer, not of the declared timing.
     await this._inATaskOfItsOwn(() => {
       // The page is read here, at the key's birth, never when the command arrived: a key held at the gate beyond a
       // navigation (the keyup of an Enter that navigates) is for the document that is alive now, and the window, the
@@ -1037,7 +1011,7 @@ export class PageAgent {
       const frame = this._frameTree.mainFrame();
       const tip = frame.textInputProcessor();
       // The page the key is for: its top-level browsing context. The engine keeps one order of births per page, and
-      // this process cannot tell two pages of it apart by itself (setNextKeyLatency, chrome only).
+      // this process cannot tell two pages of it apart by itself (setNextKeyBirth, chrome only).
       const pageId = frame.domWindow().browsingContext.top.id;
       const keyEvent = new (frame.domWindow().KeyboardEvent)("", {
         key,
@@ -1046,18 +1020,18 @@ export class PageAgent {
         repeat,
         keyCode
       });
-      // The latency is declared for the one key below; the finally takes it
+      // The birth is declared for the one key below; the finally takes it
       // back in every case (a throw before the key reaches the processor, an
-      // unknown type), so no later key is born in the past by a latency it was
+      // unknown type), so no later key is born in the past by a birth it was
       // never given. No timer, no await.
       try {
         if (type === 'keydown') {
           if (text && text !== key) {
-            tip.setNextKeyLatency(born, pageId);
+            tip.setNextKeyBirth(born, pageId);
             tip.commitCompositionWith(text, keyEvent);
           } else {
             const flags = 0;
-            tip.setNextKeyLatency(born, pageId);
+            tip.setNextKeyBirth(born, pageId);
             tip.keydown(keyEvent, flags);
           }
         } else if (type === 'keyup') {
@@ -1065,7 +1039,7 @@ export class PageAgent {
             throw new Error(`keyup does not support text option`);
           const flags = 0;
           if (!behind) {
-            tip.setNextKeyLatency(born, pageId);
+            tip.setNextKeyBirth(born, pageId);
             tip.keyup(keyEvent, flags);
           } else if (MODIFIER_KEYS.has(key)) {
             // The page is no longer in front: its processor lets the modifier go, and no event is made.
@@ -1075,7 +1049,7 @@ export class PageAgent {
           throw new Error(`Unknown type ${type}`);
         }
       } finally {
-        tip.setNextKeyLatency(0);
+        tip.setNextKeyBirth(0);
       }
     });
   }
@@ -1239,29 +1213,18 @@ export class PageAgent {
   }
 
 
-  async _insertText({text, latency, stroke, at}) {
-    // The text comes in its place among the keys, never before a key that waits, and is born as a key is: its
-    // composition events are born with it.
-    let born = latency > 0 ? latency : 0;
-    const ticket = this._inputGate().enter({stroke, at, latency});
-    try {
-      if (ticket.mustWait())
-        await ticket.due();
-      if (ticket.tagged)
-        born = ticket.latency();
-    } finally {
-      ticket.release();
-    }
+  async _insertText({text, born = 0}) {
+    // The text is born as a key is, with the birth the parent decided: its composition events are born with it.
     // As a key: the page is read and the text is committed in one task of its own.
     await this._inATaskOfItsOwn(() => {
       const frame = this._frameTree.mainFrame();
       const tip = frame.textInputProcessor();
       const pageId = frame.domWindow().browsingContext.top.id;
       try {
-        tip.setNextKeyLatency(born, pageId);
+        tip.setNextKeyBirth(born, pageId);
         tip.commitCompositionWith(text);
       } finally {
-        tip.setNextKeyLatency(0);
+        tip.setNextKeyBirth(0);
       }
     });
   }

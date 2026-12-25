@@ -80,10 +80,23 @@ int StealthNrSocket::create(nr_transport_addr* addr) {
   return 0;
 }
 
+/* The peer is one of ours if its port is one of the process's now, or this socket already exchanged with it as ours: a
+ * datagram is read after its sender closed (the DTLS close_notify of a closing PeerConnection), and one is still sent to
+ * a peer that just closed. No time and no queue: the memory is the socket's own. */
+bool StealthNrSocket::RewriteOwnPeer(RewritePeer aRewrite, nr_transport_addr* aPeer) {
+  if (!aRewrite(&my_addr_, StealthOwnPortsOfThisProcess(), aPeer)) {
+    return aRewrite(&my_addr_, mExchangedWith, aPeer) != 0;
+  }
+  uint16_t port = 0;
+  if (!nr_transport_addr_get_port(aPeer, &port)) {
+    mExchangedWith.Add(aPeer->ip_version, port);
+  }
+  return true;
+}
+
 int StealthNrSocket::sendto(const void* msg, size_t len, int flags, const nr_transport_addr* to) {
   nr_transport_addr peer;
-  if (!nr_transport_addr_copy(&peer, to) &&
-      nr_stealth_own_peer_to_kernel(&my_addr_, StealthOwnPortsOfThisProcess(), &peer)) {
+  if (!nr_transport_addr_copy(&peer, to) && RewriteOwnPeer(nr_stealth_own_peer_to_kernel, &peer)) {
     to = &peer;
   }
   return NrSocket::sendto(msg, len, flags, to);
@@ -92,7 +105,7 @@ int StealthNrSocket::sendto(const void* msg, size_t len, int flags, const nr_tra
 int StealthNrSocket::recvfrom(void* buf, size_t maxlen, size_t* len, int flags, nr_transport_addr* from) {
   const int r = NrSocket::recvfrom(buf, maxlen, len, flags, from);
   if (!r) {
-    (void)nr_stealth_own_peer_from_kernel(&my_addr_, StealthOwnPortsOfThisProcess(), from);
+    (void)RewriteOwnPeer(nr_stealth_own_peer_from_kernel, from);
   }
   return r;
 }

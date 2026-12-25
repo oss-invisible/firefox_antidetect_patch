@@ -76,6 +76,10 @@ import urllib.request
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # the sibling modules, however this file is loaded (tools/tests loads it by its path)
+
+from git_network import WAITS_S  # noqa: E402  the one rule of this repository for a server that refuses: how long to wait before each new try
+
 HERE = Path(__file__).resolve().parent
 LIST = HERE / "xpcshell_tests.json"
 LOCK = HERE / "xpcshell_support.json"
@@ -226,16 +230,17 @@ def check_cmd(series: Path, list_path: Path) -> int:
 # ----------------------------------------------------------------------------------------------------------------------------------------------
 # fetch
 # ----------------------------------------------------------------------------------------------------------------------------------------------
-def _download(url: str, attempts: int = 4, opener=urllib.request.urlopen, sleep=time.sleep) -> bytes:
-    last = None
-    for i in range(attempts):
+def _download(url: str, opener=urllib.request.urlopen, sleep=time.sleep) -> bytes:
+    """The bytes of `url`, with as many tries as `WAITS_S` has waits, and one more. A 404 is not tried again: waiting does not change it."""
+    for n, wait in enumerate((*WAITS_S, None), start=1):
         try:
             with opener(urllib.request.Request(url, headers={"User-Agent": "ci"}), timeout=60) as response:
                 return response.read()
         except (urllib.error.URLError, OSError, TimeoutError) as exc:
-            last = exc
-            sleep(2 * (i + 1))
-    raise RuntimeError("%s: %s" % (url, last))
+            if wait is None or (isinstance(exc, urllib.error.HTTPError) and exc.code == 404):
+                raise RuntimeError("%s: %s" % (url, exc)) from exc
+            print("%s: %s, try %d of %d: again in %d s" % (url, exc, n, len(WAITS_S) + 1, wait), flush=True)
+            sleep(wait)
 
 
 def fetch(series: Path, lock_path: Path, into: Path, opener=urllib.request.urlopen, sleep=time.sleep) -> int:

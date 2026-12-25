@@ -20,6 +20,7 @@ SOURCES += [
 ]
 SOURCES += ["TestStealthHttp3Socks.cpp"]  # STEALTH-HOOK(network/proxy-udp)
 SOURCES += ["TestStealthLookupLoadInfo.cpp"]  # STEALTH-HOOK(network/proxy-udp)
+SOURCES += ["TestStealthCoalescing.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthConnectTarget.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthProxyName.cpp"]  # STEALTH-HOOK(network/doh)
 SOURCES += ["TestStealthRouteOfAConnection.cpp"]  # STEALTH-HOOK(network/doh)

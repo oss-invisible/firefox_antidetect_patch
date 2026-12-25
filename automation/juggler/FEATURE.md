@@ -2,7 +2,7 @@
 
 Category: build
 Prefs: none read directly
-Test: wrapper:tests/test_fission_iframe_crash_e2e.py::test_the_crash_of_an_iframe_s_process_leaves_the_tab and ::test_the_crash_of_the_tab_s_process_is_told_and_closes_the_tab; node `juggler/tests/crashed_iframe_keeps_the_tab.test.mjs`; every wrapper e2e for the `/juggler` directory (without it the engine has no automation: all red); node `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs` (the popups of the browser window); node `juggler/tests/request_gc_releases_the_memory_of_the_browser.test.mjs` (`Heap.collectGarbage`, the command of `page.requestGC()`: the collection, then `nsIMemoryReporterManager.minimizeMemoryUsage`, and the answer when the release is done); node `juggler/tests/every_registry_is_back_to_its_start_when_pages_and_contexts_close.test.mjs` (every registry of the parent process is back to its start once pages and contexts close; a setter for a closed page is refused), `every_announced_request_ends_once.test.mjs` (a request ends with its channel and with its page); node `juggler/tests/response_bodies_are_held_on_disk_not_in_the_js_heap.test.mjs` (after 90 MiB of bodies in one page the JS memory of the parent holds only the entries), `a_response_body_read_from_disk_is_the_body_that_was_held.test.mjs` (the answer of `Network.getResponseBody` is the same, byte for byte, for identity, gzip, br, fulfilled, intercepted and service-worker responses and for every eviction), `a_response_over_the_cap_is_neither_held_nor_joined.test.mjs` (a response over the cap of one response is neither held while it arrives nor joined at its end and is answered as evicted; exactly the cap is kept), `a_body_the_disk_refused_is_evicted_never_an_error.test.mjs` (a body whose copy was refused, removed or lost is answered as evicted, never as an error or an empty body), `the_bytes_reach_the_page_before_and_whatever_the_disk_does.test.mjs` (every byte reaches the page's listener in order whatever the disk does, and the request ends), `response_bodies_on_disk_are_removed_with_their_page_at_start_and_at_quit.test.mjs` (where the files are, and that they go with an eviction, with a request that ends without storing its body, with the page, at the start of Juggler's network and at quit-application); gtest `StealthJugglerBodyTee.*` (netwerk/test/gtest/TestJugglerBodyTee.cpp: the body is written on the queue in blocks of 1 MiB, never on the thread that gives the bytes: a marker on the queue reads the file after each piece of 32 KiB, not there up to the 31st piece, then 1, 2 and 3 MiB at the 32nd, the 64th and the 96th, each time the first bytes of the body, half a block more written only by `finish()`; the chunks reach the listener equal and the file in order through one serial queue, more than 3 MiB with the order between the blocks; `finish()` settles on the queue after the file is closed; `giveUp()` stops the writes and the file goes on the queue, after more than 1 MiB written and with no write after it); node `juggler/tests/a_response_chunk_goes_to_the_tee_as_the_channel_gave_it.test.mjs` (the stream of the channel goes to the tee as it is and the parent reads none of it; over the cap it goes straight to the listener; a tee that fails before the listener still delivers the chunk and the body is evicted; a listener that throws gets the chunk once)
+Test: wrapper:tests/test_fission_iframe_crash_e2e.py::test_the_crash_of_an_iframe_s_process_leaves_the_tab and ::test_the_crash_of_the_tab_s_process_is_told_and_closes_the_tab; node `juggler/tests/crashed_iframe_keeps_the_tab.test.mjs`; every wrapper e2e for the `/juggler` directory (without it the engine has no automation: all red); node `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs` (the popups of the browser window); node `juggler/tests/request_gc_releases_the_memory_of_the_browser.test.mjs` (`Heap.collectGarbage`, the command of `page.requestGC()`: the collection, then `nsIMemoryReporterManager.minimizeMemoryUsage`, and the answer when the release is done); node `juggler/tests/every_registry_is_back_to_its_start_when_pages_and_contexts_close.test.mjs` (every registry of the parent process is back to its start once pages and contexts close; a setter for a closed page is refused), `every_announced_request_ends_once.test.mjs` (a request ends with its channel and with its page); node `juggler/tests/response_bodies_are_held_on_disk_not_in_the_js_heap.test.mjs` (after 90 MiB of bodies in one page the JS memory of the parent holds only the entries), `a_response_body_read_from_disk_is_the_body_that_was_held.test.mjs` (the answer of `Network.getResponseBody` is the same, byte for byte, for identity, gzip, br, fulfilled, intercepted and service-worker responses and for every eviction), `a_response_over_the_cap_is_neither_held_nor_joined.test.mjs` (a response over the cap of one response is neither held while it arrives nor joined at its end and is answered as evicted; exactly the cap is kept), `a_body_the_disk_refused_is_evicted_never_an_error.test.mjs` (a body whose copy was refused, removed or lost is answered as evicted, never as an error or an empty body), `the_bytes_reach_the_page_before_and_whatever_the_disk_does.test.mjs` (every byte reaches the page's listener in order whatever the disk does, and the request ends), `response_bodies_on_disk_are_removed_with_their_page_at_start_and_at_quit.test.mjs` (where the files are, and that they go with an eviction, with a request that ends without storing its body, with the page, at the start of Juggler's network and at quit-application); gtest `StealthJugglerBodyTee.*` (netwerk/test/gtest/TestJugglerBodyTee.cpp: the body is written on the queue in blocks of 1 MiB, never on the thread that gives the bytes: a marker on the queue reads the file after each piece of 32 KiB, not there up to the 31st piece, then 1, 2 and 3 MiB at the 32nd, the 64th and the 96th, each time the first bytes of the body, half a block more written only by `finish()`; the chunks reach the listener equal and the file in order through one serial queue, more than 3 MiB with the order between the blocks; `finish()` settles on the queue after the file is closed; `giveUp()` stops the writes and the file goes on the queue, after more than 1 MiB written and with no write after it); gtest `StealthScreencastPace.*` (juggler/screencast/gtest/TestStealthScreencastPace.cpp: the rate of a screencast, below); node `juggler/tests/a_response_chunk_goes_to_the_tee_as_the_channel_gave_it.test.mjs` (the stream of the channel goes to the tee as it is and the parent reads none of it; over the cap it goes straight to the listener; a tee that fails before the listener still delivers the chunk and the body is evicted; a listener that throws gets the chunk once)
 
 ## What it does
 
@@ -49,6 +49,14 @@ preemptive Basic `Proxy-Authorization` for the DoH CONNECT (the proxy info of a 
 
 Juggler closes no popup of the browser window: the door of the mouse and of the wheel does the rollup of an open popup, as the platform's own window procedure does (folder automation/input). `PageHandler` takes an event id 0 from the door as "nothing was sent": a press the door consumed is answered `{}` at once, with no gesture watcher, no landing wait and no ack wait, the release that follows is still sent and awaited, and a wheel the door consumes (`jugglerRollupForWheel`) is not sent. A release waits for the ack of the press that arrived before it, never for a press that waits behind it: the press makes its record (promise, settle, rollup watch) on arrival, in order, before any await, the release takes the record of the press that arrived before it and detaches it, and every end of the press settles its own record; so a double click sent at once never stands still at the gate. Keys, insertText and the wheel wait for nothing written by a later event. An input command reads the page when its event is born, after the gate (`await ticket.due()`), never when the command arrives: the key makes its processor, window, page id and KeyboardEvent after its instant, so a keyup held beyond a navigation reaches the live document, and the mouse and the wheel read the geometry of the page (`_pagePixels`) after theirs. Tests (node): `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs`, `a_release_waits_for_its_own_press_never_for_one_that_waits_behind_it.test.mjs`, `a_key_held_at_the_gate_is_made_for_the_document_that_is_alive_when_it_is_born.test.mjs`, `a_mouse_event_and_a_wheel_held_at_the_gate_read_the_page_when_they_are_born.test.mjs`.
 
+The birth of a key and of inserted text is decided in the parent, where the mouse's and the wheel's are:
+`PageHandler._keyBirth` asks the door of the browser window of the page that gets it (`windowUtils.jugglerKeyBirth`,
+automation/input) right before the command is sent to the content process, after its root is known, and the ticks the
+door answers go with the command (`born`), which the content process declares (`setNextKeyBirth`) and never computes. One
+`StrokeBirth` gate per page, in the parent, holds the order of arrival of every input command of the page; one order of
+births per window holds keys, mouse and wheel together. Test (node):
+`juggler/tests/a_key_is_born_in_the_parent_right_before_it_is_sent.test.mjs`.
+
 ## What a page and a context own
 
 A page owns its network: `PageNetwork.forPageTarget` puts the page network's teardown in the page target's `_eventListeners`, so `PageTarget.dispose` ends it with the rest of the page. Every request of the page that has not ended ends then (a request held by interception is first cancelled with `NS_BINDING_ABORTED`, as the engine cancels the channels of a tab it closes), the stored response bodies go, and the target no longer carries its page network.
@@ -72,6 +80,19 @@ back fanned in with the root it came from. `FrameLifecycle.js` is the parent's r
 `Page.frameAttached` / `frameDetached` per frame, the gate of the frame events). `FrameNavigations.js` keeps the navigations of the frames of a page across the roots that hold them. A crash of an iframe's process leaves
 the tab (`TargetRegistry.js`, from the `FrameCrashedEvent` above).
 
+A root that changes process leaves a process behind, and that one is still heard until it has answered the last
+question it was asked, or its actor is destroyed (`SimpleChannel.letPeerLeave`). Whatever had arrived from it while it
+was the bound one is handled whole, in its place; of what it says after it was replaced only the commits of documents
+(`frameDocumentInserted`, `frameDocumentRestored`) are handled, and an acknowledgement is never its answer. While it
+has not yet told the document of its window (the initial about:blank is not waited for), what the next process says
+waits: its events, requests and answers are handled after that document is told, or when the process that owes it is
+gone. The next process gets its commands at once and no time is waited for; a process that never says its document
+holds the next one until Firefox destroys it. Tests:
+`juggler/tests/what_the_process_a_root_left_had_said_is_still_heard.test.mjs`, among them "the document of the process
+replaced is told before the one of the next, that came first", "a process replaced that has told its document is not
+waited for, though it never answers" and "an acknowledgement of the process replaced is not its answer to the last
+question".
+
 The `load` of a frame waits behind a barrier to the processes below it. The frames of a page in other processes are
 relayed by those processes and the `load` by its own, and the channels are not ordered, so `PageHandler` asks one frame of
 each process below the frame (not the frame's own, whose events arrive in order on its channel) for a `barrier`
@@ -86,6 +107,12 @@ the frames below the frame are the old document's, the workers of those frames e
 frames that attached while the new document was loaded (held back) are announced. It is false for a document the frame is
 said to have already (`FrameNavigations.onFrameKnown`: a page the client attaches to as it is): it takes no frame away
 and releases none. A commit that says nothing is a new document. The client is not told the flag.
+
+The two navigation notifications of a frame's docshell (`juggler-navigation-started-renderer` and
+`juggler-navigation-failed-renderer`) carry a bare `nsISupports` (`nsDocLoader::GetAsSupports`), and `FrameTree.js` asks it
+for `nsIDocShell` before it reads a member of it. Its wrapper has no `browsingContext` until something has asked for the
+interface: unasked, the frame is not found, its document is committed with no navigation, and the client keeps the frame's
+old address. Test: node `juggler/tests/navigation_subject_is_asked_for_its_docshell.test.mjs`.
 
 A frame whose navigation is in flight owes its `Page.ready` to the commit of its document: the parent hears `pageReady`
 and the main frame's commit as two tasks, and a document still loading (a popup that opens an address) can say `pageReady`
@@ -108,6 +135,34 @@ end of the change (`SwitchGate`, `TargetRegistry.js`: `prepareToChangeRemoteness
 change in flight it does not wait. A change that fails (the new process does not start) holds it until the navigation that
 asked for the change ends; a closed page or a crashed process releases it. No time is waited for. Test:
 `a_load_waits_for_the_change_of_process_in_flight.test.mjs`.
+
+## Closed shadow roots in the client's world
+
+The engine's `shadowRoot` getter is Mozilla's and is the only one: null on a closed root, for every caller. The one
+world that reads closed roots, the client's isolated world (the `Cu.Sandbox` of a frame), asks for them by name:
+`openOrClosedShadowRoot(element)` for one element, and `closedShadowRoots()`, a Map of host to root of the document's
+closed roots, for a walk: one question per walk, nothing per element. Chrome answers, less the browser's own widgets
+(video controls and the like). Limit: the Map holds the roots connected in this window's document; for a host that is
+detached, or in another window's document, ask `openOrClosedShadowRoot(element)`. The two are added once, right before
+the client's first code in the world (`installClosedShadowRoots`, run by `ExecutionContext._completeWorld`), never at
+the document's birth: a page reads the time between the response and `DOMContentLoaded`. The empty init script by which
+a client declares a world is not run. Nothing is defined on an object of a window and no name of the window is read when
+they are added: an expando on `Element.prototype` made `Element` come before `Location` in the page's
+`Object.getOwnPropertyNames(window)`, and every `.shadowRoot` of a walk paid for it. Source:
+`CLOSED_SHADOW_ROOTS_SOURCE` in `juggler/content/FrameTree.js`. Tests (node): `juggler/tests/caller_world.test.mjs`,
+among them "nothing runs at the birth of an isolated world, not even the empty init script that declares it", "the first
+code of the client finds the closed shadow roots, added once", "the isolated world is born without reading a name of the
+window or touching its prototypes", "one element: an open root natively, a closed one through chrome, never the
+browser's own widget" and "a walk: the closed roots of the document by host, without the open ones and the widgets".
+
+## The rate of a screencast (juggler/screencast)
+
+`nsScreencastService.cpp` hands over each frame it captures at the rate the caller asked, and repeats the last one when the
+capture is silent, so a window that does not change is still answered. The silence that makes a repetition is
+`HeartbeatAgeMs` (`ScreencastPace.h`): 250 ms, or two periods of the rate when they are longer, read at a tick of 100 ms. A
+capture comes a little later than its period, so a repetition after one period would be one frame more than the rate asked.
+Tests (gtest, no clock of the machine): `StealthScreencastPace.ARateIsNeverExceededWhenTheCaptureComesALittleLate`,
+`StealthScreencastPace.AQuietWindowIsRepeatedWithinTwoPeriodsAndATick`.
 
 ## Our own files
 
@@ -172,7 +227,10 @@ asked for the change ends; a closed page or a crashed process releases it. No ti
 - `juggler/protocol/PageHandler.js`
 - `juggler/protocol/PrimitiveTypes.js`
 - `juggler/protocol/Protocol.js`
+- `juggler/screencast/ScreencastPace.h`
 - `juggler/screencast/components.conf`
+- `juggler/screencast/gtest/TestStealthScreencastPace.cpp`
+- `juggler/screencast/gtest/moz.build`
 - `juggler/screencast/moz.build`
 - `juggler/screencast/nsIScreencastService.idl`
 - `juggler/screencast/nsScreencastService.cpp`

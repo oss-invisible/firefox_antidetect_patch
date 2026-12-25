@@ -6,3 +6,4 @@
 
 UNIFIED_SOURCES += ["TestStealthDeclaredScreen.cpp"]
 SOURCES += ["TestStealthWholeMillisecondDelay.cpp"]
+SOURCES += ["TestStealthVsyncGrid.cpp"]

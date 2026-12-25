@@ -40,6 +40,23 @@ const toAll = () => ({kind: 'broadcast'});
 // "Cannot find object" is the right answer for one that is gone.
 const retryingOnRootGone = route => Object.assign(params => route(params), {retryOnRootGone: true});
 
+// What is still heard from a process once another replaced it for a root (SimpleChannel.letPeerLeave): that a document
+// was there. Anything else it says from then on would arrive after what the new process announces.
+const DOCUMENT_COMMITS = new Set(['frameDocumentInserted', 'frameDocumentRestored']);
+const isDocumentCommit = (namespace, methodName) => namespace === 'frames' && DOCUMENT_COMMITS.has(methodName);
+
+// What tells that the document of a root is there, and the window global the root of `actor` has that to tell of: null
+// for the initial about:blank, which may never be told, and for an actor without one.
+const DOCUMENT_NEWS = new Set([...DOCUMENT_COMMITS, 'frameKnown']);
+const windowToTell = actor => {
+  const manager = actor && actor.manager;
+  return manager && !manager.isInitialDocument ? manager.innerWindowId ?? null : null;
+};
+
+// The message of a process that tells the client the document of the window global `innerWindowId` is there.
+const tellsDocumentOf = innerWindowId => (namespace, methodName, params) =>
+  namespace === 'frames' && DOCUMENT_NEWS.has(methodName) && params?.[0]?.innerWindowId === innerWindowId;
+
 // The same as RootTransport.sys.mjs:32 (MAX_RETRY_ATTEMPTS) in the BiDi transport.
 export const MAX_RETRY_ATTEMPTS = 10;
 
@@ -133,6 +150,12 @@ export class ContentMux {
   // The actor of a root is there (a process, or a new document in it): its channel is bound to it.
   bindRoot(rootId, actor, {isMain}) {
     const endpoint = this._ensureEndpoint(rootId, isMain);
+    if (endpoint.actor !== actor) {
+      // A process replaced before it told its document owes it: what the next one says waits for it (letPeerLeave).
+      if (endpoint.actor)
+        endpoint.channel.letPeerLeave(isDocumentCommit, {owes: endpoint.untold === null ? null : tellsDocumentOf(endpoint.untold)});
+      endpoint.untold = windowToTell(actor);
+    }
     endpoint.actor = actor;
     endpoint.isMain = isMain;
     traceMux('mux', 'bindRoot', {name: this._name, rootId, isMain, actor: actor && actor.actorName});
@@ -143,6 +166,10 @@ export class ContentMux {
   // The actor of a root is gone. Null when it is not the one bound any more (a new one came first: the
   // order of the two is not fixed), else the endpoint, `{rootId, isMain}`.
   unbindRoot(rootId, actor) {
+    // An actor that was leaving has left; what the bound one said and still waits keeps its place (`peerGone`). Every
+    // endpoint is asked: the main one changes id with the top.
+    for (const known of this._endpoints.values())
+      known.channel.peerGone(actor);
     const endpoint = this._endpoints.get(rootId);
     if (!endpoint || endpoint.actor !== actor) {
       traceMux('mux', 'unbindRoot: not the actor bound', {name: this._name, rootId, hasEndpoint: !!endpoint, boundActor: endpoint && endpoint.actor ? endpoint.actor.actorName : null});
@@ -286,6 +313,8 @@ export class ContentMux {
       rootId,
       bc: null,
       actor: null,
+      // The window global of the bound actor whose document is not told yet (`windowToTell`).
+      untold: null,
       isMain: !!isMain,
       channel: this._createChannel(`${this._name}/root-${rootId}`, this._uid),
       contexts: new Set(),
@@ -367,6 +396,18 @@ export class ContentMux {
     const armed = this._armed.get(muxToken);
     this._armed.delete(muxToken);
     return armed;
+  }
+
+  // Resolves when the processes that another replaced for the root of `frameId` have said all they had to
+  // (SimpleChannel.letPeerLeave); null when none is leaving. For a root that is not known, those of every root.
+  departed(frameId) {
+    let endpoint;
+    try {
+      endpoint = this._endpoints.get(this.rootOf(frameId));
+    } catch (e) {}
+    const endpoints = endpoint ? [endpoint] : [...this._endpoints.values()];
+    const waits = endpoints.map(known => known.channel.departed()).filter(Boolean);
+    return waits.length ? Promise.all(waits) : null;
   }
 
   // ---- sending --------------------------------------------------------------------------------
@@ -565,6 +606,8 @@ export class ContentMux {
 
   _onEvent(name, payload, rootId, handlers) {
     const endpoint = this._endpoints.get(rootId);
+    if (endpoint && DOCUMENT_NEWS.has(name) && payload?.innerWindowId === endpoint.untold)
+      endpoint.untold = null;
     if (endpoint && name === 'frameKnown') {
       // A root says a frame is here when it starts, before its contexts and before the commit of the frame's
       // document reaches the client: the contexts the frame has in the other roots are of the document it leaves, and
