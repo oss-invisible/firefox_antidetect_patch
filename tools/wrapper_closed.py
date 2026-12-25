@@ -1,10 +1,11 @@
 """A row of tools/open-defects.json closed by a test of the wrapper is closed only while that test is registered and green.
 
-The series cannot read the wrapper on a pull request (tools/open_defects.py takes the name on its shape). The job `wrapper-closed` of release.yml has the wrapper at
-the commit of the run and the junit of its legs, and checks every `closed_by: wrapper:tests/<file>.py[::<test>]`: the test is a row of the wrapper's
-ci/regressions.json and, on each system that row names, it passed in this run and failed nowhere. A file with no test name means every row of that file.
+The series cannot read the wrapper on a pull request (tools/open_defects.py takes the name on its shape). The job `wrapper-closed` of release.yml reads the
+wrapper's registry at the commit of the run and the junit of its legs, and checks every `closed_by: wrapper:tests/<file>.py[::<test>]`: the test is a row of
+the wrapper's ci/regressions.json and, on each system that row names, it passed in this run and failed nowhere. A file with no test name means every row of
+that file.
 
-    python tools/wrapper_closed.py --file tools/open-defects.json --wrapper <wrapper checkout> --results <folder of result-*-<system> folders>
+    python tools/wrapper_closed.py --file tools/open-defects.json --wrapper <folder holding ci/regressions.json> --results <folder of result-*-<system> folders>
 """
 import argparse
 import json

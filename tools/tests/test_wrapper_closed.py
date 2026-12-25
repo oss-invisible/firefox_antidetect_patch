@@ -3,6 +3,7 @@
     python -m pytest -q tools/tests/test_wrapper_closed.py
 """
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -57,3 +58,23 @@ def test_no_results_at_all_is_red(tmp_path):
     (tmp_path / "ci" / "regressions.json").write_text(json.dumps([ENTRY]), encoding="utf-8")
     (tmp_path / "results").mkdir()
     assert wrapper_closed.main(["--file", str(tmp_path / "open-defects.json"), "--wrapper", str(tmp_path), "--results", str(tmp_path / "results")]) == 1
+
+
+def job_of(name):
+    """The lines of one job of release.yml, without the comments."""
+    lines = (TOOLS.parent / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8").splitlines()
+    start = lines.index(f"  {name}:") + 1
+    end = next((n for n in range(start, len(lines)) if re.match(r"  [\w-]", lines[n])), len(lines))
+    return "\n".join(line for line in lines[start:end] if not line.lstrip().startswith("#"))
+
+
+def test_the_job_checks_out_the_series_and_reads_the_wrapper_as_data():
+    """A checkout of another repository's ref followed by a step is the shape of a poisoned cache (CodeQL actions/cache-poisoning/poisonable-step)."""
+    job = job_of("wrapper-closed")
+    checkouts = job.count("uses: actions/checkout@")
+    assert checkouts == 1 and "repository:" not in job, "wrapper-closed checks out the series and nothing else; the wrapper's file is read through the API"
+    assert not re.search(r"git (clone|fetch|checkout|pull)|gh (repo clone|pr checkout)", job), "no other road brings a tree of another repository"
+    assert job.count("persist-credentials: false") == checkouts, "no token stays on the disk of the job"
+    assert "WRAPPER_COMMIT: ${{ needs.plan.outputs.wrapper_commit }}" in job and "contents/ci/regressions.json?ref=$WRAPPER_COMMIT" in job, \
+        "the registry read is the one of the wrapper's commit of the plan"
+
