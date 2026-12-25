@@ -1,25 +1,23 @@
-"""Windows bench check: are the loops of the 79 candidate faster than stock's because of the way each was started?
+"""Windows: where does the 8-10% on the DOM loops between ours and stock come from: the binary, or what it is started with?
 
-Arms: `stock_window`, stock Firefox 159 with a real window, -foreground, on the job's desktop; `candidate79_window`, ours launched by its
-wrapper in the same way (headless=False, a real window on that desktop); `stock_headless`, stock with -headless, and `candidate79`, ours
-with headless=True (the wrapper's hidden desktop), the two ways of run 51819457220. Each job first tries every arm with 2 loads (an arm
-that does not answer in 60 s is left out and the rest goes on), then 10 passes with the arms alternated.
+Arms: `stock_retail`, stock Firefox 159 started as the wrapper's e2e start their retail reference (tests/_retail_reference.py, class
+RetailSession: Marionette, a profile of its own, first-run prefs, a window on the job's desktop, no Marionette recommended prefs);
+`ours_retail`, our candidate binary started by that same class with that same profile (if it starts; no seal, no wrapper);
+`ours_wrapper`, ours started by its wrapper with a window; `stock_headless`, stock with -headless as before. Each job tries every arm
+with 2 loads (an arm that does not answer is left out), then 8 passes with the arms alternated.
 
 Usage: ratio.py run <job index> <out.json> <name>=<firefox binary> ...   |   ratio.py compare <folder of out.json>
 
-THE RULE, written before any number of this run was read (the same as for run 51821606547).
+THE RULE, written before any number of this run was read (the verdicts are the same as for runs 51821606547 and 51822830889).
 - Readings per load: `fine_none`, `fine_closed`, `fine_open`, `fine_calc` (ns per turn, mean of the middle 21 of 31 rounds; `calc` is
-  integer arithmetic with no DOM, same number of turns); `none_calc`, `closed_calc`, `open_calc` (DOM time over pure computation);
-  `closed` and `closed_fine` (closed root over no root, as before).
+  integer arithmetic with no DOM, same number of turns); `none_calc`, `closed_calc`, `open_calc` (DOM time over pure computation).
 - Pairs: loads in the same pass of the same job. Wilcoxon signed-rank two-sided; AUC over single loads; median relative difference.
 - DIFFERENT: p < 0.005 AND AUC >= 0.75 or <= 0.25 AND the same sign of the median in every job. SAME: not DIFFERENT and median relative
   difference within 5%. Otherwise UNCLEAR. The machine decides by its median, not by a single load: medians per job are printed.
-- Reading, on candidate79_window against stock_window (same way of starting): SAME = the bench, closed. DIFFERENT also on the DOM over
-  calc ratios = a true difference a page can read, for the 80 list. DIFFERENT on the times only, ratios SAME = speed of the process.
-- Control: candidate79 against stock_headless is the pair of run 51819457220. The two other pairs give the effect of the way of
-  starting, for stock and for ours.
-- From outside, during each load: priority class and power throttling (control and state mask) of the firefox.exe of the tree that
-  burns the most CPU, and whether the foreground window of the job's desktop is one of the tree, sampled every 0.25 s while it is busy.
+- Reading: ours_retail SAME as stock_retail and ours_wrapper faster = a pref of ours or our launch does it (the javascript, js, dom,
+  browser.tabs.remote, security.sandbox and fission prefs that differ are printed). ours_retail faster than stock_retail = the build
+  (PGO, LTO, alignment).
+- From outside, during each load: priority class, power throttling, and whether the foreground window is one of the tree.
 """
 import collections
 import http.server
@@ -28,6 +26,7 @@ import math
 import os
 import pathlib
 import queue
+import re
 import statistics
 import subprocess
 import sys
@@ -43,9 +42,22 @@ PASSES = int(os.environ.get("PASSES", "10"))
 PAGE = (pathlib.Path(__file__).parent / "ratio.html").read_bytes()
 RESULTS = queue.Queue()
 READINGS = ("fine_none", "fine_closed", "fine_open", "fine_calc", "none_calc", "closed_calc", "open_calc", "closed", "closed_fine")
-ARMS = ("stock_window", "candidate79_window", "stock_headless", "candidate79")
-PAIRS = (("stock_window", "candidate79_window"), ("stock_headless", "candidate79"), ("stock_window", "stock_headless"),
-         ("candidate79_window", "candidate79"))
+ARMS = ("stock_retail", "stock_headless", "ours_wrapper", "ours_retail")
+PAIRS = (("stock_retail", "ours_retail"), ("stock_retail", "ours_wrapper"), ("ours_retail", "ours_wrapper"),
+         ("stock_retail", "stock_headless"))
+RETAIL_PREFS = {"remote.prefs.recommended": False, "widget.windows.window_occlusion_tracking.enabled": False}
+FAMILIES = r"^(javascript|js|dom|browser\.tabs\.remote|security\.sandbox|fission)\."
+PREFS_JS = """
+const re = new RegExp(arguments[0]), p = Services.prefs, out = {};
+for (const n of p.getChildList("")) {
+  if (!re.test(n)) continue;
+  try {
+    const t = p.getPrefType(n);
+    out[n] = t === p.PREF_BOOL ? p.getBoolPref(n) : t === p.PREF_INT ? p.getIntPref(n) : p.getStringPref(n);
+  } catch (e) { out[n] = "?"; }
+}
+return JSON.stringify(out);
+"""
 GETS = []
 
 
@@ -154,41 +166,101 @@ class Sampler:
                 "busy_cpu_s": round(samples[-1][0] - samples[0][0], 2)}
 
 
-def wait_load(pid):
+def wait_load(pid, limit, alive):
     sampler = Sampler(pid)
-    try:
-        r = RESULTS.get(timeout=60)
-    except queue.Empty:
-        sampler.stop()
-        raise NoAnswer
+    end = time.time() + limit
+    while True:
+        try:
+            r = RESULTS.get(timeout=1)
+            break
+        except queue.Empty:
+            if time.time() > end or not alive():
+                sampler.stop()
+                raise NoAnswer
     r.update(sampler.stop())
     return r
 
 
-def measure_ours(binary, way, url):
-    """Ours is launched from a python of the candidate's venv, in a process of its own."""
+def profile_prefs():
+    """The prefs of FAMILIES in the profile of the running firefox.exe, as its user.js and prefs.js hold them."""
+    lines = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "Get-CimInstance Win32_Process -Filter \"Name='firefox.exe'\" | ForEach-Object CommandLine"],
+                           capture_output=True, text=True).stdout
+    found = {}
+    m = re.search(r'-profile\s+(?:"([^"]+)"|(\S+))', lines)
+    if m:
+        for name in ("user.js", "prefs.js"):
+            f = pathlib.Path(m.group(1) or m.group(2), name)
+            if f.is_file():
+                text = f.read_text(encoding="utf-8", errors="replace")
+                for key, value in re.findall(r'^user_pref\("([^"]+)",\s*(.+)\);\s*$', text, re.M):
+                    if re.match(FAMILIES, key):
+                        found[key] = json.loads(value)
+    return found
+
+
+def measure_child(mode, binary, url, extra, prefs=None):
+    """A launch from a python of the candidate's venv, in a process of its own: `wrapper` (ours) or `retail` (either binary)."""
     python = os.path.abspath(os.environ["PY_candidate79"])
-    if not SEALS:
-        SEALS["candidate79"] = os.path.abspath("seal-candidate79.json")
-        subprocess.run([python, "-m", "invisible_core", "seal", "--binary", binary, "-o", SEALS["candidate79"]], check=True)
-    child = subprocess.Popen([python, __file__, way, binary, url], stdin=subprocess.PIPE,
-                             env=dict(os.environ, INVISIBLE_SEAL_FILE=SEALS["candidate79"]))
-    try:
-        return wait_load(child.pid)
-    finally:
-        child.stdin.close()
+    env = dict(os.environ, **extra)
+    dump = os.path.abspath("dump-prefs.json")
+    if prefs is not None and mode == "retail":
+        env["DUMP_PREFS"] = dump
+    failed = True
+    with tempfile.TemporaryFile() as said:
+        child = subprocess.Popen([python, __file__, mode, binary, url], stdin=subprocess.PIPE, stdout=said,
+                                 stderr=subprocess.STDOUT, env=env)
         try:
-            child.wait(timeout=60)
-        except subprocess.TimeoutExpired:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True)
-            child.wait(timeout=60)
+            r = wait_load(child.pid, 120, lambda: child.poll() is None)
+            failed = False
+            if prefs is not None and mode == "wrapper":
+                prefs.update(profile_prefs())
+            return r
+        finally:
+            try:
+                child.stdin.write(b"done\n")
+                child.stdin.close()
+            except OSError:
+                pass
+            try:
+                child.wait(timeout=90)
+            except subprocess.TimeoutExpired:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(child.pid)], capture_output=True)
+                child.wait(timeout=60)
+            if prefs is not None and mode == "retail" and os.path.exists(dump):
+                prefs.update(json.loads(pathlib.Path(dump).read_text()))
+                os.remove(dump)
+            if failed:
+                said.seek(0)
+                print("output of %s: %s" % (mode, said.read()[-2500:].decode("utf-8", "replace")), flush=True)
 
 
-def open_page(binary, url, headless):
+def open_page(binary, url):
     from invisible_playwright import InvisiblePlaywright
-    with InvisiblePlaywright(seed=12345, binary_path=binary, headless=headless, timezone="Europe/Rome", locale="en-US") as browser:
+    with InvisiblePlaywright(seed=12345, binary_path=binary, headless=False, timezone="Europe/Rome", locale="en-US") as browser:
         browser.new_page().goto(url, wait_until="commit")
-        sys.stdin.read()
+        sys.stdin.readline()
+
+
+def open_retail(binary, url):
+    sys.path.insert(0, os.environ["WRAPPER_TESTS"])
+    import webfont_probe
+    from _retail_reference import RetailSession
+    remove = webfont_probe.remove_launch_log
+
+    def show_then_remove(profile):
+        log = webfont_probe.launch_log_path(profile)
+        if log.is_file():
+            print("browser log: %r" % log.read_bytes()[-1200:], flush=True)
+        remove(profile)
+
+    webfont_probe.remove_launch_log = show_then_remove
+    with RetailSession(binary, 1.0, prefs=RETAIL_PREFS) as session:
+        session.call("content", "WebDriver:Navigate", {"url": url})
+        sys.stdin.readline()
+        if os.environ.get("DUMP_PREFS"):
+            value = session.call("chrome", "WebDriver:ExecuteScript", {"script": PREFS_JS, "args": [FAMILIES]})["value"]
+            pathlib.Path(os.environ["DUMP_PREFS"]).write_text(value)
 
 
 def profile_in(folder):
@@ -197,35 +269,35 @@ def profile_in(folder):
     return folder
 
 
-def measure_stock(binary, flag, url):
+def measure_stock(binary, url):
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
-        proc = subprocess.Popen([binary, flag, "-no-remote", "-wait-for-browser", "-profile", profile_in(profile), url],
-                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        said = []
-        reader = threading.Thread(target=lambda: said.append(proc.stdout.read()), daemon=True)
-        reader.start()
+        proc = subprocess.Popen([binary, "-headless", "-no-remote", "-wait-for-browser", "-profile", profile_in(profile), url])
         try:
-            return wait_load(proc.pid)
+            return wait_load(proc.pid, 60, lambda: proc.poll() is None)
         finally:
-            code = proc.poll()
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
             proc.wait(timeout=60)
-            reader.join(10)
-            print("stock output (%s, exit before the kill: %s): %r" % (flag, code, b"".join(said)[-1200:].decode("utf-8", "replace")),
-                  flush=True)
 
 
-def load(name, arms, url):
+def load(name, arms, url, prefs=None):
     while not RESULTS.empty():
         RESULTS.get_nowait()
     asked = len(GETS)
     try:
-        if name.startswith("stock"):
-            r = measure_stock(arms["stock"], "-foreground" if name == "stock_window" else "-headless", url)
+        if name == "stock_headless":
+            r = measure_stock(arms["stock"], url)
+        elif name == "stock_retail":
+            r = measure_child("retail", arms["stock"], url, {}, prefs)
+        elif name == "ours_retail":
+            r = measure_child("retail", arms["candidate79"], url, {}, prefs)
         else:
-            r = measure_ours(arms["candidate79"], "window" if name.endswith("_window") else "hidden", url)
+            if not SEALS:
+                SEALS["candidate79"] = os.path.abspath("seal-candidate79.json")
+                subprocess.run([os.path.abspath(os.environ["PY_candidate79"]), "-m", "invisible_core", "seal", "--binary",
+                                arms["candidate79"], "-o", SEALS["candidate79"]], check=True)
+            r = measure_child("wrapper", arms["candidate79"], url, {"INVISIBLE_SEAL_FILE": SEALS["candidate79"]}, prefs)
     except NoAnswer:
-        print("NO ANSWER from %s in 60 s; requests to the page server meanwhile: %s" % (name, [g[1] for g in GETS[asked:]]), flush=True)
+        print("NO ANSWER from %s; requests to the page server meanwhile: %s" % (name, [g[1] for g in GETS[asked:]]), flush=True)
         raise
     assert r["seen"]["none"] == 0 and r["seen"]["closed"] == 0 and r["seen"]["open"] > 0, r
     return r
@@ -237,20 +309,25 @@ def run(job, out, arms):
     url = "http://127.0.0.1:%d/" % server.server_address[1]
     got = {n: [] for n in ARMS}
     got["trial"] = {n: [] for n in ARMS}
+    got["prefs"] = {}
     live, failures = list(ARMS), collections.Counter()
 
     def save():
         pathlib.Path(out).write_text(json.dumps(got))
 
     for name in ARMS:
-        for _ in range(2):
+        for turn in range(2):
+            prefs = {} if turn == 0 and name != "stock_headless" else None
             try:
-                got["trial"][name].append(load(name, arms, url))
+                got["trial"][name].append(load(name, arms, url, prefs))
                 print("trial", name, json.dumps(got["trial"][name][-1]), flush=True)
             except NoAnswer:
                 print("SKIP", name, flush=True)
                 live.remove(name)
                 break
+            if prefs is not None:
+                got["prefs"][name] = prefs
+                print("prefs of", name, len(prefs), flush=True)
         save()
     for p in range(PASSES):
         k = (job + p) % len(ARMS)
@@ -367,12 +444,31 @@ def compare(folder):
         if every[arm]:
             print("| %s | %s | %s | %s | %s | %.2f |" % (arm, *map(dict, seen), dict(collections.Counter(r["vis"] for r in every[arm])),
                                                         statistics.median(r["busy_cpu_s"] for r in every[arm])))
+    prefs = {}
+    for _, got in sorted(jobs.items()):
+        for arm, values in got["prefs"].items():
+            if values:
+                prefs.setdefault(arm, values)
+    base = prefs.get("stock_retail", {})
+    print()
+    print("prefs read:", {arm: len(v) for arm, v in prefs.items()})
+    print("ours_retail against stock_retail, effective values that differ:")
+    mine = prefs.get("ours_retail", {})
+    for key in sorted(set(base) | set(mine)) if base and mine else []:
+        if base.get(key) != mine.get(key):
+            print("  %s: stock %r, ours %r" % (key, base.get(key), mine.get(key)))
+    print("set in the profile of ours_wrapper, against stock_retail's effective value:")
+    for key, value in sorted(prefs.get("ours_wrapper", {}).items()):
+        if base.get(key) != value:
+            print("  %s: stock %r, wrapper %r" % (key, base.get(key), value))
 
 
 if __name__ == "__main__":
     if sys.argv[1] == "compare":
         compare(sys.argv[2])
-    elif sys.argv[1] in ("window", "hidden"):
-        open_page(sys.argv[2], sys.argv[3], sys.argv[1] == "hidden")
+    elif sys.argv[1] == "wrapper":
+        open_page(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "retail":
+        open_retail(sys.argv[2], sys.argv[3])
     else:
         run(int(sys.argv[2]), sys.argv[3], dict(a.split("=", 1) for a in sys.argv[4:]))
