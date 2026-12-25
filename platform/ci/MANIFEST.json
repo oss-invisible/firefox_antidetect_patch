@@ -334,7 +334,7 @@
   "scripts/ci/test_supersede.py": "2a00428137f1aa4a09c7c2dffb498927e3e4fb22619f7b94eb1b2670ba2e4767",
   "scripts/ci/test_titles_are_constant.py": "cf5184ffbfbc963ea49a1771ccd1567c3e55b1502af0f51facb08f5dd815e4e4",
   "scripts/ci/test_workflow_steps_bind.py": "dd0676e189edc650858f938a49a6a66b7da3582167bad7541a10a32a8ea7d1fa",
-  "scripts/ci/test_xpcshell_run.py": "5d8f64017683f641eddd4178aa0e9a808fc42ea1a2074c7bf880e8322601f394",
+  "scripts/ci/test_xpcshell_run.py": "27b76f734cee65179c6683037c7024ed66626b81dacf82cd35ee53de2ee336d3",
   "scripts/ci/test_xvfb_noreset.py": "19e32cb03b0f7993a2c3daa7f59d78380d95e401753d67c7e912c0b8ea3680da",
   "scripts/ci/testdata/ci_crash_record.py.txt": "fb330e9a976b82726eccf0d82bfc1fca7c93c6741da3dea09cc551a82e4b789d",
   "scripts/ci/testdata/gdb-core.FSBroker14298.14187.1796087906.txt": "a84ad75b5688dd306aed1d4a059d4a51a1117e8497cff0a061090373fab95b08",
