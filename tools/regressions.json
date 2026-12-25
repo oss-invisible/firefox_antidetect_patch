@@ -2520,5 +2520,16 @@
   "fix": "oss-invisible/firefox_antidetect_patch@a1716e23b6c1de0148c2c5caa013643662a18b5d",
   "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
+ },
+ {
+  "test": "node:juggler/tests/caller_world.test.mjs#nothing runs at the birth of an isolated world, not even the empty init script that declares it",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "Juggler gave the isolated world of every document its closed shadow root functions at the document's birth, even when the client asked that world for nothing, and a page reads the time that takes between the response and DOMContentLoaded (0.44 ms later in 12 of 12 paired jobs)",
+  "fix": "oss-invisible/firefox_antidetect_patch@feb163b14816847e918c0e74ef176e80e121df2d",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
+  "added": "2026-12-25"
  }
 ]
