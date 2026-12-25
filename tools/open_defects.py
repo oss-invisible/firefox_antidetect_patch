@@ -75,7 +75,8 @@ def problems(rows, registry):
         if "accepted" in row:
             said = row["accepted"]
             if not isinstance(said, dict) or set(said) != {"by", "date", "release", "reason"} or said["by"] != "the owner" or not is_date(said["date"]) or type(said["release"]) is not int or said["reason"] != ACCEPTED_REASON.format(release=said["release"]):
-                shape = f'{{"by": "the owner", "date": "YYYY-MM-DD", "release": N, "reason": "{ACCEPTED_REASON.format(release='N')}"}}'
+                reason = ACCEPTED_REASON.format(release="N")
+                shape = f'{{"by": "the owner", "date": "YYYY-MM-DD", "release": N, "reason": "{reason}"}}'
                 found.append(failed(name, f"accepted is {shape}", "write the four fields as shown, or remove accepted and leave the row open"))
     return found
 
