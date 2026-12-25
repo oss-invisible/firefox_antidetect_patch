@@ -108,7 +108,7 @@ def main(job):
                                       stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         ready[arm] = answer(arm, procs[arm])
         print("ready", arm, ready[arm], flush=True)
-    assert len({r["page"] for r in ready.values()}) == 1 and all(r["translations"] is True for r in ready.values()), ready
+    assert len({r["page"] for r in ready.values()}) == 1 and ready["retail"]["translations"] is True and ready["ff78"]["translations"] is ready["ff79"]["translations"] is False, ready
     loads = {arm: [] for arm in ARMS}
     orders = list(itertools.permutations(ARMS))
     for round_ in range(int(os.environ.get("ROUNDS", "36"))):
