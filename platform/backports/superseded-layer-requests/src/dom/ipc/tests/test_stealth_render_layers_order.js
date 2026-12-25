@@ -56,6 +56,11 @@ async function openRemoteBrowser() {
   let system = Services.scriptSecurityManager.getSystemPrincipal();
   // A real window: a windowless browser has no compositor, so its tab never
   // has layers.
+  // xpcshell starts without the object that creates windows for the window
+  // watcher.
+  Services.ww.setWindowCreator(
+    Cc["@mozilla.org/toolkit/app-startup;1"].getService(Ci.nsIWindowCreator)
+  );
   let win = Services.ww.openWindow(
     null,
     "chrome://extensions/content/dummy.xhtml",
