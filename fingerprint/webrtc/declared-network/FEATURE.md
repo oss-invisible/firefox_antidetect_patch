@@ -67,7 +67,10 @@ The network WebRTC gathers on is declared by the core, never read from the host.
   wildcard of a declared address and then writes the declared address with the bound port; its `sendto` and `recvfrom` call Mozilla's around the
   rewrite; its `close` releases the port. The port is registered as the last step of `StealthNrSocket::create`, so a create that aborts
   leaves nothing in the set. A datagram between two sockets of this process goes on the
-  kernel's loopback while each end sees the other's declared address (`StealthOwnPorts`); a server on localhost keeps its address.
+  kernel's loopback while each end sees the other's declared address (`StealthOwnPorts`). "Of this process" is a port registered now, or one
+  this socket has already exchanged a datagram with as ours (`StealthNrSocket::mExchangedWith`, which lives as long as the socket), in both
+  directions: the close_notify of a closing PeerConnection is read after its socket released the port, and a datagram is still sent to a peer
+  that just closed. A server on localhost the socket never exchanged with as ours keeps its address.
 - mDNS. The parent's responder joins on the loopback and sends through it (`nr_stealth_mdns_interfaces`: the list is the
   declaration, whose address the OS does not own, so a join on it fails and the responder would never hear its own query; stealth_interface.rs
   sets, as the list goes into Mozilla's join loop, the multicast interface to the first address it joins on: a query would otherwise leave on the default multicast route and never come
