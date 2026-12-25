@@ -6,10 +6,10 @@
   {"id": "F403/F407", "area": "navigation", "since": "2026-12-24"},
   {"id": "F405", "area": "network", "since": "2026-12-24"},
   {"id": "F410", "area": "graphics", "since": "2026-12-25"},
-  {"id": "F404", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F406", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F409", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F395", "area": "storage", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F394", "area": "input", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F100", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "reason": "already in a published release, outside the goals of 79"}}
+  {"id": "F404", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F406", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F409", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F395", "area": "storage", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F394", "area": "input", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F100", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}}
 ]
