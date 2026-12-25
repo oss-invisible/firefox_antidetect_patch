@@ -37,8 +37,8 @@ jobs:
             IFS=: read -r name core wrapper <<< "$spec"
             python -m venv "venv-$name"
             PY="venv-$name/bin/python"; [ -x "$PY" ] || PY="venv-$name/Scripts/python.exe"
+            "$PY" -m pip install -q "git+https://github.com/oss-invisible/core@$core"
             "$PY" -m pip install -q "git+https://github.com/oss-invisible/playwright@$wrapper"
-            "$PY" -m pip install -q --force-reinstall --no-deps "git+https://github.com/oss-invisible/core@$core"
             echo "== $name"; "$PY" -m pip freeze | grep -iE 'invisible|^playwright'
             export "PY_$name=$PY"
           done
