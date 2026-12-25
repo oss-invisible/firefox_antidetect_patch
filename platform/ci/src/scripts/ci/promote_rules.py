@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""What promote.yml asks of the repository before it makes a release tag.
+"""What promote.yml asks of the repository before it makes a release tag, and what it removes first.
 
     promote_rules.py check --repo <owner/name> --tag firefox-<N> --commit <sha> --deploys release
+    promote_rules.py drop-draft --repo <owner/name> --tag firefox-<N>
 
 GitHub checks the rulesets of a tag only when the tag is made, which is after the approval. `check` asks before it: every active tag ruleset that covers the tag has to
 be met by the commit. Its required checks are green among the ones GitHub counts on the commit (statusCheckRollup: the jobs of a run started by hand are not there),
 its required environments are among the ones this run deploys to, its email patterns hold on the commit, and a rule this script does not know is red.
+
+`drop-draft`: a publish that stopped half way leaves a draft release of the tag. A draft a run made (author github-actions) is removed; a draft of anybody else is
+left where it is and the publish stops, because a second release of the same tag would not be told apart from it.
 """
 from __future__ import annotations
 
@@ -20,6 +24,7 @@ import time
 # Rules that act on a tag that exists already: a release makes a new one (rules-ready refuses a tag that is there).
 ON_AN_EXISTING_TAG = ("deletion", "non_fast_forward", "update")
 EMAIL_RULES = {"commit_author_email_pattern": "author", "committer_email_pattern": "committer"}
+RUN_AUTHOR = "github-actions[bot]"
 ROLLUP = """query($owner:String!,$name:String!,$oid:GitObjectID!,$after:String){
   repository(owner:$owner,name:$name){object(oid:$oid){... on Commit{statusCheckRollup{contexts(first:100,after:$after){
     pageInfo{hasNextPage endCursor}
@@ -121,6 +126,30 @@ def check(ask, repo: str, tag: str, sha: str, deploys: list) -> tuple:
     return problems, [ruleset["name"] for ruleset in rulesets]
 
 
+def drafts_of(ask, repo: str, tag: str) -> list:
+    found, number = [], 1
+    while True:
+        page = ask(["api", "repos/%s/releases?per_page=100&page=%d" % (repo, number)])
+        found += [one for one in page if one["draft"] and one["tag_name"] == tag]
+        if len(page) < 100:
+            return found
+        number += 1
+
+
+def drop_draft(ask, repo: str, tag: str) -> int:
+    drafts = drafts_of(ask, repo, tag)
+    foreign = [one for one in drafts if (one.get("author") or {}).get("login") != RUN_AUTHOR]
+    for one in foreign:
+        print("::error::a draft release of %s that no run made is there (id %s, by %s): it is left as it is, remove it by hand and promote again"
+              % (tag, one["id"], (one.get("author") or {}).get("login")))
+    if foreign:
+        return 1
+    for one in drafts:
+        ask(["api", "-X", "DELETE", "repos/%s/releases/%s" % (repo, one["id"])])
+        print("removed the draft release %s of %s that an earlier publish left" % (one["id"], tag))
+    return 0
+
+
 def main(argv=None, ask=gh) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -129,7 +158,12 @@ def main(argv=None, ask=gh) -> int:
     one.add_argument("--tag", required=True)
     one.add_argument("--commit", required=True)
     one.add_argument("--deploys", action="append", default=[])
+    other = commands.add_parser("drop-draft")
+    other.add_argument("--repo", required=True)
+    other.add_argument("--tag", required=True)
     args = parser.parse_args(argv)
+    if args.command == "drop-draft":
+        return drop_draft(ask, args.repo, args.tag)
     problems, names = check(ask, args.repo, args.tag, args.commit, args.deploys)
     for problem in problems:
         print("::error::" + problem)

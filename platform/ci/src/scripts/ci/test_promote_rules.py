@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""promote_rules.py: what GitHub will ask when the release tag is made is asked before the approval.
+"""promote_rules.py: what GitHub will ask when the release tag is made is asked before the approval, and the draft of a publish that stopped goes first.
 
 No network: `gh` is a double that answers as the API does."""
 from __future__ import annotations
@@ -65,6 +65,24 @@ NOREPLY_ONLY = ruleset(3, [{"type": "commit_author_email_pattern", "parameters":
 GREEN = [[run("checks / open-defects")]]
 
 
+def release(number: int, tag="firefox-81", draft=True, login="github-actions[bot]") -> dict:
+    return {"id": number, "tag_name": tag, "draft": draft, "author": {"login": login}}
+
+
+def dropped(releases: list) -> tuple:
+    """(exit code, ids removed) of drop-draft over these releases, a hundred to a page."""
+    removed = []
+
+    def ask(args: list):
+        if args[:3] == ["api", "-X", "DELETE"]:
+            removed.append(int(args[3].rsplit("/", 1)[1]))
+            return None
+        number = int(args[1].rsplit("page=", 1)[1])
+        return releases[(number - 1) * 100:number * 100]
+
+    return pr.main(["drop-draft", "--repo", REPO, "--tag", "firefox-81"], ask=ask), removed
+
+
 def cases() -> list:
     out = []
 
@@ -86,7 +104,16 @@ def cases() -> list:
     add("rules-ready: a ruleset of other tags, and a disabled one, ask nothing",
         problems([ruleset(4, [asks_checks("approved-probe")], include=("refs/tags/probe-rule-*",)), ruleset(5, [{"type": "creation"}], enforcement="disabled")], GREEN) == [])
 
+    add("drop-draft: the draft a run left of this tag is removed, and nothing else",
+        dropped([release(1), release(2, tag="firefox-80"), release(3, tag="firefox-80", draft=False)]) == (0, [1]))
+    add("drop-draft: a published release is not touched", dropped([release(1, draft=False)]) == (0, []))
+    add("drop-draft: a draft no run made stays, and the publish stops", dropped([release(1), release(2, login="someone")]) == (1, []))
+    add("drop-draft: a draft behind a whole first page is found", dropped([release(n, tag="v%d" % n, draft=False) for n in range(100)] + [release(500)]) == (0, [500]))
+
     jobs = yaml.safe_load((WORKFLOWS / "promote.yml").read_text(encoding="utf-8"))["jobs"]
+    publish = [str(s.get("run", "")) for s in jobs["promote"]["steps"] if s.get("name") == "Publish"]
+    add("promote.yml: Publish removes a left draft before it makes the release",
+        len(publish) == 1 and 0 <= publish[0].find('promote_rules.py drop-draft --repo "$GITHUB_REPOSITORY" --tag "$TAG"') < publish[0].find('gh release create "$TAG"'))
     ready = [s for s in jobs["verify"]["steps"] if str(s.get("name", "")).startswith("rules-ready")]
     add("promote.yml: rules-ready asks the rulesets of the tag before the approval, on the commit of the run",
         len(ready) == 1 and 'promote_rules.py check --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$GITHUB_SHA" --deploys release' in ready[0]["run"]
