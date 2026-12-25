@@ -164,6 +164,20 @@ jobs:
         id: pins
         shell: bash
         run: python3 .series/platform/ci/src/scripts/ci/main_pins.py --series "$GITHUB_REPOSITORY" | tee -a "$GITHUB_OUTPUT"
+      # A release stops here, before anything is built, while main knows of an open defect (the job `open-defects` of checks.yml and publish.yml run the same step).
+      - name: The known defects of the series, from main
+        shell: bash
+        env:
+          SERIES_MAIN: ${{ steps.pins.outputs.series_main }}
+          KIND: ${{ inputs.kind || 'candidate' }}
+        run: |
+          set -e
+          python3 .series/platform/ci/src/scripts/ci/git_network.py git -C .series fetch --no-tags --depth=1 origin "$SERIES_MAIN"
+          from="$SERIES_MAIN"
+          if [ "$KIND" != release ] && ! git -C .series cat-file -e "$SERIES_MAIN:tools/open-defects.json" 2>/dev/null; then from=HEAD; fi
+          mkdir .main-list
+          for f in open_defects.py open-defects.json regressions.json; do git -C .series show "$from:tools/$f" > ".main-list/$f"; done
+          python3 .main-list/open_defects.py --file .main-list/open-defects.json --regressions .main-list/regressions.json --kind "$KIND"
       # The closed directories of the series (CLOSED.json), fetched read-only with the deploy key, which is in THIS step's env and nowhere else, and checked against
       # their pinned tree_sha256 (scripts/ci/fetch_closed.py). Every run of this workflow is checked with them: the next step requires them.
       - name: The closed directories of the series
@@ -346,6 +360,8 @@ jobs:
     with:
       # The wrapper the plan resolved, once (a commit: the pinned main of the wrapper when the run gives no wrapper_ref or gives main), as the gate and the publish take it.
       wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
+      # What the job `open-defects` of checks.yml does with an open row: stop a release, print it for a candidate.
+      kind: ${{ needs.plan.outputs.kind }}
       # The core the run tests, as the plan resolved it: checks.yml's `core-ref` must not look for the core of the wrapper's pin when the run gives another.
       core_ref: ${{ needs.plan.outputs.core_ref }}
       series_main: ${{ needs.plan.outputs.series_main }}
@@ -1903,6 +1919,7 @@ jobs:
       num: ${{ needs.plan.outputs.num }}
       prevtag: ${{ needs.plan.outputs.prevtag }}
       wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
+      series_main: ${{ needs.plan.outputs.series_main }}
 
   # THE VERDICT OF kind=red-on-old (scripts/ci/red_on_old_verdict.py). The gtests of this run are red on purpose, so the run's verdict is whether it PROVED
   # anything: the build ended, and each leg produced its gtest reports (the artifacts `gtest-reports-*`, which the gtest jobs keep whatever

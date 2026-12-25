@@ -135,7 +135,7 @@ jobs:
       wrapper_main: ${{ needs.mains.outputs.wrapper_main }}
 
   publish:
-    needs: [plan, gate]
+    needs: [mains, plan, gate]
     permissions: { actions: read, contents: write }
     uses: ./.github/workflows/publish.yml
     secrets:
@@ -145,4 +145,5 @@ jobs:
       tag: ${{ needs.plan.outputs.tag }}
       num: ${{ needs.plan.outputs.num }}
       prevtag: ${{ needs.plan.outputs.prevtag }}
+      series_main: ${{ needs.mains.outputs.series_main }}
       wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}
