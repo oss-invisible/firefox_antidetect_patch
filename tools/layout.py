@@ -74,8 +74,6 @@ FEATURES = {
     "juggler-frame-crash-context": "automation/juggler",
     "first-page-after-nimbus": "automation/first-page-after-nimbus",
     "bypass-csp": "automation/bypass-csp",
-    "closed-shadowroot-automation-access": "automation/shadow-root",
-    "shadow-root-sandbox-access": "automation/shadow-root",
     "file-chooser-intercept": "automation/file-chooser",
     "hybrid-xrays": "automation/hybrid-xrays",
     "juggler-docshell-attrs": "automation/docshell-attrs",
