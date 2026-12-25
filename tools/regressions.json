@@ -2400,7 +2400,7 @@
   "replaced": {
    "old": "gtest:StealthConnectTarget.TheDnsPhaseEndsWhereTheFirstConnectionThatWaitedForTheLookupStarts",
    "why": "the connection is born when it is decided, so the test asks where it starts instead of where the lookup ends",
-   "pr": "oss-invisible/firefox_antidetect_patch#161"
+   "pr": "oss-invisible/firefox_antidetect_patch#162"
   }
  },
  {
@@ -2410,7 +2410,7 @@
   ],
   "defect": "the birth of a key, mouse or wheel event was declared as a distance from now and subtracted from the now of the moment the engine made the event: every pause between the two moved event.timeStamp forward",
   "fix": "oss-invisible/firefox_antidetect_patch@c909e311bde9813eaf2b6c15a7aca1d93702b815",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-24",
   "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems"
  },
@@ -2422,7 +2422,7 @@
   "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
   "defect": "the subject of a navigation notification was read as a docshell without asking it for the interface: a frame was sometimes not found, its document was committed with no navigation and the client kept the frame's old address (F403)",
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -2435,7 +2435,7 @@
   "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51704849600",
   "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -2446,7 +2446,7 @@
   "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
   "defect": "a process replaced for a root was not heard after its replacement: a commit on its way was dropped and the client's navigation was told interrupted over a document that was there",
   "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -2459,7 +2459,7 @@
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51714749665",
   "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -2472,7 +2472,7 @@
   "fix": "oss-invisible/firefox_antidetect_patch@376e65db6984fefdc38447213f5297f9fa3812cd",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51736334479",
   "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -2485,7 +2485,7 @@
   "fix": "oss-invisible/firefox_antidetect_patch@0549010f8b1c0c1e0bf4460211d6ee8962d908f4",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51773768968",
   "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -2498,7 +2498,7 @@
   "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51716687826",
   "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  },
  {
@@ -2511,7 +2511,40 @@
   "fix": "oss-invisible/firefox_antidetect_patch@ee3f2398b53902dae0487ac0b5715bfcb209f0f0",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51698951448",
   "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "node:juggler/tests/what_the_process_a_root_left_had_said_is_still_heard.test.mjs#the document of the process replaced is told before the one of the next, that came first",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "when a load moved to another process, what the new process said could reach the client before the document the replaced one had loaded, and a navigation that had loaded failed as interrupted by the next one (F407)",
+  "fix": "oss-invisible/firefox_antidetect_patch@a1716e23b6c1de0148c2c5caa013643662a18b5d",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "node:juggler/tests/what_the_process_a_root_left_had_said_is_still_heard.test.mjs#an acknowledgement of the process replaced is not its answer to the last question",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "an acknowledgement from a replaced process could be taken as its answer to the last question, so what it had still to say was no longer heard (F407)",
+  "fix": "oss-invisible/firefox_antidetect_patch@a1716e23b6c1de0148c2c5caa013643662a18b5d",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "node:juggler/tests/a_key_is_born_in_the_parent_right_before_it_is_sent.test.mjs#a key and a text: the root, then the birth at the door of the window, then the send with what the door answered",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "a key or a text sent right after a mouse or wheel event of the same window could be born before it, so a page read event.timeStamp going backwards (F418)",
+  "fix": "oss-invisible/firefox_antidetect_patch@a1716e23b6c1de0148c2c5caa013643662a18b5d",
+  "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
  }
 ]
