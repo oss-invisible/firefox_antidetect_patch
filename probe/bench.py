@@ -95,9 +95,15 @@ def main(job):
     assert meta["ff78"]["package_sha256"] == PUB78, meta["ff78"]
     py = {"retail": os.environ["PY_79"], "ff78": os.environ["PY_78"], "ff79": os.environ["PY_79"]}
     tests = {"retail": os.environ["TESTS_79"], "ff78": os.environ["TESTS_78"], "ff79": os.environ["TESTS_79"]}
+    seals = {}
+    for arm in ("ff78", "ff79"):     # each engine with a seal of its own build, made by the core of its arm
+        seals[arm] = os.path.abspath("seal-%s.json" % arm)
+        subprocess.run([py[arm], "-m", "invisible_core", "seal", "--binary", binaries[arm], "-o", seals[arm]], check=True)
     procs, ready = {}, {}
     for arm in ARMS:
         env = {**os.environ, "TESTS": tests[arm], "MOZ_REMOTE_ALLOW_SYSTEM_ACCESS": "1"}
+        if arm in seals:
+            env["INVISIBLE_SEAL_FILE"] = seals[arm]
         procs[arm] = subprocess.Popen([py[arm], "-u", __file__, "worker", arm, binaries[arm]], env=env, stdin=subprocess.PIPE,
                                       stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
         ready[arm] = answer(arm, procs[arm])
