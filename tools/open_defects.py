@@ -17,6 +17,9 @@ import re
 import sys
 from pathlib import Path
 
+from failure import fail
+
+RULE = "ci-14-the-regression-registry-and-the-known-defects"
 KINDS = ("release", "candidate", "red-on-old")
 NEEDED = ("id", "area", "since")
 AREAS = ("network", "input", "navigation", "graphics", "fonts", "storage", "automation")
@@ -34,41 +37,46 @@ def is_date(value):
         return False
 
 
+def failed(where, what, fix):
+    return fail(f"tools/open-defects.json, {where}", what, fix, RULE)
+
+
 def problems(rows, registry):
     """What is wrong with the rows, one line each. `registry` is the set of the tests of tools/regressions.json."""
     if not isinstance(rows, list):
-        return ["the file is not a JSON array of rows"]
+        return [failed("the file", "it is not a JSON array of rows", "write the file as one array with one object per defect")]
     found, seen = [], set()
     for number, row in enumerate(rows, 1):
         if not isinstance(row, dict):
-            found.append(f"row {number}: not an object")
+            found.append(failed(f"row {number}", "not an object", "write the row as an object with id, area and since"))
             continue
         name = row.get("id") or f"row {number}"
         unknown = sorted(set(row) - set(NEEDED) - set(STATES))
         if unknown:
-            found.append(f"{name}: unknown field {', '.join(unknown)}")
+            found.append(failed(name, f"unknown field {', '.join(unknown)}", f"keep only {', '.join(NEEDED + STATES)}"))
         for key in NEEDED:
             if not isinstance(row.get(key), str) or not row[key].strip():
-                found.append(f"{name}: {key} is missing")
+                found.append(failed(name, f"{key} is missing", f"give the row its {key}"))
         if "id" in row and not (isinstance(row["id"], str) and ID.fullmatch(row["id"])):
-            found.append(f"row {number}: id is a number such as F12, never words")
+            found.append(failed(f"row {number}", "id is a number such as F12, never words", "give the row the number of the defect"))
         if "area" in row and row["area"] not in AREAS:
-            found.append(f"{name}: area is one of {', '.join(AREAS)}")
+            found.append(failed(name, f"area is one of {', '.join(AREAS)}", "write one of those words in area"))
         if "since" in row and not is_date(row["since"]):
-            found.append(f"{name}: since is not a date YYYY-MM-DD")
+            found.append(failed(name, "since is not a date YYYY-MM-DD", "write the day the defect was found as YYYY-MM-DD"))
         if name in seen:
-            found.append(f"{name}: twice in the file")
+            found.append(failed(name, "twice in the file", "keep one row for each defect"))
         seen.add(name)
         if all(key in row for key in STATES):
-            found.append(f"{name}: both closed_by and accepted")
+            found.append(failed(name, "both closed_by and accepted", "keep the one that is true: a test closes the row, or the owner accepted it"))
         if "closed_by" in row:
             test = row["closed_by"]
             if not isinstance(test, str) or not (test in registry or WRAPPER_TEST.fullmatch(test)):
-                found.append(f"{name}: closed_by is neither a test of tools/regressions.json nor wrapper:tests/<file>.py")
+                found.append(failed(name, "closed_by is neither a test of tools/regressions.json nor wrapper:tests/<file>.py", "add the row of the test to tools/regressions.json, or name a test that has one"))
         if "accepted" in row:
             said = row["accepted"]
             if not isinstance(said, dict) or set(said) != {"by", "date", "release", "reason"} or said["by"] != "the owner" or not is_date(said["date"]) or type(said["release"]) is not int or said["reason"] != ACCEPTED_REASON.format(release=said["release"]):
-                found.append(f'{name}: accepted is {{"by": "the owner", "date": "YYYY-MM-DD", "release": N, "reason": "{ACCEPTED_REASON.format(release='N')}"}}')
+                shape = f'{{"by": "the owner", "date": "YYYY-MM-DD", "release": N, "reason": "{ACCEPTED_REASON.format(release='N')}"}}'
+                found.append(failed(name, f"accepted is {shape}", "write the four fields as shown, or remove accepted and leave the row open"))
     return found
 
 

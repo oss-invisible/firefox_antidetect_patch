@@ -12,8 +12,15 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from failure import fail
+
 PREFIX = "wrapper:"
 SYSTEMS = ("linux", "windows")
+RULE = "ci-14-the-regression-registry-and-the-known-defects"
+
+
+def failed(row, what, fix):
+    return fail(f"tools/open-defects.json, row {row}", what, fix, RULE)
 
 
 def module(path):
@@ -47,14 +54,16 @@ def problems(rows, registry, cases):
         name = closed[len(PREFIX):]
         listed = [entry for entry in registry if entry["test"] == name or ("::" not in name and entry["test"].startswith(name + "::"))]
         if not listed:
-            found.append(f"{row['id']}: the test that closes it is not a row of the wrapper's ci/regressions.json")
+            found.append(failed(row["id"], "the test that closes it is not a row of the wrapper's ci/regressions.json",
+                                "add the row of the test to ci/regressions.json of the wrapper, or name in closed_by a test registered there"))
         for entry in listed:
             mine = [(system, passed) for classname, case, system, passed in cases if is_case(entry["test"], classname, case)]
             if any(passed is False for _, passed in mine):
-                found.append(f"{row['id']}: {entry['test']} failed in this run")
+                found.append(failed(row["id"], f"{entry['test']} failed in this run", "correct the product until the test passes; the row stays closed only while it does"))
             for system in entry["os"]:
                 if (system, True) not in mine:
-                    found.append(f"{row['id']}: {entry['test']} did not pass on {system} in this run")
+                    found.append(failed(row["id"], f"{entry['test']} did not pass on {system} in this run",
+                                        "run the test in the wrapper legs of release.yml on every system its row names, without a skip"))
     return found
 
 
