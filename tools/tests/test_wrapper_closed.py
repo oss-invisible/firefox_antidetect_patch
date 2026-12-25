@@ -53,4 +53,7 @@ def test_a_test_the_wrapper_does_not_register_closes_nothing(tmp_path):
 
 def test_no_results_at_all_is_red(tmp_path):
     (tmp_path / "open-defects.json").write_text(json.dumps([ROW]), encoding="utf-8")
-    assert wrapper_closed.main(["--file", str(tmp_path / "open-defects.json"), "--wrapper", str(tmp_path), "--results", str(tmp_path / "none")]) == 1
+    (tmp_path / "ci").mkdir()
+    (tmp_path / "ci" / "regressions.json").write_text(json.dumps([ENTRY]), encoding="utf-8")
+    (tmp_path / "results").mkdir()
+    assert wrapper_closed.main(["--file", str(tmp_path / "open-defects.json"), "--wrapper", str(tmp_path), "--results", str(tmp_path / "results")]) == 1

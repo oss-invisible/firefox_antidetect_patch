@@ -161,11 +161,17 @@ def test_the_jobs_that_must_run_the_check_run_it_with_no_way_around_it(workflow,
     assert step_without_comments(steps[0]) == STEP.format(series_main=series_main, kind=kind)
 
 
-def test_only_publish_yml_makes_a_release_and_it_asks_before_it_does():
-    makers = [path.name for path in (ROOT / ".github" / "workflows").glob("*.yml") if re.search(r"^[^#\n]*(\bgh release create\b|uses: softprops/action-gh-release@)", workflow_text(path.name), re.M)]
-    assert makers == ["publish.yml"]
-    text = workflow_text("publish.yml")
-    assert text.index("open_defects.py") < text.index("uses: softprops/action-gh-release@")
+def test_whatever_makes_a_release_asks_about_the_open_defects_before_it_does():
+    """promote.yml is the publisher; publish.yml stays in the file but its job cannot run (the plan refuses kind=release)."""
+    make = re.compile(r"^[^#\n]*(\bgh release create\b|uses: softprops/action-gh-release@)", re.M)
+    makers = sorted(path.name for path in (ROOT / ".github" / "workflows").glob("*.yml") if make.search(workflow_text(path.name)))
+    assert makers == ["promote.yml", "publish.yml"]
+    for name in makers:
+        text = workflow_text(name)
+        assert text.rindex("open_defects.py", 0, make.search(text).start()) >= 0
+    text = workflow_text("promote.yml")
+    job = text[text.index("\n  promote:\n"):]
+    assert job.index("open_defects.py") < job.index("gh release create")
 
 
 def test_a_release_hands_its_kind_to_the_checks():
