@@ -1,7 +1,8 @@
 """The defects the series knows of and has not closed: while one is open, no release is made (tools/open-defects.json).
 
-release.yml and republish.yml run this in their plan job, before any build. The file is public, so a row says no more than the area of the defect
+The job `open-defects` of checks.yml, the plan of release.yml (before any build) and publish.yml (before the release is made) run this on the list of main. The file is public, so a row says no more than the area of the defect
 (one of AREAS), never what a site can read: the words stay private until the defect is closed, and are then those of its row in tools/regressions.json.
+A row closed by a test of the series is closed only in the change that adds that test to tools/regressions.json.
 Every row of main stays in the file (tools/tests/test_open_defects.py), in one of three states: open (no further field) stops a
 release; closed_by names the test that closes it, a row of tools/regressions.json or, with the prefix `wrapper:`, a test of the wrapper; accepted says who decided to
 leave a known defect out and when, and the plan prints it every time. A candidate and a red-on-old run print the same and go on. A file that is missing or wrong is
@@ -73,6 +74,13 @@ def gone(rows, main_rows):
     """The ids of main's rows that `rows` no longer has: a row is closed or accepted, never deleted."""
     kept = {row.get("id") for row in rows if isinstance(row, dict)}
     return [row["id"] for row in main_rows if row["id"] not in kept]
+
+
+def unproven(rows, main_rows, main_registry):
+    """The ids of rows this change closes with a test main's registry already had: a row leaves only with the registry row of the test that proves it, added by the
+    same change. A `wrapper:` test is registered in the wrapper, which this repository cannot read."""
+    before = {row["id"] for row in main_rows if "closed_by" in row}
+    return [row["id"] for row in rows if "closed_by" in row and row["id"] not in before and row["closed_by"] in main_registry]
 
 
 def state(row):

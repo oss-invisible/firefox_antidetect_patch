@@ -100,20 +100,46 @@ def test_no_row_of_main_is_gone():
     assert open_defects.gone(rows, json.loads(text) if text is not None else []) == []
 
 
-RELEASE_STEP = """name: The known defects of the series
-env:
-  KIND: ${{ steps.plan.outputs.kind }}
-run: python3 .series/tools/open_defects.py --file .series/tools/open-defects.json --regressions .series/tools/regressions.json --kind "$KIND\""""
+def test_a_row_is_closed_only_with_a_registry_row_of_the_same_change():
+    closed = {**OPEN, "closed_by": "gtest:A.B"}
+    assert open_defects.unproven([closed], [OPEN], {"gtest:A.B"}) == ["F1"]
+    assert open_defects.unproven([closed], [{**OPEN, "accepted": ACCEPTED}], {"gtest:A.B"}) == ["F1"]
+    assert open_defects.unproven([closed], [], {"gtest:A.B"}) == ["F1"]
+    assert open_defects.unproven([closed], [OPEN], {"gtest:A.C"}) == []
+    assert open_defects.unproven([closed], [closed], {"gtest:A.B"}) == []
+    assert open_defects.unproven([OPEN], [OPEN], {"gtest:A.B"}) == []
 
-REPUBLISH_STEP = """name: The known defects of the series
+
+def test_no_row_is_closed_without_its_registry_row():
+    assert engine.compare_ref_resolves(engine.compare_ref()), "origin/main does not resolve: fetch it"
+    listed, registry = engine.main_budget_text("open-defects.json"), engine.main_budget_text("regressions.json")
+    rows = json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8"))
+    assert open_defects.unproven(rows, json.loads(listed) if listed else [], {row["test"] for row in json.loads(registry)}) == []
+
+
+STEP = """name: The known defects of the series, from main
+shell: bash
 env:
-  SERIES_MAIN: ${{ needs.mains.outputs.series_main }}
+  SERIES_MAIN: {series_main}
+  KIND: {kind}
 run: |
   set -e
   python3 .series/platform/ci/src/scripts/ci/git_network.py git -C .series fetch --no-tags --depth=1 origin "$SERIES_MAIN"
+  from="$SERIES_MAIN"
+  if [ "$KIND" != release ] && ! git -C .series cat-file -e "$SERIES_MAIN:tools/open-defects.json" 2>/dev/null; then from=HEAD; fi
   mkdir .main-list
-  for f in open_defects.py open-defects.json regressions.json; do git -C .series show "$SERIES_MAIN:tools/$f" > ".main-list/$f"; done
-  python3 .main-list/open_defects.py --file .main-list/open-defects.json --regressions .main-list/regressions.json --kind release"""
+  for f in open_defects.py open-defects.json regressions.json; do git -C .series show "$from:tools/$f" > ".main-list/$f"; done
+  python3 .main-list/open_defects.py --file .main-list/open-defects.json --regressions .main-list/regressions.json --kind "$KIND\""""
+
+STEPS = [
+    ("checks.yml", "open-defects", "${{ needs.core-ref.outputs.series_main }}", "${{ inputs.kind }}"),
+    ("release.yml", "plan", "${{ steps.pins.outputs.series_main }}", "${{ inputs.kind || 'candidate' }}"),
+    ("publish.yml", "publish", "${{ inputs.series_main }}", "release"),
+]
+
+
+def workflow_text(name):
+    return (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
 
 
 def step_without_comments(step):
@@ -122,12 +148,23 @@ def step_without_comments(step):
     return "\n".join([lines[0].strip()] + [line[8:] for line in lines[1:]])
 
 
-@pytest.mark.parametrize("workflow,expected", [("release.yml", RELEASE_STEP), ("republish.yml", REPUBLISH_STEP)])
-def test_the_plan_of_each_workflow_that_makes_a_draft_runs_the_check_with_no_way_around_it(workflow, expected):
+@pytest.mark.parametrize("workflow,job,series_main,kind", STEPS)
+def test_the_jobs_that_must_run_the_check_run_it_with_no_way_around_it(workflow, job, series_main, kind):
     """The step is compared whole: an `if`, a `continue-on-error`, a pipe or a `; true` anywhere in it is a difference. The job itself has no condition either."""
-    text = (ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
-    plan = re.search(r"^  plan:\n(.*?)(?=^  [\w-]+:\n)", text, re.S | re.M).group(1)
-    assert not re.search(r"^    (if|continue-on-error):", plan, re.M), f"{workflow}: the plan job has no condition"
-    steps = [step for step in re.split(r"^      - ", plan, flags=re.M) if "open_defects.py" in step]
-    assert len(steps) == 1, f"{workflow}: the plan job runs tools/open_defects.py in one step"
-    assert step_without_comments(steps[0]) == expected
+    body = re.search(r"^  %s:\n(.*?)(?=^  [\w-]+:\n|\Z)" % job, workflow_text(workflow), re.S | re.M).group(1)
+    assert not re.search(r"^    (if|continue-on-error):", body, re.M), f"{workflow}: the job {job} has no condition"
+    steps = [step for step in re.split(r"^      - ", body, flags=re.M) if "open_defects.py" in step]
+    assert len(steps) == 1, f"{workflow}: the job {job} runs tools/open_defects.py in one step"
+    assert step_without_comments(steps[0]) == STEP.format(series_main=series_main, kind=kind)
+
+
+def test_only_publish_yml_makes_a_release_and_it_asks_before_it_does():
+    makers = [path.name for path in (ROOT / ".github" / "workflows").glob("*.yml") if re.search(r"^[^#\n]*\bgh release create\b", workflow_text(path.name), re.M)]
+    assert makers == ["publish.yml"]
+    text = workflow_text("publish.yml")
+    assert text.index("open_defects.py") < text.index("gh release create")
+
+
+def test_a_release_hands_its_kind_to_the_checks():
+    call = re.search(r"^  checks:\n(.*?)(?=^  [\w-]+:\n)", workflow_text("release.yml"), re.S | re.M).group(1)
+    assert "      kind: ${{ needs.plan.outputs.kind }}\n" in call
