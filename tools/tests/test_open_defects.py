@@ -159,10 +159,10 @@ def test_the_jobs_that_must_run_the_check_run_it_with_no_way_around_it(workflow,
 
 
 def test_only_publish_yml_makes_a_release_and_it_asks_before_it_does():
-    makers = [path.name for path in (ROOT / ".github" / "workflows").glob("*.yml") if re.search(r"^[^#\n]*\bgh release create\b", workflow_text(path.name), re.M)]
+    makers = [path.name for path in (ROOT / ".github" / "workflows").glob("*.yml") if re.search(r"^[^#\n]*(\bgh release create\b|uses: softprops/action-gh-release@)", workflow_text(path.name), re.M)]
     assert makers == ["publish.yml"]
     text = workflow_text("publish.yml")
-    assert text.index("open_defects.py") < text.index("gh release create")
+    assert text.index("open_defects.py") < text.index("uses: softprops/action-gh-release@")
 
 
 def test_a_release_hands_its_kind_to_the_checks():
