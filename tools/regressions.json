@@ -2461,5 +2461,18 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
+ },
+ {
+  "test": "gtest:StealthNrSocketBirth.APeerThatClosedIsStillOneOfOursToTheSocketsThatExchangedWithIt",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a page that closed an RTCPeerConnection was not seen as closed by the other one in the same browser in about 12 runs of 100 (retail 0): the close_notify was read after the closing socket had left the set of our ports, so its sender stayed on the loopback and ICE dropped it (F412)",
+  "fix": "oss-invisible/firefox_antidetect_patch@376e65db6984fefdc38447213f5297f9fa3812cd",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51736334479",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
  }
 ]
