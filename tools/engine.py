@@ -1443,6 +1443,12 @@ def mozilla_backport_problems(folder: str, files: list, data: dict, patch: Path)
     if not re.fullmatch(r"[0-9a-f]{40}", str(data["commit"])):
         found.append(fail("%s/%s" % (folder, BACKPORT), "commit %r is not a full sha" % data["commit"],
                               "name the commit of %s the diff comes from, as 40 hex digits" % MOZILLA_REPO, R_BACKPORT))
+    # A commit whose context lines the tag does not all have says how many must match; the proof is then the replay of the
+    # stored diff on the tag (backport_context_problems), which needs the source, so the text of hooks.patch is not compared here.
+    declared = "context" in data
+    if declared and (type(data["context"]) is not int or data["context"] < 1 or not str(data.get("context_reason") or "").strip()):
+        found.append(fail("%s/%s" % (folder, BACKPORT), "context must be a whole number of at least 1, with a context_reason",
+                          "write how many context lines must match and which neighbouring lines the tag does not have, or remove both", R_BACKPORT))
     ours = patch.read_bytes() if patch.exists() else b""
     for path in files:
         entry = (data["files"] if isinstance(data["files"], dict) else {}).get(path)
@@ -1464,10 +1470,89 @@ def mozilla_backport_problems(folder: str, files: list, data: dict, patch: Path)
             found.append(fail("%s/%s" % (folder, entry["diff"]),
                                   "it is not the diff that BACKPORT.json declares for %s (sha256 differs)" % path,
                                   "restore the diff of the commit, unedited, from Mozilla's repository", R_BACKPORT))
-        elif normalized_diff(file_section(ours, path)) != theirs:
+        elif not declared and normalized_diff(file_section(ours, path)) != theirs:
             found.append(fail("%s/hooks.patch" % folder, "it changes %s differently from commit %s" % (path, data["commit"]),
                                   "make the file the diff of that commit byte for byte, not a diff touched by hand: export it from the source branch",
                                   R_BACKPORT))
+    return found
+
+
+def _applied(content: bytes, path: str, section: bytes, *flags):
+    """The file after the diff, or None when git does not apply it."""
+    with tempfile.TemporaryDirectory() as tmp:
+        target = Path(tmp) / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content)
+        (Path(tmp) / "one.patch").write_bytes(section)
+        done = subprocess.run(["git", "-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", *flags, "one.patch"],
+                              cwd=tmp, capture_output=True)
+        return None if done.returncode else target.read_bytes()
+
+
+def _places(content: bytes, section: bytes, context: int) -> list:
+    """For each hunk, how many places of the file its old side fits, at the widest context that fits one at all: context lines
+    are dropped as `git apply -C<context>` drops them, the longer side first."""
+    lines = content.split(b"\n")
+    hunks, out = [], []
+    for line in section.split(b"\n"):
+        if line.startswith(b"@@"):
+            hunks.append([])
+        elif hunks and line[:1] in (b" ", b"-", b"+"):
+            hunks[-1].append(line)
+    for hunk in hunks:
+        lead = next((i for i, x in enumerate(hunk) if x[:1] != b" "), len(hunk))
+        trail = next((i for i, x in enumerate(reversed(hunk)) if x[:1] != b" "), len(hunk))
+        old = [x[1:] for x in hunk if x[:1] != b"+"]
+        while True:
+            count = sum(lines[i:i + len(old)] == old for i in range(len(lines) - len(old) + 1))
+            if count or (lead <= context and trail <= context):
+                break
+            if lead >= trail:
+                old, lead = old[1:], lead - 1
+            if trail > lead:
+                old, trail = old[:-1], trail - 1
+        out.append(count)
+    return out
+
+
+def backport_context_problems(source: Path, tag: str) -> list:
+    """A Mozilla commit whose diff does not fit the tag with all its context declares `context` in BACKPORT.json. The stored,
+    unedited diff is replayed on the tag's file with `git apply -C<context>`, and the result must be the file our hooks.patch
+    makes, byte for byte: every added and removed line is Mozilla's, at its place."""
+    found = []
+    for folder in existing_folders():
+        record = ROOT / folder / BACKPORT
+        if not record.exists():
+            continue
+        data = json.loads(record.read_text(encoding="utf-8"))
+        context = data.get("context")
+        if not is_mozilla_upstream(data.get("upstream")) or type(context) is not int or context < 1:
+            continue
+        ours = (ROOT / folder / "hooks.patch").read_bytes()
+        useless = True
+        for path, entry in sorted(data["files"].items()):
+            def red(what, fix):
+                found.append(fail("%s/%s" % (folder, BACKPORT), "%s: %s" % (path, what), fix, R_BACKPORT))
+            blob = subprocess.run(["git", "-C", str(source), "show", "%s:%s" % (tag, path)], capture_output=True)
+            if blob.returncode:
+                red("the tag %s does not have the file" % tag, "drop the backport or take another commit")
+                continue
+            section = file_section((ROOT / folder / entry["diff"]).read_bytes(), path)
+            if _applied(blob.stdout, path, section) is None:
+                useless = False
+            replayed = _applied(blob.stdout, path, section, "-C%d" % context)
+            if replayed is None:
+                red("the diff of the commit does not apply to the tag with %d lines of context" % context,
+                    "the tag changed the lines of the change itself: this is not the commit as it is")
+                continue
+            if any(n != 1 for n in _places(blob.stdout, section, context)):
+                red("a hunk of the diff fits more than one place of the tag's file", "declare a larger context, or do not carry it this way")
+            if replayed != _applied(blob.stdout, path, file_section(ours, path)):
+                red("hooks.patch does not give the file the diff of the commit gives",
+                    "make hooks.patch change what the commit changes and nothing else: export it from the source branch")
+        if useless:
+            found.append(fail("%s/%s" % (folder, BACKPORT), "context is declared and every diff applies with its full context",
+                              "remove context and context_reason", R_BACKPORT))
     return found
 
 
