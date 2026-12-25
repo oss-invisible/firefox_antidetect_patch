@@ -2487,5 +2487,18 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AProxiedConnectionOnADeclaredRoadKeepsNoEchConfiguration",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a proxied connection on a declared road kept the Encrypted Client Hello configuration of the site, which a direct lookup had put there",
+  "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51716687826",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
  }
 ]
