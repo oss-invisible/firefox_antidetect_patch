@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        job: [0]
+        job: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     env:
       TEMP: D:\a\_temp
       TMP: D:\a\_temp
@@ -61,8 +61,8 @@ jobs:
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
-          ROUNDS: "2"
-          STOP_AT: ""
+          ROUNDS: "30"
+          STOP_AT: "2026-12-25T18:49:20+00:00"
         run: |
           export PY_79="$PWD/venv79/Scripts/python.exe" PY_78="$PWD/venv78/Scripts/python.exe"
           export TESTS_79="$PWD/wrapper79/tests" TESTS_78="$PWD/wrapper78/tests"
