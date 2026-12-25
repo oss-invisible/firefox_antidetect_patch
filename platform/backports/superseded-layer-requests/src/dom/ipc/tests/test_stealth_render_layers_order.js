@@ -54,23 +54,23 @@ ChromeUtils.importESModule(
 
 async function openRemoteBrowser() {
   let system = Services.scriptSecurityManager.getSystemPrincipal();
-  let windowless = Services.appShell.createWindowlessBrowser(
-    true,
-    Ci.nsIWebBrowserChrome.CHROME_REMOTE_WINDOW
-  );
-  let shell = windowless.docShell.QueryInterface(Ci.nsIWebNavigation);
-  shell.loadURI(
-    Services.io.newURI("chrome://extensions/content/dummy.xhtml"),
-    { triggeringPrincipal: system }
+  // A real window: a windowless browser has no compositor, so its tab never
+  // has layers.
+  let win = Services.ww.openWindow(
+    null,
+    "chrome://extensions/content/dummy.xhtml",
+    "_blank",
+    "chrome,dialog=no,all,remote,width=400,height=400",
+    null
   );
   await TestUtils.waitForCondition(
     () =>
-      shell.document?.location.href.endsWith("dummy.xhtml") &&
-      shell.document.readyState == "complete",
-    "the chrome document loaded"
+      win.document?.location.href.endsWith("dummy.xhtml") &&
+      win.document.readyState == "complete",
+    "the chrome window loaded"
   );
 
-  let doc = shell.document;
+  let doc = win.document;
   let browser = doc.createXULElement("browser");
   browser.setAttribute("type", "content");
   browser.setAttribute("remote", "true");
@@ -89,7 +89,7 @@ async function openRemoteBrowser() {
     triggeringPrincipal: system,
   });
   browser.docShellIsActive = true;
-  return { windowless, browser };
+  return { win, browser };
 }
 
 add_task(async function test_superseded_stop_does_not_win() {
@@ -102,7 +102,7 @@ add_task(async function test_superseded_stop_does_not_win() {
     Services.prefs.clearUserPref("browser.tabs.remote.force-paint");
   });
 
-  let { windowless, browser } = await openRemoteBrowser();
+  let { win, browser } = await openRemoteBrowser();
   let tab = browser.frameLoader.remoteTab;
   await TestUtils.waitForCondition(() => tab.hasLayers, "the tab has layers");
 
@@ -134,5 +134,5 @@ add_task(async function test_superseded_stop_does_not_win() {
   );
   Assert.ok(tab.hasLayers, "a superseded stop request does not win");
 
-  windowless.close();
+  win.close();
 });
