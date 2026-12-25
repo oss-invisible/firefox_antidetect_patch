@@ -1,4 +1,5 @@
-# A probe, never merged: retail Firefox 159, the published firefox-78 and the firefox-79 candidate alternated in one job, the same-page load of the translations test (probe/bench.py).
+# A probe, never merged: retail Firefox 159, the published firefox-78 and the final firefox-79 candidate (from its release-files) alternated in one job (probe/bench.py).
+# Rule written before the numbers: d9bis - d9 must contain zero or the bench does not count; d9 - ff78 is the answer.
 name: probe-bench-79
 on:
   push:
@@ -41,7 +42,11 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { name: asset-win-x86_64, path: asset-ff79, run-id: 51817056280, github-token: '${{ github.token }}' }
+        with: { name: release-files, path: rel-d9, run-id: 51832074527, github-token: '${{ github.token }}' }
+      - name: The Windows package of the final candidate, the one its checksums name
+        run: |
+          mkdir asset-d9 && mv rel-d9/assets/firefox-*-stealth-win-x86_64.zip asset-d9/
+          sha="$(sha256sum asset-d9/*.zip | cut -c1-64)"; grep "$sha" rel-d9/assets/checksums.txt; cat rel-d9/assets/series-commit.txt; rm -rf rel-d9
       - env:
           GH_TOKEN: ${{ github.token }}
         run: gh release download firefox-78 -R "$GITHUB_REPOSITORY" -p firefox-159.0-stealth-win-x86_64.zip -D asset-ff78
@@ -62,7 +67,6 @@ jobs:
         env:
           PYTHONUNBUFFERED: "1"
           ROUNDS: "30"
-          STOP_AT: "2026-12-25T18:49:20+00:00"
         run: |
           export PY_79="$PWD/venv79/Scripts/python.exe" PY_78="$PWD/venv78/Scripts/python.exe"
           export TESTS_79="$PWD/wrapper79/tests" TESTS_78="$PWD/wrapper78/tests"
