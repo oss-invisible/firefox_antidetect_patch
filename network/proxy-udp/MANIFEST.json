@@ -74,7 +74,7 @@
   "dom/media/webrtc/transport/nr_stealth_proxy_udp.h": "c89cbf242030bdc09fcd57e7e30060f1b48b2c1288d4cbc36137d3315eeec655",
   "dom/media/webrtc/transport/test/gtest/StealthTestProxyKit.cpp": "c2d4b473347d489c13c97ed1ead9c037768bb83904bf0a2849467dffc10f13ef",
   "dom/media/webrtc/transport/test/gtest/StealthTestProxyKit.h": "1cceaf6371e0a7d0716499de27bd422497bec74486a929ea99b88a2e0f845502",
-  "dom/media/webrtc/transport/test/gtest/TestStealthNrSocketBirth.cpp": "87df91be490c7ddba97eee00d8c834cb4cd769fb7b781b7daab828331e1e051e",
+  "dom/media/webrtc/transport/test/gtest/TestStealthNrSocketBirth.cpp": "025ea7aac52fe055c92cbe885129aef3bc5090d3f30609ae7e86a1245d37ebf6",
   "dom/media/webrtc/transport/test/gtest/TestStealthPcProxyConfig.cpp": "3ec682a2ed4b60f8b31763b180d9b0dfd237ffd59cabe731cc7c75b365f42ab5",
   "dom/media/webrtc/transport/test/gtest/TestStealthPcUdpProxyKinds.cpp": "71edde73eb2f4a546d1359b62bf391d991c6950734a262fc309380f8a998b2b7",
   "dom/media/webrtc/transport/test/gtest/TestStealthPcUdpRoadDeclared.cpp": "0385ee41fbe8edb47e3314d144c10d17834df6b4bbbc983134f616608a77d4a0",

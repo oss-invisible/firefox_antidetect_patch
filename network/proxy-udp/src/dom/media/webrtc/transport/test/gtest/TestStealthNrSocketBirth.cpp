@@ -46,6 +46,7 @@
 #include "mozilla/RefPtr.h"
 #include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/SyncRunnable.h"
+#include "mozilla/TimeStamp.h"
 #include "nr_socket_prsock.h"
 #include "nr_stealth_socket.h"
 #include "nr_socket_proxy_config.h"
@@ -614,11 +615,15 @@ TEST(StealthNrSocketBirth, APeerThatClosedIsStillOneOfOursToTheSocketsThatExchan
   });
   const uint16_t gonePort = PortOfAddr(goneAddr);
 
-  // Who sent the next datagram of a socket, read until it is there: the kernel says when, not this test (the bound is the one of a hang).
-  auto senderOf = [](NrSocket* aSocket) {
+  // A thing is asked again, one round trip to the socket thread at a time, until it is so: the kernel and the poll loop say when, not this
+  // test (the bound is the one of a hang).
+  const TimeStamp hang = TimeStamp::Now() + TimeDuration::FromSeconds(60);
+
+  // Who sent the next datagram of a socket.
+  auto senderOf = [&](NrSocket* aSocket) {
     std::string sender = "nothing was read";
     bool read = false;
-    for (int turn = 0; turn < 5000 && !read; turn++) {
+    while (!read && TimeStamp::Now() < hang) {
       OnSocketThread([&] {
         char buf[16];
         size_t len = 0;
@@ -630,9 +635,6 @@ TEST(StealthNrSocketBirth, APeerThatClosedIsStillOneOfOursToTheSocketsThatExchan
           sender = std::string(ip) + " " + std::to_string(port);
         }
       });
-      if (!read) {
-        PR_Sleep(PR_MillisecondsToInterval(1));
-      }
     }
     return sender;
   };
@@ -652,15 +654,13 @@ TEST(StealthNrSocketBirth, APeerThatClosedIsStillOneOfOursToTheSocketsThatExchan
 
   gone = nullptr;
 
-  // Someone else now holds the port on the loopback. It is free once the poll loop of the socket thread has detached the socket that closed:
-  // the bind is asked until then (the bound is the one of a hang).
+  // Someone else now holds the port on the loopback. It is free once the poll loop of the socket thread has detached the socket that closed.
   PRFileDesc* other = PR_NewUDPSocket();
   PRNetAddr loopback;
   PR_SetNetAddr(PR_IpAddrLoopback, PR_AF_INET, gonePort, &loopback);
   PRStatus taken = PR_Bind(other, &loopback);
-  for (int turn = 0; turn < 5000 && taken != PR_SUCCESS; turn++) {
+  while (taken != PR_SUCCESS && TimeStamp::Now() < hang) {
     OnSocketThread([] {});
-    PR_Sleep(PR_MillisecondsToInterval(1));
     taken = PR_Bind(other, &loopback);
   }
   ASSERT_EQ(PR_SUCCESS, taken) << "the port of the socket that closed is still held";
