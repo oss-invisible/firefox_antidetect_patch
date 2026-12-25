@@ -54,8 +54,44 @@ def fake_gh(rulesets: list, pages: list, email: str = NOREPLY):
     return ask
 
 
+class Clock:
+    """Stands for the module `time` of promote_rules: a wait passes at once and is counted."""
+
+    def __init__(self):
+        self.seconds = 0
+
+    def monotonic(self):
+        return self.seconds
+
+    def sleep(self, seconds):
+        self.seconds += seconds
+        assert self.seconds <= 3600, "a wait without end"
+
+
+def waited(ask) -> tuple:
+    """(problems, seconds waited) of the check over this API, under that clock."""
+    real, pr.time = pr.time, Clock()
+    try:
+        return pr.check(ask, REPO, "firefox-81", SHA, ["release"])[0], pr.time.seconds
+    finally:
+        pr.time = real
+
+
+def over_time(rulesets: list, readings: list) -> tuple:
+    """(API, readings taken) of a commit whose checks change: reading n answers readings[n], the last one from then on."""
+    taken = []
+
+    def ask(args: list):
+        if args[1] != "graphql":
+            return fake_gh(rulesets, [[]])(args)
+        taken.append(readings[min(len(taken), len(readings) - 1)])
+        return fake_gh(rulesets, [taken[-1]])(args)
+
+    return ask, taken
+
+
 def problems(rulesets: list, pages: list, **more) -> list:
-    return pr.check(fake_gh(rulesets, pages, **more), REPO, "firefox-81", SHA, ["release"])[0]
+    return waited(fake_gh(rulesets, pages, **more))[0]
 
 
 FIXED = ruleset(1, [{"type": "deletion"}, {"type": "update"}, {"type": "non_fast_forward"}])
@@ -103,6 +139,20 @@ def cases() -> list:
     add("rules-ready: an email the pattern refuses is red", len(problems([NOREPLY_ONLY], GREEN, email="someone@example.com")) == 1)
     add("rules-ready: a ruleset of other tags, and a disabled one, ask nothing",
         problems([ruleset(4, [asks_checks("approved-probe")], include=("refs/tags/probe-rule-*",)), ruleset(5, [{"type": "creation"}], enforcement="disabled")], GREEN) == [])
+
+    # The publish starts seconds after the merge: the check of the push to main is born, and ends, while this step runs.
+    ask, taken = over_time([APPROVAL], [[], [run("checks / open-defects", None)], GREEN[0]])
+    add("rules-ready: a required check born after two readings is waited for, and passes", waited(ask) == ([], 30) and len(taken) == 3)
+    ask, taken = over_time([APPROVAL], [[]])
+    found, seconds = waited(ask)
+    add("rules-ready: a required check that is never born is red by name after ten minutes",
+        seconds == 600 and len(taken) == 41 and len(found) == 1 and "`checks / open-defects`" in found[0] and "not among the checks" in found[0])
+    ask, taken = over_time([APPROVAL], [[run("checks / open-defects", "FAILURE")], GREEN[0]])
+    found, seconds = waited(ask)
+    add("rules-ready: a required check that finished red is red at the first reading", seconds == 0 and len(taken) == 1 and len(found) == 1 and "FAILURE" in found[0])
+    status = ruleset(2, [{"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "legacy"}]}}])
+    ask, taken = over_time([status], [[{"__typename": "StatusContext", "context": "legacy", "state": "PENDING"}], [{"__typename": "StatusContext", "context": "legacy", "state": "SUCCESS"}]])
+    add("rules-ready: a pending commit status is waited for too", waited(ask) == ([], 15) and len(taken) == 2)
 
     add("drop-draft: the draft a run left of this tag is removed, and nothing else",
         dropped([release(1), release(2, tag="firefox-80"), release(3, tag="firefox-80", draft=False)]) == (0, [1]))

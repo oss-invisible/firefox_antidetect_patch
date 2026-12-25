@@ -7,6 +7,8 @@
 GitHub checks the rulesets of a tag only when the tag is made, which is after the approval. `check` asks before it: every active tag ruleset that covers the tag has to
 be met by the commit. Its required checks are green among the ones GitHub counts on the commit (statusCheckRollup: the jobs of a run started by hand are not there),
 its required environments are among the ones this run deploys to, its email patterns hold on the commit, and a rule this script does not know is red.
+A publish is started seconds after the merge, when the checks of the push to main may still be on their way: a required check that is not there yet, or still
+running, is read again every 15 seconds for up to 10 minutes. One that finished and is not green is red at once.
 
 `drop-draft`: a publish that stopped half way leaves a draft release of the tag. A draft a run made (author github-actions) is removed; a draft of anybody else is
 left where it is and the publish stops, because a second release of the same tag would not be told apart from it.
@@ -25,6 +27,7 @@ import time
 ON_AN_EXISTING_TAG = ("deletion", "non_fast_forward", "update")
 EMAIL_RULES = {"commit_author_email_pattern": "author", "committer_email_pattern": "committer"}
 RUN_AUTHOR = "github-actions[bot]"
+WAIT_SECONDS, EVERY_SECONDS = 600, 15
 ROLLUP = """query($owner:String!,$name:String!,$oid:GitObjectID!,$after:String){
   repository(owner:$owner,name:$name){object(oid:$oid){... on Commit{statusCheckRollup{contexts(first:100,after:$after){
     pageInfo{hasNextPage endCursor}
@@ -75,7 +78,7 @@ def checks_of(ask, repo: str, sha: str) -> list:
             if node["__typename"] == "CheckRun":
                 found.append((node["name"], node["conclusion"], ((node.get("checkSuite") or {}).get("app") or {}).get("databaseId")))
             else:
-                found.append((node["context"], node["state"], None))
+                found.append((node["context"], None if node["state"] in ("PENDING", "EXPECTED") else node["state"], None))
         if not page["pageInfo"]["hasNextPage"]:
             return found
         after = page["pageInfo"]["endCursor"]
@@ -91,10 +94,23 @@ def matches(operator: str, pattern: str, text: str) -> bool:
     return re.search(pattern, text) is not None
 
 
+def unmet(required: list, checks: list, sha: str) -> tuple:
+    """(problems of the required checks, whether time can still solve every one of them)."""
+    problems, finished_red = [], False
+    for where, context, app in required:
+        results = [conclusion for name, conclusion, by in checks if name == context and (app is None or by == app)]
+        if not results:
+            problems.append("%s asks the check `%s`: it is not among the checks of %s" % (where, context, sha))
+        elif any(result != "SUCCESS" for result in results):
+            problems.append("%s asks the check `%s`: on %s it is %s" % (where, context, sha, ", ".join(sorted({result or "still running" for result in results}))))
+            finished_red = finished_red or any(result not in ("SUCCESS", None) for result in results)
+    return problems, bool(problems) and not finished_red
+
+
 def check(ask, repo: str, tag: str, sha: str, deploys: list) -> tuple:
     """(problems, names of the rulesets that cover the tag)."""
     rulesets = rulesets_of(ask, repo, "refs/tags/" + tag)
-    problems, checks, commit = [], None, None
+    problems, required, commit = [], [], None
     for ruleset in rulesets:
         where = "the ruleset «%s» (%s)" % (ruleset["name"], ruleset["id"])
         for rule in ruleset.get("rules", []):
@@ -106,16 +122,8 @@ def check(ask, repo: str, tag: str, sha: str, deploys: list) -> tuple:
                     if environment not in deploys:
                         problems.append("%s asks a deployment to the environment `%s`, which this run does not make" % (where, environment))
             elif kind == "required_status_checks":
-                if asked.get("do_not_enforce_on_create"):
-                    continue
-                checks = checks_of(ask, repo, sha) if checks is None else checks
-                for required in asked.get("required_status_checks", []):
-                    context, app = required["context"], required.get("integration_id")
-                    results = [conclusion for name, conclusion, by in checks if name == context and (app is None or by == app)]
-                    if not results:
-                        problems.append("%s asks the check `%s`: it is not among the checks of %s" % (where, context, sha))
-                    elif any(result != "SUCCESS" for result in results):
-                        problems.append("%s asks the check `%s`: on %s it is %s" % (where, context, sha, ", ".join(sorted({result or "still running" for result in results}))))
+                if not asked.get("do_not_enforce_on_create"):
+                    required += [(where, one["context"], one.get("integration_id")) for one in asked.get("required_status_checks", [])]
             elif kind in EMAIL_RULES:
                 commit = ask(["api", "repos/%s/commits/%s" % (repo, sha)]) if commit is None else commit
                 email = commit["commit"][EMAIL_RULES[kind]]["email"]
@@ -123,6 +131,15 @@ def check(ask, repo: str, tag: str, sha: str, deploys: list) -> tuple:
                     problems.append("%s: the %s email of %s does not pass" % (where, EMAIL_RULES[kind], sha))
             else:
                 problems.append("%s has the rule `%s`, which this step cannot check: teach it to promote_rules.py before the publish" % (where, kind))
+    if required:
+        deadline = time.monotonic() + WAIT_SECONDS
+        while True:
+            not_met, may_still_pass = unmet(required, checks_of(ask, repo, sha), sha)
+            if problems or not may_still_pass or time.monotonic() >= deadline:   # what is red for another rule stays red: no wait
+                break
+            print("rules-ready: not met yet, read again in %d seconds: %s" % (EVERY_SECONDS, "; ".join(not_met)), flush=True)
+            time.sleep(EVERY_SECONDS)
+        problems += not_met
     return problems, [ruleset["name"] for ruleset in rulesets]
 
 
