@@ -1,0 +1,73 @@
+# A probe, never merged: retail Firefox 159, the published firefox-78 and the firefox-79 candidate alternated in one job, the same-page load of the translations test (probe/bench.py).
+name: probe-bench-79
+on:
+  push:
+    branches: ['probe/79-bench*']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  bench:
+    name: bench ${{ matrix.job }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [0]
+    env:
+      TEMP: D:\a\_temp
+      TMP: D:\a\_temp
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { sparse-checkout: probe }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: 4c7c81a6b9845f7d025a38eedd08caed6d8f52d3, path: wrapper79, persist-credentials: false }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { repository: oss-invisible/playwright, ref: 1228e476165bc662ff575f47482d8eb2a6b65c25, path: wrapper78, persist-credentials: false }
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: main
+          path: core
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/retail/
+            captures/runner/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: asset-win-x86_64, path: asset-ff79, run-id: 51817056280, github-token: '${{ github.token }}' }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download firefox-78 -R "$GITHUB_REPOSITORY" -p firefox-159.0-stealth-win-x86_64.zip -D asset-ff78
+      - name: Retail Firefox 159.0, and the two pairs of core and wrapper
+        run: |
+          python core/scripts/retail/firefox_build.py fetch --version 159.0 --work "$RUNNER_TEMP/retail"
+          python wrapper79/scripts/dualstack_probe.py retail-env --work "$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
+          pin="$(cat wrapper79/scripts/playwright_pin.txt)"
+          python -m venv venv79
+          venv79/Scripts/python.exe -m pip install -q "invisible-core @ git+https://github.com/oss-invisible/core@629a4604ca85f866dd758a4884901fd93599cbbc"
+          venv79/Scripts/python.exe -m pip install -q "./wrapper79[dev]" psutil "playwright==$pin"
+          python -m venv venv78
+          venv78/Scripts/python.exe -m pip install -q "invisible-core @ git+https://github.com/oss-invisible/core@d172722adbd8216a9bd8e27a856ae932a98b5d0a"
+          venv78/Scripts/python.exe -m pip install -q "./wrapper78[dev]" psutil "playwright==$pin"
+          for v in venv79 venv78; do echo "== $v"; $v/Scripts/python.exe -m pip freeze | grep -iE 'invisible|^playwright'; done
+      - name: Measure
+        timeout-minutes: 20
+        env:
+          PYTHONUNBUFFERED: "1"
+          ROUNDS: "36"
+        run: |
+          export PY_79="$PWD/venv79/Scripts/python.exe" PY_78="$PWD/venv78/Scripts/python.exe"
+          export TESTS_79="$PWD/wrapper79/tests" TESTS_78="$PWD/wrapper78/tests"
+          venv79/Scripts/python.exe probe/bench.py ${{ matrix.job }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: bench-${{ matrix.job }}
+          path: bench-${{ matrix.job }}.json
