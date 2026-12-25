@@ -87,6 +87,12 @@ frames that attached while the new document was loaded (held back) are announced
 said to have already (`FrameNavigations.onFrameKnown`: a page the client attaches to as it is): it takes no frame away
 and releases none. A commit that says nothing is a new document. The client is not told the flag.
 
+The two navigation notifications of a frame's docshell (`juggler-navigation-started-renderer` and
+`juggler-navigation-failed-renderer`) carry a bare `nsISupports` (`nsDocLoader::GetAsSupports`), and `FrameTree.js` asks it
+for `nsIDocShell` before it reads a member of it. Its wrapper has no `browsingContext` until something has asked for the
+interface: unasked, the frame is not found, its document is committed with no navigation, and the client keeps the frame's
+old address. Test: node `juggler/tests/navigation_subject_is_asked_for_its_docshell.test.mjs`.
+
 A frame whose navigation is in flight owes its `Page.ready` to the commit of its document: the parent hears `pageReady`
 and the main frame's commit as two tasks, and a document still loading (a popup that opens an address) can say `pageReady`
 first. The ready leaves right after the next commit of the frame, or after the end of the navigation if it ends without
