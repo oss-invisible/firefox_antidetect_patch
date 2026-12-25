@@ -1,0 +1,6 @@
+[DEFAULT]
+skip-if = [
+  "os == 'android'",
+]
+
+["test_stealth_render_layers_order.js"]

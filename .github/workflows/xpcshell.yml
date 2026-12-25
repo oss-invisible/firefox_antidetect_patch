@@ -244,7 +244,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: ${{ github.repository }}
-          ref: ${{ steps.binary.outputs.series_commit }}
+          ref: ${{ github.sha }}  # MEASUREMENT BRANCH ONLY: this branch's tests on the published engine, to see the new test red without its fix; never merged
           path: engine-series
           fetch-depth: 1
           sparse-checkout: |
