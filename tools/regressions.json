@@ -2430,6 +2430,7 @@
   "os": [
    "linux"
   ],
+  "why_os": "the suite StealthSoftwareVsync is linux_only in tools/gtest-suites.json; Windows is proved by the wrapper's e2e",
   "defect": "the software vsync started its period again after every pause, so two requestAnimationFrame callbacks after a still page were always a whole period apart, unlike a screen of Windows whose phase no page decides",
   "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
   "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51704849600",
