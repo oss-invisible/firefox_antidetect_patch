@@ -13,6 +13,8 @@ THE COMPARISON, written before any number of this probe was read.
 - A page DISTINGUISHES an arm from stock on a system when, on `closed`: p < 0.005 (0.01 over two systems), AND AUC >= 0.75 or <= 0.25,
   AND the median paired difference has the same sign in every job. p < 0.005 without the other two is reported as a mean difference
   that one load does not separate.
+- Added after the one-job trial, before the series: the page clock steps by 1 ms (about 6% of a round), so `closed_fine`, `open_fine` and
+  `fine_*` take the mean of the middle 21 of the 31 rounds. Secondary readings; the primary reading and the rule are unchanged.
 - Positive control: pub78 against stock must be DISTINGUISHES on both systems, otherwise the measure says nothing about candidate79.
 """
 import http.server
@@ -33,7 +35,7 @@ PREFS = {"browser.shell.checkDefaultBrowser": False, "browser.startup.homepage_o
 PASSES = int(os.environ.get("PASSES", "12"))
 PAGE = (pathlib.Path(__file__).parent / "ratio.html").read_bytes()
 RESULTS = queue.Queue()
-READINGS = ("closed", "open", "ns_none", "ns_closed", "ns_open")
+READINGS = ("closed", "open", "ns_none", "ns_closed", "ns_open", "closed_fine", "open_fine", "fine_none", "fine_closed", "fine_open")
 
 
 class Handler(http.server.BaseHTTPRequestHandler):

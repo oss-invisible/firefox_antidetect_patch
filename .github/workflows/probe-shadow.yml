@@ -14,8 +14,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { system: windows, job: 0, passes: 1 }
+        system: [linux, windows]
+        job: [0, 1, 2, 3, 4]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { sparse-checkout: probe }
@@ -28,7 +28,7 @@ jobs:
         run: gh release download firefox-78 -R "$GITHUB_REPOSITORY" -p "$PACKAGE" -D asset-pub78
       - shell: bash
         env:
-          PASSES: ${{ matrix.passes }}
+          PASSES: 12
         run: |
           python probe/fetch.py
           # arm:core:wrapper, each arm with the core and wrapper of the round that built it (release-plan of runs 51807395708 and 51647945013).

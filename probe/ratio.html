@@ -16,6 +16,8 @@ const loop = () => new Function("els", "n",
 const kinds = { none: make(null), closed: make("closed"), open: make("open") };
 const run = { none: loop(), closed: loop(), open: loop() };
 const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+// The page clock steps by 1 ms: the mean of the middle 21 of the 31 rounds reads below that step.
+const mid = a => { const s = [...a].sort((x, y) => x - y).slice(5, -5); return s.reduce((x, y) => x + y, 0) / s.length; };
 setTimeout(() => {
   const names = Object.keys(kinds), N = 3e6, ROUNDS = 31;
   const seen = {};
@@ -35,6 +37,11 @@ setTimeout(() => {
     ns_none: median(t.none) / N * 1e6,
     ns_closed: median(t.closed) / N * 1e6,
     ns_open: median(t.open) / N * 1e6,
+    fine_none: mid(t.none) / N * 1e6,
+    fine_closed: mid(t.closed) / N * 1e6,
+    fine_open: mid(t.open) / N * 1e6,
+    closed_fine: mid(t.closed) / mid(t.none),
+    open_fine: mid(t.open) / mid(t.none),
     closed: median(t.closed.map((v, i) => v / t.none[i])),
     open: median(t.open.map((v, i) => v / t.none[i])),
   }) });
