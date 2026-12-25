@@ -16,7 +16,7 @@ import engine  # noqa: E402
 import open_defects  # noqa: E402
 
 OPEN = {"id": "F1", "area": "network", "since": "2026-12-24"}
-ACCEPTED = {"by": "the owner", "date": "2026-12-24"}
+ACCEPTED = {"by": "the owner", "date": "2026-12-24", "reason": "already in a published release, outside the goals of 79"}
 
 
 def run(tmp_path, rows, kind, registry=({"test": "gtest:A.B"},), text=None):
@@ -53,6 +53,8 @@ def test_an_accepted_row_is_printed_every_time(tmp_path, capsys):
     {**OPEN, "closed_by": "tests/test_x_e2e.py"},
     {**OPEN, "closed_by": "gtest:A.B", "accepted": ACCEPTED},
     {**OPEN, "accepted": {"by": "the owner"}},
+    {**OPEN, "accepted": {"by": "the owner", "date": "2026-12-24"}},
+    {**OPEN, "accepted": {**ACCEPTED, "reason": "a sentence of its own"}},
     {**OPEN, "accepted": {"by": "somebody", "date": "2026-12-24"}},
     {**OPEN, "since": "24/12"},
     {**OPEN, "closed": True},

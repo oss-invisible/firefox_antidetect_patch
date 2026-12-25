@@ -22,6 +22,8 @@ NEEDED = ("id", "area", "since")
 AREAS = ("network", "input", "navigation", "graphics", "fonts", "storage", "automation")
 ID = re.compile(r"[A-Z]+\d+(/[A-Z]+\d+)*")
 STATES = ("closed_by", "accepted")
+# The one reason the public file gives: the file says no more about a defect than its area.
+ACCEPTED_REASON = "already in a published release, outside the goals of 79"
 WRAPPER_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)?")
 
 
@@ -65,8 +67,8 @@ def problems(rows, registry):
                 found.append(f"{name}: closed_by is neither a test of tools/regressions.json nor wrapper:tests/<file>.py")
         if "accepted" in row:
             said = row["accepted"]
-            if not isinstance(said, dict) or set(said) != {"by", "date"} or said["by"] != "the owner" or not is_date(said["date"]):
-                found.append(f'{name}: accepted is {{"by": "the owner", "date": "YYYY-MM-DD"}}')
+            if not isinstance(said, dict) or set(said) != {"by", "date", "reason"} or said["by"] != "the owner" or not is_date(said["date"]) or said["reason"] != ACCEPTED_REASON:
+                found.append(f'{name}: accepted is {{"by": "the owner", "date": "YYYY-MM-DD", "reason": "{ACCEPTED_REASON}"}}')
     return found
 
 
