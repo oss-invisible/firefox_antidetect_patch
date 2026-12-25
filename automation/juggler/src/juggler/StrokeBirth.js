@@ -25,7 +25,7 @@
 //   - a birth is never in the future, never before the previous birth of the page, and a new stroke never starts
 //     before the last birth of the page.
 //
-// ORDER. An early event waits, so a later command could overtake it. Every input command of the page in this process
+// ORDER. An early event waits, so a later command could overtake it. Every input command of the page
 // (tagged with a stroke or not: the keys, insertText, the mouse, the wheel) enters the page's gate on arrival, in the
 // order of arrival, and passes it only after the one before it has passed: a keyup never overtakes its waiting keydown,
 // a mousemove never the one before it, a new stroke never the tail of the previous one, an untagged insertText never a
@@ -35,14 +35,11 @@
 // Without `stroke` and `at` (a client that sends and waits) a command only keeps its place in the order; when nothing
 // before it waits, mustWait() is false and it goes on in the turn it arrived, as before.
 //
-// KNOWN LIMIT: the state is per page AND per process, as the order of births in C++ is (StealthInputEventBirth.h):
-// the keys and insertText are delivered by the content process, the mouse and the wheel by the parent. They have two
-// gates, as they had two `sLastBorn` since firefox-64. A click may therefore be born a few ms before a key that was
-// delivered just before it only when the two fall within the system latency (30 ms at most), which a human plan does
-// not produce. No state is shared across processes.
-//
-// One instance per top-level page and per process. Only the current stroke is kept: a new stroke replaces it, and a
-// ticket drops its predecessor when it is released, so the memory does not grow.
+// The gate lives in the parent process, one instance per page: every input command passes it there, and every birth is
+// decided there, the mouse's and the wheel's by the engine as it sends them, the keys' and insertText's by
+// jugglerKeyBirth, right before they are sent to the content process (PageHandler._keyBirth). One order of births per
+// window (StealthInputEventBirth.h) holds the two together. Only the current stroke is kept: a new stroke replaces it,
+// and a ticket drops its predecessor when it is released, so the memory does not grow.
 
 // The longest an event waits for its instant. An event is early by the jitter of the client's timer; a wait of seconds
 // is a mistaken `at`, and the chain of inputs of the page must not stand still for it.
@@ -138,7 +135,7 @@ class StrokeTicket {
     owner._settled = Math.max(owner._settled, this._birth);
   }
 
-  // The birth to declare to the engine: an instant on the clock of this process (ms since its creation,
+  // The birth to declare to the engine: an instant on the clock of the parent (ms since its creation,
   // ChromeUtils.now()), never a distance from "now", which a pause before the engine reads it would move. The birth
   // of the plan for a command of a stroke; `latency` before now for any other, 0 (none) with no latency.
   birthToDeclare(latency) {

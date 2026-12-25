@@ -82,24 +82,24 @@ index 24bd0f5c5a37d74c6199fea58c0d6f537813d90e..e25176704061718872a14a4ddc7f7097
    LastMouseButtonPressInfo mLastPrimaryButtonPressInfo;
    LastMouseButtonPressInfo mLastMiddleButtonPressInfo;
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..24649741103a65c2fe3b65c89b173d3734fe7d9c 100644
+index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..4e8677bfebed1e2477c020b7415bc108277a7ac9 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
-@@ -119,6 +119,8 @@ interface nsIDOMWindowUtils : nsISupports {
+@@ -119,6 +119,9 @@ interface nsIDOMWindowUtils : nsISupports {
     * Get the last used layer transaction id for this window's refresh driver.
     */
    readonly attribute unsigned long long lastTransactionId;
 +  readonly attribute boolean stealthEngineActive;  // STEALTH-HOOK(automation/input)
 +  boolean jugglerSendWheelEvent(in Element aBrowser, in float aX, in float aY, in double aDeltaX, in double aDeltaY, in double aDeltaZ, in unsigned long aDeltaMode, in long aModifiers, in long aLineOrPageDeltaX, in long aLineOrPageDeltaY, in unsigned long aOptions, [optional] in nsISynthesizedEventCallback aCallback, [optional] in double aBirthMs);  // STEALTH-HOOK(automation/input)
++  double jugglerKeyBirth(in double aBirthMs);  // STEALTH-HOOK(automation/input)
  
    /**
     * Information retrieved from the <meta name="viewport"> tag.
-@@ -455,11 +457,14 @@ interface nsIDOMWindowUtils : nsISupports {
+@@ -455,11 +458,13 @@ interface nsIDOMWindowUtils : nsISupports {
                              in Element aElementOnWidget,
                              [optional] in nsISynthesizedEventCallback aCallback);
  
 +  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aBirthMs, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)
-+
    /**
     * Suppress animations that are applied to a window by OS when
     * resizing, moving, changing size mode, ...

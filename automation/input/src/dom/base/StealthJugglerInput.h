@@ -7,10 +7,11 @@
 #define StealthJugglerInput_h
 
 // Members of nsDOMWindowUtils for the Juggler protocol: a mouse event with an
-// event id, a drag event, and a wheel event. They are member definitions
-// because they need the protected GetWidget and GetPresShell. This header is
-// included by dom/base/nsDOMWindowUtils.cpp and by nothing else; a second
-// includer would define the members twice and fail to link.
+// event id, a drag event, a wheel event, and the birth of a key event. They are
+// member definitions because they need the protected GetWidget and
+// GetPresShell. This header is included by dom/base/nsDOMWindowUtils.cpp and by
+// nothing else; a second includer would define the members twice and fail to
+// link.
 //
 // THE POINT IS BORN HERE, NOT IN THE CALLER. Each door takes the point of the
 // page, in CSS pixels of the chrome relative to the <browser> (the page's CSS
@@ -454,6 +455,22 @@ nsDOMWindowUtils::JugglerSendWheelEvent(
   return SendWheelEvent(cssPoint.x, cssPoint.y, aDeltaX, aDeltaY, aDeltaZ,
                         aDeltaMode, aModifiers, aLineOrPageDeltaX,
                         aLineOrPageDeltaY, aOptions, aCallback);
+}
+
+// Playwright: the birth of a key event or of an inserted text, decided here, in
+// the parent (Stealthfox [F418]). aBirthMs is declared as that of a mouse event
+// and joins the order of births of this window's document, where those of its
+// mouse and wheel events are; the ticks returned are what the content process
+// stamps on the key (setNextKeyBirth). 0 when none is declared.
+NS_IMETHODIMP
+nsDOMWindowUtils::JugglerKeyBirth(double aBirthMs, double* aTicks) {
+  RefPtr<mozilla::PresShell> presShell = GetPresShell();
+  if (!presShell) {
+    return NS_ERROR_FAILURE;
+  }
+  *aTicks = mozilla::StealthKeyBirthAt(
+      aBirthMs, mozilla::StealthPageOfSource(presShell.get(), 0));
+  return NS_OK;
 }
 
 // Playwright: whether the declared engine is on (the same answer as every

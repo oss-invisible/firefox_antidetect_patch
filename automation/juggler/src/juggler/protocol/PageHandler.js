@@ -1835,10 +1835,11 @@ export class PageHandler {
       }
       return;
     }
-    // [B299] After the mouse and the wheel of the page that wait, and, for an event of a stroke, at its instant (the key
-    // itself is born in the content process, which delivers it). The instant says who receives a release: the command's
-    // own turn comes after the handler of the keydown, when a popup it opened is already in front.
-    const born = await this._passInputGate({stroke, at, latency});
+    // [B299] After the mouse and the wheel of the page that wait, and, for an event of a stroke, at its instant. The
+    // instant says who receives a release: the command's own turn comes after the handler of the keydown, when a popup
+    // it opened is already in front. The birth of the key is decided here too, right before it is sent (_keyBirth).
+    const ticket = await this._passInputGate({stroke, at, latency});
+    const instant = ticket.born();
     // Inside activateAndRun: the window is focused and the tab chosen, so the focused context is read after the
     // activation. The root is decided once, before the key's own latency, as the key is already on its way to the
     // frame that had the focus when it was sent.
@@ -1848,16 +1849,26 @@ export class PageHandler {
       // The release stays behind only when another page of the client really is in front: with none there (a window
       // just born, no active window for a moment) this page gets its keyup as ever.
       // Who had the front at the instant of the release; with no instant, or before every turn known, who has it now.
-      const then = release && born != null ? this._pageTarget.pageInFrontAt(born) : undefined;
+      const then = release && instant != null ? this._pageTarget.pageInFrontAt(instant) : undefined;
       const front = !release || broughtForward ? null
           : then !== undefined ? (then === this._pageTarget ? null : then)
           : this._pageTarget.isInFront() ? null : this._pageTarget.pageInFront();
       if (front)
-        return this._releaseBehind(front, code, {type, keyCode, code, key, repeat, location, text, latency, stroke, at});
+        return this._releaseBehind(front, code, {type, keyCode, code, key, repeat, location, text}, ticket, latency);
       const root = await this._rootForInput(cameForward);
+      const born = this._keyBirth(this._pageTarget, ticket, latency);
       return this._contentChannel.sendTo(root, 'page', 'dispatchKeyEvent',
-          this._heldKey(code, root, {type, keyCode, code, key, repeat, location, text, latency, stroke, at}));
+          this._heldKey(code, root, {type, keyCode, code, key, repeat, location, text, born}));
     }, {goesOn: release});
+  }
+
+  // Stealthfox [F418]: the birth of a key or of an inserted text, decided here as that of a mouse event. The door of the
+  // window of `pageTarget` takes the instant (the plan's for an event of a stroke, `latency` before now for any other),
+  // joins it to the order of the births of that window, where the mouse's and the wheel's are, and gives back the ticks
+  // the content process stamps (0: none). Ask right before the command is sent, so the order of the births is that of
+  // the deliveries.
+  _keyBirth(pageTarget, ticket, latency) {
+    return pageTarget._window.windowUtils.jugglerKeyBirth(ticket.birthToDeclare(latency));
   }
 
   /** The root a key went down in is where its release goes when the page is no longer in front. */
@@ -1871,7 +1882,7 @@ export class PageHandler {
   // release to what is in front at that moment: the page in front gets the keyup, with no keydown before it (retail
   // Firefox on Windows: the popup of window.open gets it once it has the focus). The process that took the keydown
   // lets the key go with no event.
-  async _releaseBehind(front, code, event) {
+  async _releaseBehind(front, code, event, ticket, latency) {
     // The page that took the keydown may have closed: there is then no key to let go there.
     try {
       await this._contentChannel.sendTo(this._keyRoots.get(code) ?? this._focusedRootId(), 'page', 'dispatchKeyEvent',
@@ -1879,12 +1890,14 @@ export class PageHandler {
     } catch (e) {
       tracePageHandler('page-handler', 'the page of the keydown took no release', {error: String(e)});
     }
-    const {type, keyCode, key, repeat, location, latency} = event;
+    const {type, keyCode, key, repeat, location} = event;
     // A page that is being born or is closing receives nothing, and the release has not failed.
     try {
       const channel = front.channel();
-      await channel.sendTo(this._focusedRootId(front, channel), 'page', 'dispatchKeyEvent',
-          {type, keyCode, code, key, repeat, location, latency});
+      const root = this._focusedRootId(front, channel);
+      // The key belongs to the window of the page in front, and is born in its order.
+      const born = this._keyBirth(front, ticket, latency);
+      await channel.sendTo(root, 'page', 'dispatchKeyEvent', {type, keyCode, code, key, repeat, location, born});
     } catch (e) {
       tracePageHandler('page-handler', 'the page in front took no release', {error: String(e)});
     }
@@ -2721,13 +2734,14 @@ export class PageHandler {
   }
 
   // A command that is not delivered here (a key, insertText: the content process does) still takes its place after the
-  // mouse and the wheel of the page that wait. Answers with the instant of its stroke, or null.
+  // mouse and the wheel of the page that wait, and, for an event of a stroke, waits for its instant. Answers with the
+  // ticket, past the gate: born() is the instant of its stroke or null, birthToDeclare() the birth of the command.
   async _passInputGate(options) {
     const ticket = this._inputGate().enter(options);
     try {
       if (ticket.mustWait())
         await ticket.due();
-      return ticket.born();
+      return ticket;
     } finally {
       ticket.release();
     }
@@ -3095,10 +3109,13 @@ export class PageHandler {
 
   // Same class as `Page.dispatchKeyEvent` above, and the same reason: it is
   // input reaching the page, so it must find the window focused.
-  async ['Page.insertText'](options) {
-    await this._passInputGate();
-    return await this._pageTarget.activateAndRun(async (activated, cameForward) =>
-      this._contentChannel.sendTo(await this._rootForInput(cameForward), 'page', 'insertText', options));
+  async ['Page.insertText']({text, latency, stroke, at}) {
+    const ticket = await this._passInputGate({stroke, at, latency});
+    return await this._pageTarget.activateAndRun(async (activated, cameForward) => {
+      const root = await this._rootForInput(cameForward);
+      const born = this._keyBirth(this._pageTarget, ticket, latency);
+      return this._contentChannel.sendTo(root, 'page', 'insertText', {text, born});
+    });
   }
 
   async ['Page.handleDialog']({dialogId, accept, promptText}) {

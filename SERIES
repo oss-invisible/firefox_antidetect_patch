@@ -39,7 +39,6 @@ automation/juggler
 automation/navigation
 automation/network-interception
 automation/pipe
-automation/shadow-root
 automation/window-size
 fingerprint/audio/context-values
 fingerprint/audio/silent-output

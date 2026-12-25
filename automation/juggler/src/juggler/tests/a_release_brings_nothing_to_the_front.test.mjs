@@ -52,7 +52,7 @@ function client() {
       'const windowsThatSayNoActivation = new WeakSet();\n' +
       activationWait + '\n' +
       'return () => ({\n' + activation + '\n});')(Services, helper);
-  const methods = ["async ['Page.dispatchKeyEvent'](", 'async _releaseBehind(', '_heldKey(', 'async _dispatchMouseEvent(']
+  const methods = ["async ['Page.dispatchKeyEvent'](", '_keyBirth(', 'async _releaseBehind(', '_heldKey(', 'async _dispatchMouseEvent(']
       .filter(head => handler.includes('\n  ' + head)).map(head => methodText(handler, head)).join(',\n');
   const newHandler = new Function('_stealthfoxHumanize', 'EventWatcher', 'tracePageHandler',
       'return () => ({\n' + methods + '\n});')({enabled: () => false}, class {}, () => {});
@@ -62,7 +62,7 @@ function client() {
   world.window = () => {
     const window = {focus: () => { world.focusCalls++; world.front = window; }};
     window.gBrowser = {selectedTab: null};
-    window.windowUtils = {DEFAULT_MOUSE_POINTER_ID: 0};
+    window.windowUtils = {DEFAULT_MOUSE_POINTER_ID: 0, jugglerKeyBirth: at => at};
     return window;
   };
   world.page = (name, window = world.window()) => {
@@ -78,7 +78,7 @@ function client() {
     object._isDragging = false;
     object._keyRoots = new Map();
     object._pageTarget = target;
-    object._passInputGate = async () => {};
+    object._passInputGate = async () => ({born: () => null, birthToDeclare: () => 0});
     // What has the focus once a page is brought forward is another test's.
     object._rootForInput = async () => object._focusedRootId();
     object._focusedRootId = (page, channel = object._contentChannel) => { channel.mainRootId(); return world.focusedRoot ?? name; };
@@ -237,9 +237,8 @@ test('behind, the text input processor lets a modifier go with no event, and not
   class KeyboardEvent { constructor(type, init) { this.key = init.key; } }
   const context = {textInputProcessor: () => tip, domWindow: () => ({KeyboardEvent, browsingContext: {top: {id: 7}}})};
   object._frameTree = {mainFrame: () => context};
-  object._inputGate = () => ({enter: () => ({mustWait: () => false, tagged: false, birthToDeclare: () => 0, birthBefore: () => 0, release: () => {}})});
   const release = key => object._dispatchKeyEvent({type: 'keyup', key, code: key, keyCode: 16, location: 0,
-    latency: 0, stroke: 's', at: 0, behind: true});
+    born: 0, behind: true});
   await release('Shift');
   await release('Enter');
   assert.deepEqual(calls, [['keyup', 'Shift', 16]]);

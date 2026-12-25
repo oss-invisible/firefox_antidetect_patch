@@ -45,7 +45,9 @@ inline uint64_t StealthPageIdOf(dom::BrowsingContext* aBrowsingContext) {
 class StealthBirthOrder {
  public:
   // The birth for aPageId at aBorn, held back to the previous birth of that
-  // page when it would go before it.
+  // page when it would go before it. In the parent, where the mouse, the wheel
+  // and the keys of a command are born, the page is the document of the browser
+  // window: the order is that of the window's input.
   static TimeStamp Keep(uint64_t aPageId, TimeStamp aBorn) {
     Slot& slot = SlotFor(aPageId);
     if (!slot.mLast.IsNull() && aBorn < slot.mLast) {
@@ -65,8 +67,8 @@ class StealthBirthOrder {
 
   static Slot& SlotFor(uint64_t aPageId) {
     // An inline function's static: ONE instance in the whole binary, so the
-    // mouse path (nsContentUtils), the wheel path (nsDOMWindowUtils) and the
-    // key path (TextInputProcessor) share it.
+    // mouse path (nsContentUtils), the wheel path and the key door
+    // (nsDOMWindowUtils) share it.
     static Slot sSlots[kSlots];
     static uint64_t sClock = 0;
     Slot* oldest = &sSlots[0];
@@ -93,6 +95,10 @@ class StealthBirthOrder {
  * that computation and the stamp, so a pause between the two (a task queued, a
  * GC, a busy machine) does not move the birth. 0 and a value that is not finite
  * declare no birth.
+ *
+ * The birth of a key is declared in the same way and in the same process as that
+ * of a mouse event, the parent (jugglerKeyBirth), and crosses to the content
+ * process, which dispatches the key, as ticks of the clock (below).
  */
 inline bool StealthIsBirthDeclared(double aBirthMs) {
   return std::isfinite(aBirthMs) && aBirthMs != 0;
@@ -241,16 +247,68 @@ inline void StealthSetWheelEventBirth(WidgetWheelEvent& aEvent,
 }
 
 /**
- * Stealthfox [B299]: the birth of a key event the caller declared, for
- * nsITextInputProcessor (chrome only; nothing is added to the web-exposed
- * KeyboardEventInit). A null stamp when none was declared (0, NaN or
- * infinite): the event then keeps the stamp it got at its construction.
+ * Stealthfox [F418]: an instant as ticks of the clock, the same value in every
+ * process of one browser: what IPC::ParamTraits<TimeStamp> writes when Mozilla
+ * hands a TimeStamp from one process to another. The two functions
+ * (StealthInputEventBirth.cpp) go through that message code, so no member of
+ * TimeStamp is reached and no file of Mozilla changes.
  */
-inline TimeStamp StealthInputEventBirthOrNull(double aBirthMs,
-                                              uint64_t aPageId = 0) {
-  return StealthIsBirthDeclared(aBirthMs)
-             ? StealthInputEventBirth(aBirthMs, aPageId)
-             : TimeStamp();
+uint64_t StealthTicksOf(TimeStamp aInstant);
+TimeStamp StealthInstantOfTicks(uint64_t aTicks);
+
+/**
+ * Ticks as a number of JavaScript. A double holds every integer up to 2^53 (the
+ * clock of Windows, 10 MHz, passes it after 28 years of uptime, that of Linux,
+ * in nanoseconds, after 104 days); above it the double that is not below the
+ * ticks, so that the instant is never earlier than the one declared.
+ */
+inline double StealthTicksToDouble(uint64_t aTicks) {
+  const double ticks = static_cast<double>(aTicks);
+  return static_cast<uint64_t>(ticks) < aTicks ? std::nextafter(ticks, INFINITY)
+                                               : ticks;
+}
+
+/**
+ * Stealthfox [F418]: the birth of a key event or of an inserted text, decided
+ * once, in the parent process. The door nsIDOMWindowUtils.jugglerKeyBirth() of
+ * the browser window calls this when Juggler hands the command to the page, with
+ * the instant declared as that of a mouse event: it joins the order of births of
+ * aPageId, where the mouse and the wheel of that window are born, and returns the
+ * ticks the content process stamps. 0 when none is declared.
+ */
+inline double StealthKeyBirthAt(double aBirthMs, uint64_t aPageId) {
+  if (!StealthIsBirthDeclared(aBirthMs)) {
+    return 0;
+  }
+  const double ticks = StealthTicksToDouble(
+      StealthTicksOf(StealthInputEventBirth(aBirthMs, aPageId)));
+  // The order keeps the instant the content stamps: the declared one, or the
+  // next one a double can name.
+  StealthBirthOrder::Keep(
+      aPageId, StealthInstantOfTicks(static_cast<uint64_t>(ticks)));
+  return ticks;
+}
+
+/**
+ * Stealthfox [B299] [F418]: the birth of a key event in the content process,
+ * for nsITextInputProcessor (chrome only; nothing is added to the web-exposed
+ * KeyboardEventInit): the instant of the ticks the parent's door gave, never in
+ * the future. Nothing is computed from the clock of this process. A null stamp
+ * when none was declared (below 1, NaN or infinite): the event then keeps the
+ * stamp it got at its construction. The parent hands the births of a page out in
+ * order, so StealthBirthOrder leaves them as they are.
+ */
+inline TimeStamp StealthKeyBirthOrNull(double aBirthTicks,
+                                       uint64_t aPageId = 0) {
+  if (!std::isfinite(aBirthTicks) || aBirthTicks < 1) {
+    return TimeStamp();
+  }
+  const TimeStamp now = TimeStamp::Now();
+  return StealthBirthOrder::Keep(
+      aPageId,
+      aBirthTicks < StealthTicksToDouble(StealthTicksOf(now))
+          ? StealthInstantOfTicks(static_cast<uint64_t>(aBirthTicks))
+          : now);
 }
 
 /**
@@ -279,14 +337,14 @@ inline TimeStamp StealthInputEventBirthOrNull(double aBirthMs,
 class StealthKeyBirthScope {
  public:
   // aBirth: what setNextKeyBirth() declared for the next key, any struct
-  // with mBirthMs and mPageId (the page the key is for, whose order of
-  // births the key joins; Juggler gives it). It is taken once: cleared here.
+  // with mBirthTicks and mPageId (the page the key is for; Juggler gives it).
+  // It is taken once: cleared here.
   template <class Birth>
   explicit StealthKeyBirthScope(Birth& aBirth)
-      : mBorn(StealthInputEventBirthOrNull(aBirth.mBirthMs, aBirth.mPageId)),
+      : mBorn(StealthKeyBirthOrNull(aBirth.mBirthTicks, aBirth.mPageId)),
         mPrevious(Current()) {
     Current() = mBorn.mTimeStamp.IsNull() ? nullptr : &mBorn;
-    aBirth.mBirthMs = 0;
+    aBirth.mBirthTicks = 0;
     aBirth.mPageId = 0;
   }
   ~StealthKeyBirthScope() { Current() = mPrevious; }
@@ -317,10 +375,10 @@ class StealthKeyBirthScope {
  * processor's field, to be taken by the scope above.
  */
 template <class Birth>
-inline nsresult StealthSetNextKeyBirth(Birth& aField, double aBirthMs,
+inline nsresult StealthSetNextKeyBirth(Birth& aField, double aBirthTicks,
                                        uint64_t aPageId, bool aIsCallerChrome) {
   MOZ_RELEASE_ASSERT(aIsCallerChrome);
-  aField.mBirthMs = aBirthMs;
+  aField.mBirthTicks = aBirthTicks;
   aField.mPageId = aPageId;
   return NS_OK;
 }
@@ -333,7 +391,7 @@ inline nsresult StealthSetNextKeyBirth(Birth& aField, double aBirthMs,
  * shape (StealthKeyBirthScope.TheMemberOfTheProcessorHasTheShapeOfTheDeclaration).
  */
 struct StealthKeyBirth {
-  double mBirthMs = 0;
+  double mBirthTicks = 0;
   uint64_t mPageId = 0;
 };
 

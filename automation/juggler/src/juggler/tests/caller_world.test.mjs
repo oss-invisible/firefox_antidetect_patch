@@ -28,7 +28,7 @@ function load(file, scope, names) {
 }
 
 const sandboxes = [];
-const { FrameTree, Frame } = load('content/FrameTree.js', {
+const { FrameTree, Frame, CLOSED_SHADOW_ROOTS_SOURCE, closedShadowRootOf, closedShadowRootsOf } = load('content/FrameTree.js', {
   Components: {
     interfaces: {},
     results: {},
@@ -38,11 +38,17 @@ const { FrameTree, Frame } = load('content/FrameTree.js', {
         sandboxes.push(sandbox);
         return sandbox;
       },
+      exportFunction: (chromeFunction, sandbox) => ({ chromeFunction, sandbox }),
+      evalInSandbox: (source, sandbox) => (...exported) => {
+        for (const given of exported)
+          assert.equal(given.sandbox, sandbox);
+        (sandbox.given ??= []).push([source, ...exported.map(given => given.chromeFunction)]);
+      },
     },
   },
   ChromeUtils: { importESModule: () => ({ Helper: class {} }) },
   dump: () => {},
-}, ['FrameTree', 'Frame']);
+}, ['FrameTree', 'Frame', 'CLOSED_SHADOW_ROOTS_SOURCE', 'closedShadowRootOf', 'closedShadowRootsOf']);
 
 const dw = { name: 'the page window' };
 
@@ -65,6 +71,8 @@ test('the caller\'s world is a sandbox with the page\'s principal and hybrid Xra
   assert.equal(global.options.wantExportHelpers, false);
   // born in the system zone: CanShareCompartmentWith only looks in the page's zone, so it needs no guard of ours
   assert.equal(global.options.sameZoneAs, undefined);
+  // the caller's world has the page's principal: a closed root is closed to it, as to the page
+  assert.equal(global.given, undefined);
 });
 
 test('the isolated world keeps the extended principal and plain Xrays', () => {
@@ -74,6 +82,60 @@ test('the isolated world keeps the extended principal and plain Xrays', () => {
   assert.equal(global.principal[0], dw);
   assert.equal(global.options.wantXrays, true);
   assert.equal(global.options.hybridXrays, undefined);
+  // and it is given the closed shadow roots, once, at its birth
+  assert.equal(global.given.length, 1);
+  assert.equal(global.given[0][0], CLOSED_SHADOW_ROOTS_SOURCE);
+  assert.equal(global.given[0][1], closedShadowRootOf);
+  assert.equal(global.given[0][2], closedShadowRootsOf);
+});
+
+// The source of the isolated world run over a stand-in: a `shadowRoot` getter that answers like the engine's (the
+// open root, null on a closed one), chrome's `openOrClosedShadowRoot` and a document's `getConnectedShadowRoots`.
+// `born` lists the names of the window the source read while the world was being made.
+function worldWithShadowRoots(roots = []) {
+  const world = vm.createContext({});
+  const born = [];
+  const Element = vm.runInContext(`(class {
+    constructor(root) { this.openOrClosedShadowRoot = root; }
+    get shadowRoot() {
+      return this.openOrClosedShadowRoot?.mode === 'open' ? this.openOrClosedShadowRoot : null;
+    }
+  })`, world);
+  const document = { getConnectedShadowRoots: () => roots };
+  for (const [name, value] of Object.entries({ Element, document }))
+    Object.defineProperty(world, name, { get: () => (born.push(name), value) });
+  const asked = [];
+  vm.runInContext(CLOSED_SHADOW_ROOTS_SOURCE, world)(
+    element => (asked.push(element), closedShadowRootOf(element)), closedShadowRootsOf);
+  return { world, asked, born: [...born], Element };
+}
+
+const shadowRoot = (mode, uaWidget = false, host = {}) => ({ mode, host, isUAWidget: () => uaWidget });
+
+test('the isolated world is born without reading a name of the window or touching its prototypes', () => {
+  const { born, Element } = worldWithShadowRoots();
+  assert.deepEqual(born, []);
+  assert.deepEqual(Object.getOwnPropertyNames(Element.prototype), ['constructor', 'shadowRoot']);
+});
+
+test('one element: an open root natively, a closed one through chrome, never the browser\'s own widget', () => {
+  const { world, asked, Element } = worldWithShadowRoots();
+  const open = shadowRoot('open');
+  const closed = shadowRoot('closed');
+  for (const [held, read] of [[open, open], [closed, closed], [shadowRoot('closed', true), null], [null, null]]) {
+    asked.length = 0;
+    assert.equal(world.openOrClosedShadowRoot(new Element(held)), read);
+    assert.equal(asked.length, held === open ? 0 : 1);
+  }
+});
+
+test('a walk: the closed roots of the document by host, without the open ones and the widgets', () => {
+  const closed = shadowRoot('closed');
+  const { world } = worldWithShadowRoots([shadowRoot('open'), closed, shadowRoot('closed', true)]);
+  const entries = [...world.closedShadowRoots()];
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0][0], closed.host);
+  assert.equal(entries[0][1], closed);
 });
 
 test('the main world is the page\'s own window, and no sandbox', () => {

@@ -12,9 +12,10 @@
 // page's gate on arrival and passes it after the one before it: the tests below put a command that waits in front of
 // others that would go out at once, and read the order in which they are delivered.
 //
-// The real StrokeBirth.js and the real PageAgent._dispatchKeyEvent and _insertText run here, on a clock and a timer that
-// the test drives; the mouse and the wheel of the parent process are checked on their source (their path needs a window)
-// and, for the order, with the same gate and the same shape of wait.
+// The real StrokeBirth.js, the real PageHandler._passInputGate and _keyBirth (a key and a text pass the gate and take
+// their birth in the parent) and the real PageAgent._dispatchKeyEvent and _insertText run here, on a clock and a timer
+// that the test drives; the mouse and the wheel are checked on their source (their path needs a window) and, for the
+// order, with the same gate and the same shape of wait.
 //
 // Run: node --test juggler/tests/*.test.mjs
 
@@ -72,9 +73,14 @@ function world() {
 import { Services, TASK_HELPER, manualTasks } from './_task.mjs';
 const keySource = bodyOf(read('content/PageAgent.js'), 'async _dispatchKeyEvent(');
 const textSource = bodyOf(read('content/PageAgent.js'), 'async _insertText(');
+const handlerSource = read('protocol/PageHandler.js');
+const parentSource = [bodyOf(handlerSource, 'async _passInputGate('),
+  bodyOf(handlerSource, '_keyBirth(pageTarget, ticket, latency) {')];
 const base = {keyCode: 65, code: 'KeyA', key: 'a', repeat: false, location: 0};
 
-// The real key and insertText methods of the content agent, whose processor records what the engine would be told:
+// A key and an inserted text as they travel: through the parent's gate and the door of the window (which here gives back
+// the instant it is asked for: the order of the births of the window is the gtest's), then to the content agent, whose
+// processor records what the engine would be told:
 // what was delivered, with the birth declared for it and the time of the test at which it was handed over.
 function agent(w, services = Services) {
   const log = [];
@@ -89,8 +95,14 @@ function agent(w, services = Services) {
   const frame = {textInputProcessor: () => tip, domWindow: () => ({KeyboardEvent, browsingContext: {top: {id: 7}}})};
   const object = new Function('Services', 'return {\n' + [TASK_HELPER, keySource, textSource].join(',\n') + '\n};')(services);
   object._frameTree = {mainFrame: () => frame};
-  object._inputGate = () => w.gate;
-  return {object, log};
+  const parent = new Function('return {\n' + parentSource.join(',\n') + '\n};')();
+  parent._inputGate = () => w.gate;
+  const door = {_window: {windowUtils: {jugglerKeyBirth: at => at}}};
+  const send = method => async ({latency, stroke, at, ...event}) => {
+    const ticket = await parent._passInputGate({stroke, at, latency});
+    return object[method]({...event, born: parent._keyBirth(door, ticket, latency)});
+  };
+  return {object: {_dispatchKeyEvent: send('_dispatchKeyEvent'), _insertText: send('_insertText')}, log};
 }
 
 const key = (object, extra) => object._dispatchKeyEvent({...base, type: 'keydown', ...extra});
@@ -207,6 +219,7 @@ test('without stroke and at (a client that waits for the replies) the key is bor
     const {object, log} = agent(w, q.Services);
     w.t = 100;
     const sent = key(object, {latency: 40, ...extra});
+    await settle();   // the parent's gate lets it through at once, and the content has its task in the queue
     assert.deepEqual(log, [], 'nothing before the task');
     q.runOne();   // one task only: the key is delivered in it, with its latency
     assert.deepEqual(log.map(e => e.what + ':' + e.born), ['keydown:60'], JSON.stringify(extra));
@@ -214,6 +227,7 @@ test('without stroke and at (a client that waits for the replies) the key is bor
     await sent;
     // insertText too, when nothing before it waits
     const text = object._insertText({text: 'é', latency: 25});
+    await settle();
     assert.deepEqual(log.map(e => e.what), ['keydown'], 'nothing before the task');
     q.runOne();
     assert.deepEqual(log.map(e => e.what), ['keydown', 'text:é']);
@@ -349,9 +363,16 @@ test('after a stall, five events of one stroke that arrive together in a burst g
 test('every input command enters the gate of its page before its first await, and releases its ticket in a finally', () => {
   const agentCode = strip(read('content/PageAgent.js'));
   const handler = strip(read('protocol/PageHandler.js'));
+  // a key and a text have no gate in the content process: the one gate of a page, the one order, is the parent's
+  assert.doesNotMatch(agentCode, /StrokeBirth|_inputGate/, 'the content decides no birth');
+  // and their handlers await the parent's gate first of all (the key's after the drag branch, which returns)
+  const keyHandler = bodyOf(handler, "async ['Page.dispatchKeyEvent'](");
+  for (const [name, body] of [['key', keyHandler.slice(keyHandler.indexOf('return;'))],
+                              ['insertText', bodyOf(handler, "async ['Page.insertText'](")]]) {
+    const gate = body.indexOf('await this._passInputGate(');
+    assert.ok(gate > 0 && gate === body.indexOf('await '), name + ': the gate is the first await');
+  }
   const bodies = [
-    ['key', bodyOf(agentCode, 'async _dispatchKeyEvent(')],
-    ['insertText', bodyOf(agentCode, 'async _insertText(')],
     ['mouse command', bodyOf(handler, "async ['Page.dispatchMouseEvent'](")],
     ['wheel command', bodyOf(handler, "async ['Page.dispatchWheelEvent'](")],
     ['parent gate for key and text', bodyOf(handler, 'async _passInputGate(')],
@@ -381,9 +402,9 @@ test('every input command enters the gate of its page before its first await, an
   assert.ok(mouseCommand.indexOf('this._dispatchMouseEvent(') > 0 && mouseCommand.indexOf('this._dispatchMouseEvent(') < mouseCommand.lastIndexOf('ticket.release()'), 'the mouse command releases its ticket after all its work');
   // a key and a text commanded to the parent take their place after the mouse and the wheel that wait
   // a key enters with its stroke, and the instant of that stroke is what says who receives its release
-  assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /const born = await this\._passInputGate\(\{stroke, at, latency\}\);/);
-  assert.match(bodyOf(handler, 'async _passInputGate('), /const ticket = this\._inputGate\(\)\.enter\(options\);[\s\S]*return ticket\.born\(\);/);
-  assert.match(bodyOf(handler, "async ['Page.insertText']("), /await this\._passInputGate\(\);/);
+  assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /const ticket = await this\._passInputGate\(\{stroke, at, latency\}\);\s*const instant = ticket\.born\(\);/);
+  assert.match(bodyOf(handler, 'async _passInputGate('), /const ticket = this\._inputGate\(\)\.enter\(options\);[\s\S]*return ticket;/);
+  assert.match(bodyOf(handler, "async ['Page.insertText']("), /const ticket = await this\._passInputGate\(\{stroke, at, latency\}\);/);
 });
 
 test('the commands carry stroke and at, optional, to the code that delivers them', () => {
@@ -396,7 +417,8 @@ test('the commands carry stroke and at, optional, to the code that delivers them
     assert.match(text, /at: t\.Optional\(t\.Number\)/, command);
   }
   const handler = strip(read('protocol/PageHandler.js'));
-  assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /latency, stroke, at\}\) \{[\s\S]*\{type, keyCode, code, key, repeat, location, text, latency, stroke, at\}\)\);/);
+  // a key's plan goes to the parent's gate, and the content takes the birth that was decided there
+  assert.match(bodyOf(handler, "async ['Page.dispatchKeyEvent']("), /latency, stroke, at\}\) \{[\s\S]*await this\._passInputGate\(\{stroke, at, latency\}\);[\s\S]*\{type, keyCode, code, key, repeat, location, text, born\}\)\);/);
   assert.match(bodyOf(handler, "async ['Page.dispatchWheelEvent']("), /latency, stroke, at\}\) \{[\s\S]*enter\(\{stroke, at, latency\}\)/);
   assert.match(bodyOf(handler, "async ['Page.dispatchMouseEvent']("), /enter\(options\)/);
   assert.match(read('moz.build'), /"StrokeBirth\.js",/);

@@ -65,7 +65,7 @@
   "function": "class TextInputProcessor final : public nsITextInputProcessor,",
   "kind": "add",
   "form": "member",
-  "line": "  struct { double mBirthMs = 0; uint64_t mPageId = 0; } mStealthKeyBirth;  // STEALTH-HOOK(fingerprint/input/event-birth)",
+  "line": "  struct { double mBirthTicks = 0; uint64_t mPageId = 0; } mStealthKeyBirth;  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "gtest:StealthKeyBirthScope.TheMemberOfTheProcessorHasTheShapeOfTheDeclaration"
  },
  {
@@ -127,7 +127,7 @@
   "function": "interface nsITextInputProcessor : nsISupports",
   "kind": "add",
   "form": "member",
-  "line": "  void setNextKeyBirth(in double aBirthMs, [optional] in unsigned long long aPageId);  // STEALTH-HOOK(fingerprint/input/event-birth)",
+  "line": "  void setNextKeyBirth(in double aBirthTicks, [optional] in unsigned long long aPageId);  // STEALTH-HOOK(fingerprint/input/event-birth)",
   "test": "gtest:StealthKeyBirthScope.SetNextKeyBirthOfARealProcessorDeclaresTheNextKeyAndTheScopeTakesIt"
  }
 ]

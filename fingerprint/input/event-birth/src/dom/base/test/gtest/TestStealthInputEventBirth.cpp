@@ -6,6 +6,7 @@
 // the Juggler id that rides on a synthesized mouse event ([B217]), the flag a Juggler event does not carry on the
 // asynchronous route (APZ).
 
+#include <cmath>
 #include <limits>
 #include <type_traits>
 
@@ -29,6 +30,11 @@ using namespace mozilla;
 namespace {
 double BirthAgo(double aMs) { return (TimeStamp::Now() - TimeStamp::ProcessCreation()).ToMilliseconds() - aMs; }
 TimeStamp InstantOf(double aBirthMs) { return TimeStamp::ProcessCreation() + TimeDuration::FromMilliseconds(aBirthMs); }
+
+// What crosses from the parent to the content process for a key: the ticks the door of the window
+// (jugglerKeyBirth, F418) gives for a declared instant. And the instant those ticks name.
+double TicksOf(double aBirthMs, uint64_t aPageId = 0) { return StealthKeyBirthAt(aBirthMs, aPageId); }
+TimeStamp InstantOfDoor(double aTicks) { return StealthInstantOfTicks(static_cast<uint64_t>(aTicks)); }
 
 // The pause of a busy machine: a task queued 50 ms later, run by the same event loop that would run it in the product.
 void PauseOf50Ms() {
@@ -80,22 +86,27 @@ TEST(StealthInputEventBirth, NeverPastThePreviousBirth)
 }
 
 // The born-in-the-past time of a key ([B299]): nsITextInputProcessor stamps its copy of the key event with
-// StealthInputEventBirthOrNull(latency) before TextEventDispatcher copies it again with AssignKeyEventData. The
+// StealthKeyBirthOrNull(ticks) before TextEventDispatcher copies it again with AssignKeyEventData. The
 // processor itself needs a window and a widget, which a gtest has none of; what these tests hold is the two pieces
 // it is made of: the birth the latency gives, and a stamp that the copies of a WidgetKeyboardEvent keep.
 TEST(StealthInputEventBirth, KeyNoLatencyIsNoBirth)
 {
-  EXPECT_TRUE(StealthInputEventBirthOrNull(0).IsNull());
-  EXPECT_TRUE(StealthInputEventBirthOrNull(std::numeric_limits<double>::quiet_NaN()).IsNull());
+  EXPECT_TRUE(StealthKeyBirthOrNull(TicksOf(0)).IsNull());
+  EXPECT_TRUE(StealthKeyBirthOrNull(TicksOf(std::numeric_limits<double>::quiet_NaN())).IsNull());
   // an infinite value is no birth (it is not an instant); one before the process was created is one (it is an instant)
-  EXPECT_TRUE(StealthInputEventBirthOrNull(std::numeric_limits<double>::infinity()).IsNull());
-  EXPECT_TRUE(StealthInputEventBirthOrNull(-5, 999) == InstantOf(-5));
+  EXPECT_TRUE(StealthKeyBirthOrNull(TicksOf(std::numeric_limits<double>::infinity())).IsNull());
+  EXPECT_TRUE(StealthKeyBirthOrNull(TicksOf(-5, 999), 999) == InstantOf(-5));
+  // and the content process makes no birth out of a value that is no tick
+  EXPECT_TRUE(StealthKeyBirthOrNull(0).IsNull());
+  EXPECT_TRUE(StealthKeyBirthOrNull(0.5).IsNull());
+  EXPECT_TRUE(StealthKeyBirthOrNull(std::numeric_limits<double>::quiet_NaN()).IsNull());
+  EXPECT_TRUE(StealthKeyBirthOrNull(std::numeric_limits<double>::infinity()).IsNull());
 }
 
 TEST(StealthInputEventBirth, KeyLatencyIsBornInThePast)
 {
   const double birth = BirthAgo(35);
-  const TimeStamp born = StealthInputEventBirthOrNull(birth, 362);
+  const TimeStamp born = StealthKeyBirthOrNull(TicksOf(birth, 362), 362);
   ASSERT_FALSE(born.IsNull());
   EXPECT_TRUE(born <= TimeStamp::Now());
   EXPECT_TRUE(born == InstantOf(birth));
@@ -128,7 +139,7 @@ TEST(StealthInputEventBirth, KeysAndMouseShareTheOrderOfBirths)
   // a key born after a mouse event keeps the order of the system: never before the previous birth, of either kind
   WidgetEventTime mouse;
   StealthSetInputEventBirth(mouse, BirthAgo(5));
-  const TimeStamp key = StealthInputEventBirthOrNull(BirthAgo(4000));
+  const TimeStamp key = StealthKeyBirthOrNull(TicksOf(BirthAgo(4000)));
   ASSERT_FALSE(key.IsNull());
   EXPECT_TRUE(key >= mouse.mTimeStamp);
 }
@@ -224,13 +235,13 @@ TEST(StealthKeyBirthScope, OutsideAScopeStampsNothing)
 TEST(StealthKeyBirthScope, ADeclaredLatencyIsTakenOnceAndStampsTheEventsInside)
 {
   const double birth = BirthAgo(60);
-  StealthKeyBirth declared{birth, 363};
+  StealthKeyBirth declared{TicksOf(birth, 363), 363};
   WidgetKeyboardEvent down(true, eKeyDown, nullptr);
   WidgetKeyboardEvent up(true, eKeyUp, nullptr);
   const TimeStamp now = down.mTimeStamp;
   {
     StealthKeyBirthScope scope(declared);
-    EXPECT_EQ(declared.mBirthMs, 0.0);  // used once: the next key declares its own
+    EXPECT_EQ(declared.mBirthTicks, 0.0);  // used once: the next key declares its own
     StealthKeyBirthScope::Stamp(down);
     StealthKeyBirthScope::Stamp(up);
   }
@@ -251,7 +262,7 @@ TEST(StealthKeyBirthScope, ADeclaredLatencyIsTakenOnceAndStampsTheEventsInside)
 
 TEST(StealthKeyBirthScope, AScopeThatEndsRestoresTheOneAround)
 {
-  StealthKeyBirth outer{BirthAgo(80), 0}, inner;
+  StealthKeyBirth outer{TicksOf(BirthAgo(80)), 0}, inner;
   StealthKeyBirthScope scope(outer);
   WidgetKeyboardEvent first(true, eKeyDown, nullptr);
   StealthKeyBirthScope::Stamp(first);
@@ -277,7 +288,7 @@ TEST(StealthKeyBirthScope, TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScop
     StealthKeyBirthScope scope(none);
     EXPECT_EQ(StealthKeyBirthScope::StealthEventTime(), nullptr);
   }
-  StealthKeyBirth declared{BirthAgo(80), 0};
+  StealthKeyBirth declared{TicksOf(BirthAgo(80)), 0};
   {
     StealthKeyBirthScope scope(declared);
     const WidgetEventTime* born = StealthKeyBirthScope::StealthEventTime();
@@ -297,7 +308,7 @@ TEST(StealthKeyBirthScope, TheEventTimeIsNullWithoutABirthAndTheBirthInsideAScop
 TEST(StealthKeyBirthScope, ALatencyOfSecondsIsHonouredWithNoCap)
 {
   const double birth = BirthAgo(1728);
-  StealthKeyBirth declared{birth, 201};
+  StealthKeyBirth declared{TicksOf(birth, 201), 201};
   WidgetKeyboardEvent event(true, eKeyDown, nullptr);
   {
     StealthKeyBirthScope scope(declared);
@@ -307,7 +318,7 @@ TEST(StealthKeyBirthScope, ALatencyOfSecondsIsHonouredWithNoCap)
   EXPECT_TRUE(event.mTimeStamp == InstantOf(birth));
 
   // what used to be past the cap (an hour) is a birth too, never null and never in the future
-  const TimeStamp long_ago = StealthInputEventBirthOrNull(BirthAgo(7200000), 202);
+  const TimeStamp long_ago = StealthKeyBirthOrNull(TicksOf(BirthAgo(7200000), 202), 202);
   ASSERT_FALSE(long_ago.IsNull());
   EXPECT_TRUE(long_ago <= TimeStamp::Now());
 }
@@ -340,7 +351,7 @@ TEST(StealthBirthOrder, KeysMouseAndWheelOfOnePageNeverGoBack)
       StealthSetInputEventBirth(mouse, BirthAgo(latency), 311);
       born = mouse.mTimeStamp;
     } else {
-      StealthKeyBirth declared{BirthAgo(latency), 311};
+      StealthKeyBirth declared{TicksOf(BirthAgo(latency), 311), 311};
       WidgetKeyboardEvent key(true, eKeyDown, nullptr);
       {
         StealthKeyBirthScope scope(declared);
@@ -359,7 +370,7 @@ TEST(StealthBirthOrder, KeysMouseAndWheelOfOnePageNeverGoBack)
 // mouse of every page of the process).
 TEST(StealthBirthOrder, AKeyOfOnePageDoesNotMoveTheMouseOfAnother)
 {
-  StealthKeyBirth declared{BirthAgo(5), 321};
+  StealthKeyBirth declared{TicksOf(BirthAgo(5), 321), 321};
   WidgetKeyboardEvent key(true, eKeyDown, nullptr);
   {
     StealthKeyBirthScope scope(declared);
@@ -391,10 +402,10 @@ TEST(StealthKeyBirthScope, ALatencyWithNoKeyThenZeroGivesNoBirthToTheNextKey)
 {
   StealthKeyBirth field;
   ASSERT_EQ(StealthSetNextKeyBirth(field, 60, 0, true), NS_OK);
-  EXPECT_EQ(field.mBirthMs, 60.0);
+  EXPECT_EQ(field.mBirthTicks, 60.0);
   // no key call follows; the caller takes the latency back
   ASSERT_EQ(StealthSetNextKeyBirth(field, 0, 0, true), NS_OK);
-  EXPECT_EQ(field.mBirthMs, 0.0);
+  EXPECT_EQ(field.mBirthTicks, 0.0);
 
   WidgetKeyboardEvent event(true, eKeyDown, nullptr);
   const TimeStamp before = event.mTimeStamp;
@@ -410,7 +421,7 @@ TEST(StealthKeyBirthScope, TheScopeTakesTheLatencyEvenWhenTheCallEndsEarly)
   // the scope zeroes the field when it opens, before anything of the call can fail
   StealthKeyBirth field{45, 9};
   { StealthKeyBirthScope scope(field); }
-  EXPECT_EQ(field.mBirthMs, 0.0);
+  EXPECT_EQ(field.mBirthTicks, 0.0);
   EXPECT_EQ(field.mPageId, 0u);
 }
 
@@ -419,13 +430,13 @@ TEST(StealthKeyBirthScope, TheScopeTakesTheLatencyEvenWhenTheCallEndsEarly)
 TEST(StealthKeyBirthScope, TwoPagesAreTwoStreamsThroughTheKeyPath)
 {
   WidgetKeyboardEvent first(true, eKeyDown, nullptr), other(true, eKeyDown, nullptr), again(true, eKeyDown, nullptr);
-  StealthKeyBirth a{BirthAgo(10), 331};
+  StealthKeyBirth a{TicksOf(BirthAgo(10), 331), 331};
   {
     StealthKeyBirthScope scope(a);
     StealthKeyBirthScope::Stamp(first);
   }
   EXPECT_EQ(a.mPageId, 0u);  // taken once, the page with it
-  StealthKeyBirth b{BirthAgo(2000), 332};
+  StealthKeyBirth b{TicksOf(BirthAgo(2000), 332), 332};
   {
     StealthKeyBirthScope scope(b);
     StealthKeyBirthScope::Stamp(other);
@@ -434,7 +445,7 @@ TEST(StealthKeyBirthScope, TwoPagesAreTwoStreamsThroughTheKeyPath)
   EXPECT_TRUE(other.mTimeStamp < first.mTimeStamp);
   EXPECT_TRUE(other.mTimeStamp <= TimeStamp::Now() - TimeDuration::FromMilliseconds(1999));
   // and within a page the births never go back
-  StealthKeyBirth c{BirthAgo(3000), 331};
+  StealthKeyBirth c{TicksOf(BirthAgo(3000), 331), 331};
   {
     StealthKeyBirthScope scope(c);
     StealthKeyBirthScope::Stamp(again);
@@ -521,11 +532,11 @@ TEST(StealthKeyBirthScope, TheMemberOfTheProcessorHasTheShapeOfTheDeclaration)
   auto& field = StealthTipBirthField(*tip);
   // the anonymous struct of the header (kept free of an include) and StealthKeyBirth must not drift apart: the scope
   // takes any struct with these two members, so a rename or a change of type fails here at compile time
-  static_assert(std::is_same_v<decltype(field.mBirthMs), double>);
+  static_assert(std::is_same_v<decltype(field.mBirthTicks), double>);
   static_assert(std::is_same_v<decltype(field.mPageId), uint64_t>);
   static_assert(sizeof(field) == sizeof(StealthKeyBirth));
   static_assert(std::is_standard_layout_v<std::remove_reference_t<decltype(field)>>);
-  EXPECT_EQ(field.mBirthMs, 0.0);
+  EXPECT_EQ(field.mBirthTicks, 0.0);
   EXPECT_EQ(field.mPageId, 0u);
 }
 
@@ -536,24 +547,25 @@ TEST(StealthKeyBirthScope, SetNextKeyBirthOfARealProcessorDeclaresTheNextKeyAndT
   RefPtr<TextInputProcessor> tip = new TextInputProcessor();
   auto& field = StealthTipBirthField(*tip);
 
-  const double declared = BirthAgo(60);
+  const double birth = BirthAgo(60);
+  const double declared = TicksOf(birth, 341);
   ASSERT_EQ(tip->SetNextKeyBirth(declared, 341), NS_OK);
-  EXPECT_EQ(field.mBirthMs, declared);
+  EXPECT_EQ(field.mBirthTicks, declared);
   EXPECT_EQ(field.mPageId, 341u);
 
   WidgetKeyboardEvent event(true, eKeyDown, nullptr);
   const TimeStamp now = event.mTimeStamp;
   {
     StealthKeyBirthScope scope(field);  // what keydown(), keyup() and commitCompositionWith() open
-    EXPECT_EQ(field.mBirthMs, 0.0);     // the member is cleared: the next key declares its own
+    EXPECT_EQ(field.mBirthTicks, 0.0);     // the member is cleared: the next key declares its own
     EXPECT_EQ(field.mPageId, 0u);
     StealthKeyBirthScope::Stamp(event);
   }
   EXPECT_TRUE(event.mTimeStamp < now);
-  EXPECT_TRUE(event.mTimeStamp == InstantOf(declared));
+  EXPECT_TRUE(event.mTimeStamp == InstantOf(birth));
 
   // the negative control: nothing declared (or taken back with 0) is no birth
-  ASSERT_EQ(tip->SetNextKeyBirth(BirthAgo(60), 341), NS_OK);
+  ASSERT_EQ(tip->SetNextKeyBirth(TicksOf(BirthAgo(60), 341), 341), NS_OK);
   ASSERT_EQ(tip->SetNextKeyBirth(0, 0), NS_OK);
   WidgetKeyboardEvent plain(true, eKeyDown, nullptr);
   const TimeStamp stamp = plain.mTimeStamp;
@@ -573,7 +585,7 @@ TEST(StealthInputEventBirth, APauseBeforeTheStampOfAKeyDoesNotMoveItsBirth)
   RefPtr<TextInputProcessor> tip = new TextInputProcessor();
   auto& field = StealthTipBirthField(*tip);
   const double birth = BirthAgo(20);
-  ASSERT_EQ(tip->SetNextKeyBirth(birth, 351), NS_OK);
+  ASSERT_EQ(tip->SetNextKeyBirth(TicksOf(birth, 351), 351), NS_OK);
   PauseOf50Ms();
   WidgetKeyboardEvent event(true, eKeyDown, nullptr);
   {
@@ -607,4 +619,66 @@ TEST(StealthInputEventBirth, ABirthInTheFutureOrNotFiniteIsThePresent)
     EXPECT_TRUE(born >= before);
     EXPECT_TRUE(born <= TimeStamp::Now());
   }
+}
+
+// F418: the birth of a key is decided once, in the parent, where the mouse and the wheel of the window are born, and
+// crosses to the content process as ticks of the clock. A latency is drawn for every event: decided in two processes,
+// a key could be born before the click that came before it.
+TEST(StealthKeyBirthDoor, TicksGoAndComeBackAndAreNeverEarlier)
+{
+  const TimeStamp born = InstantOf(BirthAgo(12));
+  EXPECT_TRUE(StealthInstantOfTicks(StealthTicksOf(born)) == born);
+  EXPECT_TRUE(StealthInstantOfTicks(static_cast<uint64_t>(StealthTicksToDouble(StealthTicksOf(born)))) == born);
+  // above 2^53 a number of JavaScript skips integers: the next one, never the one below
+  const uint64_t exact = uint64_t(1) << 53;
+  EXPECT_EQ(StealthTicksToDouble(exact), 9007199254740992.0);
+  EXPECT_EQ(StealthTicksToDouble(exact + 1), 9007199254740994.0);
+  for (uint64_t ticks :
+       {exact + 1, exact + 3, exact * 2 + 1, exact * 64 + 33}) {
+    EXPECT_EQ(StealthTicksOf(StealthInstantOfTicks(ticks)), ticks);
+    const double n = StealthTicksToDouble(ticks);
+    EXPECT_GE(static_cast<uint64_t>(n), ticks);
+    EXPECT_LT(static_cast<uint64_t>(std::nextafter(n, 0.0)), ticks);
+  }
+}
+
+TEST(StealthKeyBirthDoor, AKeyAndTheMouseOfOneWindowNeverGoBackEitherWay)
+{
+  WidgetEventTime mouse;
+  StealthSetInputEventBirth(mouse, BirthAgo(5), 371);
+  // a longer latency drawn for the key than for the click before it
+  const double key = TicksOf(BirthAgo(4000), 371);
+  EXPECT_TRUE(InstantOfDoor(key) >= mouse.mTimeStamp);
+  // and for the click after a key
+  const double next = TicksOf(BirthAgo(1), 371);
+  WidgetEventTime after;
+  StealthSetInputEventBirth(after, BirthAgo(4000), 371);
+  EXPECT_TRUE(after.mTimeStamp >= InstantOfDoor(next));
+}
+
+TEST(StealthKeyBirthDoor, AnotherWindowDoesNotMoveTheKey)
+{
+  WidgetEventTime mouse;
+  StealthSetInputEventBirth(mouse, BirthAgo(5), 372);
+  EXPECT_TRUE(InstantOfDoor(TicksOf(BirthAgo(2500), 373)) < mouse.mTimeStamp);
+}
+
+TEST(StealthKeyBirthDoor, NothingDeclaredIsZeroAndLeavesTheOrder)
+{
+  TicksOf(BirthAgo(3000), 374);
+  EXPECT_EQ(TicksOf(0, 374), 0.0);
+  EXPECT_EQ(TicksOf(std::numeric_limits<double>::quiet_NaN(), 374), 0.0);
+  EXPECT_EQ(TicksOf(std::numeric_limits<double>::infinity(), 374), 0.0);
+  // had a call with no birth moved the order to the present, this one would be held there
+  EXPECT_TRUE(InstantOfDoor(TicksOf(BirthAgo(2000), 374)) <= TimeStamp::Now() - TimeDuration::FromMilliseconds(1999));
+}
+
+TEST(StealthKeyBirthDoor, NoBirthIsInTheFuture)
+{
+  const double door = TicksOf(BirthAgo(-5000), 375);
+  EXPECT_TRUE(InstantOfDoor(door) <= TimeStamp::Now());
+  const TimeStamp later = TimeStamp::Now() + TimeDuration::FromSeconds(5);
+  const TimeStamp born = StealthKeyBirthOrNull(StealthTicksToDouble(StealthTicksOf(later)), 376);
+  ASSERT_FALSE(born.IsNull());
+  EXPECT_TRUE(born <= TimeStamp::Now());
 }

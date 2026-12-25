@@ -28,10 +28,11 @@ import { Services, TASK_HELPER } from './_task.mjs';
 
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(JUGGLER, 'content/PageAgent.js'), 'utf8');
+const handler = fs.readFileSync(path.join(JUGGLER, 'protocol/PageHandler.js'), 'utf8');
 
 function bodyOf(code, header) {
   const at = code.indexOf(header);
-  assert.ok(at >= 0, header + ' is in PageAgent.js');
+  assert.ok(at >= 0, header + ' is in the source');
   const open = code.indexOf('{', code.indexOf(')', at));
   let depth = 0;
   for (let i = open; i < code.length; i++) {
@@ -71,8 +72,13 @@ function page(code) {
   const object = new Function('Services',
       'return {\n' + TASK_HELPER + ',\n' + bodyOf(code, 'async _dispatchKeyEvent(') + '\n};')(Services);
   object._frameTree = {mainFrame: () => frameOf(world.generation)};
-  object._inputGate = () => gate;
   world.agent = object;
+  // The gate is the parent's (PageHandler._passInputGate, then _keyBirth at the door of the window): a command reaches
+  // the content once it has passed it.
+  const parent = new Function('return {\n' + bodyOf(handler, 'async _passInputGate(') + ',\n' +
+      bodyOf(handler, '_keyBirth(pageTarget, ticket, latency) {') + '\n};')();
+  parent._inputGate = () => gate;
+  const door = {_window: {windowUtils: {jugglerKeyBirth: at => at}}};
   world.navigate = () => { world.generation++; };
   world.advanceTo = async t => {
     clock.t = t;
@@ -81,9 +87,10 @@ function page(code) {
     await settle();
   };
   // The answer of a command: its error, or null.
-  world.send = (type, at) => object._dispatchKeyEvent({
-    type, keyCode: 13, code: 'Enter', key: 'Enter', repeat: false, location: 0, latency: 0, stroke: 'enter', at,
-  }).then(() => null, error => error.message);
+  world.send = (type, at) => parent._passInputGate({stroke: 'enter', at, latency: 0})
+      .then(ticket => object._dispatchKeyEvent({type, keyCode: 13, code: 'Enter', key: 'Enter', repeat: false, location: 0,
+        born: parent._keyBirth(door, ticket, 0)}))
+      .then(() => null, error => error.message);
   return world;
 }
 
