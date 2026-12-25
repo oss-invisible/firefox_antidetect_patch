@@ -95,6 +95,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthCoalescing",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthColorProfile",
   "windows_only": false,
   "linux_only": false,

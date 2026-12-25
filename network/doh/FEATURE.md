@@ -184,9 +184,17 @@ Declared with STEALTH-MIRROR and a row of tools/mirror-ledger.json: `interim-1xx
 `netwerk/protocol/http/StealthTunnelSpeculation.{h,cpp}`, `netwerk/protocol/http/StealthTunnelCost.{h,cpp}`, `dom/media/webrtc/transport/StealthIceResolverContext.{h,cpp}`,
 `toolkit/components/parentalcontrols/StealthParentalControls.h`, the gtests and xpcshell tests above, `juggler/EarlyProxyHold.js`.
 
+### 7. One connection for a site
+
+Behind a proxy that has the connection, the coalescing key of Mozilla is made with the address of the site at the exit and with the
+road, so the doubles of one site share one HTTP/2 connection as they do with no proxy (StealthCoalescing, netwerk/protocol/http). An
+HTTPS or MASQUE proxy, the DoH connection and a road with no known address have no key. Tests: `TestStealthCoalescing.cpp`.
+
 ## Shape
 
-chosen: hooks=122 files=45 removed=26 conflicts=0; one IPC message shared with network/proxy-udp: hooks=116 files=41 removed=26 conflicts=0; why the two messages order two different lookups, and one message for both needs a proof of its own for the order between the processes.
+chosen: hooks=126 files=47 removed=26 conflicts=0; one IPC message shared with network/proxy-udp: hooks=120 files=43 removed=26 conflicts=0; why the two messages order two different lookups, and one message for both needs a proof of its own for the order between the processes.
 
 The other shape would replace StealthProxyLookupLoadInfo and StealthProxyLookupOrigin with one StealthProxyLookupContext, dropping a line of PSocketProcess.ipdl, SocketProcessParent.h and .cpp, ProxyConfigLookupChild.cpp and ProxyConfigLookup::Create.
 One parks the load info the lookup channel is made from (netwerk/ipc/StealthDocumentChannel.cpp), the other the context of the TRR request (netwerk/ipc/StealthTRRContext.cpp), and each is taken by its own reader.
+
+One connection for a site (section 7) was also drawn with the key made at the moment a connection is looked for: two hooks in two files instead of three in three, rejected because a server sees it (the empty connection of a second name is missing) and it reads the DNS at every dispatch.

@@ -698,6 +698,8 @@ void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnect
 // transactions.
 static void FinishForManager(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, nsresult aStatus) {
   RefPtr<nsHttpConnectionMgr> mgr(aMgr);
+  // The address is known now: an entry whose connection started before it was gets the key of the site (StealthCoalescing.h).
+  StealthCoalescing::LookupEnded(mgr, aCi);
   nsTArray<ARefBase*> outOfQueue;
   for (const StealthConnectHeld& one : aCi->StealthConnectLiteralOf().mHeld) {
     if (one.mTransaction && one.mOutOfQueue) {

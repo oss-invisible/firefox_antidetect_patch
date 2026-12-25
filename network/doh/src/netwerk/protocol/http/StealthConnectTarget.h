@@ -21,6 +21,7 @@
 #include "nsString.h"
 #include "nsTArray.h"
 
+#include "StealthCoalescing.h"
 #include "StealthProxyName.h"
 #include "StealthTunnelCost.h"
 
