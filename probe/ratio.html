@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><body><script>
+"use strict";
+function make(mode) {
+  const out = [];
+  for (let i = 0; i < 8; i++) {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    if (mode) el.attachShadow({ mode });
+    out.push(el);
+  }
+  return out;
+}
+// One function per kind, so no inline cache or compiled loop is shared.
+const loop = () => new Function("els", "n",
+  "let c = 0; for (let i = 0; i < n; i++) { if (els[i & 7].shadowRoot) c++; } return c;");
+const kinds = { none: make(null), closed: make("closed"), open: make("open") };
+const run = { none: loop(), closed: loop(), open: loop() };
+const median = a => { const s = [...a].sort((x, y) => x - y); return s[s.length >> 1]; };
+setTimeout(() => {
+  const names = Object.keys(kinds), N = 3e6, ROUNDS = 31;
+  const seen = {};
+  for (const k of names) for (let w = 0; w < 3; w++) seen[k] = run[k](kinds[k], N);
+  const t = { none: [], closed: [], open: [] };
+  for (let r = 0; r < ROUNDS; r++) {
+    for (let j = 0; j < 3; j++) {
+      const k = names[(r + j) % 3];
+      const a = performance.now();
+      run[k](kinds[k], N);
+      t[k].push(performance.now() - a);
+    }
+  }
+  fetch("/result", { method: "POST", body: JSON.stringify({
+    ua: navigator.userAgent,
+    seen,
+    ns_none: median(t.none) / N * 1e6,
+    ns_closed: median(t.closed) / N * 1e6,
+    ns_open: median(t.open) / N * 1e6,
+    closed: median(t.closed.map((v, i) => v / t.none[i])),
+    open: median(t.open.map((v, i) => v / t.none[i])),
+  }) });
+}, 1500);
+</script>

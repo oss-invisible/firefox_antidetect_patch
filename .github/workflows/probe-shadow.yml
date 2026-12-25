@@ -1,0 +1,49 @@
+# A probe, never merged: the time of el.shadowRoot on no root, an open root and a closed root; stock, the 79 candidate and firefox-78.
+name: probe-shadow-79
+on:
+  push:
+    branches: ['probe/79-shadow-ratio']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    name: measure ${{ matrix.system }} ${{ matrix.job }}
+    runs-on: ${{ matrix.system == 'windows' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: windows, job: 0, passes: 1 }
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { sparse-checkout: probe }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: 'asset-${{ matrix.system == ''windows'' && ''win'' || ''linux'' }}-x86_64', path: asset-candidate79, run-id: 51807395708, github-token: '${{ github.token }}' }
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE: firefox-159.0-stealth-${{ matrix.system == 'windows' && 'win-x86_64.zip' || 'linux-x86_64.tar.gz' }}
+        run: gh release download firefox-78 -R "$GITHUB_REPOSITORY" -p "$PACKAGE" -D asset-pub78
+      - shell: bash
+        env:
+          PASSES: ${{ matrix.passes }}
+        run: |
+          python probe/fetch.py
+          # arm:core:wrapper, each arm with the core and wrapper of the round that built it (release-plan of runs 51807395708 and 51647945013).
+          for spec in candidate79:4c40aac73f1beb77032b43575a5f852652491fae:4fff953758bb4d3872772a78aa9ebbc63ff5a26f \
+                      pub78:d172722adbd8216a9bd8e27a856ae932a98b5d0a:1228e476165bc662ff575f47482d8eb2a6b65c25; do
+            IFS=: read -r name core wrapper <<< "$spec"
+            python -m venv "venv-$name"
+            PY="venv-$name/bin/python"; [ -x "$PY" ] || PY="venv-$name/Scripts/python.exe"
+            "$PY" -m pip install -q "git+https://github.com/oss-invisible/playwright@$wrapper"
+            "$PY" -m pip install -q --force-reinstall --no-deps "git+https://github.com/oss-invisible/core@$core"
+            echo "== $name"; "$PY" -m pip freeze | grep -iE 'invisible|^playwright'
+            export "PY_$name=$PY"
+          done
+          mapfile -t arms < <(tr -d '\r' < arms.txt; echo)
+          python probe/ratio.py run ${{ matrix.job }} ratio-${{ matrix.system }}-${{ matrix.job }}.json "${arms[@]}"
+          cp meta.json meta-${{ matrix.system }}-${{ matrix.job }}.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: 'ratio-${{ matrix.system }}-${{ matrix.job }}', path: '*-${{ matrix.system }}-${{ matrix.job }}.json', retention-days: 30 }
