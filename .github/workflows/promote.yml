@@ -82,7 +82,9 @@ jobs:
           done
           exit "$rc"
       - name: No known defect is open
-        run: python3 tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release
+        env:
+          TAG: ${{ steps.main.outputs.tag }}
+        run: python3 tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release --release "${TAG#firefox-}"
       - name: rules-ready, the settings that protect the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -198,7 +200,7 @@ jobs:
       - name: main has not moved, and no known defect is open on it
         run: |
           [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "::error::main is at $(git rev-parse HEAD), the checks ran on $GITHUB_SHA"; exit 1; }
-          python3 tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release
+          python3 tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release --release "${TAG#firefox-}"
       - name: The files of the train
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:

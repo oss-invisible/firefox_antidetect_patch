@@ -86,6 +86,7 @@ jobs:
         env:
           SERIES_MAIN: ${{ inputs.series_main }}
           KIND: release
+          RELEASE_TAG: ${{ inputs.tag }}
         run: |
           set -e
           python3 .series/platform/ci/src/scripts/ci/git_network.py git -C .series fetch --no-tags --depth=1 origin "$SERIES_MAIN"
@@ -93,7 +94,7 @@ jobs:
           if [ "$KIND" != release ] && ! git -C .series cat-file -e "$SERIES_MAIN:tools/open-defects.json" 2>/dev/null; then from=HEAD; fi
           mkdir -p .main-list/tools .main-list/docs/decisions
           for f in tools/open_defects.py tools/failure.py tools/open-defects.json tools/regressions.json docs/decisions/ci-14-the-regression-registry-and-the-known-defects.md; do git -C .series show "$from:$f" > ".main-list/$f"; done
-          python3 .main-list/tools/open_defects.py --file .main-list/tools/open-defects.json --regressions .main-list/tools/regressions.json --kind "$KIND"
+          python3 .main-list/tools/open_defects.py --file .main-list/tools/open-defects.json --regressions .main-list/tools/regressions.json --kind "$KIND" ${RELEASE_TAG:+--release "${RELEASE_TAG#firefox-}"}
       # The closed directories of the series (CLOSED.json), fetched read-only with the deploy key, which is in THIS step's env and nowhere else, and checked against
       # their pinned tree_sha256 (scripts/ci/fetch_closed.py). A release is always checked with them: the next step requires them.
       - name: The closed directories of the series
