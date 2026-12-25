@@ -180,7 +180,7 @@
   "netwerk/test/gtest/TestStealthProxyName.cpp": "766823ce839f97da5410a007c13bb90bde674085322681310486c5cc5d018d3a",
   "netwerk/test/gtest/TestStealthRequestTRRMode.cpp": "0e24b9459b6fd852d32f90c348f1f30ec8e26c087146c95ed4cc38ab4e171870",
   "netwerk/test/gtest/TestStealthSessionClosed.cpp": "8e543c250448c1e84decd7cb957aaa33b365a2e17e24e6bfa60de1af4fc5b799",
-  "netwerk/test/gtest/TestStealthSessionResolver.cpp": "18715196a657da0a5a5b9899e9d7322f15927f9377dd89713fd3f4011bafbd39",
+  "netwerk/test/gtest/TestStealthSessionResolver.cpp": "f797307db345531291cbe0ee547a89c1fc2b70c782f07c633fc8d5323d1f20eb",
   "netwerk/test/gtest/TestStealthTRRContext.cpp": "ae8065c5c776a680159785f4a803f3c974068e9832e627de8e11b2b8caf46240",
   "netwerk/test/gtest/TestStealthTRRWarm.cpp": "e902329ff3007e78683fca74994fddea15460b5f6b8e52008d9e18116ae30284",
   "netwerk/test/gtest/TestStealthTunnelCost.cpp": "b5961229a02c1823fd1784c84d84bf0bcd67239b3437b1d6a30c7779f8c3cf85",
