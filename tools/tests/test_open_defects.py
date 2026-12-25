@@ -20,6 +20,8 @@ ACCEPTED = {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "a
 
 
 LATE = {**ACCEPTED, "release": 80, "reason": "already in a published release, outside the goals of 80"}
+# A row an accepted field may be on: an id of the closed list, so that what makes a row of these tests red is only what the test says.
+LEFT = {**OPEN, "id": min(open_defects.ACCEPTED_FOR_79)}
 
 
 def run(tmp_path, rows, kind, registry=({"test": "gtest:A.B"},), text=None, release=79):
@@ -44,18 +46,18 @@ def test_an_open_row_stops_a_release_and_is_printed_by_a_candidate(tmp_path, cap
 
 @pytest.mark.parametrize("field", [{"closed_by": "gtest:A.B"}, {"closed_by": "wrapper:tests/test_x_e2e.py::test_y"}, {"accepted": ACCEPTED}])
 def test_a_closed_or_accepted_row_passes_a_release(tmp_path, field):
-    assert run(tmp_path, [{**OPEN, **field}], "release") == 0
+    assert run(tmp_path, [{**LEFT, **field}], "release") == 0
 
 
 def test_an_accepted_row_is_printed_every_time(tmp_path, capsys):
-    run(tmp_path, [{**OPEN, "accepted": ACCEPTED}], "release")
+    run(tmp_path, [{**LEFT, "accepted": ACCEPTED}], "release")
     assert "accepted by the owner on 2026-12-24" in capsys.readouterr().out
 
 
 def test_a_row_accepted_for_another_release_is_open(tmp_path, capsys):
-    rows = [{**OPEN, "accepted": ACCEPTED}]
+    rows = [{**LEFT, "accepted": ACCEPTED}]
     assert run(tmp_path, rows, "release", release=80) == 1
-    assert "F1 (network), accepted for firefox-79 only" in capsys.readouterr().out
+    assert f"{LEFT['id']} (network), accepted for firefox-79 only" in capsys.readouterr().out
     assert run(tmp_path, rows, "release", release=79) == 0
     assert run(tmp_path, rows, "candidate") == 0
 
@@ -67,20 +69,32 @@ def test_a_release_without_its_number_is_red(tmp_path):
 
 
 def test_no_defect_can_be_accepted_from_firefox_80_on(tmp_path, capsys):
-    assert run(tmp_path, [{**OPEN, "accepted": LATE}], "release", release=80) == 1
+    assert run(tmp_path, [{**LEFT, "accepted": LATE}], "release", release=80) == 1
     assert "no defect can be accepted from firefox-80 on: close it with its test" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("kind", open_defects.KINDS)
+def test_no_new_defect_can_be_left_in_firefox_79(tmp_path, capsys, kind):
+    assert run(tmp_path, [{**OPEN, "id": "F9999", "accepted": ACCEPTED}], kind) == 1
+    assert "the defects firefox-79 leaves in are a closed list: close F9999 with its test" in capsys.readouterr().out
+
+
+def test_the_closed_list_is_the_accepted_rows_of_the_file():
+    """An id stays in the list only while its row is accepted: the change that closes the row takes the id out."""
+    rows = json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8"))
+    assert open_defects.ACCEPTED_FOR_79 == {row["id"] for row in rows if "accepted" in row}
 
 
 @pytest.mark.parametrize("row", [
     {**OPEN, "closed_by": "gtest:A.Other"},
     {**OPEN, "closed_by": "tests/test_x_e2e.py"},
-    {**OPEN, "closed_by": "gtest:A.B", "accepted": ACCEPTED},
-    {**OPEN, "accepted": {"by": "the owner"}},
-    {**OPEN, "accepted": {"by": "the owner", "date": "2026-12-24"}},
-    {**OPEN, "accepted": {**ACCEPTED, "reason": "a sentence of its own"}},
-    {**OPEN, "accepted": {**ACCEPTED, "release": 80}},
-    {**OPEN, "accepted": LATE},
-    {**OPEN, "accepted": {"by": "somebody", "date": "2026-12-24"}},
+    {**LEFT, "closed_by": "gtest:A.B", "accepted": ACCEPTED},
+    {**LEFT, "accepted": {"by": "the owner"}},
+    {**LEFT, "accepted": {"by": "the owner", "date": "2026-12-24"}},
+    {**LEFT, "accepted": {**ACCEPTED, "reason": "a sentence of its own"}},
+    {**LEFT, "accepted": {**ACCEPTED, "release": 80}},
+    {**LEFT, "accepted": LATE},
+    {**LEFT, "accepted": {"by": "somebody", "date": "2026-12-24"}},
     {**OPEN, "since": "24/12"},
     {**OPEN, "closed": True},
     {**OPEN, "what": "a sentence"},
