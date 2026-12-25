@@ -2513,5 +2513,38 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
+ },
+ {
+  "test": "node:juggler/tests/what_the_process_a_root_left_had_said_is_still_heard.test.mjs#the document of the process replaced is told before the one of the next, that came first",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "when a load moved to another process, what the new process said could reach the client before the document the replaced one had loaded, and a navigation that had loaded failed as interrupted by the next one (F407)",
+  "fix": "oss-invisible/firefox_antidetect_patch@16cc3e399b8f5a7e68242ca890bed911624874f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "node:juggler/tests/what_the_process_a_root_left_had_said_is_still_heard.test.mjs#an acknowledgement of the process replaced is not its answer to the last question",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "an acknowledgement from a replaced process could be taken as its answer to the last question, so what it had still to say was no longer heard (F407)",
+  "fix": "oss-invisible/firefox_antidetect_patch@16cc3e399b8f5a7e68242ca890bed911624874f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "node:juggler/tests/a_key_is_born_in_the_parent_right_before_it_is_sent.test.mjs#a key and a text: the root, then the birth at the door of the window, then the send with what the door answered",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "a key or a text sent right after a mouse or wheel event of the same window could be born before it, so a page read event.timeStamp going backwards (F418)",
+  "fix": "oss-invisible/firefox_antidetect_patch@16cc3e399b8f5a7e68242ca890bed911624874f3",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
  }
 ]
