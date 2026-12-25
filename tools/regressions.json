@@ -2421,7 +2421,7 @@
   ],
   "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
   "defect": "the subject of a navigation notification was read as a docshell without asking it for the interface: a frame was sometimes not found, its document was committed with no navigation and the client kept the frame's old address (F403)",
-  "fix": "oss-invisible/firefox_antidetect_patch@250e69e2a9737b2d049f97469785080877b03023",
+  "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
  }
