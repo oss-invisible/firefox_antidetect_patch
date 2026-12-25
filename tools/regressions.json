@@ -2500,5 +2500,18 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
+ },
+ {
+  "test": "gtest:StealthWebGLPersona.AReadingNeverSeesAMixedGPUWhileTheDeclarationChanges",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the red run failed on linux only: on windows the reader got its readings in that run, so there is no failed case to show there",
+  "defect": "the gtest of the GPU persona could make all its changes before its reading thread had run, so on a loaded machine it failed with 0 readings and proved nothing about a mixed GPU",
+  "fix": "oss-invisible/firefox_antidetect_patch@ee3f2398b53902dae0487ac0b5715bfcb209f0f0",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51698951448",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
  }
 ]
