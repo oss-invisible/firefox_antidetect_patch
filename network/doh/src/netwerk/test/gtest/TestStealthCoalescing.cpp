@@ -366,10 +366,12 @@ TEST(StealthCoalescing, TheAddressesOfAHappyEyeballsAttemptMakeTheKeyAndThoseOfA
     };
     nsTHashSet<ConnectionEntry*> queue;
 
-    RefPtr<ConnectionEntry> attempt = new ConnectionEntry(withHappyEyeballs(socks, 4), queue);
+    RefPtr<nsHttpConnectionInfo> proxiedInfo = withHappyEyeballs(socks, 4);
+    RefPtr<ConnectionEntry> attempt = new ConnectionEntry(proxiedInfo, queue);
     ASSERT_TRUE(attempt->MaybeProcessCoalescingKeys(site, false));
     ASSERT_EQ(attempt->mCoalescingKeys.Length(), 1u);
-    RefPtr<ConnectionEntry> direct = new ConnectionEntry(withHappyEyeballs(nullptr, 4), queue);
+    RefPtr<nsHttpConnectionInfo> directInfo = withHappyEyeballs(nullptr, 4);
+    RefPtr<ConnectionEntry> direct = new ConnectionEntry(directInfo, queue);
     ASSERT_TRUE(direct->MaybeProcessCoalescingKeys(site, false));
     const nsCString& home = direct->mCoalescingKeys[0].mString;
     const nsCString& key = attempt->mCoalescingKeys[0].mString;
