@@ -46,6 +46,12 @@ const FRAME_SCRIPT = `
   });
 `;
 
+// Gives the <browser> element of a chrome page its methods (messageManager,
+// docShellIsActive, fixupAndLoadURIString).
+ChromeUtils.importESModule(
+  "resource://gre/modules/CustomElementsListener.sys.mjs"
+);
+
 async function openRemoteBrowser() {
   let system = Services.scriptSecurityManager.getSystemPrincipal();
   let windowless = Services.appShell.createWindowlessBrowser(
