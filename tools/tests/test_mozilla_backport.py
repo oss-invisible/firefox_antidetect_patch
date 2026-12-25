@@ -256,6 +256,13 @@ def _context_folder(tmp_path, monkeypatch, tag=TAG_BASE, value=b"2", **record):
     return static, engine.backport_context_problems(base, "T")
 
 
+def test_the_check_of_the_rebuilds_job_replays_a_declared_context(tmp_path, monkeypatch, capsys):
+    _context_folder(tmp_path, monkeypatch, value=b"3")
+    monkeypatch.setattr(backport_replay, "backport_folders", lambda: [])
+    assert backport_replay.main(["check", "--source", str(tmp_path / "tag"), "--tag", "T"]) == 1
+    assert "does not give the file" in capsys.readouterr().out
+
+
 def test_a_declared_context_replays_the_commit_on_the_tag(tmp_path, monkeypatch):
     assert _context_folder(tmp_path, monkeypatch) == ([], [])
 
