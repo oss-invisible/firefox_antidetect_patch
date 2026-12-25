@@ -1,4 +1,4 @@
-# A probe, never merged: on Windows, stock with a window on a hidden desktop, stock headless and the 79 candidate, the same loops.
+# A probe, never merged: on Windows, stock and the 79 candidate, each with a real window and each without, the same loops.
 name: probe-shadow-79
 on:
   push:
@@ -10,7 +10,7 @@ jobs:
   measure:
     name: measure ${{ matrix.system }} ${{ matrix.job }}
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 22
     strategy:
       fail-fast: false
       matrix:
@@ -23,7 +23,7 @@ jobs:
         with: { name: 'asset-${{ matrix.system == ''windows'' && ''win'' || ''linux'' }}-x86_64', path: asset-candidate79, run-id: 51807395708, github-token: '${{ github.token }}' }
       - shell: bash
         env:
-          PASSES: 9
+          PASSES: 10
         run: |
           python probe/fetch.py
           # The core and wrapper of the round that built the candidate (release-plan of run 51807395708).
@@ -34,7 +34,8 @@ jobs:
           "$PY" -m pip freeze | grep -iE 'invisible|^playwright'
           export PY_candidate79=$PY
           mapfile -t arms < <(tr -d '\r' < arms.txt; echo)
-          python probe/ratio.py run ${{ matrix.job }} ratio-${{ matrix.system }}-${{ matrix.job }}.json "${arms[@]}"
           cp meta.json meta-${{ matrix.system }}-${{ matrix.job }}.json
+          python probe/ratio.py run ${{ matrix.job }} ratio-${{ matrix.system }}-${{ matrix.job }}.json "${arms[@]}"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
         with: { name: 'ratio-${{ matrix.system }}-${{ matrix.job }}', path: '*-${{ matrix.system }}-${{ matrix.job }}.json', retention-days: 30 }
