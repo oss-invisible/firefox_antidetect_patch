@@ -2205,7 +2205,8 @@ jobs:
           overwrite: true
 
   # A ROW OF tools/open-defects.json CLOSED BY A TEST OF THE WRAPPER is checked here, where the wrapper of the run is: the test is a row of its registry and
-  # passed in the junit of this run (tools/wrapper_closed.py).
+  # passed in the junit of this run (tools/wrapper_closed.py). The registry is read as DATA through the API at the commit of the plan and the wrapper is never
+  # checked out here: a checkout of another repository's ref followed by a step in the same job is the shape of a poisoned cache.
   wrapper-closed:
     name: wrapper-closed
     needs: [plan, gate]
@@ -2218,17 +2219,17 @@ jobs:
     steps:
       - name: The series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { path: .series, fetch-depth: 1 }
+        with: { path: .series, fetch-depth: 1, persist-credentials: false }
       - name: The registry of the wrapper of this run
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: oss-invisible/playwright
-          ref: ${{ needs.plan.outputs.wrapper_commit }}
-          path: .wrapper
-          fetch-depth: 1
-          sparse-checkout: ci
-          token: ${{ github.token }}
-          persist-credentials: false
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WRAPPER_COMMIT: ${{ needs.plan.outputs.wrapper_commit }}
+        # An empty ref would read the default branch, so the commit is asked for in full. The raw media type serves a file above 1 MB too.
+        run: |
+          [[ "$WRAPPER_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the plan named no commit of the wrapper (got '$WRAPPER_COMMIT'). Fix: read the plan job."; exit 1; }
+          mkdir -p .wrapper/ci
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/oss-invisible/playwright/contents/ci/regressions.json?ref=$WRAPPER_COMMIT" > .wrapper/ci/regressions.json
       - name: The junit of the wrapper legs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
