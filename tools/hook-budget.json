@@ -190,7 +190,7 @@
  "gfx/tests/gtest/moz.build|fingerprint/fonts/metrics": 2,
  "gfx/tests/gtest/moz.build|fingerprint/webgpu/adapter-declaration": 1,
  "gfx/tests/gtest/moz.build|fingerprint/webgpu/external-texture-vulkan": 1,
- "gfx/thebes/SoftwareVsyncSource.cpp|fingerprint/screen-window/screen": 2,
+ "gfx/thebes/SoftwareVsyncSource.cpp|fingerprint/screen-window/screen": 3,
  "gfx/thebes/gfxDWriteFontList.cpp|fingerprint/fonts/font-list": 15,
  "gfx/thebes/gfxDWriteFontList.cpp|platform/windows-version": 1,
  "gfx/thebes/gfxDWriteFontList.h|fingerprint/fonts/bundle": 6,

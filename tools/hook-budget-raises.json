@@ -942,5 +942,15 @@
   "decided_by": "the owner 24/12 (the double connections behind a proxy are fixed in the 79); form read by the engine lead",
   "date": "2026-12-24",
   "test": "gtest:StealthCoalescing.TwoNamesAtOneAddressMeetOnOneRoad"
+ },
+ {
+  "file": "gfx/thebes/SoftwareVsyncSource.cpp",
+  "from": 2,
+  "to": 3,
+  "folder": "fingerprint/screen-window/screen",
+  "reason": "the software vsync started its period again after every pause, unlike a screen of Windows: the grid born with the process is applied where the next vsync is computed, the only place; the logic is in a header of ours",
+  "decided_by": "the owner 25/12 (seventh defect in the 79); form read by the engine lead",
+  "date": "2026-12-25",
+  "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess"
  }
 ]

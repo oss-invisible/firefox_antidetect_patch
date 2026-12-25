@@ -4381,7 +4381,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp||c45685ab6ab6",
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp||2e9860cad4ce",
    "folder": "fingerprint/screen-window/screen",
    "file": "gfx/thebes/SoftwareVsyncSource.cpp",
    "hunk": 1,
@@ -4389,10 +4389,18 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp|void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {|a3ff720a3d89",
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp|void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {|de9b02f6efda",
    "folder": "fingerprint/screen-window/screen",
    "file": "gfx/thebes/SoftwareVsyncSource.cpp",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/screen-window/screen|gfx/thebes/SoftwareVsyncSource.cpp|void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {|a3ff720a3d89",
+   "folder": "fingerprint/screen-window/screen",
+   "file": "gfx/thebes/SoftwareVsyncSource.cpp",
+   "hunk": 3,
    "churn": 0,
    "which": []
   },
