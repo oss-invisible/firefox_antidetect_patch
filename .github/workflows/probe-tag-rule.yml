@@ -30,3 +30,4 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - run: gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/probe-rule-after-$GITHUB_RUN_ID" -f sha="$GITHUB_SHA"
+# round with the rule on, 10:52
