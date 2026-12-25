@@ -143,13 +143,17 @@ world that reads closed roots, the client's isolated world (the `Cu.Sandbox` of 
 `openOrClosedShadowRoot(element)` for one element, and `closedShadowRoots()`, a Map of host to root of the document's
 closed roots, for a walk: one question per walk, nothing per element. Chrome answers, less the browser's own widgets
 (video controls and the like). Limit: the Map holds the roots connected in this window's document; for a host that is
-detached, or in another window's document, ask `openOrClosedShadowRoot(element)`. Nothing is defined on an object of a
-window and no name of the window is read at the world's birth: an expando on `Element.prototype` made `Element` come
-before `Location` in the page's `Object.getOwnPropertyNames(window)`, and every `.shadowRoot` of a walk paid for it.
-Source: `CLOSED_SHADOW_ROOTS_SOURCE` in `juggler/content/FrameTree.js`. Tests (node):
-`juggler/tests/caller_world.test.mjs`, among them "the isolated world is born without reading a name of the window or
-touching its prototypes", "one element: an open root natively, a closed one through chrome, never the browser's own
-widget" and "a walk: the closed roots of the document by host, without the open ones and the widgets".
+detached, or in another window's document, ask `openOrClosedShadowRoot(element)`. The two are added once, right before
+the client's first code in the world (`installClosedShadowRoots`, run by `ExecutionContext._completeWorld`), never at
+the document's birth: a page reads the time between the response and `DOMContentLoaded`. The empty init script by which
+a client declares a world is not run. Nothing is defined on an object of a window and no name of the window is read when
+they are added: an expando on `Element.prototype` made `Element` come before `Location` in the page's
+`Object.getOwnPropertyNames(window)`, and every `.shadowRoot` of a walk paid for it. Source:
+`CLOSED_SHADOW_ROOTS_SOURCE` in `juggler/content/FrameTree.js`. Tests (node): `juggler/tests/caller_world.test.mjs`,
+among them "nothing runs at the birth of an isolated world, not even the empty init script that declares it", "the first
+code of the client finds the closed shadow roots, added once", "the isolated world is born without reading a name of the
+window or touching its prototypes", "one element: an open root natively, a closed one through chrome, never the
+browser's own widget" and "a walk: the closed roots of the document by host, without the open ones and the widgets".
 
 ## The rate of a screencast (juggler/screencast)
 
