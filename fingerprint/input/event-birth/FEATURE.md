@@ -2,23 +2,27 @@
 
 Category: spoof
 Prefs: none read directly
-Test: gtest suites StealthKeyBirthScope.*, StealthInputEventBirth.*, StealthBirthOrder.* (dom/base/test/gtest/TestStealthInputEventBirth.cpp, in the
+Test: gtest suites StealthKeyBirthScope.*, StealthInputEventBirth.*, StealthBirthOrder.*, StealthKeyBirthDoor.* (dom/base/test/gtest/TestStealthInputEventBirth.cpp, in the
 candidate filter), among them the ones on a real TextInputProcessor (TheMemberOfTheProcessorHasTheShapeOfTheDeclaration,
 SetNextKeyBirthOfARealProcessorDeclaresTheNextKeyAndTheScopeTakesIt) and on the mouse hook (TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent);
-the node test juggler/tests/key_event_is_born_in_the_past_not_delayed.test.mjs (the only entries that deliver a key open the scope first, the only
-stamps are those of the two copies, the only definition of setNextKeyBirth is ours); the wrapper e2e
+the node tests juggler/tests/key_event_is_born_in_the_past_not_delayed.test.mjs (the only entries that deliver a key open the scope first, the only
+stamps are those of the two copies, the only definition of setNextKeyBirth is ours) and
+juggler/tests/a_key_is_born_in_the_parent_right_before_it_is_sent.test.mjs (the parent decides the birth of a key, the content process declares it); the wrapper e2e
 tests/test_input_is_born_before_the_page_sees_it_e2e.py (keys, moves, wheel, compositionstart and compositionend)
 
 ## What it does
 
 A synthetic key or mouse movement is born in the past, as one of a real system is: the caller declares the instant of its birth, in milliseconds since
 the creation of the process (the clock of `ChromeUtils.now()`), and that instant is its `timeStamp`, never later than the present. No distance from
-now crosses to the engine, so a pause between the caller and the stamp does not move the birth. The
-births of one page never go backwards (keys, mouse and wheel of a page are one ordered stream; two pages are two streams). Nothing is added to the
+now crosses to the engine, so a pause between the caller and the stamp does not move the birth. Every birth is decided once, in the parent process,
+and the births of one window never go backwards (keys, mouse and wheel of a window are one ordered stream; two windows are two streams). Nothing is added to the
 web-exposed KeyboardEventInit. The logic lives in `dom/base/StealthInputEventBirth.{h,cpp}`.
 
-- Keys: `nsITextInputProcessor.setNextKeyBirth(birthMs, pageId)` (chrome only) stores the birth of the NEXT key in the processor's private field
-  `mStealthKeyBirth` (`TextInputProcessor::SetNextKeyBirth` is defined in `StealthInputEventBirth.cpp`: it asserts the chrome caller and stores).
+- Keys: the parent asks the door of the window for the birth (`nsIDOMWindowUtils.jugglerKeyBirth(birthMs)`, automation/input) right before it sends the command, and
+  gets it as ticks of the engine's clock (0: none declared); the content process gives those ticks to
+  `nsITextInputProcessor.setNextKeyBirth(birthTicks, pageId)` (chrome only), which stores them for the NEXT key in the processor's private field
+  `mStealthKeyBirth` (`TextInputProcessor::SetNextKeyBirth` is defined in `StealthInputEventBirth.cpp`: it asserts the chrome caller and stores). The content
+  process computes nothing from its own clock.
   `keydown()`, `keyup()` and `commitCompositionWith()` each open a `StealthKeyBirthScope` as their first statement, passing the field: the scope takes
   the birth (one use: it is cleared) and holds the birth for the whole call. `KeydownInternal()` and `KeyupInternal()` stamp their local copy of the
   key event right after `keyEvent.mMessage = ...`; `TextEventDispatcher` copies the stamp with `AssignKeyEventData` and the keypress events are copies of
@@ -42,7 +46,7 @@ web-exposed KeyboardEventInit. The logic lives in `dom/base/StealthInputEventBir
   cannot reach it.
   One line of Mozilla's is written again, in `CommitCompositionInternal`: `CommitComposition(status, aCommitString, ...)` takes the event time as its
   third argument, which it already accepts.
-- `dom/base/TextInputProcessor.h`: the member `mStealthKeyBirth`, an anonymous struct `{ double mBirthMs; uint64_t mPageId; }` (no include in an
+- `dom/base/TextInputProcessor.h`: the member `mStealthKeyBirth`, an anonymous struct `{ double mBirthTicks; uint64_t mPageId; }` (no include in an
   exported header), after `mModifierKeyDataArray`; a gtest holds it to the shape of `StealthKeyBirth` of our header.
 - `dom/interfaces/base/nsITextInputProcessor.idl`: the method `setNextKeyBirth` after `keyup` (chrome-only builtin-class XPCOM interface, no numbered
   space of Mozilla touched).
