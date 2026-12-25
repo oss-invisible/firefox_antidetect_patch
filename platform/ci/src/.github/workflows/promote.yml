@@ -56,7 +56,7 @@ jobs:
           echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
           jq -r '"tag=" + .tag, "title=" + .name' release/release.json >> "$GITHUB_OUTPUT"
       - name: The signed verdict of the train covers the engine
-        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d # core main
         with:
           repo: ${{ github.repository }}
           workflow: .github/workflows/release.yml
@@ -137,7 +137,7 @@ jobs:
       - name: The run of the line at that commit and its tree
         id: run
         run: |
-          id=$(gh api "repos/$LINE_REPO/actions/workflows/${{ matrix.workflow }}/runs?head_sha=$SHA&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+          id=$(gh api "repos/$LINE_REPO/actions/workflows/${{ matrix.workflow }}/runs?head_sha=$SHA&status=success&per_page=100" --paginate --jq '.workflow_runs[].id' | sed -n 1p)
           [ -n "$id" ] || { echo "::error::no green run of ${{ matrix.workflow }} of $LINE_REPO at $SHA"; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
           echo "tree=$(gh api "repos/$LINE_REPO/git/commits/$SHA" --jq .tree.sha)" >> "$GITHUB_OUTPUT"
@@ -157,7 +157,7 @@ jobs:
           run-id: ${{ steps.run.outputs.id }}
           github-token: ${{ github.token }}
       - name: The signed verdict of the line covers its files and this engine
-        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d # core main
         with:
           repo: ${{ matrix.repo }}
           workflow: .github/workflows/${{ matrix.workflow }}

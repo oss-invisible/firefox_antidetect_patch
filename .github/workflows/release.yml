@@ -180,9 +180,9 @@ jobs:
           python3 .series/platform/ci/src/scripts/ci/git_network.py git -C .series fetch --no-tags --depth=1 origin "$SERIES_MAIN"
           from="$SERIES_MAIN"
           if [ "$KIND" != release ] && ! git -C .series cat-file -e "$SERIES_MAIN:tools/open-defects.json" 2>/dev/null; then from=HEAD; fi
-          mkdir .main-list
-          for f in open_defects.py open-defects.json regressions.json; do git -C .series show "$from:tools/$f" > ".main-list/$f"; done
-          python3 .main-list/open_defects.py --file .main-list/open-defects.json --regressions .main-list/regressions.json --kind "$KIND"
+          mkdir -p .main-list/tools .main-list/docs/decisions
+          for f in tools/open_defects.py tools/failure.py tools/open-defects.json tools/regressions.json docs/decisions/ci-14-the-regression-registry-and-the-known-defects.md; do git -C .series show "$from:$f" > ".main-list/$f"; done
+          python3 .main-list/tools/open_defects.py --file .main-list/tools/open-defects.json --regressions .main-list/tools/regressions.json --kind "$KIND"
       # The closed directories of the series (CLOSED.json), fetched read-only with the deploy key, which is in THIS step's env and nowhere else, and checked against
       # their pinned tree_sha256 (scripts/ci/fetch_closed.py). Every run of this workflow is checked with them: the next step requires them.
       - name: The closed directories of the series
@@ -2254,7 +2254,7 @@ jobs:
         with: { fetch-depth: 1 }
       - name: The verdict
         id: verdict
-        uses: oss-invisible/core/.github/actions/verdict@a5929eb5397b791668ae30641a0253862a10085b
+        uses: oss-invisible/core/.github/actions/verdict@a5929eb5397b791668ae30641a0253862a10085b # core main
         with:
           needs: ${{ toJSON(needs) }}
           job-name: verdict
@@ -2286,7 +2286,7 @@ jobs:
           path: release
       - name: Sign the verdict
         if: needs.seal.result == 'success'
-        uses: oss-invisible/core/.github/actions/attest-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d
+        uses: oss-invisible/core/.github/actions/attest-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d # core main
         with:
           report: ${{ steps.verdict.outputs.report }}
           seal: release/assets/seal.json
