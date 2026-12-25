@@ -240,6 +240,22 @@ jobs:
           fi
       # The tests are ours and live in the series, at that commit, sparse, as gate.yml does for the tests of the security state. `/*/*/src/**/tests/` is every
       # tests folder of every folder of the series; UPSTREAM.json names the Mozilla tag.
+      # MEASUREMENT BRANCH ONLY: the commit the engine under test was built from, as the seal of the published release says it.
+      - name: Say which series commit the engine under test was built from
+        if: matrix.leg == 'linux-x86_64'
+        shell: bash
+        run: |
+          mkdir -p plan-out
+          printf '{"series_commit": "%s"}\n' "${{ steps.binary.outputs.series_commit }}" > plan-out/release-plan.json
+          cat plan-out/release-plan.json
+      - name: Keep it
+        if: matrix.leg == 'linux-x86_64'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-plan
+          path: plan-out
+          if-no-files-found: error
+          retention-days: 90
       - name: Checkout the series at the binary's commit (our tests, their list and minimum, the lock of Mozilla's files, the Mozilla tag)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
