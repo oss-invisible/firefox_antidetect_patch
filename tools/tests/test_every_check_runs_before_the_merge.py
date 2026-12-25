@@ -34,9 +34,16 @@ RED_ON_OLD_ONLY = "needs.plan.outputs.kind != 'red-on-old'"
 # The one workflow a job of checks.yml may call: the resolver of its Python packages (ci-03).
 PY_DEPS = "./.github/workflows/py-deps.yml"
 
+# The known defects of the series (decision ci-14): the job `open-defects` of checks.yml, and, the one exception of ci-07, the same step in the plan of
+# release.yml, which reads them before any build (tools/tests/test_open_defects.py compares the two steps whole).
+OPEN_DEFECTS = "tools/open_defects.py --file"
+ALSO_IN_A_CALLER = {("release.yml", "plan", OPEN_DEFECTS)}
+
 CHECK_COMMANDS = {
     # port-09: the port to the next release, run dry
     "port-dry": ["tools/engine.py port-dry"],
+    # ci-14: a release is refused while a known defect is open
+    "open-defects": [OPEN_DEFECTS],
     # series.yml's `rules`
     "rules": ["pytest -q tools/tests", "tools/engine.py check"],
     # series.yml's `rebuilds`: the tree the series makes is the declared one (the CI form of `engine.py verify`: materialize stops on another tree),
@@ -125,10 +132,11 @@ def problems(series, release, checks):
     for name, doc in (("series.yml", series), ("release.yml", release)):
         for job_name, job in doc["jobs"].items():
             text = _runs(job)
-            for command in sorted(c for c in check_commands if _has(c, text)):
+            own = sorted(c for c in check_commands if _has(c, text) and (name, job_name, c) not in ALSO_IN_A_CALLER)
+            for command in own:
                 out.append("%s: job %s runs %r itself: a check goes in checks.yml, called by both rounds" % (name, job_name, command))
             for hit in SHAPE.findall(text):
-                if not any(_has(c, text) for c in check_commands):
+                if not own:
                     out.append("%s: job %s runs %r, a check by its shape: it goes in checks.yml" % (name, job_name, hit.strip().lstrip("/")))
     if set(series["jobs"]) != {"checks", "gate"}:
         out.append("series.yml has the jobs %s; it is the call of checks.yml and the gate, nothing else" % sorted(series["jobs"]))
@@ -283,6 +291,17 @@ def test_a_regressions_prove_leg_dropped_or_emptied_is_red():
         for step in checks["jobs"][leg]["steps"]:
             step["run"] = str(step.get("run", "")).replace(" prove --registry", " check --registry")
         assert any("checks.yml, job %s: the command '\"$checker\" prove --registry" % leg in p for p in problems(series, release, checks)), leg
+
+
+def test_the_known_defects_are_read_by_the_checks_and_in_a_caller_only_by_the_plan_of_release_yml():
+    series, release, checks = _real()
+    del checks["jobs"]["open-defects"]
+    assert any("checks.yml, job open-defects: the command %r is missing" % OPEN_DEFECTS in p for p in problems(series, release, checks))
+    step = {"run": "python3 tools/open_defects.py --file tools/open-defects.json --kind candidate"}
+    for caller, job in (("series.yml", "gate"), ("release.yml", "checks"), ("release.yml", "gate")):
+        series, release, checks = _real()
+        (series if caller == "series.yml" else release)["jobs"][job].setdefault("steps", []).append(step)
+        assert any("%s: job %s runs %r itself" % (caller, job, OPEN_DEFECTS) in p for p in problems(series, release, checks)), (caller, job)
 
 
 def test_the_workflows_as_they_were_before_checks_yml_are_red():
