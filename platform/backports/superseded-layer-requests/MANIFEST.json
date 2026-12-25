@@ -9,8 +9,14 @@
   "dom/ipc/PProcessHangMonitor.ipdl",
   "dom/ipc/ProcessHangMonitor.cpp"
  ],
- "added": {},
- "sha256": {},
+ "added": {
+  "dom/ipc/tests/test_stealth_render_layers_order.js": "100644",
+  "dom/ipc/tests/xpcshell-stealth.toml": "100644"
+ },
+ "sha256": {
+  "dom/ipc/tests/test_stealth_render_layers_order.js": "51a8b1b1ab1eb46f4e0e805629bd5c9820a84929735bd37831d583dfab6fb893",
+  "dom/ipc/tests/xpcshell-stealth.toml": "04a7b691dc0785d64fb71c2235c193a78015e64c706cdfe0cff651f292bdfcf9"
+ },
  "inventory": [
   {
    "file": "dom/ipc/BrowserBridgeParent.cpp",

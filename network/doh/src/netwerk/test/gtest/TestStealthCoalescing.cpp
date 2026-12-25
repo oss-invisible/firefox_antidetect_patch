@@ -115,14 +115,17 @@ struct ProxySpec {
   int32_t mPort;
   const char* mUser;
   const char* mPassword;
+  // What tells apart two HTTP proxies with different credentials: the proxy service takes a user and a password for SOCKS alone, so the session
+  // gives an HTTP proxy its credentials as a connectionIsolationKey (juggler/SessionRoute.js).
+  const char* mIsolationKey;
 };
 
 already_AddRefed<nsProxyInfo> MakeProxy(const ProxySpec& aSpec, uint32_t aFlags) {
   nsCOMPtr<nsIProtocolProxyService> service = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
   nsCOMPtr<nsIProxyInfo> info;
   nsresult rv = service->NewProxyInfoWithAuth(nsDependentCString(aSpec.mType), nsDependentCString(aSpec.mHost), aSpec.mPort,
-                                              nsDependentCString(aSpec.mUser), nsDependentCString(aSpec.mPassword), ""_ns, ""_ns, aFlags, UINT32_MAX,
-                                              nullptr, getter_AddRefs(info));
+                                              nsDependentCString(aSpec.mUser), nsDependentCString(aSpec.mPassword), ""_ns,
+                                              nsDependentCString(aSpec.mIsolationKey), aFlags, UINT32_MAX, nullptr, getter_AddRefs(info));
   EXPECT_TRUE(NS_SUCCEEDED(rv) && info);
   RefPtr<nsProxyInfo> proxy = static_cast<nsProxyInfo*>(info.get());
   return proxy.forget();
@@ -134,7 +137,7 @@ already_AddRefed<nsProxyInfo> MakeProxy(const ProxySpec& aSpec, uint32_t aFlags)
 // record is the one of the socket), a SOCKS proxy that is sent the name and an HTTP proxy (the record is the one of the session's lookup).
 TEST(StealthCoalescing, TheKeyIsTheOneWithNoProxyAndSaysTheRoad)
 {
-  PrefGuard roads("network.trr.stealth.roads", "4=socks5,name,address,port80,v4;5=socks5,name,v4;6=http,name,v4;7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "4=socks5,name,address,v4;5=socks5,name,v4;6=http,name,v4;7=http,name,address,v4"_ns);
   nsCOMPtr<nsIDNSAddrRecord> ofTheSite, ofTheProxy;
   OnTheSocketThread([&] {
     ofTheSite = RecordOf("203.0.113.7");
@@ -195,7 +198,7 @@ TEST(StealthCoalescing, TheAddressOfTheProxyIsNeverAKey)
 // Two names at one address, on one road: a key in common, as with no proxy. It is what lets the second name travel on the connection of the first.
 TEST(StealthCoalescing, TwoNamesAtOneAddressMeetOnOneRoad)
 {
-  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,v4;6=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,v4;6=http,name,address,v4"_ns);
   PrefGuard known("network.dns.forceResolve", "203.0.113.7"_ns);
   Kit k;
   nsProxyInfo* socks = k.Proxy("socks", "gw.test", kSendsTheName);
@@ -226,7 +229,7 @@ TEST(StealthCoalescing, TwoSessionsNeverMeet)
 // One context, one site, one address: the connection of a host excluded from the proxy leaves from this machine, the other from the exit.
 TEST(StealthCoalescing, AHostExcludedFromTheProxyNeverMeetsOneThroughIt)
 {
-  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,v4;6=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,v4;6=http,name,address,v4"_ns);
   PrefGuard known("network.dns.forceResolve", "203.0.113.7"_ns);
   Kit k;
   nsProxyInfo* socks = k.Proxy("socks", "gw.test", kSendsTheName);
@@ -246,36 +249,39 @@ TEST(StealthCoalescing, AHostExcludedFromTheProxyNeverMeetsOneThroughIt)
 // One context and two proxies: two exits. Each pair differs by one thing only.
 TEST(StealthCoalescing, TwoProxiesOfOneContextNeverMeet)
 {
-  PrefGuard roads("network.trr.stealth.roads", "5=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "5=http,name,address,v4"_ns);
   PrefGuard known("network.dns.forceResolve", "203.0.113.7"_ns);
   Kit k;
-  const ProxySpec base{"http", "gw.test", 8080, "user", "secret"};
+  const ProxySpec http{"http", "gw.test", 8080, "", "", "credentials-1"};
+  const ProxySpec socks{"socks", "gw.test", 8080, "user", "secret", ""};
   const struct {
     const char* mWhat;
+    ProxySpec mOne;
     ProxySpec mOther;
   } cases[] = {
-      {"the host", {"http", "gw2.test", 8080, "user", "secret"}},
-      {"the port", {"http", "gw.test", 8081, "user", "secret"}},
-      {"the user", {"http", "gw.test", 8080, "user-session-2", "secret"}},
-      {"the password", {"http", "gw.test", 8080, "user", "secret-2"}},
-      {"the kind", {"socks", "gw.test", 8080, "user", "secret"}},
+      {"the host", http, {"http", "gw2.test", 8080, "", "", "credentials-1"}},
+      {"the port", http, {"http", "gw.test", 8081, "", "", "credentials-1"}},
+      {"the credentials of an HTTP proxy", http, {"http", "gw.test", 8080, "", "", "credentials-2"}},
+      {"the kind", http, {"socks", "gw.test", 8080, "", "", "credentials-1"}},
+      {"the user", socks, {"socks", "gw.test", 8080, "user-session-2", "secret", ""}},
+      {"the password", socks, {"socks", "gw.test", 8080, "user", "secret-2", ""}},
   };
   // The proxy service lives on the main thread, so the proxies are made here.
-  RefPtr<nsProxyInfo> first = MakeProxy(base, 0);
-  nsTArray<RefPtr<nsProxyInfo>> others;
+  nsTArray<RefPtr<nsProxyInfo>> ones, others;
   for (const auto& c : cases) {
+    ones.AppendElement(MakeProxy(c.mOne, 0));
     others.AppendElement(MakeProxy(c.mOther, 0));
   }
   OnTheSocketThread([&] {
     nsCOMPtr<nsIDNSAddrRecord> site = RecordOf("203.0.113.7");
-    Entry one(k.ConnInContext(first, "origin.test", 5), nullptr);
-    Entry same(k.ConnInContext(first, "origin.test", 5), nullptr);
-    ASSERT_TRUE(one.mMade && same.mMade);
-    EXPECT_TRUE(HaveAKeyInCommon(one, same)) << "the control: one proxy meets itself";
-    EXPECT_EQ(one.Key().Find("secret"_ns), kNotFound) << "the password is written in the key";
     const nsCString home = TextWithNoProxy(k, "origin.test", 5, "203.0.113.7");
     size_t next = 0;
     for (const auto& c : cases) {
+      Entry one(k.ConnInContext(ones[next], "origin.test", 5), site);
+      Entry same(k.ConnInContext(ones[next], "origin.test", 5), site);
+      ASSERT_TRUE(one.mMade && same.mMade) << c.mWhat;
+      EXPECT_TRUE(HaveAKeyInCommon(one, same)) << c.mWhat << ": the control: one proxy meets itself";
+      EXPECT_EQ(one.Key().Find("secret"_ns), kNotFound) << c.mWhat << ": the password is written in the key";
       Entry other(k.ConnInContext(others[next++], "origin.test", 5), site);
       ASSERT_TRUE(other.mMade) << c.mWhat;
       EXPECT_TRUE(StringBeginsWith(one.Key(), home) && StringBeginsWith(other.Key(), home)) << c.mWhat << ": the control";
@@ -309,7 +315,7 @@ TEST(StealthCoalescing, WithNoAddressThereIsNoKey)
 // connection of the DoH server is no page's: no key. Plain http:// has none, as with no proxy.
 TEST(StealthCoalescing, AnHttpsProxyTheDoHServerAndPlainTextHaveNoKey)
 {
-  PrefGuard roads("network.trr.stealth.roads", "*=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "*=http,name,address,v4"_ns);
   PrefGuard known("network.dns.forceResolve", "203.0.113.7"_ns);
   Kit k;
   nsProxyInfo* http = k.Proxy("http");
@@ -327,7 +333,7 @@ TEST(StealthCoalescing, AnHttpsProxyTheDoHServerAndPlainTextHaveNoKey)
 // An entry that has its keys keeps them, and an entry that must not speak HTTP/2 has none: both as with no proxy.
 TEST(StealthCoalescing, TheKeysAreMadeOnceAndOnlyForHttp2)
 {
-  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,address,v4"_ns);
   Kit k;
   nsProxyInfo* proxy = k.Proxy("socks");
   OnTheSocketThread([&] {
@@ -352,7 +358,7 @@ TEST(StealthCoalescing, TheKeysAreMadeOnceAndOnlyForHttp2)
 // socket, the PROXY's behind an HTTP one: never a key.
 TEST(StealthCoalescing, TheAddressesOfAHappyEyeballsAttemptMakeTheKeyAndThoseOfASocketDoNot)
 {
-  PrefGuard roads("network.trr.stealth.roads", "4=socks5,name,address,port80,v4;7=http,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "4=socks5,name,address,v4;7=http,name,address,v4"_ns);
   Kit k;
   nsProxyInfo* socks = k.Proxy("socks");
   nsProxyInfo* http = k.Proxy("http");
@@ -411,7 +417,7 @@ TEST(StealthCoalescing, AProxyWithNoDeclaredRoadHasNoKey)
     EXPECT_FALSE(made(sentTheName, 5));
     EXPECT_TRUE(made(nullptr, 5)) << "no proxy: Mozilla's key";
   }
-  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,address,port80,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,address,v4"_ns);
   EXPECT_FALSE(made(sentAddresses, 9)) << "a context the session declared no road for";
   EXPECT_TRUE(made(sentAddresses, 5)) << "the control: the engine on";
   EXPECT_TRUE(made(sentTheName, 5)) << "the control: the engine on";

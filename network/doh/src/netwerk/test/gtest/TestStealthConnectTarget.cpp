@@ -4651,7 +4651,7 @@ void ThePageTakesTheConnectionMadeAheadAndReadsItsLookup(const nsACString& aOrig
 
 TEST(StealthConnectTarget, ThePageOnAConnectionMadeAheadOnARoadThatSendsTheNameHasTheLookupAsItsDnsPhase)
 {
-  NativeLookupLab lab("0=http,name,port80,v4");
+  NativeLookupLab lab("0=http,name,v4");
   lab.Add("ahead.test", "203.0.113.7");
   ThePageTakesTheConnectionMadeAheadAndReadsItsLookup("ahead.test"_ns);
 }

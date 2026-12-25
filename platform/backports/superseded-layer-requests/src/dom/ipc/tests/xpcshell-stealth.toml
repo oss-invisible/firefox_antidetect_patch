@@ -1,0 +1,9 @@
+[DEFAULT]
+skip-if = [
+  "os == 'android'",
+]
+
+["test_stealth_render_layers_order.js"]
+# xpcshell does not start the desktop toolkit on Linux, so no window can be
+# created there; headless widgets need none and have a compositor too.
+environment = ["MOZ_HEADLESS=1"]
