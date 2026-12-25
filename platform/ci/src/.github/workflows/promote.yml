@@ -69,13 +69,16 @@ jobs:
           engine-tag: ${{ steps.main.outputs.tag }}
           events: workflow_dispatch
           refs: refs/heads/latitude/*,refs/heads/main
-      - name: Every file of the release was signed by the train
+      - name: Every file of the release was signed by this train
         env:
           GH_TOKEN: ${{ github.token }}
+          TRAIN_RUN: ${{ inputs.train_run }}
         run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TRAIN_RUN" --jq .head_sha)
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the run $TRAIN_RUN has no head commit"; exit 1; }
           rc=0
           for f in release/assets/*; do
-            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" > /dev/null || { echo "::error::no signature of release.yml for $f"; rc=1; }
+            gh attestation verify "$f" --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/release.yml" --source-digest "$head" > /dev/null || { echo "::error::no signature of release.yml at $head for $f"; rc=1; }
           done
           exit "$rc"
       - name: No known defect is open
@@ -105,19 +108,35 @@ jobs:
       matrix:
         include:
           - { line: core, repo: oss-invisible/core, workflow: ci.yml }
-          - { line: wrapper, repo: oss-invisible/playwright, workflow: ci.yml }
-          - { line: selenium, repo: oss-invisible/selenium, workflow: ci.yml }
-          - { line: puppeteer, repo: oss-invisible/puppeteer, workflow: ci.yml }
+          - { line: wrapper, repo: oss-invisible/playwright, workflow: tests.yml }
+          - { line: selenium, repo: oss-invisible/selenium, workflow: tests.yml }
+          - { line: puppeteer, repo: oss-invisible/puppeteer, workflow: tests.yml }
           - { line: mcp, repo: oss-invisible/playwright_mcp, workflow: ci.yml }
     env:
       SHA: ${{ inputs[format('{0}_sha', matrix.line)] }}
       LINE_REPO: ${{ matrix.repo }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      # The set that goes out is the set that was tested together: the pointer of the line (ci/engine-candidate.json) names this train and the commits of the other lines.
+      - name: The line was tested on this train, with these commits of the other lines
+        env:
+          LINE: ${{ matrix.line }}
+          TRAIN_RUN: ${{ inputs.train_run }}
+          CORE_SHA: ${{ inputs.core_sha }}
+          WRAPPER_SHA: ${{ inputs.wrapper_sha }}
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::'$SHA' is not a commit"; exit 1; }
+          pointer=$(gh api "repos/$LINE_REPO/contents/ci/engine-candidate.json?ref=$SHA" --jq .content | base64 -d) || { echo "::error::$LINE_REPO has no ci/engine-candidate.json at $SHA"; exit 1; }
+          same() {
+            got=$(jq -r ".$1 // empty" <<< "$pointer")
+            [ "$got" = "$2" ] || { echo "::error::ci/engine-candidate.json of $LINE_REPO at $SHA: $1 is '$got', expected '$2'"; exit 1; }
+          }
+          same run_id "$TRAIN_RUN"
+          case "$LINE" in wrapper|selenium|puppeteer|mcp) same core_commit "$CORE_SHA" ;; esac
+          case "$LINE" in mcp) same wrapper_commit "$WRAPPER_SHA" ;; esac
       - name: The run of the line at that commit and its tree
         id: run
         run: |
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::'$SHA' is not a commit"; exit 1; }
           id=$(gh api "repos/$LINE_REPO/actions/workflows/${{ matrix.workflow }}/runs?head_sha=$SHA&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
           [ -n "$id" ] || { echo "::error::no green run of ${{ matrix.workflow }} of $LINE_REPO at $SHA"; exit 1; }
           echo "id=$id" >> "$GITHUB_OUTPUT"
@@ -132,7 +151,7 @@ jobs:
       - name: The files of the package
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: package-files
+          name: package-dist
           path: package
           repository: ${{ matrix.repo }}
           run-id: ${{ steps.run.outputs.id }}
@@ -172,6 +191,14 @@ jobs:
       TAG: ${{ needs.verify.outputs.tag }}
       TITLE: ${{ needs.verify.outputs.title }}
     steps:
+      # Time may pass between the checks and the approval: main and its open defects are asked again, before any tag.
+      - name: main as it is now
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { ref: main, fetch-depth: 1, persist-credentials: false }
+      - name: main has not moved, and no known defect is open on it
+        run: |
+          [ "$(git rev-parse HEAD)" = "$GITHUB_SHA" ] || { echo "::error::main is at $(git rev-parse HEAD), the checks ran on $GITHUB_SHA"; exit 1; }
+          python3 tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release
       - name: The files of the train
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:

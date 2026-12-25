@@ -1933,9 +1933,9 @@ jobs:
   # core and wrapper read their engine from it, and promote.yml publishes these files and no others. Nothing here publishes.
   seal:
     name: seal
-    needs: [plan, build]
+    needs: [plan, checks, build]
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.plan.outputs.stop_after == ''
+      !cancelled() && needs.plan.result == 'success' && needs.checks.result == 'success' && needs.build.result == 'success' && needs.plan.outputs.stop_after == ''
       && needs.plan.outputs.kind != 'red-on-old' && !endsWith(needs.plan.outputs.seal_tag, '-candidate')
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -2258,7 +2258,12 @@ jobs:
         with:
           needs: ${{ toJSON(needs) }}
           job-name: verdict
-          # `seal` is skipped only in a candidate that nothing can promote (its seal tag ends in -candidate).
+          # The jobs a train may skip, and why. Adding a name here lets a job not run: each one says when that is right.
+          #   *retail-ref*        py-deps.yml fetches the retail Firefox only for a caller that gives `retail_firefox`; the others have no use for it
+          #   red-on-old-verdict  judges a run of kind red-on-old only, and this job does not run for that kind
+          #   *-reuse*            the jobs of a run that reuses the gate of another run (`reuse_run_id`); a run that builds runs the gate itself
+          #   publish*            a release goes out only from promote.yml: `plan` refuses kind=release
+          #   seal                only in a candidate that nothing can promote (its seal tag ends in -candidate); any other run must seal
           declared-skips: |
             *retail-ref*
             red-on-old-verdict
