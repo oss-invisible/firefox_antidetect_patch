@@ -6,7 +6,7 @@
   "form": "registration",
   "line": "#include \"StealthVsyncGrid.h\"  // STEALTH-HOOK(fingerprint/screen-window/screen)",
   "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51703250012"
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51704849600"
  },
  {
   "file": "gfx/thebes/SoftwareVsyncSource.cpp",
@@ -15,7 +15,7 @@
   "form": "rewire",
   "line": "  nextVsync = StealthVsyncOnGrid(nextVsync, aVsyncTimestamp);  // STEALTH-HOOK(fingerprint/screen-window/screen)",
   "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51703250012"
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51704849600"
  },
  {
   "file": "gfx/thebes/SoftwareVsyncSource.cpp",
