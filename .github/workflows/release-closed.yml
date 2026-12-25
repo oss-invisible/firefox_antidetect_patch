@@ -20,6 +20,11 @@ run-name: release closed, the declared prefs of main against ${{ github.event.re
 on:
   release:
     types: [published]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       tag:

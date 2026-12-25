@@ -54,8 +54,8 @@ on:
       kind:
         description: >
           candidate: build, gate, seal and sign the files and the verdict; it
-          publishes nothing. release: the same, with the refusals of a release
-          (release_tag, no open defect). red-on-old: only on a never-merged latitude/*-red-on-old
+          publishes nothing. release: refused, a release goes out only
+          from promote.yml. red-on-old: only on a never-merged latitude/*-red-on-old
           branch; builds it and runs only the gtests of gtest_filter (required: the
           default list is refused) on both legs, to prove them red on the old code;
           publishes nothing, and its verdict needs the gtest reports, not their success.
@@ -156,6 +156,12 @@ jobs:
       reuse_run_id: ${{ steps.reuse.outputs.reuse_run_id }}
       matrix: ${{ steps.matrix.outputs.matrix }}
     steps:
+      - name: A release goes out only through promote.yml
+        if: github.event_name == 'workflow_dispatch' && inputs.kind == 'release'
+        shell: bash
+        run: |
+          echo "::error::a release goes out only from promote.yml"
+          exit 1
       - name: The series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { path: .series, fetch-depth: 1 }
@@ -1898,6 +1904,30 @@ jobs:
       core_main: ${{ needs.plan.outputs.core_main }}
       wrapper_main: ${{ needs.plan.outputs.wrapper_main }}
 
+  publish:
+    # the verdicts: the gate, the gtests, the named hook tests and the wrapper tests they name (a gtest job with gtests=false runs and succeeds, its steps are skipped)
+    needs: [plan, checks, build, gate, gtest-cross, gtest-linux, hook-tests-judge, wrapper-refs]
+    # a candidate publishes nothing: skipped, and the run is green. Every need must have succeeded, said here and not left to the implicit success(): the
+    # judge is after `junit-py`, which is after the reuse gate (skipped in a run that builds), and a skipped ancestor skips the publish (actions/runner#2205).
+    # The checks too: the build runs beside them, so a green build says nothing of them.
+    if: >-
+      !cancelled() && needs.plan.outputs.kind == 'release' && needs.plan.result == 'success' && needs.checks.result == 'success' && needs.build.result == 'success' && needs.gate.result == 'success'
+      && needs.gtest-cross.result == 'success' && needs.gtest-linux.result == 'success' && needs.hook-tests-judge.result == 'success'
+      && needs.wrapper-refs.result == 'success'
+    permissions: { actions: read, contents: write }
+    uses: ./.github/workflows/publish.yml
+    secrets:
+      CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+    with:
+      build_run_id: ${{ github.run_id }}
+      tag: ${{ needs.plan.outputs.tag }}
+      num: ${{ needs.plan.outputs.num }}
+      prevtag: ${{ needs.plan.outputs.prevtag }}
+      wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
+      series_main: ${{ needs.plan.outputs.series_main }}
+      core_main: ${{ needs.plan.outputs.core_main }}
+      wrapper_main: ${{ needs.plan.outputs.wrapper_main }}
+
   # THE FILES OF THE RELEASE, sealed and signed as soon as the build ends, in a candidate started by hand whose seal tag is the engine's own `firefox-N`
   # (scripts/release_plan.py): the archives, checksums.txt, seal.json, the crash symbols, the notes. They are the artifact `release-files`: the lines of
   # core and wrapper read their engine from it, and promote.yml publishes these files and no others. Nothing here publishes.
@@ -2213,7 +2243,7 @@ jobs:
     name: verdict
     needs: [plan, wrapper-refs, checks, supersede, still-head, junit-py, py-deps-build-core, py-deps-build-mach, py-deps-build-lavapipe, build, gtest-cross,
             linux-deps-gtest, gtest-linux, cache-trim, report, gate,
-            gate-reuse, hook-tests-judge, hook-tests-judge-reuse, seal, wrapper-closed]
+            gate-reuse, hook-tests-judge, hook-tests-judge-reuse, publish, seal, wrapper-closed]
     if: always() && github.event_name == 'workflow_dispatch' && inputs.kind != 'red-on-old' && needs.plan.outputs.stop_after == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -2233,6 +2263,7 @@ jobs:
             *retail-ref*
             red-on-old-verdict
             *-reuse*
+            publish*
             ${{ endsWith(needs.plan.outputs.seal_tag, '-candidate') && 'seal' || '' }}
           rerunnable: |
             supersede
