@@ -476,6 +476,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthScreencastPace",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthScriptCache",
   "windows_only": false,
   "linux_only": false
