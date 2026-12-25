@@ -1,0 +1,32 @@
+name: probe tag rule
+on:
+  push:
+    branches: [probe/79-tag-rule]
+permissions:
+  contents: read
+jobs:
+  before:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          if gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/probe-rule-before-$GITHUB_RUN_ID" -f sha="$GITHUB_SHA"; then
+            echo "created"; else echo "refused"; fi
+  approved-probe:
+    needs: before
+    runs-on: ubuntu-latest
+    environment: probe-env
+    steps:
+      - run: echo ok
+  after:
+    needs: approved-probe
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/probe-rule-after-$GITHUB_RUN_ID" -f sha="$GITHUB_SHA"
