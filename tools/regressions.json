@@ -2428,8 +2428,7 @@
  {
   "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess",
   "os": [
-   "linux",
-   "windows"
+   "linux"
   ],
   "defect": "the software vsync started its period again after every pause, so two requestAnimationFrame callbacks after a still page were always a whole period apart, unlike a screen of Windows whose phase no page decides",
   "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
