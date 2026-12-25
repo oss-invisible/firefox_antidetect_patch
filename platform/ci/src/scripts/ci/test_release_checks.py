@@ -510,10 +510,11 @@ def whole_judge_problems(job: dict) -> list:
     with_ = step.get("with") or {}
     if with_.get("needs") != "${{ toJSON(needs) }}" or "if" in step or "continue-on-error" in step:
         out.append("the verdict step does not read every result, or is skipped or may fail")
-    if any(fnmatch.fnmatchcase("checks", line.strip()) for line in str(with_.get("declared-skips", "")).splitlines()):
-        out.append("`checks` is a declared skip")
+    for key, what in (("declared-skips", "a declared skip"), ("rerunnable", "rerunnable")):
+        if any(fnmatch.fnmatchcase("checks", name.strip()) for name in re.split(r"[,\n]", str(with_.get(key, "")))):
+            out.append("`checks` is %s" % what)
     signs = [(i, st) for i, st in enumerate(steps) if "/actions/attest-verdict@" in str(st.get("uses", ""))]
-    if len(signs) != 1 or signs[0][0] < judge[0] or any(f in str(signs[0][1].get("if", "")) for f in ("always(", "failure(", "cancelled(")):
+    if len(signs) != 1 or signs[0][0] < judge[0] or re.search(r"\b(always|failure|cancelled|success)\s*\(", str(signs[0][1].get("if", ""))):
         out.append("the signature is not one later step that a red verdict skips")
     return out
 
@@ -1207,6 +1208,9 @@ def _beside_cases(doc) -> list:
             ("no `checks` in its needs", lambda j: j["verdict"]["needs"].remove("checks"), "not in its `needs`"),
             ("it does not always run", lambda j: j["verdict"].update({"if": j["verdict"]["if"].replace("always() && ", "")}), "does not always run"),
             ("`checks` may be skipped", lambda j: j["verdict"]["steps"][1]["with"].update({"declared-skips": "check*"}), "declared skip"),
+            ("`checks` is a declared skip in a comma list", lambda j: j["verdict"]["steps"][1]["with"].update({"declared-skips": "a, checks"}), "declared skip"),
+            ("`checks` is rerunnable", lambda j: j["verdict"]["steps"][1]["with"].update({"rerunnable": "supersede\nchecks\n"}), "`checks` is rerunnable"),
+            ("it signs a run that did not succeed", lambda j: j["verdict"]["steps"][-1].update({"if": "!success()"}), "signature"),
             ("it signs a red run", lambda j: j["verdict"]["steps"][-1].update({"if": "always()"}) if "attest-verdict" in j["verdict"]["steps"][-1].get("uses", "") else
                 next(s for s in j["verdict"]["steps"] if "attest-verdict" in str(s.get("uses", ""))).update({"if": "always()"}), "signature")):
         out.append(("beside the checks: RED on a judge of the whole run where %s" % label, any(want in p for p in broken(edit))))

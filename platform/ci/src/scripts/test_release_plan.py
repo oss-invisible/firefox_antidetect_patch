@@ -407,6 +407,19 @@ def main() -> int:
         else:
             print(f"FAIL  accepted: {name}: {got}")
             failures += 1
+    for name, args, last, core_ref in (("a candidate whose core is of a later engine than its number", ("push", "", "", "main", "", "branch"), "66", ""),
+                                       ("a candidate with a core_ref of another engine", ("workflow_dispatch", "candidate", "", "latitude/x", "", "branch"), "68", "same-pin-branch")):
+        try:
+            got = plan(*args, last_release=last, core_ref=core_ref)
+        except p.PlanError as exc:
+            if "one run is one number" in str(exc):
+                print(f"ok    refused: {name}: {exc}")
+            else:
+                print(f"FAIL  refused for another reason: {name}: {exc}")
+                failures += 1
+        else:
+            print(f"FAIL  accepted: {name}: {got}")
+            failures += 1
     for name, args, last in (("a candidate after firefox-68 with the core of firefox-68", ("push", "", "", "main", "", "branch"), "68"),
                              ("a candidate after firefox-67 with the core of firefox-68", ("workflow_dispatch", "candidate", "", "latitude/x", "", "branch"), "67"),
                              ("a release of firefox-70 is not asked", ("workflow_dispatch", "release", "firefox-70", "main", "", "branch"), "69")):
