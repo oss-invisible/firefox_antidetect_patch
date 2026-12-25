@@ -2424,5 +2424,42 @@
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
+ },
+ {
+  "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "the software vsync started its period again after every pause, so two requestAnimationFrame callbacks after a still page were always a whole period apart, unlike a screen of Windows whose phase no page decides",
+  "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51703250012",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "gtest:StealthConnectTarget.AProxiedConnectionOnADeclaredRoadKeepsNoEchConfiguration",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "behind a proxy on a road of the session a connection kept the ECH configuration of the DNS records",
+  "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51703250012",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
+ },
+ {
+  "test": "node:juggler/tests/what_the_process_a_root_left_had_said_is_still_heard.test.mjs",
+  "os": [
+   "linux"
+  ],
+  "why_os": "the node junit of a candidate exists for Linux only (the series runs juggler/tests with node in its tree job on Linux); the defect is in Juggler's JavaScript and the same on both systems",
+  "defect": "a process replaced for a root was not heard after its replacement: a commit on its way was dropped and the client's navigation was told interrupted over a document that was there",
+  "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
  }
 ]
