@@ -1,4 +1,4 @@
-# A probe, never merged: the published firefox-78 and the final firefox-79 candidate alternated in one job, with Juggler, client and frame clock swapped (probe/bench.py).
+# A probe, never merged: the published firefox-78 and the final firefox-79 candidate alternated in one job, each with and without the software frame clock (probe/bench.py).
 # The rule, written before the numbers, is in the docstring of probe/bench.py.
 name: probe-bench-79
 on:
@@ -11,11 +11,11 @@ jobs:
   bench:
     name: bench ${{ matrix.job }}
     runs-on: windows-2025
-    timeout-minutes: 30
+    timeout-minutes: 21
     strategy:
       fail-fast: false
       matrix:
-        job: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        job: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
     env:
       TEMP: D:\a\_temp
       TMP: D:\a\_temp
@@ -59,11 +59,12 @@ jobs:
           venv78/Scripts/python.exe -m pip install -q "./wrapper78[dev]" psutil "playwright==$pin"
           for v in venv79 venv78; do echo "== $v"; $v/Scripts/python.exe -m pip freeze | grep -iE 'invisible|^playwright'; done
       - name: Measure
-        timeout-minutes: 22
+        timeout-minutes: 15
         env:
           PYTHONUNBUFFERED: "1"
-          ROUNDS: "30"
-          STOP_AT: "2026-12-25T20:15:00+00:00"
+          SECONDS_MEASURE: "540"
+          STOP_AT: "2026-12-25T20:28:00+00:00"
+          SIDE_STOP_AT: "2026-12-25T20:29:00+00:00"
         run: |
           export PY_79="$PWD/venv79/Scripts/python.exe" PY_78="$PWD/venv78/Scripts/python.exe"
           export TESTS_79="$PWD/wrapper79/tests" TESTS_78="$PWD/wrapper78/tests"
