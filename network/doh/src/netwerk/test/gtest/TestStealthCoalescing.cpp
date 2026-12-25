@@ -55,6 +55,10 @@ void OnTheSocketThread(std::function<void()>&& aFn) {
   ASSERT_TRUE(NS_SUCCEEDED(rv) && http);
   nsCOMPtr<nsIEventTarget> sts = gSocketTransportService;
   ASSERT_TRUE(sts);
+  // The DNS service is made on the main thread only (nsDNSService::GetSingleton answers null on any other until then). In the browser it is there
+  // before any connection; here, on Windows, nothing has asked for it yet.
+  nsCOMPtr<nsIDNSService> dns = mozilla::components::DNS::Service();
+  ASSERT_TRUE(dns);
   NS_DispatchAndSpinEventLoopUntilComplete("TestStealthCoalescing"_ns, sts,
                                            NS_NewRunnableFunction("TestStealthCoalescing", std::move(aFn)));
 }
