@@ -1,16 +1,24 @@
 diff --git a/gfx/thebes/SoftwareVsyncSource.cpp b/gfx/thebes/SoftwareVsyncSource.cpp
-index 4f78010cb3f229e3063fcc9a432b900a0303e875..3445b7e0c6d9bd87e28be901cf287354b5e373d9 100644
+index 4f78010cb3f229e3063fcc9a432b900a0303e875..3b4567879237298c6de10d1e605c0457304cdd5c 100644
 --- a/gfx/thebes/SoftwareVsyncSource.cpp
 +++ b/gfx/thebes/SoftwareVsyncSource.cpp
 @@ -9,6 +9,7 @@
  #include "gfxPlatform.h"
  #include "nsThreadUtils.h"
  
-+#include "StealthWholeMillisecondDelay.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
++#include "StealthVsyncGrid.h"  // STEALTH-HOOK(fingerprint/screen-window/screen)
  namespace mozilla::gfx {
  
  SoftwareVsyncSource::SoftwareVsyncSource(const TimeDuration& aInitialVsyncRate)
-@@ -128,6 +129,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
+@@ -115,6 +116,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
+   MOZ_ASSERT(IsInSoftwareVsyncThread());
+   TimeDuration vsyncRate = GetVsyncRate();
+   TimeStamp nextVsync = aVsyncTimestamp + vsyncRate;
++  nextVsync = StealthVsyncOnGrid(nextVsync, aVsyncTimestamp);  // STEALTH-HOOK(fingerprint/screen-window/screen)
+   TimeDuration delay = nextVsync - TimeStamp::Now();
+   if (delay.ToMilliseconds() < 0) {
+     delay = TimeDuration::FromMilliseconds(0);
+@@ -128,6 +130,7 @@ void SoftwareVsyncSource::ScheduleNextVsync(TimeStamp aVsyncTimestamp) {
        &SoftwareVsyncSource::NotifyVsync, nextVsync, outputTime);
  
    RefPtr<Runnable> addrefedTask = mCurrentVsyncTask;

@@ -1853,10 +1853,14 @@ TEST(StealthConnectTarget, AConnectionOpenedForOneWhoWaitedForTheLookupStartsWhe
 
     // What SetupConn does for a connection opened for aTrans, then what its activation does for the request aRequest.
     const auto read = [&](nsAHttpTransaction* aTrans, NullHttpTransaction* aNullTrans, nsHttpTransaction* aRequest) {
-      RefPtr<HttpConnectionBase> conn = new nsHttpConnection();
+      RefPtr<nsHttpConnection> conn = new nsHttpConnection();
+      // Its destructor reads its connection info: the one of the test, given the way Firefox gives it, with a connection that failed, so no
+      // socket is asked for. Close at the end lets the connection go: its TLS handshaker holds it until then.
+      EXPECT_NS_SUCCEEDED(conn->Init(ci, 0, nullptr, nullptr, nullptr, false, NS_ERROR_NOT_CONNECTED, nullptr, 0, false));
       conn->BootstrapTimings(aNullTrans ? aNullTrans->Timings() : socket);
       StealthConnectDnsPhase(conn, aTrans, aNullTrans, socket);
       conn->HandOffConnectPhase(aRequest);
+      conn->Close(NS_ERROR_ABORT);
     };
     read(held, nullptr, held);
     EXPECT_TRUE(held->GetConnectStart() == decided);

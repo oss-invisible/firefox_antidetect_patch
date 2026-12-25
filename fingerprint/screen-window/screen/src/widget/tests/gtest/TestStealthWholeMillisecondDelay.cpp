@@ -95,6 +95,28 @@ class VsyncTimes final : public mozilla::VsyncObserver {
 
 }  // namespace
 
+// The times of kVsyncs vsyncs of a source that is enabled once. Empty when they
+// did not all come.
+static nsTArray<mozilla::TimeStamp> VsyncsOfOneEnable(
+    const TimeDuration& aPeriod) {
+  RefPtr<mozilla::gfx::SoftwareVsyncSource> source =
+      new mozilla::gfx::SoftwareVsyncSource(aPeriod);
+  RefPtr<mozilla::VsyncDispatcher> dispatcher =
+      new mozilla::VsyncDispatcher(source);
+  RefPtr<VsyncTimes> observer = new VsyncTimes();
+
+  dispatcher->AddVsyncObserver(observer);
+  const bool all = mozilla::SpinEventLoopUntil(
+      "VsyncsOfOneEnable"_ns, [&] { return observer->All(); });
+  dispatcher->RemoveVsyncObserver(observer);
+  nsTArray<mozilla::TimeStamp> times = observer->Times();
+  source->Shutdown();
+  if (!all) {
+    times.Clear();
+  }
+  return times;
+}
+
 TEST(StealthSoftwareVsync, NoVsyncComesSoonerThanThePeriod)
 {
   const TimeDuration period = TimeDuration::FromMilliseconds(16.6);
@@ -102,25 +124,35 @@ TEST(StealthSoftwareVsync, NoVsyncComesSoonerThanThePeriod)
   // microsecond, which TimeStamp keeps.
   const TimeDuration tick = TimeDuration::FromMicroseconds(1);
 
-  RefPtr<mozilla::gfx::SoftwareVsyncSource> source =
-      new mozilla::gfx::SoftwareVsyncSource(period);
-  RefPtr<mozilla::VsyncDispatcher> dispatcher =
-      new mozilla::VsyncDispatcher(source);
-  RefPtr<VsyncTimes> observer = new VsyncTimes();
+  const nsTArray<mozilla::TimeStamp> times = VsyncsOfOneEnable(period);
 
-  dispatcher->AddVsyncObserver(observer);
-  const bool all = mozilla::SpinEventLoopUntil(
-      "NoVsyncComesSoonerThanThePeriod"_ns, [&] { return observer->All(); });
-  dispatcher->RemoveVsyncObserver(observer);
-  const nsTArray<mozilla::TimeStamp> times = observer->Times();
-  source->Shutdown();
-
-  ASSERT_TRUE(all);
   ASSERT_EQ(times.Length(), kVsyncs);
-  for (size_t i = 1; i < times.Length(); ++i) {
+  // The first interval ends on the next point of the grid, as it ends on the
+  // next vertical blank in D3DVsyncSource::VBlankLoop: it is under a period.
+  for (size_t i = 2; i < times.Length(); ++i) {
     EXPECT_GE((times[i] - times[i - 1] + tick).ToMilliseconds(),
               period.ToMilliseconds())
         << "interval " << i;
+  }
+}
+
+// After the first one, a vsync is on the grid that is born with the process, or
+// the whole milliseconds of a period after it: the latter when that point was
+// under 1 ms away, as in D3DVsyncSource::VBlankLoop.
+TEST(StealthSoftwareVsync, TheVsyncsAreOnTheGridOfTheProcess)
+{
+  const TimeDuration period = TimeDuration::FromMilliseconds(16.6);
+  const TimeDuration software = TimeDuration::FromMilliseconds(16);
+
+  const nsTArray<mozilla::TimeStamp> times = VsyncsOfOneEnable(period);
+
+  ASSERT_EQ(times.Length(), kVsyncs);
+  for (size_t i = 1; i < times.Length(); ++i) {
+    const TimeDuration after =
+        (times[i] - mozilla::TimeStamp::ProcessCreation()) % period;
+    EXPECT_TRUE(after == TimeDuration() || after == software)
+        << "vsync " << i << " is " << after.ToMilliseconds()
+        << " ms after a point of the grid";
   }
 }
 

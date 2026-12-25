@@ -381,7 +381,8 @@ test('6. unbinding an actor that is no longer the bound one does nothing', {time
   assert.equal(w.mux.endpointFor(2).actor, newContent.actor);
   const answer = await w.page.send('describeNode', {frameId: 'f2'});
   assert.equal(answer.answeredBy, 'new');
-  assert.deepEqual(oldContent.methods(), []);
+  // The one it was bound to before is asked its last question (SimpleChannel.letPeerLeave), and no request.
+  assert.deepEqual(oldContent.methods(), ['barrier']);
 
   // The bound one can be unbound.
   const gone = w.mux.unbindRoot(2, newContent.actor);
