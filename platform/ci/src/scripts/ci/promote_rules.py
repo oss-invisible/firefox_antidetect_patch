@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""What promote.yml asks of the repository before it makes a release tag.
+
+    promote_rules.py check --repo <owner/name> --tag firefox-<N> --commit <sha> --deploys release
+
+GitHub checks the rulesets of a tag only when the tag is made, which is after the approval. `check` asks before it: every active tag ruleset that covers the tag has to
+be met by the commit. Its required checks are green among the ones GitHub counts on the commit (statusCheckRollup: the jobs of a run started by hand are not there),
+its required environments are among the ones this run deploys to, its email patterns hold on the commit, and a rule this script does not know is red.
+"""
+from __future__ import annotations
+
+import argparse
+import fnmatch
+import json
+import re
+import subprocess
+import sys
+import time
+
+# Rules that act on a tag that exists already: a release makes a new one (rules-ready refuses a tag that is there).
+ON_AN_EXISTING_TAG = ("deletion", "non_fast_forward", "update")
+EMAIL_RULES = {"commit_author_email_pattern": "author", "committer_email_pattern": "committer"}
+ROLLUP = """query($owner:String!,$name:String!,$oid:GitObjectID!,$after:String){
+  repository(owner:$owner,name:$name){object(oid:$oid){... on Commit{statusCheckRollup{contexts(first:100,after:$after){
+    pageInfo{hasNextPage endCursor}
+    nodes{__typename ... on CheckRun{name conclusion checkSuite{app{databaseId}}} ... on StatusContext{context state}}
+}}}}}}"""
+
+
+def gh(args: list, attempts: int = 3) -> object:
+    for attempt in range(1, attempts + 1):
+        done = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8")
+        if done.returncode == 0:
+            return json.loads(done.stdout) if done.stdout.strip() else None
+        if attempt == attempts:
+            raise SystemExit("::error::gh %s: %s" % (" ".join(args[:2]), done.stderr.strip()))
+        time.sleep(5 * attempt)
+
+
+def covers(conditions: dict, ref: str) -> bool:
+    names = (conditions or {}).get("ref_name") or {}
+
+    def hit(pattern: str) -> bool:
+        return pattern == "~ALL" or fnmatch.fnmatchcase(ref, pattern)
+
+    return any(map(hit, names.get("include", []))) and not any(map(hit, names.get("exclude", [])))
+
+
+def rulesets_of(ask, repo: str, ref: str) -> list:
+    listed = ask(["api", "repos/%s/rulesets?includes_parents=true&targets=tag&per_page=100" % repo])
+    if len(listed) >= 100:
+        raise SystemExit("::error::100 tag rulesets or more: the list is not whole")
+    full = [ask(["api", "repos/%s/rulesets/%s" % (repo, one["id"])]) for one in listed if one.get("enforcement") == "active"]
+    return [one for one in full if covers(one.get("conditions"), ref)]
+
+
+def checks_of(ask, repo: str, sha: str) -> list:
+    """(name, conclusion, app id) of everything GitHub counts on the commit."""
+    owner, name = repo.split("/")
+    found, after = [], None
+    while True:
+        args = ["api", "graphql", "-f", "query=" + ROLLUP, "-f", "owner=" + owner, "-f", "name=" + name, "-f", "oid=" + sha]
+        if after:
+            args += ["-f", "after=" + after]
+        rollup = ask(args)["data"]["repository"]["object"]["statusCheckRollup"]
+        if rollup is None:
+            return found
+        page = rollup["contexts"]
+        for node in page["nodes"]:
+            if node["__typename"] == "CheckRun":
+                found.append((node["name"], node["conclusion"], ((node.get("checkSuite") or {}).get("app") or {}).get("databaseId")))
+            else:
+                found.append((node["context"], node["state"], None))
+        if not page["pageInfo"]["hasNextPage"]:
+            return found
+        after = page["pageInfo"]["endCursor"]
+
+
+def matches(operator: str, pattern: str, text: str) -> bool:
+    if operator == "starts_with":
+        return text.startswith(pattern)
+    if operator == "ends_with":
+        return text.endswith(pattern)
+    if operator == "contains":
+        return pattern in text
+    return re.search(pattern, text) is not None
+
+
+def check(ask, repo: str, tag: str, sha: str, deploys: list) -> tuple:
+    """(problems, names of the rulesets that cover the tag)."""
+    rulesets = rulesets_of(ask, repo, "refs/tags/" + tag)
+    problems, checks, commit = [], None, None
+    for ruleset in rulesets:
+        where = "the ruleset «%s» (%s)" % (ruleset["name"], ruleset["id"])
+        for rule in ruleset.get("rules", []):
+            kind, asked = rule["type"], rule.get("parameters") or {}
+            if kind in ON_AN_EXISTING_TAG:
+                continue
+            if kind == "required_deployments":
+                for environment in asked.get("required_deployment_environments", []):
+                    if environment not in deploys:
+                        problems.append("%s asks a deployment to the environment `%s`, which this run does not make" % (where, environment))
+            elif kind == "required_status_checks":
+                if asked.get("do_not_enforce_on_create"):
+                    continue
+                checks = checks_of(ask, repo, sha) if checks is None else checks
+                for required in asked.get("required_status_checks", []):
+                    context, app = required["context"], required.get("integration_id")
+                    results = [conclusion for name, conclusion, by in checks if name == context and (app is None or by == app)]
+                    if not results:
+                        problems.append("%s asks the check `%s`: it is not among the checks of %s" % (where, context, sha))
+                    elif any(result != "SUCCESS" for result in results):
+                        problems.append("%s asks the check `%s`: on %s it is %s" % (where, context, sha, ", ".join(sorted({result or "still running" for result in results}))))
+            elif kind in EMAIL_RULES:
+                commit = ask(["api", "repos/%s/commits/%s" % (repo, sha)]) if commit is None else commit
+                email = commit["commit"][EMAIL_RULES[kind]]["email"]
+                if matches(asked.get("operator"), asked.get("pattern", ""), email) == bool(asked.get("negate")):
+                    problems.append("%s: the %s email of %s does not pass" % (where, EMAIL_RULES[kind], sha))
+            else:
+                problems.append("%s has the rule `%s`, which this step cannot check: teach it to promote_rules.py before the publish" % (where, kind))
+    return problems, [ruleset["name"] for ruleset in rulesets]
+
+
+def main(argv=None, ask=gh) -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    commands = parser.add_subparsers(dest="command", required=True)
+    one = commands.add_parser("check")
+    one.add_argument("--repo", required=True)
+    one.add_argument("--tag", required=True)
+    one.add_argument("--commit", required=True)
+    one.add_argument("--deploys", action="append", default=[])
+    args = parser.parse_args(argv)
+    problems, names = check(ask, args.repo, args.tag, args.commit, args.deploys)
+    for problem in problems:
+        print("::error::" + problem)
+    if not problems:
+        print("rules-ready: %s is met by %s (%s)" % (args.tag, args.commit, "; ".join(names) or "no ruleset covers it"))
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

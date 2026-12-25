@@ -31,7 +31,7 @@ jobs:
     name: verify
     runs-on: ubuntu-24.04
     timeout-minutes: 30
-    permissions: { actions: read, contents: read, attestations: read }
+    permissions: { actions: read, contents: read, attestations: read, checks: read, statuses: read }
     outputs:
       tag: ${{ steps.main.outputs.tag }}
       title: ${{ steps.main.outputs.title }}
@@ -88,6 +88,7 @@ jobs:
       - name: rules-ready, the settings that protect the release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.main.outputs.tag }}
         run: |
           env_json=$(gh api "repos/$GITHUB_REPOSITORY/environments/release")
           branches=$(gh api "repos/$GITHUB_REPOSITORY/environments/release/deployment-branch-policies" --jq '[.branch_policies[].name] | join(",")')
@@ -97,7 +98,8 @@ jobs:
           if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/${{ steps.main.outputs.tag }}" > /dev/null 2>&1; then
             echo "::error::the tag ${{ steps.main.outputs.tag }} exists already"; exit 1
           fi
-          echo "to switch on: the ruleset of the tags firefox-* (required check approved), the rulesets of the tags v* of the packages (required check gate)"
+          # GitHub asks the rulesets of the tag when it is made, after the approval: they are asked here, before it.
+          python3 platform/ci/src/scripts/ci/promote_rules.py check --repo "$GITHUB_REPOSITORY" --tag "$TAG" --commit "$GITHUB_SHA" --deploys release
 
   # The five package lines: each built its files once, on the same engine, and its green gate signed them.
   lines:
