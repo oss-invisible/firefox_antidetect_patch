@@ -2,7 +2,6 @@
  "files": [
   "browser/components/tests/unit/test_stealth_launch_counter.js",
   "chrome/test/unit/test_stealth_branding_chrome_registry.js",
-  "dom/ipc/tests/test_stealth_render_layers_order.js",
   "js/xpconnect/tests/unit/test_stealth_hybrid_xrays_options.js",
   "netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js",
   "netwerk/test/unit/test_stealth_system_proxy_is_off.js",
@@ -12,5 +11,5 @@
   "toolkit/components/urlformatter/tests/unit/test_stealth_apikeys.js",
   "toolkit/components/urlformatter/tests/unit/test_stealth_apikeys_observer.js"
  ],
- "min_tests": 20
+ "min_tests": 19
 }

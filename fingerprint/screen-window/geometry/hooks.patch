@@ -113,7 +113,7 @@ index 2b1e2c210050c9f13c35395f9683baddfb756a07..41c8ef1419811b6556fdbb69f445f814
  LOCAL_INCLUDES += ["/dom/events"]
  
 diff --git a/dom/ipc/BrowserParent.cpp b/dom/ipc/BrowserParent.cpp
-index 1eed6dbef770a847d38f37e4f3ada10f38e882b5..358e5d848434fdba90a2b9ac7c9b3afa7f6e6adf 100644
+index 8b4018fefdf9d149c24d43e4493aceb07a9a9b25..99d6f6360fb9162992cfc7c604b824253ccc5bc4 100644
 --- a/dom/ipc/BrowserParent.cpp
 +++ b/dom/ipc/BrowserParent.cpp
 @@ -157,6 +157,8 @@
@@ -153,7 +153,7 @@ index 1eed6dbef770a847d38f37e4f3ada10f38e882b5..358e5d848434fdba90a2b9ac7c9b3afa
  
  LayoutDeviceIntPoint BrowserParent::GetChildProcessOffset() {
 diff --git a/dom/ipc/BrowserParent.h b/dom/ipc/BrowserParent.h
-index 235e96ecd5e3488a3cd9d5164895418705aa929d..8fa4d33e8856ea999601a83ae92063192e6732ab 100644
+index df6377896eccf210e2cb67620df0b4828c62d46d..30b47a016c2566fd10ab2b7fa3d2733744f175de 100644
 --- a/dom/ipc/BrowserParent.h
 +++ b/dom/ipc/BrowserParent.h
 @@ -464,6 +464,7 @@ class BrowserParent final : public PBrowserParent,
@@ -164,7 +164,7 @@ index 235e96ecd5e3488a3cd9d5164895418705aa929d..8fa4d33e8856ea999601a83ae9206319
  
    nsresult UpdatePosition();
  
-@@ -732,6 +733,7 @@ class BrowserParent final : public PBrowserParent,
+@@ -729,6 +730,7 @@ class BrowserParent final : public PBrowserParent,
   protected:
    friend BrowserBridgeParent;
    friend BrowserHost;
