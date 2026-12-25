@@ -725,9 +725,10 @@ def ci03_cases() -> list:
     drive = vj["drive"]
     vsteps = drive["steps"]
     vrun = "\n".join(str(s.get("run", "")) for s in vsteps)
-    add("ci-03 verify-assets.yml: the Python packages come from the gate lock's wheelhouse (py-deps.yml, the wrapper's ci/py-lock/gate.txt at main, which is the wrapper it checks out), "
-        "installed offline with their hashes",
-        vcall.get("uses") == "./.github/workflows/py-deps.yml" and vcall["with"].get("lock_repository") == "oss-invisible/playwright" and vcall["with"].get("lock_ref") == "${{ needs.mains.outputs.wrapper_main }}"
+    add("ci-03 verify-assets.yml: the Python packages come from the gate lock's wheelhouse (py-deps.yml, the wrapper's ci/py-lock/gate.txt at the release's wrapper, which is the wrapper it "
+        "checks out), installed offline with their hashes",
+        vcall.get("uses") == "./.github/workflows/py-deps.yml" and vcall["with"].get("lock_repository") == "oss-invisible/playwright" and vcall["with"].get("lock_ref") == "${{ needs.packages.outputs.wrapper_ref }}"
+        and any((s.get("with") or {}).get("repository") == "oss-invisible/playwright" and s["with"].get("ref") == "${{ needs.packages.outputs.wrapper_ref }}" for s in vsteps)
         and vcall["with"].get("lock") == "ci/py-lock/gate.txt" and "py-deps-assets" in drive["needs"] and LOCK_INSTALL in vrun
         and any((s.get("with") or {}).get("name") == "py-deps-assets-${{ matrix.kind == 'win' && 'windows' || 'linux' }}" for s in vsteps)
         and not re.search(r"\bpip3?\s+install\b(?!.*--no-index)", vrun) and "playwright==" not in vtext)
@@ -736,6 +737,30 @@ def ci03_cases() -> list:
         and "install-deps" not in vrun and "sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)" in vrun
         and "sudo apt-get $APT update" in vrun and "sudo apt-get update" not in vrun
         and any((s.get("with") or {}).get("name") == "${{ needs.linux-deps-assets.outputs.artifact }}" and (s.get("with") or {}).get("path") == "/tmp/linux-deps" for s in vsteps))
+
+    # The drive of a published release installs what a user of it installs (run 51854368879: the drive imported a package that the lock does not hold).
+    packages = vj.get("packages") or {}
+    psteps = packages.get("steps") or []
+    prun = "\n".join(str(s.get("run", "")) for s in psteps)
+    add("verify-assets.yml: the drive installs the core and the wrapper of the release, the two wheels of the job `packages`, offline and without dependencies, and `pip check` holds",
+        "packages" in drive.get("needs", []) and 'python -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/release-packages" invisible_core invisible_playwright' in vrun
+        and "python -m pip check" in vrun and any((s.get("with") or {}).get("name") == "release-packages" and (s.get("with") or {}).get("path") == "${{ runner.temp }}/release-packages" for s in vsteps))
+    add("verify-assets.yml: the drive gate runs with the release's own seal.json, and nothing repairs or refuses the core under it",
+        "--pattern seal.json" in vrun and "export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow" in vrun and 'INVISIBLE_SEAL_FILE="$PWD/art/seal.json" python scripts/ci_drive_gate.py' in vrun)
+    verdicts = [s for s in psteps if str(s.get("uses", "")).startswith("oss-invisible/core/.github/actions/verify-verdict@")]
+    add("verify-assets.yml: the job `packages` takes them from the index or from the lines (release_packages.py find), checks the signature of the lines' files, then the seal and the pin (check)",
+        "release_packages.py find " in prun and "release_packages.py check " in prun and [s["with"]["files"] for s in verdicts] == ["packages/core/*", "packages/wrapper/*"]
+        and all(s.get("if") == "steps.find.outputs.source == 'lines'" and s["with"].get("seal") == "rel/seal.json" for s in verdicts))
+    promote = yaml.safe_load((WORKFLOWS / "promote.yml").read_text(encoding="utf-8"))
+    published = promote["jobs"]["published-drive"]
+    asked = {}
+    for job in vj.values():
+        for scope, level in (job.get("permissions") or {}).items():
+            if level == "write" or scope not in asked:
+                asked[scope] = level
+    add("promote.yml: the drive of the published files gets the commits of the lines, and every permission a job of verify-assets.yml asks (a called job that asks more stops the run)",
+        published.get("with") == {"release_tag": "${{ needs.verify.outputs.tag }}", "core_sha": "${{ inputs.core_sha }}", "wrapper_sha": "${{ inputs.wrapper_sha }}"}
+        and all(published["permissions"].get(scope) in (level, "write") for scope, level in asked.items()))
 
     # --- linux-deps.yml: the table is read from the locked wheel ---------------------------------------------------------------------------------------------
     dsteps = deps["jobs"]["debs"]["steps"]

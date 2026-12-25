@@ -241,10 +241,13 @@ jobs:
   published-drive:
     name: published-drive
     needs: [verify, promote]
-    permissions: { contents: write }
+    permissions: { actions: read, contents: write, attestations: read }
     uses: ./.github/workflows/verify-assets.yml
     with:
       release_tag: ${{ needs.verify.outputs.tag }}
+      # The packages of this engine are not on the index yet: the drive installs the signed files of these commits of the lines.
+      core_sha: ${{ inputs.core_sha }}
+      wrapper_sha: ${{ inputs.wrapper_sha }}
 
   # A published release leaves no declared row behind on main (a release made by GITHUB_TOKEN starts no `release: published` run).
   closed:
