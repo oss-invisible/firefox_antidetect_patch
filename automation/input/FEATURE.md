@@ -70,7 +70,7 @@ The gtests prove the functions of ours: the decision table of the drag gesture (
 
 ## Shape
 
-chosen: hooks=33 files=15 removed=2 conflicts=0; Firefox's completion callback of a synthesized event as the ack, instead of our event id: hooks=21 files=9 removed=1 conflicts=0; why the callback does not survive the coalescing of mouse moves, so moves sent back to back could not be both coalesced as a real mouse's are and answered.
+chosen: hooks=34 files=15 removed=2 conflicts=0; Firefox's completion callback of a synthesized event as the ack, instead of our event id: hooks=21 files=9 removed=1 conflicts=0; why the callback does not survive the coalescing of mouse moves, so moves sent back to back could not be both coalesced as a real mouse's are and answered.
 
 The other shape passes a callback to nsContentUtils::SynthesizeMouseEvent from our door and drops the id and its ack: no change to WidgetMouseEventBase (MouseEvents.h), its IPC traits (nsGUIEventIPC.h, widget/moz.build), CoalescedMouseData.cpp, PresShell::HandleEvent or its gtest, and the drag gesture tells our press apart by the flag of a synthesized event.
 CoalescedMouseData::Coalesce asserts that an event folded into a waiting one carries no callback id, and BrowserChild::RecvRealMouseMoveEvent says the same ("Callback doesn't support if the event is coalesced"): the command of a folded move would wait for an answer that does not come, or moves would have to stay uncoalesced and a page would read it in getCoalescedEvents().
