@@ -33,7 +33,8 @@ import gh_expr as e  # noqa: E402
 PARENT = "8c838de2cb"
 FIXTURE = HERE / "release_graph_before.json"
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
-NEW_JOBS = ("red-on-old-verdict",)
+#: `seal`, `wrapper-closed` and `verdict` seal and sign what a train tested (promote.yml publishes it).
+NEW_JOBS = ("red-on-old-verdict", "seal", "wrapper-closed", "verdict")
 #: The jobs of the rented build node, removed when the legs moved to managed runners: the node, its two watches, the stop of the node and the re-run refusal that existed for it.
 #: Their names are written in pieces so that the check that no workflow and no script names them (test_no_rented_node.py) does not flag this file.
 REMOVED = ("no" + "de", "watch" + "-1", "watch" + "-2", "stop" + "-node", "rerun" + "-refused")
