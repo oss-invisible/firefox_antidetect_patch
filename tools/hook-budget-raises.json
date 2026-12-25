@@ -911,5 +911,15 @@
   "date": "2026-12-24",
   "test": "cargo:mdns_service::stealth_tests::stealth_responder_on_the_loopback_sends_nothing_to_the_mdns_group",
   "budget": "removed"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "from": 7,
+  "to": 8,
+  "folder": "network/doh",
+  "reason": "one HTTP/2 connection per site behind a proxy: the address a coalesced connection stands for is the site's, asked right after Mozilla's own GetPeerAddr, which stays untouched; no other point sees both the connection and the entry",
+  "decided_by": "the owner 24/12 (the double connections behind a proxy are fixed in the 79); form read by the engine lead",
+  "date": "2026-12-24",
+  "test": "gtest:StealthCoalescing.TwoNamesAtOneAddressMeetOnOneRoad"
  }
 ]

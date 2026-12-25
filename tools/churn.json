@@ -6775,6 +6775,26 @@
    ]
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/ConnectionEntry.cpp|void ConnectionEntry::MaybeUpdateEchConfig(nsHttpConnectionInfo* aConnInfo) {|284f908e0d32",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/ConnectionEntry.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/ConnectionEntry.cpp|bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,|d5ba49aab118",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/ConnectionEntry.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/ConnectionEstablisher.cpp||562776001d20",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
@@ -7029,7 +7049,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|57bc9293c159",
+   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|86e659addd7c",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/moz.build",
    "hunk": 1,
@@ -7214,7 +7234,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::MakeNewConnection(|1524a97253ce",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnection(|d6c03a41abbc",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 2,
@@ -7222,7 +7242,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,|98965e4df73c",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::MakeNewConnection(|1524a97253ce",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 3,
@@ -7230,10 +7250,18 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {|27e65793e299",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,|98965e4df73c",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {|27e65793e299",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+   "hunk": 5,
    "churn": 1,
    "which": [
     "152"
@@ -7243,7 +7271,7 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnection(|02ebfd9c2b13",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-   "hunk": 5,
+   "hunk": 6,
    "churn": 0,
    "which": []
   },
@@ -7251,10 +7279,20 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(|c73444a34c90",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-   "hunk": 6,
+   "hunk": 7,
    "churn": 1,
    "which": [
     "152"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.h|class nsHttpConnectionMgr final : public HttpConnectionMgrShell,|07d0465bfa0b",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
    ]
   },
   {
