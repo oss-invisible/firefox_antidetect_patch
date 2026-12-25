@@ -2470,7 +2470,8 @@
   ],
   "defect": "a stop-rendering request of the hang monitor that a later request had superseded still won: the tab stopped painting and every wait for a paint hung",
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/51704060539",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51704060539",
+  "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
  }
