@@ -52,6 +52,12 @@ jobs:
       core_main: ${{ steps.pins.outputs.core_main }}
       wrapper_main: ${{ steps.pins.outputs.wrapper_main }}
     steps:
+      - name: A release goes out only through promote.yml
+        if: always()
+        shell: bash
+        run: |
+          echo "::error::a release goes out only from promote.yml"
+          exit 1
       - name: The script, from the series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -135,7 +141,7 @@ jobs:
       wrapper_main: ${{ needs.mains.outputs.wrapper_main }}
 
   publish:
-    needs: [plan, gate]
+    needs: [mains, plan, gate]
     permissions: { actions: read, contents: write }
     uses: ./.github/workflows/publish.yml
     secrets:
@@ -145,4 +151,7 @@ jobs:
       tag: ${{ needs.plan.outputs.tag }}
       num: ${{ needs.plan.outputs.num }}
       prevtag: ${{ needs.plan.outputs.prevtag }}
+      series_main: ${{ needs.mains.outputs.series_main }}
+      core_main: ${{ needs.mains.outputs.core_main }}
+      wrapper_main: ${{ needs.mains.outputs.wrapper_main }}
       wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}

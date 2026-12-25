@@ -1,0 +1,173 @@
+"""While the series knows of an open defect no release is made (tools/open-defects.json, tools/open_defects.py).
+
+    python -m pytest -q tools/tests/test_open_defects.py
+"""
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+TOOLS = Path(__file__).resolve().parents[1]
+ROOT = TOOLS.parent
+sys.path.insert(0, str(TOOLS))
+import engine  # noqa: E402
+import open_defects  # noqa: E402
+
+OPEN = {"id": "F1", "area": "network", "since": "2026-12-24"}
+ACCEPTED = {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}
+
+
+def run(tmp_path, rows, kind, registry=({"test": "gtest:A.B"},), text=None):
+    listed, known = tmp_path / "open-defects.json", tmp_path / "regressions.json"
+    if rows is not None:
+        listed.write_text(json.dumps(rows) if text is None else text, encoding="utf-8")
+    known.write_text(json.dumps(list(registry)), encoding="utf-8")
+    return open_defects.main(["--file", str(listed), "--regressions", str(known), "--kind", kind])
+
+
+def test_an_empty_list_passes_a_release(tmp_path):
+    assert run(tmp_path, [], "release") == 0
+
+
+def test_an_open_row_stops_a_release_and_is_printed_by_a_candidate(tmp_path, capsys):
+    assert run(tmp_path, [OPEN], "release") == 1
+    assert run(tmp_path, [OPEN], "candidate") == 0
+    assert run(tmp_path, [OPEN], "red-on-old") == 0
+    assert capsys.readouterr().out.count("F1 (network)") == 3
+
+
+@pytest.mark.parametrize("field", [{"closed_by": "gtest:A.B"}, {"closed_by": "wrapper:tests/test_x_e2e.py::test_y"}, {"accepted": ACCEPTED}])
+def test_a_closed_or_accepted_row_passes_a_release(tmp_path, field):
+    assert run(tmp_path, [{**OPEN, **field}], "release") == 0
+
+
+def test_an_accepted_row_is_printed_every_time(tmp_path, capsys):
+    run(tmp_path, [{**OPEN, "accepted": ACCEPTED}], "release")
+    assert "accepted by the owner on 2026-12-24" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("row", [
+    {**OPEN, "closed_by": "gtest:A.Other"},
+    {**OPEN, "closed_by": "tests/test_x_e2e.py"},
+    {**OPEN, "closed_by": "gtest:A.B", "accepted": ACCEPTED},
+    {**OPEN, "accepted": {"by": "the owner"}},
+    {**OPEN, "accepted": {"by": "the owner", "date": "2026-12-24"}},
+    {**OPEN, "accepted": {**ACCEPTED, "reason": "a sentence of its own"}},
+    {**OPEN, "accepted": {**ACCEPTED, "release": 80}},
+    {**OPEN, "accepted": {"by": "somebody", "date": "2026-12-24"}},
+    {**OPEN, "since": "24/12"},
+    {**OPEN, "closed": True},
+    {**OPEN, "what": "a sentence"},
+    {**OPEN, "area": "other"},
+    {**OPEN, "id": "a sentence"},
+    {key: value for key, value in OPEN.items() if key != "since"},
+    {key: value for key, value in OPEN.items() if key != "area"},
+])
+@pytest.mark.parametrize("kind", open_defects.KINDS)
+def test_a_wrong_row_is_red_for_every_kind(tmp_path, row, kind):
+    assert run(tmp_path, [row], kind) == 1
+
+
+@pytest.mark.parametrize("kind", open_defects.KINDS)
+def test_a_missing_or_broken_file_is_red(tmp_path, kind):
+    assert run(tmp_path, None, kind) == 1
+    assert run(tmp_path, [], kind, text="[") == 1
+    assert run(tmp_path, {}, kind) == 1
+
+
+def test_a_kind_that_is_empty_is_red(tmp_path):
+    with pytest.raises(SystemExit) as stop:
+        run(tmp_path, [], "")
+    assert stop.value.code == 2
+
+
+def test_the_file_of_the_series_has_the_right_shape():
+    registry = {row["test"] for row in json.loads((TOOLS / "regressions.json").read_text(encoding="utf-8"))}
+    rows = json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8"))
+    assert open_defects.problems(rows, registry) == []
+
+
+def test_a_row_of_main_that_is_gone_is_found():
+    main_rows = [OPEN, {**OPEN, "id": "F2"}]
+    assert open_defects.gone([OPEN], main_rows) == ["F2"]
+    assert open_defects.gone([{**OPEN, "accepted": ACCEPTED}, {**OPEN, "id": "F2", "closed_by": "gtest:A.B"}], main_rows) == []
+
+
+def test_no_row_of_main_is_gone():
+    """Main is read from git, as the budgets are; a main without the file is the first entry, a main that does not resolve is red."""
+    assert engine.compare_ref_resolves(engine.compare_ref()), "origin/main does not resolve: fetch it"
+    text = engine.main_budget_text("open-defects.json")
+    rows = json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8"))
+    assert open_defects.gone(rows, json.loads(text) if text is not None else []) == []
+
+
+def test_a_row_is_closed_only_with_a_registry_row_of_the_same_change():
+    closed = {**OPEN, "closed_by": "gtest:A.B"}
+    assert open_defects.unproven([closed], [OPEN], {"gtest:A.B"}) == ["F1"]
+    assert open_defects.unproven([closed], [{**OPEN, "accepted": ACCEPTED}], {"gtest:A.B"}) == ["F1"]
+    assert open_defects.unproven([closed], [], {"gtest:A.B"}) == ["F1"]
+    assert open_defects.unproven([closed], [OPEN], {"gtest:A.C"}) == []
+    assert open_defects.unproven([closed], [closed], {"gtest:A.B"}) == []
+    assert open_defects.unproven([OPEN], [OPEN], {"gtest:A.B"}) == []
+
+
+def test_no_row_is_closed_without_its_registry_row():
+    assert engine.compare_ref_resolves(engine.compare_ref()), "origin/main does not resolve: fetch it"
+    listed, registry = engine.main_budget_text("open-defects.json"), engine.main_budget_text("regressions.json")
+    rows = json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8"))
+    assert open_defects.unproven(rows, json.loads(listed) if listed else [], {row["test"] for row in json.loads(registry)}) == []
+
+
+STEP = """name: The known defects of the series, from main
+shell: bash
+env:
+  SERIES_MAIN: {series_main}
+  KIND: {kind}
+run: |
+  set -e
+  python3 .series/platform/ci/src/scripts/ci/git_network.py git -C .series fetch --no-tags --depth=1 origin "$SERIES_MAIN"
+  from="$SERIES_MAIN"
+  if [ "$KIND" != release ] && ! git -C .series cat-file -e "$SERIES_MAIN:tools/open-defects.json" 2>/dev/null; then from=HEAD; fi
+  mkdir .main-list
+  for f in open_defects.py open-defects.json regressions.json; do git -C .series show "$from:tools/$f" > ".main-list/$f"; done
+  python3 .main-list/open_defects.py --file .main-list/open-defects.json --regressions .main-list/regressions.json --kind "$KIND\""""
+
+STEPS = [
+    ("checks.yml", "open-defects", "${{ needs.core-ref.outputs.series_main }}", "${{ inputs.kind }}"),
+    ("release.yml", "plan", "${{ steps.pins.outputs.series_main }}", "${{ inputs.kind || 'candidate' }}"),
+    ("publish.yml", "publish", "${{ inputs.series_main }}", "release"),
+]
+
+
+def workflow_text(name):
+    return (ROOT / ".github" / "workflows" / name).read_text(encoding="utf-8")
+
+
+def step_without_comments(step):
+    """The step as its keys and commands, at column 0: what a comment or a blank line adds is dropped."""
+    lines = [line for line in step.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    return "\n".join([lines[0].strip()] + [line[8:] for line in lines[1:]])
+
+
+@pytest.mark.parametrize("workflow,job,series_main,kind", STEPS)
+def test_the_jobs_that_must_run_the_check_run_it_with_no_way_around_it(workflow, job, series_main, kind):
+    """The step is compared whole: an `if`, a `continue-on-error`, a pipe or a `; true` anywhere in it is a difference. The job itself has no condition either."""
+    body = re.search(r"^  %s:\n(.*?)(?=^  [\w-]+:\n|\Z)" % job, workflow_text(workflow), re.S | re.M).group(1)
+    assert not re.search(r"^    (if|continue-on-error):", body, re.M), f"{workflow}: the job {job} has no condition"
+    steps = [step for step in re.split(r"^      - ", body, flags=re.M) if "open_defects.py" in step]
+    assert len(steps) == 1, f"{workflow}: the job {job} runs tools/open_defects.py in one step"
+    assert step_without_comments(steps[0]) == STEP.format(series_main=series_main, kind=kind)
+
+
+def test_only_publish_yml_makes_a_release_and_it_asks_before_it_does():
+    makers = [path.name for path in (ROOT / ".github" / "workflows").glob("*.yml") if re.search(r"^[^#\n]*(\bgh release create\b|uses: softprops/action-gh-release@)", workflow_text(path.name), re.M)]
+    assert makers == ["publish.yml"]
+    text = workflow_text("publish.yml")
+    assert text.index("open_defects.py") < text.index("uses: softprops/action-gh-release@")
+
+
+def test_a_release_hands_its_kind_to_the_checks():
+    call = re.search(r"^  checks:\n(.*?)(?=^  [\w-]+:\n)", workflow_text("release.yml"), re.S | re.M).group(1)
+    assert "      kind: ${{ needs.plan.outputs.kind }}\n" in call

@@ -116,6 +116,8 @@ jobs:
       CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
     with:
       wrapper_ref: ${{ inputs.wrapper_ref }}
+      # The proof publishes nothing: an open known defect is printed, it stops a release only.
+      kind: candidate
       core_ref: ${{ inputs.core_ref }}
       series_main: ${{ needs.published.outputs.series_main }}
       core_main: ${{ needs.published.outputs.core_main }}

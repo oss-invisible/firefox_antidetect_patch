@@ -42,6 +42,11 @@ name: checks
 on:
   workflow_call:
     inputs:
+      kind:
+        description: >
+          release stops on an open known defect (job open-defects); candidate and red-on-old print the open ones and go on.
+        type: string
+        default: candidate
       wrapper_ref:
         description: >
           invisible_playwright ref whose pin names the core under the core's checks, and whose list of required suites gate.yml must have legs for.
@@ -176,6 +181,33 @@ jobs:
           esac
           echo "$line"
           echo "$line" >> "$GITHUB_OUTPUT"
+
+  # The known defects of the series (tools/open-defects.json of main, tools/open_defects.py): while one is open no release is made. A job of its own so that
+  # whoever publishes can need it; the plan of release.yml and publish.yml run the same step.
+  open-defects:
+    name: open-defects
+    needs: core-ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          path: .series
+          fetch-depth: 1
+          persist-credentials: false
+      - name: The known defects of the series, from main
+        shell: bash
+        env:
+          SERIES_MAIN: ${{ needs.core-ref.outputs.series_main }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          set -e
+          python3 .series/platform/ci/src/scripts/ci/git_network.py git -C .series fetch --no-tags --depth=1 origin "$SERIES_MAIN"
+          from="$SERIES_MAIN"
+          if [ "$KIND" != release ] && ! git -C .series cat-file -e "$SERIES_MAIN:tools/open-defects.json" 2>/dev/null; then from=HEAD; fi
+          mkdir .main-list
+          for f in open_defects.py open-defects.json regressions.json; do git -C .series show "$from:tools/$f" > ".main-list/$f"; done
+          python3 .main-list/open_defects.py --file .main-list/open-defects.json --regressions .main-list/regressions.json --kind "$KIND"
 
   # The wheelhouse of the core's checks: that core's dev set, from scripts/ci/locks/core-checks.txt, and the wheel of the core itself.
   py-deps-core:

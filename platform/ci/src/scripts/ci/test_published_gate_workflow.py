@@ -130,7 +130,7 @@ def problems(doc: dict, release: dict) -> list:
             if sorted((theirs.get("secrets") or {})) != sorted((ours.get("secrets") or {})):
                 say("%s hands other secrets than release.yml's %s" % (target, source))
     # what each job is given
-    if (jobs["checks"].get("with") or {}) != {"wrapper_ref": "${{ inputs.wrapper_ref }}", "core_ref": "${{ inputs.core_ref }}", **PINS_GIVEN}:
+    if (jobs["checks"].get("with") or {}) != {"wrapper_ref": "${{ inputs.wrapper_ref }}", "kind": "candidate", "core_ref": "${{ inputs.core_ref }}", **PINS_GIVEN}:
         say("checks is not given the wrapper_ref and core_ref of the run and the three mains `published` pinned")
     gate = jobs["gate"].get("with") or {}
     if gate.get("build_run_id") != "${{ needs.published.outputs.build_run_id }}" or gate.get("release_tag") != "${{ inputs.release_tag }}" or gate.get("seal_tag") != "${{ inputs.release_tag }}" \

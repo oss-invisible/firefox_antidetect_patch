@@ -9,7 +9,7 @@ and every job of every workflow the run calls reads from those commits. Held her
      sha that is not 40 lower-case hex, and an answer that is not exactly one line `<sha><TAB>refs/heads/main` (the runner of ls-remote is injected: no network);
   2. the flow: every call of a workflow that declares the three pins as `workflow_call` inputs hands all three over, from the caller's own inputs or from the outputs of a
      job the call needs, and that job outputs them;
-  3. the pin steps: every step that pins the mains runs main_pins.py under bash with pipefail, in the eight places that start a run.
+  3. the pin steps: every step that pins the mains runs main_pins.py under bash with pipefail, in the nine places that start a run.
 
 That no workflow reads `main` by its name is held in one place, the series' tools/tests/test_one_main_per_run.py, and not here.
 
@@ -181,7 +181,7 @@ def cases() -> list:
     add("flow: every call of a workflow that declares the pins hands over all three, from the caller's inputs or from the outputs of a job it needs%s" % ("" if not why else ": " + " | ".join(why)), not why)
     callees = sorted(n for n, d in docs.items() if declared_pins(d))
     add("flow: the workflows that declare the pins are the ones that read a main, and each declares all three (%s)" % ", ".join(callees),
-        callees == ["checks.yml", "gate.yml", "hook-tests-judge.yml", "official-suite.yml", "package-ab.yml", "xpcshell.yml"] and all(declared_pins(docs[n]) == set(PINS) for n in callees))
+        callees == ["checks.yml", "gate.yml", "hook-tests-judge.yml", "official-suite.yml", "package-ab.yml", "publish.yml", "xpcshell.yml"] and all(declared_pins(docs[n]) == set(PINS) for n in callees))
     add("flow: every call of one of them is found (the pins are handed over somewhere, the check reads something)",
         sum(1 for d in docs.values() for j in (d.get("jobs") or {}).values() if Path(str(j.get("uses", ""))).name in callees) >= 12)
     # the flow check is red on a copy that breaks each condition
@@ -208,9 +208,9 @@ def cases() -> list:
     add("flow: a callee that declares only two of the pins is red", red(lambda d: d["callee.yml"]["on"]["workflow_call"]["inputs"].pop("core_main")))
 
     # ------------------------------------------------------------------------------------------------ the pin steps
-    add("text: every step that pins the mains runs main_pins.py with the repository of the series (--series \"$GITHUB_REPOSITORY\"), in the eight places that start a run (checks, release, "
-        "published-gate, gate-only, republish, verify-assets, xpcshell, package-ab)",
-        all('--series "$GITHUB_REPOSITORY"' in step_run for step_run in _pin_runs(docs)) and len(_pin_runs(docs)) == 8)
+    add("text: every step that pins the mains runs main_pins.py with the repository of the series (--series \"$GITHUB_REPOSITORY\"), in the nine places that start a run (checks, release, "
+        "published-gate, gate-only, republish, verify-assets, xpcshell, package-ab, release-closed)",
+        all('--series "$GITHUB_REPOSITORY"' in step_run for step_run in _pin_runs(docs)) and len(_pin_runs(docs)) == 9)
     add("text: a step that pins the mains runs under bash with pipefail (`shell: bash`), so a main_pins.py that fails fails the step and not only the `tee` after it",
         all(step.get("shell") == "bash" and "|" in str(step.get("run")) and ("tee -a \"$GITHUB_OUTPUT\"" in str(step.get("run")))
             for doc in docs.values() for job in (doc.get("jobs") or {}).values() for step in job.get("steps") or [] if "main_pins.py" in str(step.get("run", ""))))

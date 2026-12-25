@@ -16,6 +16,7 @@ Three things, each red on the workflow as it was:
 """
 from __future__ import annotations
 
+import fnmatch
 import ast
 import re
 import sys
@@ -364,7 +365,8 @@ def sparse_script_problems(docs: dict, tree: Path = TREE) -> list:
 def release_closed_problems(doc: dict) -> list:
     """What lets a published release stay open (main still holding rows the published engine has), from release-closed.yml's document `doc`: it runs when a release is published
     and by hand, its job is not allowed to fail, it dumps the published engine of the tag (`prefs --binary`), and its last step runs `prefs-stale` of MAIN's judge
-    (`$PREFS_PY`, the series checkout at `ref: main`) against MAIN's tools/prefs-declared.json, with nothing that lets it pass."""
+    (`$PREFS_PY`, the series checkout at the main the job `mains` pinned: promote.yml calls this workflow, and a called workflow reads no `main` by name) against MAIN's
+    tools/prefs-declared.json, with nothing that lets it pass."""
     found = []
     on = doc.get(True) or doc.get("on") or {}
     if (on.get("release") or {}).get("types") != ["published"]:
@@ -376,8 +378,11 @@ def release_closed_problems(doc: dict) -> list:
         found.append("the job may fail (continue-on-error)")
     steps = job.get("steps", [])
     checkout = steps[0].get("with", {}) if steps else {}
-    if checkout.get("ref") != "main" or checkout.get("path") != ".series-main":
-        found.append("the series is not checked out at ref main into .series-main (%r)" % (checkout,))
+    mains = (doc.get("jobs") or {}).get("mains", {})
+    pins = any(st.get("id") == "pins" and "main_pins.py" in str(st.get("run", "")) for st in mains.get("steps", []))
+    pinned = pins and "mains" in gh_expr._needs(job) and (mains.get("outputs") or {}).get("series_main") == "${{ steps.pins.outputs.series_main }}"
+    if not pinned or checkout.get("ref") != "${{ needs.mains.outputs.series_main }}" or checkout.get("path") != ".series-main":
+        found.append("the series is not checked out at the pinned main into .series-main (%r)" % (checkout,))
     if not any("prefs --binary" in str(st.get("run", "")) for st in steps):
         found.append("the published engine is not dumped (no `prefs --binary` step)")
     checks = [st for st in steps if "prefs-stale" in str(st.get("run", ""))]
@@ -485,11 +490,42 @@ def _after(jobs: dict, forced: dict, kind: str, reuse: str) -> dict:
     return gh_expr.jobs_after(jobs, dict({"plan": "success"}, **forced), context, outputs)
 
 
+#: THE JUDGE OF THE WHOLE RUN (the job `verdict`) holds a write scope (it signs) and does NOT ask `checks` green in its `if`: a skipped required check counts as passed, so it must run
+#: and be red itself. It is held to more instead: `checks` in its `needs`, `always()`, every result handed to the verdict action, `checks` not a declared skip, and the signature
+#: in a later step that a red verdict skips.
+WHOLE_JUDGE = "verdict"
+
+
+def whole_judge_problems(job: dict) -> list:
+    out = []
+    steps = job.get("steps", [])
+    judge = [i for i, st in enumerate(steps) if "/actions/verdict@" in str(st.get("uses", ""))]
+    if "checks" not in gh_expr._needs(job):
+        out.append("`checks` is not in its `needs`")
+    if "always()" not in str(job.get("if", "")) or "continue-on-error" in job:
+        out.append("it does not always run, or may fail")
+    if len(judge) != 1:
+        return out + ["it has no one verdict step"]
+    step = steps[judge[0]]
+    with_ = step.get("with") or {}
+    if with_.get("needs") != "${{ toJSON(needs) }}" or "if" in step or "continue-on-error" in step:
+        out.append("the verdict step does not read every result, or is skipped or may fail")
+    if any(fnmatch.fnmatchcase("checks", line.strip()) for line in str(with_.get("declared-skips", "")).splitlines()):
+        out.append("`checks` is a declared skip")
+    signs = [(i, st) for i, st in enumerate(steps) if "/actions/attest-verdict@" in str(st.get("uses", ""))]
+    if len(signs) != 1 or signs[0][0] < judge[0] or any(f in str(signs[0][1].get("if", "")) for f in ("always(", "failure(", "cancelled(")):
+        out.append("the signature is not one later step that a red verdict skips")
+    return out
+
+
 def beside_problems(jobs: dict, load_workflow=load) -> list:
     """Where release.yml breaks the rule, as "release.yml, job `x`: what is wrong. How to correct it. Rule: ..."; [] when it keeps it."""
     out = []
     for name, why in sorted(waiting_jobs(jobs, load_workflow).items()):
         job = jobs[name]
+        if name == WHOLE_JUDGE:
+            out += ["release.yml, job `%s` (the judge of the whole run): %s. %s" % (name, what, RULE_WAITS) for what in whole_judge_problems(job)]
+            continue
         fix = "Correct it: add `checks` to the `needs` of `%s`%s." % (name, "" if why == "gates" else " and `needs.checks.result == 'success'` to its `if`")
         if "checks" not in gh_expr._needs(job):
             out.append("release.yml, job `%s` (it %s the run): `checks` is not in its `needs`. %s %s" % (name, why, fix, RULE_WAITS))
@@ -601,8 +637,8 @@ def _cases() -> list:
                 checks.get("uses") == "./.github/workflows/checks.yml" and checks.get("needs") == "plan" and checks.get("if") == red_on_old.CHECKS_IF
                 and all(jobs["py-deps-build-" + n]["needs"] == ["plan", "still-head"] for n in ("core", "mach", "lavapipe"))
                 and build["needs"] == ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]))
-    out.append(("checks: the call hands over the wrapper_ref the run has (the commit the plan resolved: the pinned main of the wrapper by default) and the core_ref the plan resolved, and the three mains the plan pinned, reads and nothing else (actions: read is for regressions-prove)",
-                checks["with"] == {"wrapper_ref": "${{ needs.plan.outputs.wrapper_commit }}", "core_ref": "${{ needs.plan.outputs.core_ref }}",
+    out.append(("checks: the call hands over the run's kind (what the job `open-defects` does with an open row), the wrapper_ref the run has (the commit the plan resolved: the pinned main of the wrapper by default) and the core_ref the plan resolved, and the three mains the plan pinned, reads and nothing else (actions: read is for regressions-prove)",
+                checks["with"] == {"kind": "${{ needs.plan.outputs.kind }}", "wrapper_ref": "${{ needs.plan.outputs.wrapper_commit }}", "core_ref": "${{ needs.plan.outputs.core_ref }}",
                                    "series_main": "${{ needs.plan.outputs.series_main }}", "core_main": "${{ needs.plan.outputs.core_main }}",
                                    "wrapper_main": "${{ needs.plan.outputs.wrapper_main }}"} and checks["permissions"] == {"actions": "read", "contents": "read"}
                 and called[True]["workflow_call"]["inputs"]["wrapper_ref"]["default"] == "main"))
@@ -633,8 +669,8 @@ def _cases() -> list:
                 and holds_a_secret({"on": {"workflow_call": {"secrets": {"OTHER": {"required": False}}}}, "x": "${{ secrets.OTHER }}"})))
     out.append(("checks: the job `tree` has a limit", 0 < tree.get("timeout-minutes", 0) <= 30))
     out.append(("checks: the jobs the two rounds share, by name: rules, regressions-prove-linux and -windows (ci-14), churn (port-07), ffmpeg-sources, range-diff (series-02), rebuilds, noreply-identity, tree, port-dry (port-09), and the three that give them their packages "
-                "(ci-03): py-deps-tools, core-ref, py-deps-core",
-                list(called["jobs"]) == ["py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "ffmpeg-sources", "port-dry", "range-diff", "rebuilds", "noreply-identity", "tree", "main-titles", "floors"]))
+                "(ci-03): py-deps-tools, core-ref, py-deps-core; and open-defects (ci-14)",
+                list(called["jobs"]) == ["py-deps-tools", "core-ref", "open-defects", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "ffmpeg-sources", "port-dry", "range-diff", "rebuilds", "noreply-identity", "tree", "main-titles", "floors"]))
     # The series rule «export commits are named export:» is judged in the job `noreply-identity` (its checkout, its range of the event), not in a job of its own.
     noreply_steps = called["jobs"]["noreply-identity"]["steps"]
     rule_steps = [st for st in noreply_steps if "export_commit_names.py" in str(st.get("run", ""))]
@@ -914,6 +950,7 @@ def _cases() -> list:
             ("the rows are the tag's own", lambda d: closed_step(d).update({"run": closed_step(d)["run"].replace(".series-main/tools/prefs-declared.json", "tools/prefs-declared.json")}), "main's rows"),
             ("the judge is not main's", lambda d: closed_step(d).update({"run": closed_step(d)["run"].replace('"$PREFS_PY"', "engine/xpcshell_run.py")}), "main's judge"),
             ("main is not the ref of the series checkout", lambda d: d["jobs"]["rows"]["steps"][0]["with"].update({"ref": "${{ github.sha }}"}), "main"),
+            ("the pinned main does not come from main_pins.py", lambda d: d["jobs"]["mains"]["steps"][-1].update({"run": "echo series_main=$GITHUB_SHA"}), "main"),
             ("the published engine is not dumped", lambda d: d["jobs"]["rows"].update({"steps": [st for st in d["jobs"]["rows"]["steps"] if "prefs --binary" not in str(st.get("run", ""))]}), "dump")):
         changed = copy.deepcopy(closed)
         edit(changed)
@@ -1133,7 +1170,7 @@ def _beside_cases(doc) -> list:
                 and not {"still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "gate-reuse", "gtest-cross", "gtest-linux", "supersede", "cache-trim"} & set(members)))
     out.append(("beside the checks: each of them has `checks` in its `needs` (all but the gate, whose `if` has no status function, also `needs.checks.result == 'success'` in its `if`), is skipped when `checks` ended failure, cancelled or skipped with every "
                 "other job green, and runs in one of the shapes (a build and a release, a reused run) when it is green%s" % ("" if not problems else ": " + "; ".join(problems[:3])),
-                not problems and all("checks" in jobs[n]["needs"] and (members[n] == "gates" or "needs.checks.result == 'success'" in jobs[n]["if"]) for n in members)))
+                not problems and all("checks" in jobs[n]["needs"] and (members[n] == "gates" or n == WHOLE_JUDGE or "needs.checks.result == 'success'" in jobs[n]["if"]) for n in members)))
     out.append(("beside the checks: the guard waits for the plan alone, the py-deps jobs for the plan and the guard, the build for the py-deps jobs: `checks` is not among the ancestors of the guard "
                 "or of the build, the guard is among the build's, and a `checks` that failed, was cancelled or skipped stops none of them",
                 "checks" not in gh_expr.ancestors(jobs, "still-head") and "checks" not in gh_expr.ancestors(jobs, "build") and "still-head" in gh_expr.ancestors(jobs, "build")
@@ -1144,7 +1181,7 @@ def _beside_cases(doc) -> list:
                 and any(st.get("uses", "").startswith("actions/checkout@") and "ref" not in (st.get("with") or {}) for st in jobs["build"]["steps"])
                 and any(st.get("uses", "").startswith("actions/checkout@") and "ref" not in (st.get("with") or {}) and "repository" not in (st.get("with") or {})
                         for st in checks_doc["jobs"]["tree"]["steps"])
-                and sorted(jobs["checks"]["with"]) == ["core_main", "core_ref", "series_main", "wrapper_main", "wrapper_ref"]))
+                and sorted(jobs["checks"]["with"]) == ["core_main", "core_ref", "kind", "series_main", "wrapper_main", "wrapper_ref"]))
 
     # RED on each way to break it: the old graph (the py-deps jobs after the checks), a publish or a judge without `checks`, a new writer that does not wait, a guard after the checks
     def broken(edit) -> list:
@@ -1166,6 +1203,13 @@ def _beside_cases(doc) -> list:
         return edit
 
     check_if = " && needs.checks.result == 'success'"
+    for label, edit, want in (
+            ("no `checks` in its needs", lambda j: j["verdict"]["needs"].remove("checks"), "not in its `needs`"),
+            ("it does not always run", lambda j: j["verdict"].update({"if": j["verdict"]["if"].replace("always() && ", "")}), "does not always run"),
+            ("`checks` may be skipped", lambda j: j["verdict"]["steps"][1]["with"].update({"declared-skips": "check*"}), "declared skip"),
+            ("it signs a red run", lambda j: j["verdict"]["steps"][-1].update({"if": "always()"}) if "attest-verdict" in j["verdict"]["steps"][-1].get("uses", "") else
+                next(s for s in j["verdict"]["steps"] if "attest-verdict" in str(s.get("uses", ""))).update({"if": "always()"}), "signature")):
+        out.append(("beside the checks: RED on a judge of the whole run where %s" % label, any(want in p for p in broken(edit))))
     out.append(("beside the checks: RED on the old graph (the guard after the checks, the py-deps jobs after both), and the message says where, what, how to correct it and the rule",
                 any("`still-head`: `checks` is among" in p and "Correct it:" in p and "Rule:" in p for p in broken(old_graph)) and any("`build`: `checks` is among" in p for p in broken(old_graph))))
     out.append(("beside the checks: RED on a publish or a gate with no `checks` in its `needs`, a publish or a judge whose `if` does not ask for it, a judge that no longer waits for it, and a new job with a "
