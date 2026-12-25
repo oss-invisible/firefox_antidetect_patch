@@ -95,6 +95,12 @@ PRFileDesc* PlainSocketOnAnyPort() {
   return s;
 }
 
+uint16_t PortOfAddr(const nr_transport_addr& aAddr) {
+  uint16_t port = 0;
+  EXPECT_EQ(0, nr_transport_addr_get_port(&aAddr, &port));
+  return port;
+}
+
 uint16_t PortOf(PRFileDesc* aSocket) {
   PRNetAddr bound;
   EXPECT_EQ(PR_SUCCESS, PR_GetSockName(aSocket, &bound));
@@ -581,6 +587,104 @@ TEST(StealthNrSocketBirth, TwoRefusedPortsLeaveTheReadyAssociationsToTheSocketTh
   EXPECT_EQ(ready + 1, begun) << "the pool began " << begun << " handshakes: its " << ready
                               << " and one to replace the one the born socket took; the refused sockets must take none";
   OnSocketThread([&] { born->close(); });
+}
+
+// A closing PeerConnection sends its DTLS close_notify and closes its socket at once: the datagram is read, and one may still be sent back,
+// after the port left the set of the process. A socket that exchanged with a socket of ours keeps taking that port for ours; a socket that
+// never did keeps the address of whoever holds it now (a server on localhost).
+TEST(StealthNrSocketBirth, APeerThatClosedIsStillOneOfOursToTheSocketsThatExchangedWithIt)
+{
+  const char* kDeclared = "198.51.100.77";  // documentation address: the host does not own it, as a declared one
+  nr_transport_addr anyPort = UdpAddr(kDeclared, 0);
+  // gone: closes. reader: has only read it. writer: has only written to it. stranger: never exchanged with it.
+  RefPtr<NrSocket> gone = new StealthNrSocket();
+  RefPtr<NrSocket> reader = new StealthNrSocket();
+  RefPtr<NrSocket> writer = new StealthNrSocket();
+  RefPtr<NrSocket> stranger = new StealthNrSocket();
+  nr_transport_addr goneAddr, readerAddr, writerAddr, strangerAddr;
+  OnSocketThread([&] {
+    ASSERT_EQ(0, gone->create(&anyPort));
+    ASSERT_EQ(0, reader->create(&anyPort));
+    ASSERT_EQ(0, writer->create(&anyPort));
+    ASSERT_EQ(0, stranger->create(&anyPort));
+    ASSERT_EQ(0, gone->getaddr(&goneAddr));
+    ASSERT_EQ(0, reader->getaddr(&readerAddr));
+    ASSERT_EQ(0, writer->getaddr(&writerAddr));
+    ASSERT_EQ(0, stranger->getaddr(&strangerAddr));
+  });
+  const uint16_t gonePort = PortOfAddr(goneAddr);
+
+  // Who sent the next datagram of a socket, read until it is there: the kernel says when, not this test (the bound is the one of a hang).
+  auto senderOf = [](NrSocket* aSocket) {
+    std::string sender = "nothing was read";
+    bool read = false;
+    for (int turn = 0; turn < 5000 && !read; turn++) {
+      OnSocketThread([&] {
+        char buf[16];
+        size_t len = 0;
+        nr_transport_addr from;
+        char ip[64];
+        uint16_t port = 0;
+        read = !aSocket->recvfrom(buf, sizeof(buf), &len, 0, &from);
+        if (read && !nr_transport_addr_get_addrstring(&from, ip, sizeof(ip)) && !nr_transport_addr_get_port(&from, &port)) {
+          sender = std::string(ip) + " " + std::to_string(port);
+        }
+      });
+      if (!read) {
+        PR_Sleep(PR_MillisecondsToInterval(1));
+      }
+    }
+    return sender;
+  };
+  const std::string declared = std::string(kDeclared) + " " + std::to_string(gonePort);
+
+  OnSocketThread([&] {
+    EXPECT_EQ(0, gone->sendto("one", 3, 0, &readerAddr));
+    EXPECT_EQ(0, writer->sendto("one", 3, 0, &goneAddr));
+  });
+  ASSERT_EQ(declared, senderOf(reader)) << "the control: two sockets of ours know each other";
+
+  OnSocketThread([&] {
+    EXPECT_EQ(0, gone->sendto("bye", 3, 0, &readerAddr));
+    gone->close();
+  });
+  EXPECT_EQ(declared, senderOf(reader)) << "read after its sender closed, the datagram lost the address ICE knows it by";
+
+  gone = nullptr;
+
+  // Someone else now holds the port on the loopback. It is free once the poll loop of the socket thread has detached the socket that closed:
+  // the bind is asked until then (the bound is the one of a hang).
+  PRFileDesc* other = PR_NewUDPSocket();
+  PRNetAddr loopback;
+  PR_SetNetAddr(PR_IpAddrLoopback, PR_AF_INET, gonePort, &loopback);
+  PRStatus taken = PR_Bind(other, &loopback);
+  for (int turn = 0; turn < 5000 && taken != PR_SUCCESS; turn++) {
+    OnSocketThread([] {});
+    PR_Sleep(PR_MillisecondsToInterval(1));
+    taken = PR_Bind(other, &loopback);
+  }
+  ASSERT_EQ(PR_SUCCESS, taken) << "the port of the socket that closed is still held";
+  auto reaches = [&](NrSocket* aSocket, uint32_t aWithinMs) {
+    OnSocketThread([&] { (void)aSocket->sendto("ack", 3, 0, &goneAddr); });
+    char buf[16];
+    PRNetAddr from;
+    return PR_RecvFrom(other, buf, sizeof(buf), 0, &from, PR_MillisecondsToInterval(aWithinMs)) == 3;
+  };
+  EXPECT_TRUE(reaches(reader, 10000)) << "it had read the peer that closed: the answer must stay on the loopback";
+  EXPECT_TRUE(reaches(writer, 10000)) << "it had written to the peer that closed: the next datagram must stay on the loopback";
+  EXPECT_FALSE(reaches(stranger, 300)) << "the control: it never exchanged with that port, which is nobody's of ours now";
+
+  PRNetAddr toStranger;
+  PR_SetNetAddr(PR_IpAddrLoopback, PR_AF_INET, PortOfAddr(strangerAddr), &toStranger);
+  EXPECT_EQ(3, PR_SendTo(other, "srv", 3, 0, &toStranger, PR_INTERVAL_NO_TIMEOUT));
+  EXPECT_EQ("127.0.0.1 " + std::to_string(gonePort), senderOf(stranger)) << "a sender on the loopback never seen as ours keeps its address";
+
+  PR_Close(other);
+  OnSocketThread([&] {
+    reader->close();
+    writer->close();
+    stranger->close();
+  });
 }
 
 }  // namespace mozilla
