@@ -418,6 +418,24 @@
   "test": "gtest:StealthConnectTarget.TheConnectionInfoOfAnAltSvcMappingHasHappyEyeballsBehindTheSocks5ProxyOfTheSessionOnly"
  },
  {
+  "file": "netwerk/protocol/http/ConnectionEntry.cpp",
+  "function": "bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthCoalescingKeys(this, dnsRecord, aIsHttp3)) return true;  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51693676502"
+ },
+ {
+  "file": "netwerk/protocol/http/ConnectionEntry.cpp",
+  "function": "bool ConnectionEntry::MaybeProcessCoalescingKeys(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthCoalescingKeysOfAttempt(this, aAddresses, aIsHttp3)) return true;  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51693676502"
+ },
+ {
   "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
   "function": "",
   "kind": "add",
@@ -696,8 +714,8 @@
   "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
-  "line": "UNIFIED_SOURCES += [\"StealthConnectTarget.cpp\", \"StealthTunnelCost.cpp\", \"StealthTunnelSpeculation.cpp\"]  # STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations"
+  "line": "UNIFIED_SOURCES += [\"StealthCoalescing.cpp\", \"StealthConnectTarget.cpp\", \"StealthTunnelCost.cpp\", \"StealthTunnelSpeculation.cpp\"]  # STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthCoalescing.TheKeyIsTheOneWithNoProxyAndSaysTheRoad"
  },
  {
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
@@ -909,6 +927,17 @@
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "function": "HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnection(",
+  "kind": "add",
+  "form": "anchor",
+  "line": "      StealthSiteAddrOf(conn, &addr, &rv);  // STEALTH-HOOK(network/doh)",
+  "test": "wrapper:tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct",
+  "anchor": "nsresult rv = conn->GetPeerAddr(&addr);  (the peer address Mozilla looks for among the addresses of the entry)",
+  "why": "behind a proxy the answer of GetPeerAddr is the proxy: the call replaces it with the address at the exit before Mozilla judges rv, and leaves both of its lines as they are",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51693676502"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
   "function": "nsresult nsHttpConnectionMgr::MakeNewConnection(",
   "kind": "add",
   "form": "anchor",
@@ -952,6 +981,14 @@
   "form": "rewire",
   "line": "  strategy = StealthSpeculationDNSStrategy(aEnt->mConnInfo, strategy);  // STEALTH-HOOK(network/doh)",
   "test": "xpcshell:netwerk/test/unit/test_stealth_speculative_connect_dns_strategy.js#test_a_context_on_the_list_asks_the_dns_for_its_origin_and_one_outside_it_does_not"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
+  "function": "class nsHttpConnectionMgr final : public HttpConnectionMgrShell,",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend class StealthCoalescing;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthCoalescing.TheKeyIsTheOneWithNoProxyAndSaysTheRoad"
  },
  {
   "file": "netwerk/test/moz.build",

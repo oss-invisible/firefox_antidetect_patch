@@ -101,16 +101,19 @@ export class FrameTree {
     const flags = Ci.nsIWebProgress.NOTIFY_STATE_DOCUMENT |
                   Ci.nsIWebProgress.NOTIFY_LOCATION;
     this._eventListeners = [
-      helper.addObserver((docShell, topic, loadIdentifier) => {
-        const frame = this.frameForDocShell(docShell);
+      // The subject of the two navigation notifications is a bare nsISupports: its wrapper has docShell members only
+      // once something asked for the interface, and frameForDocShell reads browsingContext. Unasked, the frame was not
+      // found, the navigation had no id at its document, and the frame kept its old address for the client.
+      helper.addObserver((subject, topic, loadIdentifier) => {
+        const frame = this.frameForDocShell(subject.QueryInterface(Ci.nsIDocShell));
         if (!frame)
           return;
         frame._pendingNavigationId = helper.toProtocolNavigationId(loadIdentifier);
         traceFrameTree('frame-tree', 'NavigationStarted', {frameId: frame._frameId, pendingNavigationId: frame._pendingNavigationId});
         this.emit(FrameTree.Events.NavigationStarted, frame);
       }, 'juggler-navigation-started-renderer'),
-      helper.addObserver((docShell, topic, payload) => {
-        this._onNavigationFailed(docShell, payload);
+      helper.addObserver((subject, topic, payload) => {
+        this._onNavigationFailed(subject.QueryInterface(Ci.nsIDocShell), payload);
       }, 'juggler-navigation-failed-renderer'),
       helper.addObserver(this._onDOMWindowCreated.bind(this), 'content-document-global-created'),
       helper.addObserver(this._onDOMWindowCreated.bind(this), 'juggler-dom-window-reused'),

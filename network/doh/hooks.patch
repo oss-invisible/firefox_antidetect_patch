@@ -472,6 +472,26 @@ index 91cc428d47b2e389e6fb0db437db4c5e3d3152b5..71ed55ff48208316178529c12d7ec3cb
             .SetPrivate(mPrivate)
             .Finalize();
    ci.forget(outCI);
+diff --git a/netwerk/protocol/http/ConnectionEntry.cpp b/netwerk/protocol/http/ConnectionEntry.cpp
+index 82a56487aba234e6f6867d9fd704a45856f19e56..0ab3d5e6a7058e98889d5b238673704e23776552 100644
+--- a/netwerk/protocol/http/ConnectionEntry.cpp
++++ b/netwerk/protocol/http/ConnectionEntry.cpp
+@@ -1033,6 +1033,7 @@ void ConnectionEntry::MaybeUpdateEchConfig(nsHttpConnectionInfo* aConnInfo) {
+ 
+ bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,
+                                                  bool aIsHttp3) {
++  if (StealthCoalescingKeys(this, dnsRecord, aIsHttp3)) return true;  // STEALTH-HOOK(network/doh)
+   if (!dnsRecord) {
+     return false;
+   }
+@@ -1047,6 +1048,7 @@ bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,
+ 
+ bool ConnectionEntry::MaybeProcessCoalescingKeys(
+     const nsTArray<NetAddr>& aAddresses, bool aIsHttp3) {
++  if (StealthCoalescingKeysOfAttempt(this, aAddresses, aIsHttp3)) return true;  // STEALTH-HOOK(network/doh)
+   if (!mConnInfo || !mConnInfo->EndToEndSSL() || (!aIsHttp3 && !AllowHttp2()) ||
+       mConnInfo->UsingProxy() || !mCoalescingKeys.IsEmpty()) {
+     return false;
 diff --git a/netwerk/protocol/http/ConnectionEstablisher.cpp b/netwerk/protocol/http/ConnectionEstablisher.cpp
 index e08fb4a1b300eab4c4c840d9d401bd1b76b90fe4..ad39db337f295a24852ab068fee4bf7b8ed1d4f1 100644
 --- a/netwerk/protocol/http/ConnectionEstablisher.cpp
@@ -753,14 +773,14 @@ index c02ca3f640944cc00c82caf860890b94b7be6227..4dac269c35c5a68f610ceb415e224c51
          "network.http.happy_eyeballs_connection_attempt_delay_multiplier"
      ) as u32)
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
-index 1b8068f235e421e97fc316f218efc14e551a07a5..84b64083cb691b4034a2cfd3c0e8d2ba69e70097 100644
+index 1b8068f235e421e97fc316f218efc14e551a07a5..1d9425e600818c68539c087f7d8a841ba3cd2ec9 100644
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
 @@ -190,6 +190,7 @@ UNIFIED_SOURCES += [
      "WebTransportStreamBase.cpp",
      "ZeroRttHandle.cpp",
  ]
-+UNIFIED_SOURCES += ["StealthConnectTarget.cpp", "StealthTunnelCost.cpp", "StealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
++UNIFIED_SOURCES += ["StealthCoalescing.cpp", "StealthConnectTarget.cpp", "StealthTunnelCost.cpp", "StealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
      UNIFIED_SOURCES += [
@@ -953,7 +973,7 @@ index 2c272acae938cd0b1cf0218a0dba16b36890f78b..3bf850227c9ec9a4b85a41d55c2ef12a
    void Init(const nsACString& host, int32_t port, const nsACString& npnToken,
              const nsACString& username, nsProxyInfo* proxyInfo,
 diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.cpp b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
-index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb09f536ae 100644
+index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..561db44a4d4fa461d911cba37599f34ac1e52908 100644
 --- a/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 +++ b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 @@ -51,6 +51,8 @@
@@ -965,7 +985,15 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb
  using namespace mozilla;
  
  namespace geckoprofiler::markers {
-@@ -1538,6 +1540,7 @@ nsresult nsHttpConnectionMgr::MakeNewConnection(
+@@ -890,6 +892,7 @@ HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnection(
+       // the set of IP addresses in the entry's DNS response.
+       NetAddr addr;
+       nsresult rv = conn->GetPeerAddr(&addr);
++      StealthSiteAddrOf(conn, &addr, &rv);  // STEALTH-HOOK(network/doh)
+       if (NS_FAILED(rv)) {
+         // Err on the side of not coalescing
+         return false;
+@@ -1538,6 +1541,7 @@ nsresult nsHttpConnectionMgr::MakeNewConnection(
      return NS_ERROR_NOT_AVAILABLE;
    }
  
@@ -973,7 +1001,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb
    nsresult rv = ent->CreateDnsAndConnectSocket(
        trans, trans->Caps(), false,
        trans->GetClassOfService().Flags() & nsIClassOfService::UrgentStart, true,
-@@ -1925,6 +1928,7 @@ nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,
+@@ -1925,6 +1929,7 @@ nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,
         "isHttp3=%d]\n",
         ent->mConnInfo->HashKey().get(), ent, trans, caps, conn, priority,
         conn->UsingSpdy(), conn->UsingHttp3()));
@@ -981,7 +1009,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb
  
    // It is possible for a rate-paced transaction to be dispatched independent
    // of the token bucket when the amount of parallelization has changed or
-@@ -2110,6 +2114,7 @@ nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
+@@ -2110,6 +2115,7 @@ nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
          LOG(("hit limit in proxy conn"));
          rv = NS_ERROR_NOT_AVAILABLE;
        } else {
@@ -989,7 +1017,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb
          RefPtr<HttpConnectionBase> newTunnel;
          conn->CreateTunnelStream(trans, getter_AddRefs(newTunnel));
  
-@@ -3784,6 +3789,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnection(
+@@ -3784,6 +3790,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnection(
  
  void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
      ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
@@ -997,7 +1025,7 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb
    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
    MOZ_ASSERT(aTrans);
    MOZ_ASSERT(aEnt);
-@@ -3794,6 +3800,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
+@@ -3794,6 +3801,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
  
    nsIHttpChannelInternal::ProxyDNSStrategy strategy = GetProxyDNSStrategyHelper(
        aEnt->mConnInfo->ProxyType(), aEnt->mConnInfo->ProxyFlag());
@@ -1005,6 +1033,18 @@ index 12f9f87ce64c67b02a6cb1fcb18daf6f41b66221..9059f995a00bc914995c4fa608a7cbbb
    // Speculative connections can be triggered by non-Necko consumers,
    // so add an extra check to ensure HTTPS RR isn't fetched when a proxy is
    // used.
+diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.h b/netwerk/protocol/http/nsHttpConnectionMgr.h
+index 62bdede38aba4c552c46656b133a3a5cf166c5af..b63990232db1a5de0557cb0cf6ea0ec692b9e1e6 100644
+--- a/netwerk/protocol/http/nsHttpConnectionMgr.h
++++ b/netwerk/protocol/http/nsHttpConnectionMgr.h
+@@ -229,6 +229,7 @@ class nsHttpConnectionMgr final : public HttpConnectionMgrShell,
+   friend class HappyEyeballsConnectionAttempt;
+   friend class DefaultHappyEyeballsConnMgrDelegate;
+   friend class PendingTransactionInfo;
++  friend class StealthCoalescing;  // STEALTH-HOOK(network/doh)
+   friend class ConnectionEstablisher;
+   friend class TCPConnectionEstablisher;
+ 
 diff --git a/netwerk/test/moz.build b/netwerk/test/moz.build
 index 524e113e34f48f0a91ecc5d99bd275a639670c89..5a8a0b3a4312040e0982eb4f579edf0f1d13dd0d 100644
 --- a/netwerk/test/moz.build

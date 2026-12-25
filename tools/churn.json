@@ -6775,6 +6775,26 @@
    ]
   },
   {
+   "key": "H|network/doh|netwerk/protocol/http/ConnectionEntry.cpp|void ConnectionEntry::MaybeUpdateEchConfig(nsHttpConnectionInfo* aConnInfo) {|284f908e0d32",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/ConnectionEntry.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/ConnectionEntry.cpp|bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,|d5ba49aab118",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/ConnectionEntry.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "154"
+   ]
+  },
+  {
    "key": "H|network/doh|netwerk/protocol/http/ConnectionEstablisher.cpp||562776001d20",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
@@ -7029,7 +7049,7 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|57bc9293c159",
+   "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|86e659addd7c",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/moz.build",
    "hunk": 1,
@@ -7224,7 +7244,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::MakeNewConnection(|1524a97253ce",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnection(|d6c03a41abbc",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 2,
@@ -7232,7 +7252,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,|98965e4df73c",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::MakeNewConnection(|1524a97253ce",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 3,
@@ -7240,10 +7260,18 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {|27e65793e299",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,|98965e4df73c",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {|27e65793e299",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+   "hunk": 5,
    "churn": 1,
    "which": [
     "152"
@@ -7253,7 +7281,7 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnection(|02ebfd9c2b13",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-   "hunk": 5,
+   "hunk": 6,
    "churn": 0,
    "which": []
   },
@@ -7261,10 +7289,20 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(|c73444a34c90",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-   "hunk": 6,
+   "hunk": 7,
    "churn": 1,
    "which": [
     "152"
+   ]
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.h|class nsHttpConnectionMgr final : public HttpConnectionMgrShell,|07d0465bfa0b",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "154"
    ]
   },
   {
@@ -8198,6 +8236,210 @@
    "folder": "platform/backports/glean-init-shutdown-race",
    "file": "third_party/rust/glean-core/src/lib.rs",
    "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserBridgeParent.cpp|IPCResult BrowserBridgeParent::RecvUpdateRemotePrintSettings(|182bf68b89f3",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserBridgeParent.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserChild.cpp|mozilla::ipc::IPCResult BrowserChild::RecvDestroy() {|6a613206ccb6",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserChild.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserChild.cpp|mozilla::ipc::IPCResult BrowserChild::RecvRenderLayers(const bool& aEnabled) {|d8a89b32d0a3",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserChild.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserChild.cpp|LayoutDeviceIntRect BrowserChild::GetOuterRect() {|4017268098d2",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserChild.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserChild.cpp|void BrowserChild::PaintWhileInterruptingJS() {|cef779a1e6d7",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserChild.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserChild.cpp|void BrowserChild::UnloadLayersWhileInterruptingJS() {|1f740054af84",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserChild.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserChild.h|class BrowserChild final : public nsMessageManagerScriptExecutor,|ae13dc17a46f",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserChild.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserChild.h|class BrowserChild final : public nsMessageManagerScriptExecutor,|2df733a14956",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserChild.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserChild.h|class BrowserChild final : public nsMessageManagerScriptExecutor,|4d47e737baa5",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserChild.h",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "157"
+   ]
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserParent.cpp|void BrowserParent::SetRenderLayers(bool aEnabled) {|efd10f7303e5",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserParent.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserParent.h|class BrowserParent final : public PBrowserParent,|10887a81206a",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserParent.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/BrowserParent.h|class BrowserParent final : public PBrowserParent,|3815745a18d9",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/BrowserParent.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/PBrowser.ipdl|child:|fc4f4c2f603f",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/PBrowser.ipdl",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/PProcessHangMonitor.ipdl|child:|4596c495e10b",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/PProcessHangMonitor.ipdl",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|class HangMonitorChild : public PProcessHangMonitorChild,|b4b5584d95bb",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|class HangMonitorChild : public PProcessHangMonitorChild,|7db4464ce80d",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|class HangMonitorParent : public PProcessHangMonitorParent {|1776a78e6fdf",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|bool HangMonitorChild::InterruptCallback() {|74a6f57a22ee",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|bool HangMonitorChild::InterruptCallback() {|a9f3ef552773",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|mozilla::ipc::IPCResult HangMonitorChild::RecvEndStartingDebugger() {|e292d3682ac6",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 6,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|mozilla::ipc::IPCResult HangMonitorChild::RecvPaintWhileInterruptingJS(|83a3c8aa83c3",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 7,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|mozilla::ipc::IPCResult HangMonitorChild::RecvPaintWhileInterruptingJS(|e292d3682ac6",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 8,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|mozilla::ipc::IPCResult HangMonitorChild::RecvUnloadLayersWhileInterruptingJS(|83a3c8aa83c3",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 9,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|void HangMonitorParent::PaintWhileInterruptingJS(dom::BrowserParent* aTab) {|c2a6ea12a3df",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 10,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|platform/backports/superseded-layer-requests|dom/ipc/ProcessHangMonitor.cpp|void HangMonitorParent::UnloadLayersWhileInterruptingJS(|d533945404c5",
+   "folder": "platform/backports/superseded-layer-requests",
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "hunk": 11,
    "churn": 0,
    "which": []
   },

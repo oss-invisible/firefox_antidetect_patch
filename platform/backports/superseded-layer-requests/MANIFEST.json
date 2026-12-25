@@ -1,0 +1,152 @@
+{
+ "modified": [
+  "dom/ipc/BrowserBridgeParent.cpp",
+  "dom/ipc/BrowserChild.cpp",
+  "dom/ipc/BrowserChild.h",
+  "dom/ipc/BrowserParent.cpp",
+  "dom/ipc/BrowserParent.h",
+  "dom/ipc/PBrowser.ipdl",
+  "dom/ipc/PProcessHangMonitor.ipdl",
+  "dom/ipc/ProcessHangMonitor.cpp"
+ ],
+ "added": {},
+ "sha256": {},
+ "inventory": [
+  {
+   "file": "dom/ipc/BrowserBridgeParent.cpp",
+   "category": "backport",
+   "feature": "superseded-layer-requests",
+   "prefs": [],
+   "added": 2,
+   "removed": 1,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "hard",
+   "anchor": "RenderLayers and the layer requests of the process hang monitor",
+   "notes": "Mozilla bug 2093688 (131d630c16d3, FIREFOX_162_0_RELEASE), carried as its diff. Not ours: no budget; BACKPORT.json of its folder binds it to the commit.",
+   "verifier": {
+    "changed": [],
+    "why": "The diff of the commit as it is, 2026-12-25."
+   }
+  },
+  {
+   "file": "dom/ipc/BrowserChild.cpp",
+   "category": "backport",
+   "feature": "superseded-layer-requests",
+   "prefs": [],
+   "added": 13,
+   "removed": 5,
+   "hunks": 5,
+   "inline_logic_lines": 0,
+   "hookable": "hard",
+   "anchor": "RenderLayers and the layer requests of the process hang monitor",
+   "notes": "Mozilla bug 2093688 (131d630c16d3, FIREFOX_162_0_RELEASE), carried as its diff. Not ours: no budget; BACKPORT.json of its folder binds it to the commit.",
+   "verifier": {
+    "changed": [],
+    "why": "The diff of the commit as it is, 2026-12-25."
+   }
+  },
+  {
+   "file": "dom/ipc/BrowserChild.h",
+   "category": "backport",
+   "feature": "superseded-layer-requests",
+   "prefs": [],
+   "added": 8,
+   "removed": 3,
+   "hunks": 3,
+   "inline_logic_lines": 0,
+   "hookable": "hard",
+   "anchor": "RenderLayers and the layer requests of the process hang monitor",
+   "notes": "Mozilla bug 2093688 (131d630c16d3, FIREFOX_162_0_RELEASE), carried as its diff. Not ours: no budget; BACKPORT.json of its folder binds it to the commit.",
+   "verifier": {
+    "changed": [],
+    "why": "The diff of the commit as it is, 2026-12-25."
+   }
+  },
+  {
+   "file": "dom/ipc/BrowserParent.cpp",
+   "category": "backport",
+   "feature": "superseded-layer-requests",
+   "prefs": [],
+   "added": 1,
+   "removed": 1,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "hard",
+   "anchor": "RenderLayers and the layer requests of the process hang monitor",
+   "notes": "Mozilla bug 2093688 (131d630c16d3, FIREFOX_162_0_RELEASE), carried as its diff. Not ours: no budget; BACKPORT.json of its folder binds it to the commit.",
+   "verifier": {
+    "changed": [],
+    "why": "The diff of the commit as it is, 2026-12-25."
+   }
+  },
+  {
+   "file": "dom/ipc/BrowserParent.h",
+   "category": "backport",
+   "feature": "superseded-layer-requests",
+   "prefs": [],
+   "added": 5,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "hard",
+   "anchor": "RenderLayers and the layer requests of the process hang monitor",
+   "notes": "Mozilla bug 2093688 (131d630c16d3, FIREFOX_162_0_RELEASE), carried as its diff. Not ours: no budget; BACKPORT.json of its folder binds it to the commit.",
+   "verifier": {
+    "changed": [],
+    "why": "The diff of the commit as it is, 2026-12-25."
+   }
+  },
+  {
+   "file": "dom/ipc/PBrowser.ipdl",
+   "category": "backport",
+   "feature": "superseded-layer-requests",
+   "prefs": [],
+   "added": 4,
+   "removed": 1,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "hard",
+   "anchor": "RenderLayers and the layer requests of the process hang monitor",
+   "notes": "Mozilla bug 2093688 (131d630c16d3, FIREFOX_162_0_RELEASE), carried as its diff. Not ours: no budget; BACKPORT.json of its folder binds it to the commit.",
+   "verifier": {
+    "changed": [],
+    "why": "The diff of the commit as it is, 2026-12-25."
+   }
+  },
+  {
+   "file": "dom/ipc/PProcessHangMonitor.ipdl",
+   "category": "backport",
+   "feature": "superseded-layer-requests",
+   "prefs": [],
+   "added": 2,
+   "removed": 2,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "hard",
+   "anchor": "RenderLayers and the layer requests of the process hang monitor",
+   "notes": "Mozilla bug 2093688 (131d630c16d3, FIREFOX_162_0_RELEASE), carried as its diff. Not ours: no budget; BACKPORT.json of its folder binds it to the commit.",
+   "verifier": {
+    "changed": [],
+    "why": "The diff of the commit as it is, 2026-12-25."
+   }
+  },
+  {
+   "file": "dom/ipc/ProcessHangMonitor.cpp",
+   "category": "backport",
+   "feature": "superseded-layer-requests",
+   "prefs": [],
+   "added": 23,
+   "removed": 15,
+   "hunks": 11,
+   "inline_logic_lines": 0,
+   "hookable": "hard",
+   "anchor": "RenderLayers and the layer requests of the process hang monitor",
+   "notes": "Mozilla bug 2093688 (131d630c16d3, FIREFOX_162_0_RELEASE), carried as its diff. Not ours: no budget; BACKPORT.json of its folder binds it to the commit.",
+   "verifier": {
+    "changed": [],
+    "why": "The diff of the commit as it is, 2026-12-25."
+   }
+  }
+ ]
+}

@@ -1,0 +1,48 @@
+{
+  "upstream": "https://github.com/mozilla-firefox/firefox",
+  "commit": "131d630c16d3dec8da7ece0a01594eae54acdcf5",
+  "bug": 2093688,
+  "title": "Ignore hang monitor layer requests superseded by a newer RenderLayers message",
+  "date": "2026-11-19",
+  "files": {
+    "dom/ipc/BrowserBridgeParent.cpp": {
+      "diff": "upstream-131d630c16d3.diff",
+      "sha256": "6fba4fec51b542b767e7cff7ec246a53ee2042f203d8d8ffed84902633b150fe"
+    },
+    "dom/ipc/BrowserChild.cpp": {
+      "diff": "upstream-131d630c16d3.diff",
+      "sha256": "26d9c84de6397f97847f565d1b3dc087df4974f031963aa9af0783e83767f9f6"
+    },
+    "dom/ipc/BrowserChild.h": {
+      "diff": "upstream-131d630c16d3.diff",
+      "sha256": "9ecf994713fd084f88c7fca36dd51610be71087b1ed46c87352af00390430341"
+    },
+    "dom/ipc/BrowserParent.cpp": {
+      "diff": "upstream-131d630c16d3.diff",
+      "sha256": "2ce3d3f3ccf84e34834584d81887170dc2a57ef0008997b4c29dabb404f7e4c0"
+    },
+    "dom/ipc/BrowserParent.h": {
+      "diff": "upstream-131d630c16d3.diff",
+      "sha256": "82b31184d4bc85269f12f492fd3066e3bce8aa9e9019c35ff909aa70a1f1580f"
+    },
+    "dom/ipc/PBrowser.ipdl": {
+      "diff": "upstream-131d630c16d3.diff",
+      "sha256": "5e71868b17d6c5041865152529ffffa343152f251368a1f6f67905df3b340096"
+    },
+    "dom/ipc/PProcessHangMonitor.ipdl": {
+      "diff": "upstream-131d630c16d3.diff",
+      "sha256": "e833f69e3244d44ac653084a7975b77d1d3358fd966d32f1bc2df9feee1d6fcf"
+    },
+    "dom/ipc/ProcessHangMonitor.cpp": {
+      "diff": "upstream-131d630c16d3.diff",
+      "sha256": "2822ee9b25cce691fa82a94bebc627237b32616a46ee81c34b038dc745b21e14"
+    }
+  },
+  "drop_when": "the Mozilla tag of the series has commit 131d630c16d3 (bug 2093688, in FIREFOX_162_0_RELEASE): the port (engine.py port, check --against <tag>) says so; then take this folder out",
+  "purpose": "broken-defect",
+  "cost": "broken",
+  "fixed_in": "FIREFOX_162_0_RELEASE",
+  "reason": "a page brought back to the front after its popup closes stays hidden for its own process and answers a click after up to 30 seconds",
+  "context": 1,
+  "context_reason": "PProcessHangMonitor.ipdl and ProcessHangMonitor.cpp: next to the change upstream has RequestContentJSInterrupt and RecvRequestContentJSInterrupt, which the 159 does not have"
+}
