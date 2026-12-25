@@ -326,7 +326,7 @@
   "scripts/ci/test_regressions_rounds.py": "856ad8d3ad5f502cf4c3fea42f90fe9b8068581fae29da7579f011d7729cf761",
   "scripts/ci/test_release_builder.py": "2ced8ab0afa109efe09f0cd019e5afc6af78354c4b259b73972b6f35d9ec6ffd",
   "scripts/ci/test_release_checks.py": "d9407e9d562493316d4b8cbbb0c3918a41580b0eaed94bbfa987dc07140b6460",
-  "scripts/ci/test_release_graph_unchanged.py": "ecff90d1874741eb854e7cf8fd97bce8c8140f872954dc3d52e92949c81e642c",
+  "scripts/ci/test_release_graph_unchanged.py": "24f14715cb2cd7f52fbfcceeae27dd58377e0ab134af035486b18d88fa09c6e9",
   "scripts/ci/test_release_path.py": "22c96921e6aa1266cd50f26024407e8b30255726d0a65b6bc78e4ba4832aab43",
   "scripts/ci/test_release_symbols.py": "ad4fa7e9679269008679abcff7e61575c7d4914a0b6e40b60f7fe51884e7fd98",
   "scripts/ci/test_round_set.py": "8ff14d91570b6f853985ca5c288aeffe4036620fcbd64b8ba1860a6912a69e91",

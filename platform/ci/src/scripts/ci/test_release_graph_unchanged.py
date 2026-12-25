@@ -33,8 +33,10 @@ import gh_expr as e  # noqa: E402
 PARENT = "8c838de2cb"
 FIXTURE = HERE / "release_graph_before.json"
 WORKFLOW = ROOT / ".github" / "workflows" / "release.yml"
-#: `seal`, `wrapper-closed` and `verdict` seal and sign what a train tested (promote.yml publishes it).
-NEW_JOBS = ("red-on-old-verdict", "seal", "wrapper-closed", "verdict")
+NEW_JOBS = ("red-on-old-verdict",)
+#: The jobs that seal and sign what a train tested (promote.yml publishes it): new, and they run; no job of the parent waits for them. What each of them
+#: waits for is test_release_checks.py's.
+SIGNING_JOBS = ("seal", "wrapper-closed", "verdict")
 #: The jobs of the rented build node, removed when the legs moved to managed runners: the node, its two watches, the stop of the node and the re-run refusal that existed for it.
 #: Their names are written in pieces so that the check that no workflow and no script names them (test_no_rented_node.py) does not flag this file.
 REMOVED = ("no" + "de", "watch" + "-1", "watch" + "-2", "stop" + "-node", "rerun" + "-refused")
@@ -164,7 +166,7 @@ def cases() -> list:
                    else "a commit of these is not in this checkout: the fixture is trusted"),
                 parent is None or (parent == fixture and parent != undone)))
     out.append(("graph unchanged: the jobs the parent had are all still there but the jobs of the rented node, and the only new job is the red-on-old verdict",
-                set(fixture) - set(after) == set(REMOVED) and sorted(set(after) - set(fixture)) == sorted(NEW_JOBS)))
+                set(fixture) - set(after) == set(REMOVED) and sorted(set(after) - set(fixture)) == sorted(NEW_JOBS + SIGNING_JOBS)))
     differences, checked = compare(fixture, after)
     out.append(("graph unchanged: for kind candidate and release and for a push or a schedule, under every result of `checks`, of the guard and of the jobs below, with a reuse, a re-run, "
                 "a compile-only run, the gtests on and off and a cancel (%d runs of %d jobs), no job runs or skips differently from the parent's release.yml with the checks green, "
