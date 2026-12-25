@@ -13,13 +13,6 @@
 // only and "stop rendering" over both, so the old copy is still waiting for
 // content JS when the newer request is applied.
 
-// On Linux xpcshell does not start the desktop toolkit, so no window can be
-// created; headless widgets need none and have a compositor too. Read once,
-// at the first use of graphics, so it is set before anything else.
-if (Services.appinfo.OS == "Linux") {
-  Services.env.set("MOZ_HEADLESS", "1");
-}
-
 const { TestUtils } = ChromeUtils.importESModule(
   "resource://testing-common/TestUtils.sys.mjs"
 );
