@@ -128,7 +128,8 @@ def main(argv=None):
     parser.add_argument("--release", type=int, help="N of the firefox-N that goes out; required with --kind release")
     options = parser.parse_args(argv)
     if options.kind == "release" and options.release is None:
-        parser.error("--kind release needs --release N: a row accepted for another release is open")
+        parser.error(fail("the command line", "--kind release came with no --release, and a row accepted for another release is open",
+                          "add --release N, the number of the firefox-N that goes out", RULE))
     leaving = options.release if options.kind == "release" else None
     try:
         rows = json.loads(Path(options.file).read_text(encoding="utf-8"))
