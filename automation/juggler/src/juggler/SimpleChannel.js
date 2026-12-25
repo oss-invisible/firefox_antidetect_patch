@@ -51,6 +51,8 @@ var SimpleChannel = class SimpleChannel {
     // The answers given to the other end, kept until it acknowledges them, keyed
     // by the requesting end's identity AND its request number (see `_answerKey`).
     this._bufferedResponses = new Map();
+    // actor -> {finish, left}: the peers this end was bound to that another replaced while they were alive (letPeerLeave).
+    this._leaving = new Map();
     // The identity of THIS end, unique per instance, and it has to be the channel
     // that makes it so: every end numbers its requests from 1, so an end that
     // shared its identity with an earlier one had its requests answered from the
@@ -73,6 +75,8 @@ var SimpleChannel = class SimpleChannel {
   }
 
   bindToActor(actor) {
+    // A peer that comes back is leaving no more.
+    this.peerGone(actor);
     this.resetTransport();
     this._actor = actor;
     for (const [name, data] of this._keptForTheActor || [])
@@ -96,6 +100,99 @@ var SimpleChannel = class SimpleChannel {
       sendMessage: obj => actor.sendAsyncMessage(SIMPLE_CHANNEL_MESSAGE_NAME, obj),
       dispose: () => actor.receiveMessage = oldReceiveMessage,
     });
+  }
+
+  /**
+   * The peer this end is bound to is about to be replaced while it is alive. What it had said and was still on its way
+   * reaches its actor, not the next one, so it is listened to until its end: it is asked one last question, and it has
+   * left when it answers or when its actor is destroyed (`peerGone`), whichever comes first. A process answers after
+   * what it had queued, and a document in the back-forward cache keeps its actor, so it answers. Meanwhile only the
+   * messages `heard(namespace, methodName)` accepts are handled, in the order they come, and answered to that peer; the
+   * rest is dropped, for it would arrive after what the next peer announces. The next peer does not wait for any of this.
+   */
+  letPeerLeave(heard) {
+    const actor = this._actor;
+    if (!actor)
+      return;
+    this.resetTransport();
+    const own = actor.receiveMessage;
+    const lastQuestion = ++this._messageId;
+    let done;
+    const left = new Promise(resolve => done = resolve);
+    const finish = () => {
+      this._leaving.delete(actor);
+      actor.receiveMessage = own;
+      simpleChannelTrace('channel', 'peer left', {name: this._name, uid: this._uid, question: lastQuestion});
+      done();
+    };
+    this._leaving.set(actor, {finish, left});
+    actor.receiveMessage = message => {
+      if (SIMPLE_CHANNEL_BESIDE_MESSAGE_NAMES.has(message.name))
+        return own.call(actor, message);
+      const data = message.data;
+      if (data?.responseId) {
+        this._sendToLeaving(actor, {ack: 'RESPONSE_ACK', responseId: data.responseId, uid: this._uid});
+        if (data.responseId === lastQuestion)
+          finish();
+        return;
+      }
+      this._onLeavingMessage(actor, data, heard);
+    };
+    this._sendToLeaving(actor, {requestId: lastQuestion, uid: this._uid, methodName: 'barrier', params: [{}], namespace: 'page'});
+  }
+
+  // The actor of a peer is destroyed: nothing more comes from it.
+  peerGone(actor) {
+    this._leaving.get(actor)?.finish();
+  }
+
+  // Resolves when every peer that is leaving now has left; null when none is.
+  departed() {
+    if (!this._leaving.size)
+      return null;
+    return Promise.all([...this._leaving.values()].map(peer => peer.left));
+  }
+
+  _sendToLeaving(actor, message) {
+    // An actor on its way to being destroyed refuses to send; its `didDestroy` ends the wait.
+    try {
+      actor.sendAsyncMessage(SIMPLE_CHANNEL_MESSAGE_NAME, message);
+    } catch (e) {
+      simpleChannelTrace('channel', 'leaving peer not reached', {name: this._name, uid: this._uid, error: e && e.message});
+    }
+  }
+
+  _onLeavingMessage(actor, data, heard) {
+    if (data?.ack === 'RESPONSE_ACK') {
+      this._bufferedResponses.delete(this._answerKey(data.uid, data.responseId));
+      return;
+    }
+    if (!data || data.ack)
+      return;
+    const {namespace, methodName, requestId} = data;
+    const handler = this._handlers.get(namespace);
+    const method = handler && handler[methodName];
+    if (!method || !heard(namespace, methodName)) {
+      simpleChannelTrace('channel', 'dropped from leaving peer', {name: this._name, uid: this._uid, namespace, methodName, from: data.uid});
+      return;
+    }
+    // The same request of the same end is handled once, here as in _onMessageInternal.
+    const answerKey = this._answerKey(data.uid, requestId);
+    let response = requestId ? this._bufferedResponses.get(answerKey) : undefined;
+    if (!response) {
+      simpleChannelTrace('channel', 'recv from leaving peer', {name: this._name, uid: this._uid, namespace, methodName, requestId, from: data.uid});
+      try {
+        method.call(handler, ...data.params);
+        response = {responseId: requestId};
+      } catch (error) {
+        dump(`WARNING: exception while running method "${methodName}" in namespace "${namespace}" of channel "${this._name}": ${error.message} ${error.stack}\n`);
+        response = {responseId: requestId, error: `error in channel "${this._name}": ${error.message}`};
+      }
+      if (requestId)
+        this._bufferedResponses.set(answerKey, response);
+    }
+    if (requestId)
+      this._sendToLeaving(actor, response);
   }
 
   resetTransport() {
@@ -259,6 +356,8 @@ var SimpleChannel = class SimpleChannel {
       reject(new Error(`Failed "${methodName}": ${this._name} is disposed.`));
     this._pendingMessages.clear();
     this._pendingNotifications = [];
+    for (const peer of [...this._leaving.values()])
+      peer.finish();
     this._handlers.clear();
     this.transport.dispose();
   }

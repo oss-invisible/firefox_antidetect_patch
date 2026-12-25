@@ -242,6 +242,7 @@ export class PageAgent {
         frameId: frame.id(),
         url: frame.url(),
         name: frame.name(),
+        innerWindowId: frame.domWindow()?.windowGlobalChild?.innerWindowId,
         navigationId: frame.lastCommittedNavigationId() || undefined,
         pendingNavigationId: frame.pendingNavigationId() || undefined,
       };
@@ -280,6 +281,7 @@ export class PageAgent {
       frameId: mainFrame.id(),
       url: mainFrame.url(),
       name: mainFrame.name(),
+      innerWindowId: mainFrame.domWindow()?.windowGlobalChild?.innerWindowId,
     });
     for (const frame of this._frameTree.frames()) {
       if (frame !== mainFrame)
@@ -452,12 +454,14 @@ export class PageAgent {
   }
 
   // A document appeared in a frame of this process. The parent knows whether a navigation of the frame is in flight.
+  // Every commit says which document it is of (`innerWindowId`): it can reach the parent when the parent has another.
   _onDocumentInserted(frame, navigationId) {
     const inserted = {
       frameId: frame.id(),
       navigationId,
       url: frame.url(),
       name: frame.name(),
+      innerWindowId: frame.domWindow()?.windowGlobalChild?.innerWindowId,
     };
     tracePageAgent('page-agent', 'frameDocumentInserted', inserted);
     this._framesChannel.emit('frameDocumentInserted', inserted);
@@ -472,6 +476,7 @@ export class PageAgent {
       frameId: frame.id(),
       url: frame.url(),
       name: frame.name(),
+      innerWindowId: frame.domWindow()?.windowGlobalChild?.innerWindowId,
     };
     tracePageAgent('page-agent', 'frameKnown', known);
     this._framesChannel.emit('frameKnown', known);

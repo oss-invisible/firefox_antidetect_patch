@@ -23,7 +23,7 @@
   "widget/StealthDeclaredScreen.h": "4067ab908ef9459c59cd6484ad79cbdbad80946b737ffb2c90b74dc0387daac6",
   "widget/tests/gtest/StealthScreenGtests.mozbuild": "2f5df144fa9d81e172a49ae15f80a8978fc79ab1c179492757766fe13b4fe1dd",
   "widget/tests/gtest/TestStealthDeclaredScreen.cpp": "b7312128d2b44241611b11045da31716e5b2d043c66db4b048c1948f7abdf587",
-  "widget/tests/gtest/TestStealthWholeMillisecondDelay.cpp": "d7014edd9afe31d7d5e6f531ce2d3935f485a054fc68d51574f7e5bf4fbf6c90"
+  "widget/tests/gtest/TestStealthWholeMillisecondDelay.cpp": "01a77345b40118115feddbf89bb43a4e3339765e05aee561e9d9312fe896b0c7"
  },
  "inventory": [
   {

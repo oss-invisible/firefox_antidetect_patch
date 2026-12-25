@@ -203,7 +203,7 @@ export class FrameNavigations {
   // had one. The document is that navigation's even if the parent has since started another one for the frame (a page
   // that navigates from its first script: the parent sees the new request before it hears of the document), so it is
   // committed under its own id and the navigation in flight stays.
-  onDocumentInserted(frameId, url, name, navigationId) {
+  onDocumentInserted(frameId, url, name, navigationId, innerWindowId) {
     const pending = this._pending.get(frameId);
     traceNavigations('navigations', 'onDocumentInserted', {frameId, url, name, navigationId, pendingNavigationId: pending ? pending.navigationId : null});
     if (navigationId && (!pending || pending.navigationId !== navigationId)) {
@@ -218,7 +218,7 @@ export class FrameNavigations {
           traceNavigations('navigations', 'commit after abort: contract broken', {frameId, navigationId, url});
         this._committed.set(frameId, navigationId);
         this._initialDone.add(frameId);
-        this._tellCommit(frameId, navigationId, url, name, true);
+        this._tellCommit(frameId, navigationId, url, name, true, innerWindowId);
       } else {
         traceNavigations('navigations', 'document dropped: its navigation is not pending, replaced or returned', {frameId, url, navigationId});
       }
@@ -233,7 +233,7 @@ export class FrameNavigations {
         this._replaced.get(frameId).delete(theirs);
         this._committed.set(frameId, theirs);
         this._initialDone.add(frameId);
-        this._tellCommit(frameId, theirs, url, name, true);
+        this._tellCommit(frameId, theirs, url, name, true, innerWindowId);
         return;
       }
     }
@@ -252,7 +252,7 @@ export class FrameNavigations {
     this._committed.set(frameId, pending.navigationId);
     this._remember(frameId, pending.navigationId);
     this._initialDone.add(frameId);
-    this._tellCommit(frameId, pending.navigationId, url, name, true);
+    this._tellCommit(frameId, pending.navigationId, url, name, true, innerWindowId);
   }
 
   // The newest navigation of the frame replaced before it was heard from that went by `url`, or undefined.
@@ -271,13 +271,14 @@ export class FrameNavigations {
   // `newDocument`: a document that a navigation made (or the cache gave back) replaces the one of the frame, and the frames
   // below the frame are the old document's. Not one the frame is said to have already (`onFrameKnown`: a page the client
   // attaches to as it is, the first about:blank of a tree that is born): the document is the same, its frames stay.
-  _tellCommit(frameId, navigationId, url, name, newDocument) {
+  _tellCommit(frameId, navigationId, url, name, newDocument, innerWindowId) {
     if (navigationId) {
       this._uncarry(frameId, navigationId);
       this._unmove(frameId, navigationId);
     }
     this._documents.set(frameId, {navigationId, url, name});
-    this._emit('navigationcommitted', {frameId, navigationId, url, name, newDocument}, frameId);
+    const document = innerWindowId === undefined ? {} : {innerWindowId};
+    this._emit('navigationcommitted', {frameId, navigationId, url, name, newDocument, ...document}, frameId);
   }
 
   // The commit of a document was told to the client with another name than the one the registry had: the name of the
@@ -308,7 +309,7 @@ export class FrameNavigations {
   // restored from the cache (the client dropped them), the first document of a frame that no navigation made. A
   // document already committed is committed again, with the id the process knows; a navigation
   // in flight is started.
-  onFrameKnown(frameId, {url, name, navigationId, pendingNavigationId}) {
+  onFrameKnown(frameId, {url, name, navigationId, pendingNavigationId, innerWindowId}) {
     traceNavigations('navigations', 'onFrameKnown', {frameId, url, name, navigationId, pendingNavigationId});
     if (url) {
       // The id the process gives, and none otherwise: a document that no navigation of ours made (the about:blank of
@@ -317,7 +318,7 @@ export class FrameNavigations {
       if (known)
         this._committed.set(frameId, known);
       this._initialDone.add(frameId);
-      this._tellCommit(frameId, known, url, name, false);
+      this._tellCommit(frameId, known, url, name, false, innerWindowId);
     }
     if (pendingNavigationId && !this._pending.has(frameId))
       this._start(frameId, pendingNavigationId, undefined);
@@ -325,14 +326,14 @@ export class FrameNavigations {
 
   // The main frame's document came back from the back-forward cache. A restore has no load identifier to borrow:
   // the id only has to be new, and it is new for the whole page because it is counted here.
-  onDocumentRestored(frameId, url, name) {
+  onDocumentRestored(frameId, url, name, innerWindowId) {
     const navigationId = 'nav-bfcache-' + (++this._restoredDocuments);
     const pending = this._pending.get(frameId);
     if (pending)
       this._remember(frameId, pending.navigationId);
     this._pending.set(frameId, {navigationId, url, urls: new Set()});
     this._emit('navigationstarted', {frameId, navigationId}, frameId);
-    this.onDocumentInserted(frameId, url, name);
+    this.onDocumentInserted(frameId, url, name, undefined, innerWindowId);
   }
 
 

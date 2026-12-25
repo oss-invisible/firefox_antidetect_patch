@@ -582,7 +582,19 @@ export class PageHandler {
       this._releaseHeldRequests(frameId);
     };
     // Refused (the process is gone), nothing of the document is on its way either.
-    this._contentPage.send('barrier', {frameId}).then(release, () => release());
+    this._barrierOfEveryProcess(frameId).then(release, () => release());
+  }
+
+  // The barrier of the process that holds the frame now, settled once the ones it replaced for that root have said all
+  // they had to (ContentMux.departed): the new one knows nothing of a document of theirs.
+  _barrierOfEveryProcess(frameId) {
+    const afterTheDeparted = settle => {
+      const left = this._contentChannel.departed?.(frameId);
+      return left ? left.then(settle) : settle();
+    };
+    return this._contentPage.send('barrier', {frameId}).then(
+        answer => afterTheDeparted(() => answer),
+        error => afterTheDeparted(() => { throw error; }));
   }
 
   _releaseHeldRequests(frameId) {
@@ -594,25 +606,28 @@ export class PageHandler {
       this._tellNetworkEvent(protocolEventName, eventDetails, frameId);
   }
 
-  _onDocumentInserted({frameId, url, name, navigationId}) {
-    this._aroundCommit(frameId, navigationId,
-        () => this._frameNavigations.onDocumentInserted(frameId, url, name, navigationId));
+  _onDocumentInserted({frameId, url, name, navigationId, innerWindowId}) {
+    this._aroundCommit(frameId, navigationId, innerWindowId,
+        () => this._frameNavigations.onDocumentInserted(frameId, url, name, navigationId, innerWindowId));
   }
 
-  _onDocumentRestored({frameId, url, name}) {
-    this._aroundCommit(frameId, undefined, () => this._frameNavigations.onDocumentRestored(frameId, url, name));
+  _onDocumentRestored({frameId, url, name, innerWindowId}) {
+    this._aroundCommit(frameId, undefined, innerWindowId,
+        () => this._frameNavigations.onDocumentRestored(frameId, url, name, innerWindowId));
   }
 
   // A commit ends the wait for it too. The document that was waited for is told before what is held; another one comes
   // from a navigation whose request is held (it went to another process, and the barrier follows the new root), so what
   // is held leaves first, or that commit would find no navigation and the request would open one already over. A process
-  // that changed does not know the navigation it commits: its document is told apart by the window global.
-  _aroundCommit(frameId, navigationId, tell) {
+  // that changed does not know the navigation it commits: its document is told apart by the window global the commit is
+  // of.
+  _aroundCommit(frameId, navigationId, innerWindowId, tell) {
     const held = this._heldRequests().get(frameId);
     if (!held)
       return tell();
     const another = navigationId ? held.events.some(([, details]) => details.navigationId === navigationId)
-        : this._pageTarget.frameIdToBrowsingContext(frameId)?.currentWindowGlobal?.innerWindowId !== held.innerWindowId;
+        : (innerWindowId ?? this._pageTarget.frameIdToBrowsingContext(frameId)?.currentWindowGlobal?.innerWindowId) !==
+            held.innerWindowId;
     if (another)
       this._releaseHeldRequests(frameId);
     tell();
@@ -661,9 +676,10 @@ export class PageHandler {
 
   // A held cut (FrameNavigations.onDocumentRequestFailed): a request and its answer through the channel of the process
   // that holds the frame now, the same channel its documents come by, so what that process said before is in when the
-  // answer is. The mux sends it to the root of the frame and again to the next one when that root goes; a channel that
-  // is not ready keeps it and sends it at its READY, after what the process queued. Refused (no root, the page closing),
-  // nothing is on its way either: the cut is confirmed all the same.
+  // answer is; what the processes it replaced had said is in when they have left (_barrierOfEveryProcess). The mux
+  // sends it to the root of the frame and again to the next one when that root goes; a channel that is not ready keeps
+  // it and sends it at its READY, after what the process queued. Refused (no root, the page closing), nothing is on its
+  // way either: the cut is confirmed all the same.
   _confirmCut(frameId, navigationId) {
     const confirm = how => () => {
       tracePageHandler('page-handler', '_confirmCut ' + how, {frameId, navigationId, disposed: !!this._disposed});
@@ -671,7 +687,7 @@ export class PageHandler {
         this._frameNavigations.onCutConfirmed(frameId, navigationId);
     };
     tracePageHandler('page-handler', '_confirmCut sent', {frameId, navigationId});
-    this._contentPage.send('barrier', {frameId}).then(confirm('confirmed'), confirm('refused'));
+    this._barrierOfEveryProcess(frameId).then(confirm('confirmed'), confirm('refused'));
   }
 
   // An event of a frame leaves once the client knows the frame; until then it waits, in the order it came.
@@ -1013,7 +1029,7 @@ export class PageHandler {
     // `newDocument`: the commit is of a document that replaces the frame's (a navigation's, or one restored from the
     // cache); false for a document the frame is said to have already (FrameNavigations.onFrameKnown), which takes no frame
     // away and releases none. A commit that says nothing is a new document. The client is not told the flag.
-    const {newDocument = true, ...told} = params;
+    const {newDocument = true, innerWindowId, ...told} = params;
     // The workers of the frames this commit takes away end FIRST. The client drops those frames when the document
     // commits, and the stock client closes the workers of a frame at the commit before it commits (ffPage.ts
     // _onNavigationCommitted); a worker told ended AFTER the commit named a frame the client no longer has. The old
@@ -1021,9 +1037,12 @@ export class PageHandler {
     // message was dropped (the new actor was already bound), the release below sent it after the commit.
     if (newDocument)
       this._endWorkersBelow(params.frameId);
-    const document = this._pageTarget?.frameIdToBrowsingContext?.(params.frameId)?.currentWindowGlobal;
-    if (document)
-      this._toldDocuments().set(params.frameId, document.innerWindowId);
+    // The document the commit is of, not the one the parent has now: that of a process that was replaced comes after
+    // the parent has the next one. A commit that does not say it is of the parent's.
+    const document = innerWindowId ??
+        this._pageTarget?.frameIdToBrowsingContext?.(params.frameId)?.currentWindowGlobal?.innerWindowId;
+    if (document !== undefined)
+      this._toldDocuments().set(params.frameId, document);
     // The top has another document, a navigation's or one restored from the cache: a restore can bring back a
     // frameLoader already seen painted, so the next gesture asks again (_awaitFirstPaint).
     if (newDocument && typeof params.frameId === 'string' && params.frameId.startsWith('mainframe-'))

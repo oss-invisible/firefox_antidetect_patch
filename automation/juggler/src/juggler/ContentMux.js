@@ -40,6 +40,11 @@ const toAll = () => ({kind: 'broadcast'});
 // "Cannot find object" is the right answer for one that is gone.
 const retryingOnRootGone = route => Object.assign(params => route(params), {retryOnRootGone: true});
 
+// What is still heard from a process that another replaced for a root (SimpleChannel.letPeerLeave): that a document
+// was there. Everything else it says would arrive after what the new process announces.
+const DOCUMENT_COMMITS = new Set(['frameDocumentInserted', 'frameDocumentRestored']);
+const isDocumentCommit = (namespace, methodName) => namespace === 'frames' && DOCUMENT_COMMITS.has(methodName);
+
 // The same as RootTransport.sys.mjs:32 (MAX_RETRY_ATTEMPTS) in the BiDi transport.
 export const MAX_RETRY_ATTEMPTS = 10;
 
@@ -133,6 +138,8 @@ export class ContentMux {
   // The actor of a root is there (a process, or a new document in it): its channel is bound to it.
   bindRoot(rootId, actor, {isMain}) {
     const endpoint = this._ensureEndpoint(rootId, isMain);
+    if (endpoint.actor && endpoint.actor !== actor)
+      endpoint.channel.letPeerLeave(isDocumentCommit);
     endpoint.actor = actor;
     endpoint.isMain = isMain;
     traceMux('mux', 'bindRoot', {name: this._name, rootId, isMain, actor: actor && actor.actorName});
@@ -143,6 +150,9 @@ export class ContentMux {
   // The actor of a root is gone. Null when it is not the one bound any more (a new one came first: the
   // order of the two is not fixed), else the endpoint, `{rootId, isMain}`.
   unbindRoot(rootId, actor) {
+    // An actor that was leaving has left. Every endpoint is asked: the main one changes id with the top.
+    for (const known of this._endpoints.values())
+      known.channel.peerGone(actor);
     const endpoint = this._endpoints.get(rootId);
     if (!endpoint || endpoint.actor !== actor) {
       traceMux('mux', 'unbindRoot: not the actor bound', {name: this._name, rootId, hasEndpoint: !!endpoint, boundActor: endpoint && endpoint.actor ? endpoint.actor.actorName : null});
@@ -367,6 +377,18 @@ export class ContentMux {
     const armed = this._armed.get(muxToken);
     this._armed.delete(muxToken);
     return armed;
+  }
+
+  // Resolves when the processes that another replaced for the root of `frameId` have said all they had to
+  // (SimpleChannel.letPeerLeave); null when none is leaving. For a root that is not known, those of every root.
+  departed(frameId) {
+    let endpoint;
+    try {
+      endpoint = this._endpoints.get(this.rootOf(frameId));
+    } catch (e) {}
+    const endpoints = endpoint ? [endpoint] : [...this._endpoints.values()];
+    const waits = endpoints.map(known => known.channel.departed()).filter(Boolean);
+    return waits.length ? Promise.all(waits) : null;
   }
 
   // ---- sending --------------------------------------------------------------------------------
