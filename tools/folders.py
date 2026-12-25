@@ -23,7 +23,7 @@ any other defect of Mozilla's waits for the port. A BACKPORT.json that is new ca
 allowed only when it brings code for a feature of ours. "legacy-defect" (a backport of a defect of Mozilla's that main already had) is
 accepted only on a BACKPORT.json that is on main; it is never accepted on a new one. "broken-defect" (the backport of a defect that
 Mozilla has already fixed, for a product that does not work without it) is accepted, on a new BACKPORT.json or one already on main, only for
-a bug of BROKEN_DEFECTS (bug -> the release that contains Mozilla's fix, today {2096698: "FIREFOX_163_0_RELEASE", 2093688: "FIREFOX_162_0_RELEASE"}): the file carries "bug"
+a bug of BROKEN_DEFECTS (bug -> the release that contains Mozilla's fix, today {2096698: "FIREFOX_163_0_RELEASE"}): the file carries "bug"
 (an integer of the list), "cost": "broken", a non-empty "reason" and "fixed_in" equal to the release of the list, and it is red when
 UPSTREAM.json's mozilla_tag (unreadable: red too) is at that release or after it, because the port brings the fix and the folder leaves.
 Any other bug is red. A purpose that is none of the three is red, and a purpose without a "reason" is red. A folder already on main is not
@@ -57,7 +57,7 @@ PURPOSE = "feature"                       # port-08: what a new backport is for
 LEGACY = "legacy-defect"                  # port-08: a backport of a Mozilla defect that main already carried; never a new one
 BROKEN = "broken-defect"                  # port-08: a backport of a defect Mozilla has fixed, for a bug of BROKEN_DEFECTS only
 PURPOSES = (PURPOSE, LEGACY, BROKEN)
-BROKEN_DEFECTS = {2096698: "FIREFOX_163_0_RELEASE", 2093688: "FIREFOX_162_0_RELEASE"}      # port-08: the granted exceptions, bug -> the release that contains Mozilla's fix
+BROKEN_DEFECTS = {2096698: "FIREFOX_163_0_RELEASE"}      # port-08: the granted exceptions, bug -> the release that contains Mozilla's fix
 MAIN = "origin/main"
 NOT_FILED = "not-filed"
 BUGZILLA = re.compile(r"https://bugzilla\.mozilla\.org/show_bug\.cgi\?id=[1-9][0-9]*")

@@ -156,8 +156,8 @@ def broken_world(tmp_path, record, on_main, tag="FIREFOX_159_0_RELEASE"):
     return with_tag(root, tag)
 
 
-def test_the_list_of_granted_bugs_is_two_bugs_with_their_releases():
-    assert folders.BROKEN_DEFECTS == {2096698: "FIREFOX_163_0_RELEASE", 2093688: "FIREFOX_162_0_RELEASE"}
+def test_the_list_of_granted_bugs_is_one_bug_with_its_release():
+    assert folders.BROKEN_DEFECTS == {2096698: "FIREFOX_163_0_RELEASE"}
     assert folders.BROKEN in folders.PURPOSES
 
 
@@ -168,29 +168,13 @@ def test_broken_defect_of_a_granted_bug_before_its_release_is_green(tmp_path, on
     assert judged(root) == []
 
 
-LAYERS = {**BROKEN, "bug": 2093688, "fixed_in": "FIREFOX_162_0_RELEASE",
-          "reason": "A page brought back to the front stays hidden for its own process."}
-
-
-@pytest.mark.parametrize("on_main", [False, True])
-def test_the_second_granted_bug_is_green_before_its_release(tmp_path, on_main):
-    assert judged(broken_world(tmp_path, LAYERS, on_main, "FIREFOX_159_0_RELEASE")) == []
-
-
-@pytest.mark.parametrize("on_main", [False, True])
-def test_the_second_granted_bug_is_red_at_its_release(tmp_path, on_main):
-    found = folders.main_problems(broken_world(tmp_path, LAYERS, on_main, "FIREFOX_162_0_RELEASE"))
-    assert len(found) == 1
-    said(found[0], "platform/backports/x/BACKPORT.json", "at or after FIREFOX_162_0_RELEASE", "bug 2093688", "the port brings it")
-
-
 @pytest.mark.parametrize("on_main", [False, True])
 @pytest.mark.parametrize("bug", [2096697, 1, 0, None, "2096698", 2096698.0, True, [2096698]])
 def test_broken_defect_of_a_bug_not_in_the_list_is_red(tmp_path, on_main, bug):
     root = broken_world(tmp_path, {**BROKEN, "bug": bug}, on_main)
     found = judged(root)
     assert len(found) == 1
-    said(found[0], "platform/backports/x/BACKPORT.json", "is not in the list of granted exceptions (2096698, 2093688)", "refused for any other bug")
+    said(found[0], "platform/backports/x/BACKPORT.json", "is not in the list of granted exceptions (2096698)", "refused for any other bug")
 
 
 @pytest.mark.parametrize("on_main", [False, True])

@@ -2,7 +2,6 @@
   {"id": "F397", "area": "network", "since": "2026-12-24", "closed_by": "wrapper:tests/test_a_proxied_connection_uses_no_ech_and_a_direct_one_keeps_it_e2e.py"},
   {"id": "F398", "area": "network", "since": "2026-12-24", "closed_by": "gtest:StealthConnectTarget.AConnectionOpenedForOneWhoWaitedForTheLookupStartsWhereTheLookupEnds"},
   {"id": "F402", "area": "input", "since": "2026-12-24", "closed_by": "node:juggler/tests/stroke_events_are_born_where_the_plan_puts_them.test.mjs"},
-  {"id": "F408", "area": "automation", "since": "2026-12-24", "closed_by": "xpcshell:dom/ipc/tests/test_stealth_render_layers_order.js.test_superseded_stop_does_not_win"},
   {"id": "F403", "area": "navigation", "since": "2026-12-24", "closed_by": "node:juggler/tests/navigation_subject_is_asked_for_its_docshell.test.mjs"},
   {"id": "F407", "area": "navigation", "since": "2026-12-24", "closed_by": "node:juggler/tests/what_the_process_a_root_left_had_said_is_still_heard.test.mjs"},
   {"id": "F405", "area": "network", "since": "2026-12-24", "closed_by": "wrapper:tests/test_one_connection_per_site_behind_a_proxy_e2e.py"},
