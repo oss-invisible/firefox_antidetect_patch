@@ -8,6 +8,7 @@
   {"id": "F405", "area": "network", "since": "2026-12-24", "closed_by": "wrapper:tests/test_one_connection_per_site_behind_a_proxy_e2e.py"},
   {"id": "F410", "area": "graphics", "since": "2026-12-25", "closed_by": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess"},
   {"id": "F412", "area": "network", "since": "2026-12-25", "closed_by": "gtest:StealthNrSocketBirth.APeerThatClosedIsStillOneOfOursToTheSocketsThatExchangedWithIt"},
+  {"id": "F416", "area": "automation", "since": "2026-12-25", "closed_by": "gtest:StealthScreencastPace.ARateIsNeverExceededWhenTheCaptureComesALittleLate"},
   {"id": "F404", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F406", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F409", "area": "graphics", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},

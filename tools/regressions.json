@@ -2474,5 +2474,18 @@
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
+ },
+ {
+  "test": "gtest:StealthScreencastPace.ARateIsNeverExceededWhenTheCaptureComesALittleLate",
+  "os": [
+   "linux",
+   "windows"
+  ],
+  "defect": "a screencast asked for a few frames a second delivered more than asked (2 asked, 3.4 delivered): the last frame was repeated after one period of silence, and the captured frame came right behind it (F416)",
+  "fix": "oss-invisible/firefox_antidetect_patch@0549010f8b1c0c1e0bf4460211d6ee8962d908f4",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51773768968",
+  "red_kind": "test-on-base",
+  "pr": "oss-invisible/firefox_antidetect_patch#161",
+  "added": "2026-12-25"
  }
 ]
