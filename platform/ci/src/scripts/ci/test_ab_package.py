@@ -881,6 +881,7 @@ COMMIT_RULE_DECLARED = {
                                 "with a wrapper ref is the caller's, as for gate.yml::wrapper-e2e); no test of the series runs",
     "official-suite.yml::verdict": "comparator: it reads application.ini of the candidate's archives to check which browser the parts launched; no test runs on the binary",
     "publish.yml::publish": "publisher: it seals and uploads the build's archives with the build's own series-commit.txt and runs no test on the binary",
+    "release.yml::seal": "publisher: it seals and attests the files of the release from the build's archives and series-commit.txt, the ones promote.yml publishes, and runs no test on the binary",
     "release-closed.yml::rows": "comparator: the preferences of the published binary are dumped by CI code (xpcshell_run.py prefs) and compared with main's "
                                 "tools/prefs-declared.json by main's judge (prefs-stale); no test of the series runs on the binary",
 }
