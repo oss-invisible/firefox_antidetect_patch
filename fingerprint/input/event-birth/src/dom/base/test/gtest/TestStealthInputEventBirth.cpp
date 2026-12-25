@@ -6,9 +6,7 @@
 // the Juggler id that rides on a synthesized mouse event ([B217]), the flag a Juggler event does not carry on the
 // asynchronous route (APZ).
 
-#include <chrono>
 #include <limits>
-#include <thread>
 #include <type_traits>
 
 #include "StealthInputEventBirth.h"
@@ -17,10 +15,12 @@
 #include "mozilla/BasicEvents.h"
 #include "mozilla/MouseEvents.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/TextEvents.h"
 #include "mozilla/TextInputProcessor.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/ScriptSettings.h"
+#include "nsThreadUtils.h"
 #include "xpcpublic.h"
 
 using namespace mozilla;
@@ -29,6 +29,14 @@ using namespace mozilla;
 namespace {
 double BirthAgo(double aMs) { return (TimeStamp::Now() - TimeStamp::ProcessCreation()).ToMilliseconds() - aMs; }
 TimeStamp InstantOf(double aBirthMs) { return TimeStamp::ProcessCreation() + TimeDuration::FromMilliseconds(aBirthMs); }
+
+// The pause of a busy machine: a task queued 50 ms later, run by the same event loop that would run it in the product.
+void PauseOf50Ms() {
+  bool done = false;
+  MOZ_ALWAYS_SUCCEEDS(NS_DelayedDispatchToCurrentThread(
+      NS_NewRunnableFunction("StealthInputEventBirth::Pause", [&done] { done = true; }), 50));
+  MOZ_ALWAYS_TRUE(SpinEventLoopUntil("StealthInputEventBirth::Pause"_ns, [&done] { return done; }));
+}
 }  // namespace
 
 TEST(StealthInputEventBirth, NoLatencyKeepsTheConstructionStamp)
@@ -566,7 +574,7 @@ TEST(StealthInputEventBirth, APauseBeforeTheStampOfAKeyDoesNotMoveItsBirth)
   auto& field = StealthTipBirthField(*tip);
   const double birth = BirthAgo(20);
   ASSERT_EQ(tip->SetNextKeyBirth(birth, 351), NS_OK);
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  PauseOf50Ms();
   WidgetKeyboardEvent event(true, eKeyDown, nullptr);
   {
     StealthKeyBirthScope scope(field);
@@ -584,7 +592,7 @@ TEST(StealthInputEventBirth, APauseBeforeTheHookOfTheMouseDoesNotMoveItsBirth)
   }
   const double birth = BirthAgo(20);
   const StealthDeclaredBirthScope declared(birth);
-  std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  PauseOf50Ms();
   WidgetEventTime event;
   StealthSetMouseEventBirth(event, &document);
   EXPECT_TRUE(event.mTimeStamp == InstantOf(birth));
