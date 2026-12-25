@@ -16,6 +16,7 @@
 """
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -359,7 +360,8 @@ def group_gtest(doc) -> list:
     plan_run = next(st["run"] for st in jobs["plan"]["steps"] if st.get("id") == "plan")
     out.append(("gtests: the plan has no default list (release_plan.DEFAULT_GTEST_FILTER is gone) and is handed the series' file at the series' commit",
                 not hasattr(release_plan, "DEFAULT_GTEST_FILTER") and '--gtest-suites .series/tools/gtest-suites.json' in plan_run
-                and any(st.get("with", {}).get("path") == ".series" and "actions/checkout" in st.get("uses", "") for st in jobs["plan"]["steps"][:1])))
+                and any(st.get("with", {}).get("path") == ".series" and "actions/checkout" in st.get("uses", "")
+                        for st in itertools.takewhile(lambda s: s.get("id") != "plan", jobs["plan"]["steps"]))))
     import yaml
     republish = next(st["run"] for st in yaml.safe_load((WORKFLOW.parent / "republish.yml").read_text(encoding="utf-8"))["jobs"]["plan"]["steps"]
                      if st.get("id") == "plan")
