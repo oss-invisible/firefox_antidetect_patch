@@ -2,7 +2,7 @@
 
 Category: backport
 Prefs: none read directly
-Test: the wrapper's e2e tests/test_a_page_draws_again_after_its_popup_closes_e2e.py (a page is drawn again each time its popup closes)
+Test: xpcshell:dom/ipc/tests/test_stealth_render_layers_order.js (a stop-rendering request that a later request has superseded does not win)
 
 ## What it does
 

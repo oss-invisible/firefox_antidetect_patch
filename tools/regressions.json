@@ -2426,32 +2426,6 @@
   "added": "2026-12-25"
  },
  {
-  "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess",
-  "os": [
-   "linux"
-  ],
-  "why_os": "the suite StealthSoftwareVsync is linux_only in tools/gtest-suites.json; Windows is proved by the wrapper's e2e",
-  "defect": "the software vsync started its period again after every pause, so two requestAnimationFrame callbacks after a still page were always a whole period apart, unlike a screen of Windows whose phase no page decides",
-  "fix": "oss-invisible/firefox_antidetect_patch@e429b79a68ab1df26dc15d05c0ad669c13cfa0f8",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51704849600",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
-  "added": "2026-12-25"
- },
- {
-  "test": "gtest:StealthConnectTarget.AProxiedConnectionOnADeclaredRoadKeepsNoEchConfiguration",
-  "os": [
-   "linux",
-   "windows"
-  ],
-  "defect": "behind a proxy on a road of the session a connection kept the ECH configuration of the DNS records",
-  "fix": "oss-invisible/firefox_antidetect_patch@cf17e67df490c3f5c7d503267d0b1086b6e6c7a3",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51704849600",
-  "red_kind": "test-on-base",
-  "pr": "oss-invisible/firefox_antidetect_patch#161",
-  "added": "2026-12-25"
- },
- {
   "test": "node:juggler/tests/what_the_process_a_root_left_had_said_is_still_heard.test.mjs",
   "os": [
    "linux"
@@ -2463,14 +2437,14 @@
   "added": "2026-12-25"
  },
  {
-  "test": "xpcshell:dom/ipc/tests/test_stealth_render_layers_order.js",
+  "test": "xpcshell:dom/ipc/tests/test_stealth_render_layers_order.js.test_superseded_stop_does_not_win",
   "os": [
    "linux",
    "windows"
   ],
   "defect": "a stop-rendering request of the hang monitor that a later request had superseded still won: the tab stopped painting and every wait for a paint hung",
   "fix": "oss-invisible/firefox_antidetect_patch@4740fd32f3bfddd5679e97549360d441e7bde4f2",
-  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51704060539",
+  "red_on_old": "oss-invisible/firefox_antidetect_patch/actions/runs/51714749665",
   "red_kind": "test-on-base",
   "pr": "oss-invisible/firefox_antidetect_patch#161",
   "added": "2026-12-25"
