@@ -640,6 +640,13 @@ TEST(StealthKeyBirthDoor, TicksGoAndComeBackAndAreNeverEarlier)
     EXPECT_GE(static_cast<uint64_t>(n), ticks);
     EXPECT_LT(static_cast<uint64_t>(std::nextafter(n, 0.0)), ticks);
   }
+  // and it is the very number the maths library names as the next one
+  for (uint64_t ticks :
+       {exact + 1, (uint64_t(1) << 60) + 1, (uint64_t(1) << 63) + 1}) {
+    EXPECT_EQ(StealthTicksToDouble(ticks),
+              std::nextafter(static_cast<double>(ticks),
+                             std::numeric_limits<double>::infinity()));
+  }
 }
 
 TEST(StealthKeyBirthDoor, AKeyAndTheMouseOfOneWindowNeverGoBackEitherWay)

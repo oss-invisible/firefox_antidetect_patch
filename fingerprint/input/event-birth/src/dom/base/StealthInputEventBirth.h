@@ -11,6 +11,7 @@
 
 #include "mozilla/Assertions.h"
 #include "mozilla/BasicEvents.h"  // WidgetEventTime
+#include "mozilla/Casting.h"
 #include "mozilla/MouseEvents.h"  // WidgetWheelEvent
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/BrowsingContext.h"
@@ -264,8 +265,12 @@ TimeStamp StealthInstantOfTicks(uint64_t aTicks);
  */
 inline double StealthTicksToDouble(uint64_t aTicks) {
   const double ticks = static_cast<double>(aTicks);
-  return static_cast<uint64_t>(ticks) < aTicks ? std::nextafter(ticks, INFINITY)
-                                               : ticks;
+  // Here ticks is at least 2^53 (below, the conversion is exact), and the next
+  // double of a positive one is its bits plus one: no call to the host's libm.
+  return static_cast<uint64_t>(ticks) < aTicks
+             ? mozilla::BitwiseCast<double>(
+                   mozilla::BitwiseCast<uint64_t>(ticks) + 1)
+             : ticks;
 }
 
 /**
