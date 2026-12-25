@@ -181,7 +181,7 @@ def cases() -> list:
     add("flow: every call of a workflow that declares the pins hands over all three, from the caller's inputs or from the outputs of a job it needs%s" % ("" if not why else ": " + " | ".join(why)), not why)
     callees = sorted(n for n, d in docs.items() if declared_pins(d))
     add("flow: the workflows that declare the pins are the ones that read a main, and each declares all three (%s)" % ", ".join(callees),
-        callees == ["checks.yml", "gate.yml", "hook-tests-judge.yml", "official-suite.yml", "package-ab.yml", "xpcshell.yml"] and all(declared_pins(docs[n]) == set(PINS) for n in callees))
+        callees == ["checks.yml", "gate.yml", "hook-tests-judge.yml", "official-suite.yml", "package-ab.yml", "publish.yml", "xpcshell.yml"] and all(declared_pins(docs[n]) == set(PINS) for n in callees))
     add("flow: every call of one of them is found (the pins are handed over somewhere, the check reads something)",
         sum(1 for d in docs.values() for j in (d.get("jobs") or {}).values() if Path(str(j.get("uses", ""))).name in callees) >= 12)
     # the flow check is red on a copy that breaks each condition

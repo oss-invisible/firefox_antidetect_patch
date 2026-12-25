@@ -601,8 +601,8 @@ def _cases() -> list:
                 checks.get("uses") == "./.github/workflows/checks.yml" and checks.get("needs") == "plan" and checks.get("if") == red_on_old.CHECKS_IF
                 and all(jobs["py-deps-build-" + n]["needs"] == ["plan", "still-head"] for n in ("core", "mach", "lavapipe"))
                 and build["needs"] == ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe"]))
-    out.append(("checks: the call hands over the wrapper_ref the run has (the commit the plan resolved: the pinned main of the wrapper by default) and the core_ref the plan resolved, and the three mains the plan pinned, reads and nothing else (actions: read is for regressions-prove)",
-                checks["with"] == {"wrapper_ref": "${{ needs.plan.outputs.wrapper_commit }}", "core_ref": "${{ needs.plan.outputs.core_ref }}",
+    out.append(("checks: the call hands over the run's kind (what the job `open-defects` does with an open row), the wrapper_ref the run has (the commit the plan resolved: the pinned main of the wrapper by default) and the core_ref the plan resolved, and the three mains the plan pinned, reads and nothing else (actions: read is for regressions-prove)",
+                checks["with"] == {"kind": "${{ needs.plan.outputs.kind }}", "wrapper_ref": "${{ needs.plan.outputs.wrapper_commit }}", "core_ref": "${{ needs.plan.outputs.core_ref }}",
                                    "series_main": "${{ needs.plan.outputs.series_main }}", "core_main": "${{ needs.plan.outputs.core_main }}",
                                    "wrapper_main": "${{ needs.plan.outputs.wrapper_main }}"} and checks["permissions"] == {"actions": "read", "contents": "read"}
                 and called[True]["workflow_call"]["inputs"]["wrapper_ref"]["default"] == "main"))
@@ -633,8 +633,8 @@ def _cases() -> list:
                 and holds_a_secret({"on": {"workflow_call": {"secrets": {"OTHER": {"required": False}}}}, "x": "${{ secrets.OTHER }}"})))
     out.append(("checks: the job `tree` has a limit", 0 < tree.get("timeout-minutes", 0) <= 30))
     out.append(("checks: the jobs the two rounds share, by name: rules, regressions-prove-linux and -windows (ci-14), churn (port-07), ffmpeg-sources, range-diff (series-02), rebuilds, noreply-identity, tree, port-dry (port-09), and the three that give them their packages "
-                "(ci-03): py-deps-tools, core-ref, py-deps-core",
-                list(called["jobs"]) == ["py-deps-tools", "core-ref", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "ffmpeg-sources", "port-dry", "range-diff", "rebuilds", "noreply-identity", "tree", "main-titles", "floors"]))
+                "(ci-03): py-deps-tools, core-ref, py-deps-core; and open-defects (ci-14)",
+                list(called["jobs"]) == ["py-deps-tools", "core-ref", "open-defects", "py-deps-core", "rules", "regressions-prove-linux", "regressions-prove-windows", "churn", "ffmpeg-sources", "port-dry", "range-diff", "rebuilds", "noreply-identity", "tree", "main-titles", "floors"]))
     # The series rule «export commits are named export:» is judged in the job `noreply-identity` (its checkout, its range of the event), not in a job of its own.
     noreply_steps = called["jobs"]["noreply-identity"]["steps"]
     rule_steps = [st for st in noreply_steps if "export_commit_names.py" in str(st.get("run", ""))]
@@ -1144,7 +1144,7 @@ def _beside_cases(doc) -> list:
                 and any(st.get("uses", "").startswith("actions/checkout@") and "ref" not in (st.get("with") or {}) for st in jobs["build"]["steps"])
                 and any(st.get("uses", "").startswith("actions/checkout@") and "ref" not in (st.get("with") or {}) and "repository" not in (st.get("with") or {})
                         for st in checks_doc["jobs"]["tree"]["steps"])
-                and sorted(jobs["checks"]["with"]) == ["core_main", "core_ref", "series_main", "wrapper_main", "wrapper_ref"]))
+                and sorted(jobs["checks"]["with"]) == ["core_main", "core_ref", "kind", "series_main", "wrapper_main", "wrapper_ref"]))
 
     # RED on each way to break it: the old graph (the py-deps jobs after the checks), a publish or a judge without `checks`, a new writer that does not wait, a guard after the checks
     def broken(edit) -> list:

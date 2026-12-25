@@ -1920,6 +1920,8 @@ jobs:
       prevtag: ${{ needs.plan.outputs.prevtag }}
       wrapper_ref: ${{ needs.plan.outputs.wrapper_commit }}
       series_main: ${{ needs.plan.outputs.series_main }}
+      core_main: ${{ needs.plan.outputs.core_main }}
+      wrapper_main: ${{ needs.plan.outputs.wrapper_main }}
 
   # THE VERDICT OF kind=red-on-old (scripts/ci/red_on_old_verdict.py). The gtests of this run are red on purpose, so the run's verdict is whether it PROVED
   # anything: the build ended, and each leg produced its gtest reports (the artifacts `gtest-reports-*`, which the gtest jobs keep whatever

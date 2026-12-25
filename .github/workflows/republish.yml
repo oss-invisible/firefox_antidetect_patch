@@ -146,4 +146,6 @@ jobs:
       num: ${{ needs.plan.outputs.num }}
       prevtag: ${{ needs.plan.outputs.prevtag }}
       series_main: ${{ needs.mains.outputs.series_main }}
+      core_main: ${{ needs.mains.outputs.core_main }}
+      wrapper_main: ${{ needs.mains.outputs.wrapper_main }}
       wrapper_ref: ${{ needs.plan.outputs.wrapper_ref }}

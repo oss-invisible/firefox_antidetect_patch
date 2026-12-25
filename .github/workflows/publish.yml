@@ -32,6 +32,14 @@ on:
         description: the commit of main of this repository the whole run reads; the known defects are read from it
         type: string
         required: true
+      core_main:
+        description: the run's pin of the core's main; a workflow that takes one pin takes the three (scripts/ci/main_pins.py)
+        type: string
+        required: true
+      wrapper_main:
+        description: the run's pin of the wrapper's main, as core_main
+        type: string
+        required: true
       wrapper_ref:
         type: string
         default: main
