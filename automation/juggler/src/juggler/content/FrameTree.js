@@ -49,7 +49,7 @@ function reporterOf(docShell) {
 // browser's own widgets (video controls and the like).
 // ⛔ THE LIMIT: the Map holds the roots connected in this window's document; for a host that is detached, or in
 // another window's document, ask `openOrClosedShadowRoot(element)`.
-// ⛔ Nothing is defined on an object of a window and no name of the window is read at the world's birth: an expando
+// ⛔ Nothing is defined on an object of a window and no name of the window is read when the two are added: an expando
 // on Element.prototype made `Element` come before `Location` in the page's Object.getOwnPropertyNames(window), and
 // every `.shadowRoot` of a walk paid for it.
 function closedShadowRootOf(element) {
@@ -75,6 +75,13 @@ const CLOSED_SHADOW_ROOTS_SOURCE = `((closedRootOf, closedRootsOf) => {
   for (const [name, value] of Object.entries({openOrClosedShadowRoot, closedShadowRoots}))
     Object.defineProperty(globalThis, name, {configurable: true, writable: true, value});
 })`;
+
+// Not at the world's birth: a page reads the time between the response and DOMContentLoaded, and nothing of the
+// client runs at the birth of a document nobody asks about. The context calls this before the client's first code.
+function installClosedShadowRoots(sandbox) {
+  Cu.evalInSandbox(CLOSED_SHADOW_ROOTS_SOURCE, sandbox)(Cu.exportFunction(closedShadowRootOf, sandbox),
+    Cu.exportFunction(closedShadowRootsOf, sandbox));
+}
 
 export class FrameTree {
   constructor(rootBrowsingContext) {
@@ -932,7 +939,7 @@ class Frame {
   //              actionability, serialization): a site that replaces
   //              Element.prototype.matches must not steer it. It also reads
   //              closed shadow roots (CLOSED_SHADOW_ROOTS_SOURCE, above), which
-  //              the page cannot.
+  //              the page cannot (installClosedShadowRoots).
   //   'caller'   [B322] a sandbox with the page's principal and hybrid Xrays
   //              (`hybridXrays`, js/xpconnect/wrappers/XrayWrapper.h): a name
   //              the standard defines resolves to the standard definition,
@@ -969,10 +976,7 @@ class Frame {
     };
     if (kind === 'caller')
       return Cu.Sandbox(dw, { ...options, wantXrays: false, hybridXrays: true });
-    const sandbox = Cu.Sandbox([dw], { ...options, wantXrays: true });
-    Cu.evalInSandbox(CLOSED_SHADOW_ROOTS_SOURCE, sandbox)(Cu.exportFunction(closedShadowRootOf, sandbox),
-      Cu.exportFunction(closedShadowRootsOf, sandbox));
-    return sandbox;
+    return Cu.Sandbox([dw], { ...options, wantXrays: true });
   }
 
   // The fourth argument is the global the return values are SERIALIZED in,
@@ -988,7 +992,7 @@ class Frame {
     const world = this._runtime.createExecutionContext(this.domWindow(), global, {
       frameId: this.id(),
       name,
-    }, () => this._ensureSerializationSandbox());
+    }, () => this._ensureSerializationSandbox(), kind === 'isolated' ? () => installClosedShadowRoots(global) : undefined);
     this._worldNameToContext.set(name, world);
     return world;
   }
