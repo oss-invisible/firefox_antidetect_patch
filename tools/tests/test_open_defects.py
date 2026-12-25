@@ -79,6 +79,15 @@ def test_no_new_defect_can_be_left_in_firefox_79(tmp_path, capsys, kind):
     assert "the defects firefox-79 leaves in are a closed list: close F9999 with its test" in capsys.readouterr().out
 
 
+def test_the_two_network_defects_of_the_publish_are_left_in_79_and_in_no_later_release(tmp_path):
+    """F415 and F419 go out in firefox-79 and stop firefox-80 (2026-12-25)."""
+    rows = [row for row in json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8")) if row["id"] in ("F415", "F419")]
+    assert [(row["id"], row["area"], row["accepted"]["release"]) for row in rows] == [("F415", "network", 79), ("F419", "network", 79)]
+    assert len(open_defects.ACCEPTED_FOR_79) == 41
+    assert run(tmp_path, rows, "release", release=79) == 0
+    assert run(tmp_path, rows, "release", release=80) == 1
+
+
 def test_the_closed_list_is_the_accepted_rows_of_the_file():
     """An id stays in the list only while its row is accepted: the change that closes the row takes the id out."""
     rows = json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8"))
