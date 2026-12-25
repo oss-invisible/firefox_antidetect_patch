@@ -477,7 +477,7 @@
   "juggler/tests/scroll_into_view_if_needed_works.test.mjs": "1c6e47fc26a4c1756a5e0f2bc232c70bf62c159baa4c76bbe3f6c4bbf5da115a",
   "juggler/tests/shared_cookies_leave_with_their_owner.test.mjs": "9340931f6b4bb2ae8f101d59b4f7d2b01ef2887fe981cd5762220e2b62203a4c",
   "juggler/tests/simple_channel.test.mjs": "c8856fb596aadd19ba65cd06ccee0f30c5071aeeed182525d61824d4748c1373",
-  "juggler/tests/stroke_events_are_born_where_the_plan_puts_them.test.mjs": "ee99e39f1b2b53f8aabc5d70780000f02a79e7804f8b90f60f8fdf7ca08b537b",
+  "juggler/tests/stroke_events_are_born_where_the_plan_puts_them.test.mjs": "da0ad1edc03cf9c9770878b8334df8e87a35dc51bc754fcff95d8c1d07a349b5",
   "juggler/tests/the_bytes_reach_the_page_before_and_whatever_the_disk_does.test.mjs": "6e1bfaccc9ce20264769dd60d9df4b3d7ee4f14a6f0044f0d25d821aff306e58",
   "juggler/tests/the_client_gets_nothing_before_cert_storage_has_read_the_security_state.test.mjs": "12ff40f75731f95d99089fff0e05a9c7f5151673bb48c7026e8e4b68394c9cd6",
   "juggler/tests/the_context_list_matches_the_registry.test.mjs": "b78136fe4df24951f422717acddac6986604f270f650b008a9b79113823348cf",

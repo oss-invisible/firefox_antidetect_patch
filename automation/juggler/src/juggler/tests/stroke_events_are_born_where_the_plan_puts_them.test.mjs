@@ -74,7 +74,8 @@ import { Services, TASK_HELPER, manualTasks } from './_task.mjs';
 const keySource = bodyOf(read('content/PageAgent.js'), 'async _dispatchKeyEvent(');
 const textSource = bodyOf(read('content/PageAgent.js'), 'async _insertText(');
 const handlerSource = read('protocol/PageHandler.js');
-const parentSource = [bodyOf(handlerSource, 'async _passInputGate('),
+// Read by each test, not when the file loads: on a source without the birth in the parent the tests fail by assertion.
+const parentSource = () => [bodyOf(handlerSource, 'async _passInputGate('),
   bodyOf(handlerSource, '_keyBirth(pageTarget, ticket, latency) {')];
 const base = {keyCode: 65, code: 'KeyA', key: 'a', repeat: false, location: 0};
 
@@ -95,7 +96,7 @@ function agent(w, services = Services) {
   const frame = {textInputProcessor: () => tip, domWindow: () => ({KeyboardEvent, browsingContext: {top: {id: 7}}})};
   const object = new Function('Services', 'return {\n' + [TASK_HELPER, keySource, textSource].join(',\n') + '\n};')(services);
   object._frameTree = {mainFrame: () => frame};
-  const parent = new Function('return {\n' + parentSource.join(',\n') + '\n};')();
+  const parent = new Function('return {\n' + parentSource().join(',\n') + '\n};')();
   parent._inputGate = () => w.gate;
   const door = {_window: {windowUtils: {jugglerKeyBirth: at => at}}};
   const send = method => async ({latency, stroke, at, ...event}) => {
