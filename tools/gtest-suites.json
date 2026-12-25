@@ -353,6 +353,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthKeyBirthDoor",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthKeyBirthScope",
   "windows_only": false,
   "linux_only": false

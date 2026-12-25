@@ -41,7 +41,7 @@
  "sha256": {
   "dom/base/StealthClickCount.h": "b31acba20dfea915f0b66a0092994cfd50af7ab302c8eeab8af6dcd6536ad5ce",
   "dom/base/StealthJugglerEventId.h": "29da196cf36ef97678ad6fe3e102efd4ca553679f9d8e7b4d21c9d5a7aaf05cb",
-  "dom/base/StealthJugglerInput.h": "5124eaf19b0a2b50cfddb32941cf725b2a341dc572c9a22789141024ffc6056c",
+  "dom/base/StealthJugglerInput.h": "b13297f1acfd3738bc31fe12577f6c7ef7848054cad8f18e2a5b2e3d3c5bc0ea",
   "dom/base/StealthJugglerPoint.h": "28b391b4a98093094bb30dd33cc2ac3add83900773847ca27e74e27de7b750f0",
   "dom/base/StealthJugglerRollup.h": "a5eef830dd3ce52e1eefcf333d38049981e05951855cc3d2a64a2bf514b096a7",
   "dom/base/StealthLastMouseMove.h": "cc5b47524c3fc920e39789c89456fc53a0517e8a745155a90326b5363c61ec85",

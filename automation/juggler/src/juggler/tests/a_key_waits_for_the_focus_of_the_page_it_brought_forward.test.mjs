@@ -39,6 +39,8 @@ function page() {
   const window = {
     addEventListener: (name, f) => listeners.set(name, f),
     removeEventListener: name => listeners.delete(name),
+    // The door where the births are decided is another test's.
+    windowUtils: {jugglerKeyBirth: at => at},
   };
   const browser = {browsingContext: {id: 1}};
   browser.ownerDocument = {activeElement: browser};
@@ -48,7 +50,7 @@ function page() {
     on: () => () => {},
     collectAllBrowsingContexts: () => [{id: 2}, {id: 3}],
   };
-  const methods = ['async _rootForInput(', 'async _settledFocusRoot(', "async ['Page.insertText']("]
+  const methods = ['async _rootForInput(', 'async _settledFocusRoot(', '_keyBirth(', "async ['Page.insertText']("]
       .map(head => methodText(handler, head)).join(',\n');
   const timers = [], dumped = [];
   const object = new Function('Services', 'helper', 'PageTarget', 'setTimeout', 'clearTimeout', 'dump', 'return {\n' + methods + '\n};')(
@@ -65,7 +67,7 @@ function page() {
     dialogs: () => [],
     activateAndRun: run => (chain = chain.then(() => run(true, cameForward))),
   };
-  object._passInputGate = async () => {};
+  object._passInputGate = async () => ({born: () => null, birthToDeclare: () => 0});
   object._focusedRootId = () => 'what the parent sees';
   object._contentChannel = {
     mainRootId: () => 1,

@@ -42,6 +42,40 @@ function reporterOf(docShell) {
   }
 }
 
+// STEALTHFOX: closed shadow roots in the client's isolated world. The engine's `shadowRoot` getter is Mozilla's
+// and stays the only one (null on a closed root), so the one world that reads closed roots asks for them by name:
+// `openOrClosedShadowRoot(element)` for one element, and `closedShadowRoots()`, a Map of host to root of the
+// document's closed roots, for a walk: one question per walk, nothing per element. Chrome answers, less the
+// browser's own widgets (video controls and the like).
+// ⛔ THE LIMIT: the Map holds the roots connected in this window's document; for a host that is detached, or in
+// another window's document, ask `openOrClosedShadowRoot(element)`.
+// ⛔ Nothing is defined on an object of a window and no name of the window is read at the world's birth: an expando
+// on Element.prototype made `Element` come before `Location` in the page's Object.getOwnPropertyNames(window), and
+// every `.shadowRoot` of a walk paid for it.
+function closedShadowRootOf(element) {
+  const root = element.openOrClosedShadowRoot;
+  return root && !root.isUAWidget() ? root : null;
+}
+
+function closedShadowRootsOf(doc, add) {
+  for (const root of doc.getConnectedShadowRoots()) {
+    if (root.mode === 'closed' && !root.isUAWidget())
+      add(root);
+  }
+}
+
+// Evaluated INSIDE the sandbox. The element's own `shadowRoot` goes first: it answers an open root without chrome.
+const CLOSED_SHADOW_ROOTS_SOURCE = `((closedRootOf, closedRootsOf) => {
+  const openOrClosedShadowRoot = element => element.shadowRoot ?? closedRootOf(element);
+  const closedShadowRoots = () => {
+    const hosts = new Map();
+    closedRootsOf(document, root => hosts.set(root.host, root));
+    return hosts;
+  };
+  for (const [name, value] of Object.entries({openOrClosedShadowRoot, closedShadowRoots}))
+    Object.defineProperty(globalThis, name, {configurable: true, writable: true, value});
+})`;
+
 export class FrameTree {
   constructor(rootBrowsingContext) {
     helper.decorateAsEventEmitter(this);
@@ -896,8 +930,9 @@ class Frame {
   //              the page's objects as the standards define them, nothing the
   //              page added or replaced. What the MACHINERY needs (selectors,
   //              actionability, serialization): a site that replaces
-  //              Element.prototype.matches must not steer it. It also sees
-  //              closed shadow roots, which the page's principal does not.
+  //              Element.prototype.matches must not steer it. It also reads
+  //              closed shadow roots (CLOSED_SHADOW_ROOTS_SOURCE, above), which
+  //              the page cannot.
   //   'caller'   [B322] a sandbox with the page's principal and hybrid Xrays
   //              (`hybridXrays`, js/xpconnect/wrappers/XrayWrapper.h): a name
   //              the standard defines resolves to the standard definition,
@@ -934,7 +969,10 @@ class Frame {
     };
     if (kind === 'caller')
       return Cu.Sandbox(dw, { ...options, wantXrays: false, hybridXrays: true });
-    return Cu.Sandbox([dw], { ...options, wantXrays: true });
+    const sandbox = Cu.Sandbox([dw], { ...options, wantXrays: true });
+    Cu.evalInSandbox(CLOSED_SHADOW_ROOTS_SOURCE, sandbox)(Cu.exportFunction(closedShadowRootOf, sandbox),
+      Cu.exportFunction(closedShadowRootsOf, sandbox));
+    return sandbox;
   }
 
   // The fourth argument is the global the return values are SERIALIZED in,

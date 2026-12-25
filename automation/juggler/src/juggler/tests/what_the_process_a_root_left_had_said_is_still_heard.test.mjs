@@ -5,8 +5,12 @@
 // reached an actor the channel had stopped listening to and was dropped; the barrier of the cut of its navigation went to
 // the new process, which knows nothing of that document, and the client's navigation was told interrupted over a document
 // that was there. SimpleChannel.letPeerLeave asks the old actor one last question and listens until the answer, or until
-// the actor is destroyed; only the commits of documents are handled; the barrier of a held cut and of held requests
-// counts once the processes replaced have left (PageHandler._barrierOfEveryProcess). No timer.
+// the actor is destroyed; of what it says from then on only the commits of documents are handled; the barrier of a held
+// cut and of held requests counts once the processes replaced have left (PageHandler._barrierOfEveryProcess). No timer.
+//
+// Seen again, the other way round: the commit of the process that was leaving arrived after the next one's, and a goto was
+// told interrupted by the navigation its own page had started. A process replaced before it told its document holds back
+// what the next one says until it has left; what had arrived from it while it was bound is handled whole, at its place.
 //
 // The real SimpleChannel, ContentMux, FrameNavigations and PageHandler; the content processes are doubles whose messages
 // wait on the wire until the test delivers them, in the order they were sent. No browser.
@@ -104,7 +108,11 @@ function parent() {
     frameDocumentInserted: p => h._unlessDropped(p.frameId, () => h._onDocumentInserted(p), 'frameDocumentInserted', p),
     frameNavigationStarted: p => h._frameNavigations.onContentNavigationStarted(p.frameId, p.navigationId),
   });
-  mux.register('page', { pageExecutionContextCreated: p => contextsHeard.push(p.executionContextId) });
+  mux.register('page', {
+    pageExecutionContextCreated: p => contextsHeard.push(p.executionContextId),
+    runtimeConsole: p => client.push(`console ${p.text}`),
+    pageBindingCalled: p => client.push(`binding ${p.name}`),
+  });
 
   // A navigation of the frame whose response began and whose request was then cut: the end waits for the barrier.
   const cut = (frameId, navigationId, url) => {
@@ -264,4 +272,244 @@ test('the content process says which window global every commit is of', () => {
   PageAgent.prototype._onDocumentInserted.call(agent, frame, 'nav-185');
   PageAgent.prototype._onDocumentRestored.call(agent, frame);
   assert.deepEqual(said, [['frameDocumentInserted', 7], ['frameDocumentRestored', 7]]);
+});
+
+const URL_187 = 'https://a.test/187';
+
+// A content process whose window global the parent knows, as every actor of Firefox does; `answers` is what the parent
+// answered to it.
+function documentProcess(label, innerWindowId, isInitialDocument = false) {
+  const content = contentProcess(label);
+  content.actor.manager = { innerWindowId, isInitialDocument };
+  content.answers = [];
+  const send = content.actor.sendAsyncMessage;
+  content.actor.sendAsyncMessage = (name, message) => {
+    if (message.responseId && !message.ack)
+      content.answers.push(message.responseId);
+    send(name, message);
+  };
+  return content;
+}
+
+// What the client is told, but the starts of the navigations.
+const told = w => w.client.filter(line => !line.startsWith('navigationstarted'));
+
+// The commit of the process that leaves is on its way, and the next one says the commit of its own document.
+async function owing({ old = documentProcess('old', 10), next = documentProcess('next', 11), oldTells = false } = {}) {
+  const w = await replaced(1, { old, next });
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-185', URL_185);
+  w.old.say(...committed(TOP, 'nav-185', URL_185, 10));
+  if (oldTells)
+    await w.old.deliver();
+  await turns();
+  w.take();
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-186', URL_186);
+  w.next.say(...committed(TOP, 'nav-186', URL_186, 11));
+  await w.next.deliver();
+  return w;
+}
+
+const BOTH = ['navigationcommitted nav-185', 'navigationcommitted nav-186'];
+
+test('the document of the process replaced is told before the one of the next, that came first', async () => {
+  const w = await owing();
+  assert.deepEqual(told(w), []);
+  await w.old.deliver();
+  assert.deepEqual(told(w), BOTH);
+});
+
+test('a process replaced that owes its document and is destroyed lets the next one be heard', async () => {
+  const w = await owing();
+  w.old.wire.length = 0;
+  assert.deepEqual(told(w), []);
+  w.mux.unbindRoot(1, w.old.actor);
+  await turns();
+  assert.deepEqual(told(w), ['navigationcommitted nav-186']);
+});
+
+test('a process that had told its document holds nothing back', async () => {
+  const w = await owing({ oldTells: true });
+  assert.deepEqual(told(w), BOTH);
+});
+
+test('the initial about:blank is not waited for', async () => {
+  const w = await owing({ old: documentProcess('old', 10, true) });
+  assert.deepEqual(told(w), ['navigationcommitted nav-186']);
+});
+
+test('three processes in a row are heard in their order, and each one is answered itself', async () => {
+  const w = await owing();
+  const third = documentProcess('third', 12);
+  let saidByNext = false;
+  w.next.channel.connect('page').send('runtimeConsole', { text: 'of next' }).then(() => saidByNext = true);
+  await w.next.deliver();
+  w.mux.bindRoot(1, third.actor, { isMain: true });
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-187', URL_187);
+  third.say(...committed(TOP, 'nav-187', URL_187, 12));
+  await third.deliver();
+  assert.deepEqual(told(w), []);
+  await w.old.deliver();
+  assert.deepEqual(told(w), [...BOTH, 'console of next', 'navigationcommitted nav-187'],
+                   'the second has said its document: the third does not wait for its answer');
+  await w.next.deliver();
+  await third.deliver();
+  assert.deepEqual(told(w), [...BOTH, 'console of next', 'navigationcommitted nav-187']);
+  assert.equal(saidByNext, true);
+  assert.deepEqual([w.old.answers.length, w.next.answers.length, third.answers.length], [1, 2, 1]);
+});
+
+test('what the next one answers stays behind what it had said, and waits with it', async () => {
+  const w = await owing();
+  const read = w.mux.connect('page').send('barrier', { frameId: TOP }).then(() => w.client.push('barrier answered'));
+  await w.next.deliver();
+  assert.deepEqual(told(w), []);
+  await w.old.deliver();
+  await read;
+  assert.deepEqual(told(w), [...BOTH, 'barrier answered']);
+});
+
+test('a page disposed while the next one waits hears nothing more', async () => {
+  const w = await owing();
+  w.mux.endpointFor(1).channel.dispose();
+  await w.old.deliver();
+  assert.deepEqual(told(w), []);
+  assert.equal(w.mux.departed(TOP), null);
+});
+
+test('a process bound again before it had left is served, and what waited goes out', async () => {
+  const w = await owing();
+  w.old.wire.length = 0;
+  w.mux.bindRoot(1, w.old.actor, { isMain: true });
+  await turns();
+  assert.deepEqual(told(w), ['navigationcommitted nav-186']);
+  w.old.say('page', 'runtimeConsole', { text: 'of the old again' });
+  await w.old.deliver();
+  await w.next.deliver();
+  await w.old.deliver();
+  assert.deepEqual(told(w), ['navigationcommitted nav-186', 'console of the old again']);
+  assert.equal(w.mux.departed(TOP), null);
+});
+
+test('a command the process replaced had answered, still waiting, is not asked again of the next', async () => {
+  const w = await owing();
+  const third = documentProcess('third', 12);
+  let done;
+  const typed = w.mux.connect('page').send('insertText', { text: 'x' }).then(result => done = result);
+  await w.next.deliver();
+  assert.equal(done, undefined);
+  w.mux.bindRoot(1, third.actor, { isMain: true });
+  await third.deliver();
+  assert.deepEqual(third.asked.filter(method => method === 'insertText'), []);
+  assert.equal(done, undefined);
+  await w.old.deliver();
+  await typed;
+  assert.equal(done.answeredBy, 'next');
+  assert.deepEqual(w.next.asked.filter(method => method === 'insertText'), ['insertText']);
+});
+
+test('what a process said before it was destroyed goes out at its place, and what it had answered stays answered', async () => {
+  const w = await owing();
+  let answer;
+  const read = w.mux.connect('page').send('barrier', { frameId: TOP }).then(result => answer = result);
+  w.next.say('page', 'runtimeConsole', { text: 'of next' });
+  w.next.say('page', 'pageBindingCalled', { name: 'of-next' });
+  await w.next.deliver();
+  const third = documentProcess('third', 12);
+  w.mux.unbindRoot(1, w.next.actor);
+  w.mux.bindRoot(1, third.actor, { isMain: true });
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-187', URL_187);
+  third.say(...committed(TOP, 'nav-187', URL_187, 12));
+  await third.deliver();
+  assert.deepEqual(told(w), []);
+  await w.old.deliver();
+  await read;
+  assert.equal(answer.answeredBy, 'next');
+  assert.deepEqual(told(w), [...BOTH, 'console of next', 'binding of-next', 'navigationcommitted nav-187']);
+});
+
+test('a page disposed while an answer waits refuses its request', async () => {
+  const w = await owing();
+  const typed = w.mux.connect('page').send('insertText', { text: 'x' });
+  await w.next.deliver();
+  w.mux.endpointFor(1).channel.dispose();
+  await assert.rejects(typed, /is disposed/);
+});
+
+test('a message that comes twice while it waits is handled once', async () => {
+  const w = await owing();
+  w.next.say('page', 'runtimeConsole', { text: 'once' });
+  await turns();
+  w.next.wire.push(structuredClone(w.next.wire.at(-1)));
+  await w.next.deliver();
+  await w.old.deliver();
+  assert.deepEqual(told(w), [...BOTH, 'console once']);
+});
+
+test('a process replaced that has told its document is not waited for, though it never answers', async () => {
+  const w = await replaced(1, { old: documentProcess('old', 10), next: documentProcess('next', 11) });
+  w.old.behavior.barrier = never;
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-185', URL_185);
+  w.old.say(...committed(TOP, 'nav-185', URL_185, 10));
+  await turns();
+  w.take();
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-186', URL_186);
+  w.next.say(...committed(TOP, 'nav-186', URL_186, 11));
+  await w.next.deliver();
+  assert.deepEqual(told(w), []);
+  await w.old.deliver();
+  assert.deepEqual(told(w), BOTH);
+  assert.notEqual(w.mux.departed(TOP), null, 'the process replaced has not left');
+  w.next.say('page', 'runtimeConsole', { text: 'after' });
+  await w.next.deliver();
+  assert.deepEqual(told(w), [...BOTH, 'console after']);
+});
+
+test('the commit of a frame below does not pay what the process replaced owes', async () => {
+  const w = await replaced(1, { old: documentProcess('old', 10), next: documentProcess('next', 11) });
+  w.contexts.get(CHILD).currentWindowGlobal.isProcessRoot = false;
+  w.old.behavior.barrier = never;
+  w.h._frameNavigations.onDocumentRequest(CHILD, 'nav-184', URL_185);
+  w.old.say(...committed(CHILD, 'nav-184', URL_185, 20));
+  await turns();
+  w.take();
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-186', URL_186);
+  w.next.say(...committed(TOP, 'nav-186', URL_186, 11));
+  await w.next.deliver();
+  await w.old.deliver();
+  assert.deepEqual(told(w), ['navigationcommitted nav-184']);
+  w.mux.unbindRoot(1, w.old.actor);
+  await turns();
+  assert.deepEqual(told(w), ['navigationcommitted nav-184', 'navigationcommitted nav-186']);
+});
+
+test('a process replaced while its commit waits holds nothing back once it is told', async () => {
+  const w = await owing();
+  const third = documentProcess('third', 12);
+  w.next.behavior.barrier = never;
+  w.mux.bindRoot(1, third.actor, { isMain: true });
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-187', URL_187);
+  third.say(...committed(TOP, 'nav-187', URL_187, 12));
+  await third.deliver();
+  assert.deepEqual(told(w), []);
+  await w.old.deliver();
+  assert.deepEqual(told(w), [...BOTH, 'navigationcommitted nav-187']);
+});
+
+test('an acknowledgement of the process replaced is not its answer to the last question', async () => {
+  const w = await replaced();
+  w.old.behavior.barrier = never;
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-185', URL_185);
+  w.old.say(...committed(TOP, 'nav-185', URL_185));
+  await turns();
+  w.take();
+  await w.old.deliver();
+  // The process numbers its requests from one and so does the parent: what it acknowledges has the number of the last
+  // question, the first the parent asks it.
+  assert.deepEqual(w.old.delivered.filter(data => data.ack === 'RESPONSE_ACK').map(data => data.responseId), [1]);
+  assert.notEqual(w.mux.departed(TOP), null, 'the process replaced has not left');
+  w.h._frameNavigations.onDocumentRequest(TOP, 'nav-186', URL_186);
+  w.old.say(...committed(TOP, 'nav-186', URL_186));
+  await w.old.deliver();
+  assert.deepEqual(w.client.filter(line => !line.startsWith('navigationstarted')),
+                   ['navigationcommitted nav-185', 'navigationcommitted nav-186'], 'what it still says is heard');
 });
