@@ -1,33 +1,30 @@
 #!/usr/bin/env python3
 """release_packages.py: the drive of a published engine installs the core and the wrapper that carry it, from the index or from the lines' signed files.
 
-No network: the index and `gh` are doubles; the wheels are zips made here."""
+No network: the index and `gh` are doubles; the wheels are zips made here (zip_fixture)."""
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import release_packages as rp  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 SEAL = b'{"tag": "firefox-81"}\n'
 CORE_SHA, WRAPPER_SHA = "c" * 40, "a" * 40
 
 
 def wheel(name: str, version: str, requires=(), seal=None) -> bytes:
-    out = io.BytesIO()
-    with zipfile.ZipFile(out, "w") as z:
-        z.writestr("%s-%s.dist-info/METADATA" % (name, version),
-                   "Metadata-Version: 2.1\nName: %s\nVersion: %s\n%s\nbody\n" % (name, version, "".join("Requires-Dist: %s\n" % r for r in requires)))
-        if seal is not None:
-            z.writestr("invisible_core/seal.json", seal)
-    return out.getvalue()
+    metadata = "Metadata-Version: 2.1\nName: %s\nVersion: %s\n%s\nbody\n" % (name, version, "".join("Requires-Dist: %s\n" % r for r in requires))
+    members = {"%s-%s.dist-info/METADATA" % (name, version): metadata.encode()}
+    if seal is not None:
+        members["invisible_core/seal.json"] = seal
+    return zipped(members)
 
 
 def files(core="81.3.0", wrapper="81.2.0", pin=None, seal=SEAL) -> dict:
@@ -112,6 +109,10 @@ def cases() -> list:
             and len(list((tmp / "wheels").glob("*.whl"))) == 2 and (tmp / "core" / "a.tar.gz").is_file()
             and any("oss-invisible/core/actions/workflows/ci.yml/runs?head_sha=%s&status=success" % CORE_SHA in a[1] for a in calls if a[0] == "api")
             and any("oss-invisible/playwright/actions/workflows/tests.yml/runs?head_sha=%s&status=success" % WRAPPER_SHA in a[1] for a in calls if a[0] == "api"))
+    with tempfile.TemporaryDirectory() as raw:
+        calls = []
+        rp.find("firefox-81", CORE_SHA, WRAPPER_SHA, Path(raw), index({}, ""), fake_gh(calls, run="31\n30"))
+        add("packages: of the green runs of a line at its commit the newest is the one downloaded", [a[2] for a in calls if a[:2] == ("run", "download")] == ["31", "31"])
     with tempfile.TemporaryDirectory() as raw:
         add("packages: not on the index and no commits of the lines is red, and says so", "core_sha and wrapper_sha" in refuses(lambda: rp.find("firefox-81", "", "", Path(raw), index({}, ""), fake_gh([]))))
     with tempfile.TemporaryDirectory() as raw:

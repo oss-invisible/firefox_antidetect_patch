@@ -105,10 +105,10 @@ def line_files(line: str, sha: str, into: Path, gh=gh) -> str:
     repo, workflow = LINES[line]
     if not SHA.fullmatch(sha):
         raise Refused("'%s' is not a commit (40 hex characters) of %s" % (sha, repo))
-    run = gh("api", "repos/%s/actions/workflows/%s/runs?head_sha=%s&status=success&per_page=1" % (repo, workflow, sha), "--jq", ".workflow_runs[0].id // empty")
-    if not run:
+    runs = gh("api", "repos/%s/actions/workflows/%s/runs?head_sha=%s&status=success&per_page=100" % (repo, workflow, sha), "--paginate", "--jq", ".workflow_runs[].id").split()
+    if not runs:
         raise Refused("no green run of %s of %s at %s" % (workflow, repo, sha))
-    gh("run", "download", run, "--repo", repo, "--name", ARTIFACT, "--dir", str(into))
+    gh("run", "download", runs[0], "--repo", repo, "--name", ARTIFACT, "--dir", str(into))  # the API lists the newest first
     return gh("api", "repos/%s/git/commits/%s" % (repo, sha), "--jq", ".tree.sha")
 
 
