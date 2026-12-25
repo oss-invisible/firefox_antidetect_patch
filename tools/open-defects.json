@@ -43,5 +43,8 @@
   {"id": "F369", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F371", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F376", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F396", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}}
+  {"id": "F396", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F290", "area": "navigation", "since": "2026-12-23", "accepted": {"by": "the owner", "date": "2026-12-25", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F413", "area": "navigation", "since": "2026-12-25", "accepted": {"by": "the owner", "date": "2026-12-25", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F414", "area": "network", "since": "2026-12-25", "accepted": {"by": "the owner", "date": "2026-12-25", "release": 79, "reason": "already in a published release, outside the goals of 79"}}
 ]
