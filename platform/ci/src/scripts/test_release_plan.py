@@ -115,7 +115,7 @@ SUITES = p.suites_json.load(SUITES_FILE)
 DEFAULT_FILTER = p.suites_json.default_filter(SUITES)
 
 #: The last published release the workflow reads from the tags: a candidate is the engine after it.
-LAST_RELEASE = "48"
+LAST_RELEASE = "67"
 
 #: The wrapper's dependencies as pyproject.toml has them, with the one core pin: every run uses that core.
 PYPROJECT = 'dependencies = [\n    "playwright==1.49.0",\n    "invisible_core==68.80.0",\n]\n'
@@ -166,6 +166,15 @@ def fake_resolve(wrapper_ref, core_ref, **kw):
     return p.resolve_core_ref(wrapper_ref, core_ref, lambda ref: PYPROJECT, lambda tag: tag in CORE_TAGS, fake_core_file, **kw)
 
 
+def resolve_pinned(engine):
+    """fake_resolve where the wrapper pins the core of firefox-<engine>: a candidate refuses a core of a later number than its own."""
+    def resolve(wrapper_ref, core_ref, **kw):
+        pyproject = PYPROJECT.replace("68.80.0", f"{engine}.80.0")
+        return p.resolve_core_ref(wrapper_ref, core_ref, lambda ref: pyproject, lambda tag: True,
+                                  lambda ref, path: core_files(80, f"firefox-{engine}")[path], **kw)
+    return resolve
+
+
 def commit_of(ref):
     """The commit a ref names, offline: a full sha is itself, a name is a fixed 40-hex made from it (a branch moves, so the plan must not use the name)."""
     return ref if p.FULL_SHA.fullmatch(ref) else hashlib.sha1(ref.encode()).hexdigest()
@@ -213,19 +222,19 @@ STOP_REFUSED = [
 STOP_ACCEPTED = [
     ("a candidate on a latitude branch that stops after the link: no gtests",
      ("workflow_dispatch", "candidate", "", "latitude/link-only", "", "branch"), "link",
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68",
       "compile_cache": "disk", "stop_after": "link", "gtests": "false"}),
     ("a candidate on a latitude branch that stops after the objects",
      ("workflow_dispatch", "candidate", "", "latitude/objects-only", "", "branch"), "objects",
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68",
       "compile_cache": "disk", "stop_after": "objects", "gtests": "false"}),
     ("the same naming a filter: the gtests stay off, nothing links",
      ("workflow_dispatch", "candidate", "", "latitude/objects-only", "", "branch", "StealthA.*"), "objects",
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68",
       "compile_cache": "disk", "stop_after": "objects", "gtests": "false", "gtest_filter": "StealthA.*"}),
     ("a candidate on a latitude branch that does not stop",
      ("workflow_dispatch", "candidate", "", "latitude/objects-only", "", "branch"), "",
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68",
       "compile_cache": "disk", "stop_after": "", "gtests": "true"}),
 ]
 
@@ -277,27 +286,27 @@ RED_REFUSED = [
 
 ACCEPTED = [
     ("a candidate: with the gtests, which nothing asked for", ("workflow_dispatch", "candidate", "", "next/firefox-49"),
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68",
       "compile_cache": "disk", "gtests": "true"}),
     ("a candidate without the cache",
      ("workflow_dispatch", "candidate", "", "next/firefox-49", "off"),
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68",
       "compile_cache": "off", "gtests": "true"}),
     ("a release by hand", ("workflow_dispatch", "release", "firefox-49", "next/firefox-49"),
      {"kind": "release", "tag": "firefox-49", "num": "49", "prevtag": "firefox-48",
       "seal_tag": "firefox-49", "compile_cache": "disk"}),
     ("a push to main: a candidate with the gtests and the cache",
      ("push", "", "", "main", "", "branch"),
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68-candidate",
       "compile_cache": "disk", "gtests": "true"}),
     ("the weekly timer on main: the same candidate, on the core its wrapper pins",
      ("schedule", "", "", "main", "", "branch"),
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68-candidate",
       "compile_cache": "disk", "gtests": "true"}),
     ("a candidate by hand with its filter and its own refs (a core ref that builds the pinned version is kept)",
      ("workflow_dispatch", "candidate", "", "main", "", "branch",
       "StealthGfxFeatureStatus.*", "same-pin-branch", "remove-font-gate"),
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68",
       "compile_cache": "disk", "gtests": "true", "gtest_filter": "StealthGfxFeatureStatus.*",
       "core_ref": "same-pin-branch", "wrapper_ref": "remove-font-gate", "wrapper_commit": commit_of("remove-font-gate")}),
     ("a release by hand asking for the cache",
@@ -314,7 +323,7 @@ ACCEPTED = [
       "seal_tag": "firefox-50", "compile_cache": "disk"}),
     ("a candidate dispatched from a branch",
      ("workflow_dispatch", "candidate", "", "latitude/executor", "", "branch"),
-     {"kind": "candidate", "tag": "", "num": "", "prevtag": "", "seal_tag": "firefox-49-candidate",
+     {"kind": "candidate", "tag": "", "num": "", "prevtag": "firefox-67", "seal_tag": "firefox-68",
       "compile_cache": "disk", "gtests": "true"}),
 ]
 
@@ -376,7 +385,8 @@ def main() -> int:
     # last published release plus one, and a candidate without the last release is refused, not sealed `local`.
     for name, last, want in (("a candidate after firefox-62 is firefox-63-candidate", "62", "firefox-63-candidate"),
                              ("a candidate after firefox-9 is firefox-10-candidate (numbers, not strings)", "9", "firefox-10-candidate")):
-        got = plan("workflow_dispatch", "candidate", "", "latitude/firefox-63-udp", "", "branch", last_release=last)
+        got = plan("workflow_dispatch", "candidate", "", "latitude/firefox-63-udp", "", "branch", last_release=last,
+                   core_ref_resolver=resolve_pinned(int(last)))
         if got["seal_tag"] != want:
             print(f"FAIL  {name}: {got['seal_tag']} != {want}")
             failures += 1
