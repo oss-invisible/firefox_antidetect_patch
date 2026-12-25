@@ -1,6 +1,6 @@
 {
   "test_release_checks": 149,
-  "test_export_commit_names": 16,
+  "test_export_commit_names": 18,
   "test_gate_geoip": 6,
   "test_gate_security_state": 10,
   "test_gate_protocol_mirror": 4,
