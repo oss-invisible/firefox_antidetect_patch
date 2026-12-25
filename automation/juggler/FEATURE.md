@@ -49,6 +49,14 @@ preemptive Basic `Proxy-Authorization` for the DoH CONNECT (the proxy info of a 
 
 Juggler closes no popup of the browser window: the door of the mouse and of the wheel does the rollup of an open popup, as the platform's own window procedure does (folder automation/input). `PageHandler` takes an event id 0 from the door as "nothing was sent": a press the door consumed is answered `{}` at once, with no gesture watcher, no landing wait and no ack wait, the release that follows is still sent and awaited, and a wheel the door consumes (`jugglerRollupForWheel`) is not sent. A release waits for the ack of the press that arrived before it, never for a press that waits behind it: the press makes its record (promise, settle, rollup watch) on arrival, in order, before any await, the release takes the record of the press that arrived before it and detaches it, and every end of the press settles its own record; so a double click sent at once never stands still at the gate. Keys, insertText and the wheel wait for nothing written by a later event. An input command reads the page when its event is born, after the gate (`await ticket.due()`), never when the command arrives: the key makes its processor, window, page id and KeyboardEvent after its instant, so a keyup held beyond a navigation reaches the live document, and the mouse and the wheel read the geometry of the page (`_pagePixels`) after theirs. Tests (node): `juggler/tests/a_press_the_door_consumed_is_answered_at_once.test.mjs`, `a_wheel_a_popup_consumed_is_not_sent.test.mjs`, `a_menu_closes_on_the_press_never_on_the_release_or_a_move.test.mjs`, `a_select_search_blur_keeps_the_windows_ignorekeys.test.mjs`, `a_release_waits_for_its_own_press_never_for_one_that_waits_behind_it.test.mjs`, `a_key_held_at_the_gate_is_made_for_the_document_that_is_alive_when_it_is_born.test.mjs`, `a_mouse_event_and_a_wheel_held_at_the_gate_read_the_page_when_they_are_born.test.mjs`.
 
+The birth of a key and of inserted text is decided in the parent, where the mouse's and the wheel's are:
+`PageHandler._keyBirth` asks the door of the browser window of the page that gets it (`windowUtils.jugglerKeyBirth`,
+automation/input) right before the command is sent to the content process, after its root is known, and the ticks the
+door answers go with the command (`born`), which the content process declares (`setNextKeyBirth`) and never computes. One
+`StrokeBirth` gate per page, in the parent, holds the order of arrival of every input command of the page; one order of
+births per window holds keys, mouse and wheel together. Test (node):
+`juggler/tests/a_key_is_born_in_the_parent_right_before_it_is_sent.test.mjs`.
+
 ## What a page and a context own
 
 A page owns its network: `PageNetwork.forPageTarget` puts the page network's teardown in the page target's `_eventListeners`, so `PageTarget.dispose` ends it with the rest of the page. Every request of the page that has not ended ends then (a request held by interception is first cancelled with `NS_BINDING_ABORTED`, as the engine cancels the channels of a tab it closes), the stored response bodies go, and the target no longer carries its page network.
@@ -71,6 +79,19 @@ another process. The parent reaches them through `ContentMux.js`: one channel pe
 back fanned in with the root it came from. `FrameLifecycle.js` is the parent's record of the frames of a page (one
 `Page.frameAttached` / `frameDetached` per frame, the gate of the frame events). `FrameNavigations.js` keeps the navigations of the frames of a page across the roots that hold them. A crash of an iframe's process leaves
 the tab (`TargetRegistry.js`, from the `FrameCrashedEvent` above).
+
+A root that changes process leaves a process behind, and that one is still heard until it has answered the last
+question it was asked, or its actor is destroyed (`SimpleChannel.letPeerLeave`). Whatever had arrived from it while it
+was the bound one is handled whole, in its place; of what it says after it was replaced only the commits of documents
+(`frameDocumentInserted`, `frameDocumentRestored`) are handled, and an acknowledgement is never its answer. While it
+has not yet told the document of its window (the initial about:blank is not waited for), what the next process says
+waits: its events, requests and answers are handled after that document is told, or when the process that owes it is
+gone. The next process gets its commands at once and no time is waited for; a process that never says its document
+holds the next one until Firefox destroys it. Tests:
+`juggler/tests/what_the_process_a_root_left_had_said_is_still_heard.test.mjs`, among them "the document of the process
+replaced is told before the one of the next, that came first", "a process replaced that has told its document is not
+waited for, though it never answers" and "an acknowledgement of the process replaced is not its answer to the last
+question".
 
 The `load` of a frame waits behind a barrier to the processes below it. The frames of a page in other processes are
 relayed by those processes and the `load` by its own, and the channels are not ordered, so `PageHandler` asks one frame of
@@ -114,6 +135,21 @@ end of the change (`SwitchGate`, `TargetRegistry.js`: `prepareToChangeRemoteness
 change in flight it does not wait. A change that fails (the new process does not start) holds it until the navigation that
 asked for the change ends; a closed page or a crashed process releases it. No time is waited for. Test:
 `a_load_waits_for_the_change_of_process_in_flight.test.mjs`.
+
+## Closed shadow roots in the client's world
+
+The engine's `shadowRoot` getter is Mozilla's and is the only one: null on a closed root, for every caller. The one
+world that reads closed roots, the client's isolated world (the `Cu.Sandbox` of a frame), asks for them by name:
+`openOrClosedShadowRoot(element)` for one element, and `closedShadowRoots()`, a Map of host to root of the document's
+closed roots, for a walk: one question per walk, nothing per element. Chrome answers, less the browser's own widgets
+(video controls and the like). Limit: the Map holds the roots connected in this window's document; for a host that is
+detached, or in another window's document, ask `openOrClosedShadowRoot(element)`. Nothing is defined on an object of a
+window and no name of the window is read at the world's birth: an expando on `Element.prototype` made `Element` come
+before `Location` in the page's `Object.getOwnPropertyNames(window)`, and every `.shadowRoot` of a walk paid for it.
+Source: `CLOSED_SHADOW_ROOTS_SOURCE` in `juggler/content/FrameTree.js`. Tests (node):
+`juggler/tests/caller_world.test.mjs`, among them "the isolated world is born without reading a name of the window or
+touching its prototypes", "one element: an open root natively, a closed one through chrome, never the browser's own
+widget" and "a walk: the closed roots of the document by host, without the open ones and the widgets".
 
 ## The rate of a screencast (juggler/screencast)
 
