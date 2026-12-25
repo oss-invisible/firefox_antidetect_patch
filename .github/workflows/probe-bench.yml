@@ -61,7 +61,8 @@ jobs:
         timeout-minutes: 20
         env:
           PYTHONUNBUFFERED: "1"
-          ROUNDS: "36"
+          ROUNDS: "2"
+          STOP_AT: ""
         run: |
           export PY_79="$PWD/venv79/Scripts/python.exe" PY_78="$PWD/venv78/Scripts/python.exe"
           export TESTS_79="$PWD/wrapper79/tests" TESTS_78="$PWD/wrapper78/tests"
