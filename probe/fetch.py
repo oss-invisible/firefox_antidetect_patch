@@ -1,4 +1,4 @@
-"""Unpacks stock Firefox 159, the 79 candidate's package and the published firefox-78; writes arms.txt (name=binary) and meta.json."""
+"""Unpacks stock Firefox 159 and the 79 candidate's package; writes arms.txt (name=binary) and meta.json."""
 import hashlib
 import json
 import pathlib
@@ -13,11 +13,6 @@ import zipfile
 BASE = "https://archive.mozilla.org/pub/firefox/releases/159.0/"
 WIN = sys.platform == "win32"
 NAME = "win64/en-US/Firefox Setup 159.0.exe" if WIN else "linux-x86_64/en-US/firefox-159.0.tar.xz"
-# The sha256 the firefox-78 release publishes for its two packages (checksums.txt and seal.json of the release).
-PUB78 = ("6cdb6b183928fd4bba4a2a57156bca80df29c19c2521047561b367bfd2ea6951" if WIN
-         else "9072a91153571d057efb8a4a5e3795e1d4800299e1b3b88541d4bb841b061e47")
-
-
 def sha256(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
@@ -62,7 +57,7 @@ with urllib.request.urlopen(BASE + NAME.replace(" ", "%20")) as r, open(stock, "
     shutil.copyfileobj(r, f)
 assert [sha256(stock)] == want
 lines, meta = [], {"cpu": cpu()}
-for name, archive in [("stock", stock)] + [(n, None) for n in ("candidate79", "pub78")]:
+for name, archive in [("stock", stock), ("candidate79", None)]:
     if archive is None:
         files = [p for p in pathlib.Path("asset-" + name).rglob("*") if p.is_file()]
         archives = [p for p in files if p.name.endswith((".zip", ".tar.gz", ".tar.xz"))]
@@ -70,7 +65,6 @@ for name, archive in [("stock", stock)] + [(n, None) for n in ("candidate79", "p
         archive = archives[0]
     line, meta[name] = arm(name, archive, root / name)
     lines.append(line)
-assert meta["pub78"]["package_sha256"] == PUB78, meta["pub78"]
 print("cpu", meta["cpu"])
 pathlib.Path("arms.txt").write_text("\n".join(lines))
 pathlib.Path("meta.json").write_text(json.dumps(meta))

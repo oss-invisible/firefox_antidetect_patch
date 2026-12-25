@@ -1,22 +1,26 @@
-"""The time of el.shadowRoot on an element with no root, an open root and a closed root: stock Firefox 159, the 79 candidate and the
-published firefox-78, alternated inside one job.
+"""Windows bench check: are the loops of the 79 candidate faster than stock's because of the way stock was started?
+
+Arms: `stock_window`, stock Firefox 159 with a real window on a hidden desktop made and entered the way the product does it for ours
+(invisible_core's virtual desktop and its own spawner, -wait-for-browser -foreground); `stock_headless`, stock with -headless as in
+run 51819457220; `candidate79`, ours, launched by its wrapper.
 
 Usage: ratio.py run <job index> <out.json> <name>=<firefox binary> ...   |   ratio.py compare <folder of out.json>
 
-THE COMPARISON, written before any number of this probe was read.
-- A load is one page load; it gives, per kind of element, the median over 31 rounds of the time of 3,000,000 reads (ns per read), and
-  `closed` and `open`, the median over the rounds of that kind's time over the no-root time of the same round.
-- Primary reading: `closed`. Secondary: `open`, `ns_none`, `ns_closed`, `ns_open`.
-- Pairs: the loads of two arms in the same pass of the same job (same machine, seconds apart). Test: Wilcoxon signed-rank, two-sided,
-  normal approximation with tie and continuity correction. Overlap: AUC, the chance that a load of the other arm reads above a load of
-  stock (all loads of all jobs of the system; 0.5 = no separation), which is what a page with one load has.
-- A page DISTINGUISHES an arm from stock on a system when, on `closed`: p < 0.005 (0.01 over two systems), AND AUC >= 0.75 or <= 0.25,
-  AND the median paired difference has the same sign in every job. p < 0.005 without the other two is reported as a mean difference
-  that one load does not separate.
-- Added after the one-job trial, before the series: the page clock steps by 1 ms (about 6% of a round), so `closed_fine`, `open_fine` and
-  `fine_*` take the mean of the middle 21 of the 31 rounds. Secondary readings; the primary reading and the rule are unchanged.
-- Positive control: pub78 against stock must be DISTINGUISHES on both systems, otherwise the measure says nothing about candidate79.
+THE RULE, written before any number of this run was read.
+- Readings per load: `fine_none`, `fine_closed`, `fine_open`, `fine_calc` (ns per turn, mean of the middle 21 of 31 rounds; `calc` is
+  integer arithmetic with no DOM, same number of turns); `none_calc`, `closed_calc`, `open_calc` (DOM time over pure computation);
+  `closed` and `closed_fine` (closed root over no root, as before).
+- Pairs: loads in the same pass of the same job. Wilcoxon signed-rank two-sided; AUC over single loads; median relative difference.
+- DIFFERENT: p < 0.005 AND AUC >= 0.75 or <= 0.25 AND the same sign in every job. SAME: not DIFFERENT and median relative difference
+  within 5%. Otherwise UNCLEAR.
+- Reading: stock_window SAME as candidate79 = the bench, closed. candidate79 DIFFERENT from stock_window also on the DOM over calc
+  ratios = a true difference a page can read, for the 80 list. DIFFERENT on the times only, ratios SAME = speed of the process
+  (machine or priority).
+- Control: candidate79 against stock_headless must show the gap of run 51819457220 again (DIFFERENT, lower, on fine_none).
+- From outside, during each load: priority class and power throttling (control and state mask) of the firefox.exe of the tree that
+  burns the most CPU (the content process running the loops), sampled every 0.25 s while it is busy.
 """
+import collections
 import http.server
 import json
 import math
@@ -31,11 +35,13 @@ import threading
 
 PREFS = {"browser.shell.checkDefaultBrowser": False, "browser.startup.homepage_override.mstone": "ignore",
          "browser.aboutwelcome.enabled": False, "datareporting.policy.dataSubmissionEnabled": False,
-         "app.update.disabledForTesting": True, "zoom.stealth.fpp.hw_seed": 12345}
+         "app.update.disabledForTesting": True, "termsofuse.bypassNotification": True,
+         "browser.preonboarding.enabled": False, "zoom.stealth.fpp.hw_seed": 12345}
 PASSES = int(os.environ.get("PASSES", "12"))
 PAGE = (pathlib.Path(__file__).parent / "ratio.html").read_bytes()
 RESULTS = queue.Queue()
-READINGS = ("closed", "open", "ns_none", "ns_closed", "ns_open", "closed_fine", "open_fine", "fine_none", "fine_closed", "fine_open")
+READINGS = ("fine_none", "fine_closed", "fine_open", "fine_calc", "none_calc", "closed_calc", "open_calc", "closed", "closed_fine")
+ARMS = ("stock_window", "stock_headless", "candidate79")
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -57,21 +63,108 @@ class Handler(http.server.BaseHTTPRequestHandler):
 SEALS = {}
 
 
-def measure_ours(name, binary, url):
-    # Our builds refuse to start without a declared machine: they are launched the way the product launches them, each with the core and
-    # wrapper of its own round (PY_<arm>), a seal of its own build, in a process of its own (the seal is read once per process).
-    python = os.path.abspath(os.environ["PY_" + name])
-    if name not in SEALS:
-        seal = os.path.abspath("seal-%s.json" % name)
-        subprocess.run([python, "-m", "invisible_core", "seal", "--binary", binary, "-o", seal], check=True)
-        SEALS[name] = seal
-    child = subprocess.Popen([python, __file__, "open", binary, url], stdin=subprocess.PIPE,
-                             env=dict(os.environ, INVISIBLE_SEAL_FILE=SEALS[name]))
+class Sampler:
+    """Priority class, power throttling and CPU time of every firefox.exe under `root`, every 0.25 s (Windows only)."""
+    PRIORITY = {0x20: "NORMAL", 0x40: "IDLE", 0x80: "HIGH", 0x100: "REALTIME", 0x4000: "BELOW_NORMAL", 0x8000: "ABOVE_NORMAL"}
+
+    def __init__(self, root):
+        self.root, self.seen, self.done = root, {}, threading.Event()
+        self.thread = threading.Thread(target=self.loop, daemon=True)
+        self.thread.start()
+
+    def loop(self):
+        import ctypes
+        from ctypes import wintypes as w
+
+        class Entry(ctypes.Structure):
+            _fields_ = [("dwSize", w.DWORD), ("cntUsage", w.DWORD), ("pid", w.DWORD), ("heap", ctypes.c_size_t),
+                        ("module", w.DWORD), ("threads", w.DWORD), ("parent", w.DWORD), ("base", w.LONG),
+                        ("flags", w.DWORD), ("exe", w.WCHAR * 260)]
+
+        class Throttle(ctypes.Structure):
+            _fields_ = [("version", w.ULONG), ("control", w.ULONG), ("state", w.ULONG)]
+
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.CreateToolhelp32Snapshot.restype = w.HANDLE
+        k.CreateToolhelp32Snapshot.argtypes = (w.DWORD, w.DWORD)
+        k.Process32FirstW.argtypes = k.Process32NextW.argtypes = (w.HANDLE, ctypes.POINTER(Entry))
+        k.OpenProcess.restype = w.HANDLE
+        k.OpenProcess.argtypes = (w.DWORD, w.BOOL, w.DWORD)
+        k.CloseHandle.argtypes = (w.HANDLE,)
+        k.GetPriorityClass.restype = w.DWORD
+        k.GetPriorityClass.argtypes = (w.HANDLE,)
+        k.GetProcessInformation.argtypes = (w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD)
+        k.GetProcessTimes.argtypes = (w.HANDLE,) + (ctypes.POINTER(w.FILETIME),) * 4
+        while not self.done.wait(0.25):
+            snap = k.CreateToolhelp32Snapshot(2, 0)
+            entry, rows = Entry(), []
+            entry.dwSize = ctypes.sizeof(Entry)
+            more = k.Process32FirstW(snap, ctypes.byref(entry))
+            while more:
+                rows.append((entry.pid, entry.parent, entry.exe.lower()))
+                more = k.Process32NextW(snap, ctypes.byref(entry))
+            k.CloseHandle(snap)
+            tree, grown = {self.root}, True
+            while grown:
+                new = {p for p, parent, _ in rows if parent in tree} - tree
+                tree, grown = tree | new, bool(new)
+            for pid, _, exe in rows:
+                if pid not in tree or exe != "firefox.exe":
+                    continue
+                h = k.OpenProcess(0x1000, False, pid)
+                if not h:
+                    continue
+                times = [w.FILETIME() for _ in range(4)]
+                k.GetProcessTimes(h, *map(ctypes.byref, times))
+                cpu = sum((t.dwHighDateTime << 32) + t.dwLowDateTime for t in times[2:]) / 1e7
+                prio = k.GetPriorityClass(h)
+                state = Throttle(1, 0, 0)
+                if k.GetProcessInformation(h, 4, ctypes.byref(state), ctypes.sizeof(state)):
+                    throttle = "control%d/state%d" % (state.control, state.state)
+                else:
+                    throttle = "error%d" % ctypes.get_last_error()
+                k.CloseHandle(h)
+                self.seen.setdefault(pid, []).append((cpu, self.PRIORITY.get(prio, str(prio)), throttle))
+
+    def stop(self):
+        self.done.set()
+        self.thread.join()
+        if not self.seen:
+            return {"prio": {}, "throttle": {}, "busy_cpu_s": 0}
+        samples = max(self.seen.values(), key=lambda v: v[-1][0] - v[0][0])
+        busy = [s for before, s in zip(samples, samples[1:]) if s[0] - before[0] > 0.1]
+        return {"prio": dict(collections.Counter(s[1] for s in busy)), "throttle": dict(collections.Counter(s[2] for s in busy)),
+                "busy_cpu_s": round(samples[-1][0] - samples[0][0], 2)}
+
+
+def wait_load(child_pid):
+    sampler = Sampler(child_pid)
     try:
-        return RESULTS.get(timeout=240)
+        r = RESULTS.get(timeout=240)
+    finally:
+        proc = sampler.stop()
+    r.update(proc)
+    return r
+
+
+def in_child(name, mode, binary, url, env):
+    """Our builds, and stock with a window, are launched from a python of the candidate's venv, in a process of its own."""
+    child = subprocess.Popen([os.path.abspath(os.environ["PY_candidate79"]), __file__, mode, binary, url],
+                             stdin=subprocess.PIPE, env=env)
+    try:
+        return wait_load(child.pid)
     finally:
         child.stdin.close()
         child.wait(timeout=120)
+
+
+def measure_ours(name, binary, url):
+    if name not in SEALS:
+        seal = os.path.abspath("seal-%s.json" % name)
+        subprocess.run([os.path.abspath(os.environ["PY_" + name]), "-m", "invisible_core", "seal", "--binary", binary, "-o", seal],
+                       check=True)
+        SEALS[name] = seal
+    return in_child(name, "open", binary, url, dict(os.environ, INVISIBLE_SEAL_FILE=SEALS[name]))
 
 
 def open_page(binary, url):
@@ -81,18 +174,37 @@ def open_page(binary, url):
         sys.stdin.read()
 
 
-def measure(binary, url):
+def profile_in(folder):
+    pathlib.Path(folder, "user.js").write_text(
+        "".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in PREFS.items()))
+    return folder
+
+
+def open_window(binary, url):
+    """Stock with a window, on the desktop and by the spawner the product uses for ours."""
+    from invisible_core._headless import make_virtual_display
+    from invisible_core.juggler.connection import _spawn_windows
+    desktop = make_virtual_display()
+    desktop.start()
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
-        pathlib.Path(profile, "user.js").write_text(
-            "".join("user_pref(%s, %s);\n" % (json.dumps(k), json.dumps(v)) for k, v in PREFS.items()))
-        proc = subprocess.Popen([binary, "-headless", "-no-remote", "-wait-for-browser", "-profile", profile, url])
+        env = dict(os.environ, **desktop.launch_env())
+        _, _, proc = _spawn_windows(binary, ["-no-remote", "-wait-for-browser", "-foreground", "-profile", profile_in(profile), url], env)
+        threading.Thread(target=proc.stdout.read, daemon=True).start()
         try:
-            return RESULTS.get(timeout=240)
+            sys.stdin.read()
         finally:
-            if os.name == "nt":
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
-            else:
-                proc.terminate()
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+            proc.wait(timeout=60)
+    desktop.stop()
+
+
+def measure_headless(binary, url):
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as profile:
+        proc = subprocess.Popen([binary, "-headless", "-no-remote", "-wait-for-browser", "-profile", profile_in(profile), url])
+        try:
+            return wait_load(proc.pid)
+        finally:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
             proc.wait(timeout=60)
 
 
@@ -100,18 +212,23 @@ def run(job, out, arms):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/" % server.server_address[1]
-    names = list(arms)
-    got = {n: [] for n in names}
+    binaries = {"stock_window": arms["stock"], "stock_headless": arms["stock"], "candidate79": arms["candidate79"]}
+    got = {n: [] for n in ARMS}
     for p in range(PASSES):
-        order = names[(job + p) % len(names):] + names[:(job + p) % len(names)]
-        if (job + p // len(names)) % 2:
+        order = list(ARMS[(job + p) % 3:] + ARMS[:(job + p) % 3])
+        if (job + p // 3) % 2:
             order.reverse()
         for name in order:
-            r = measure(arms[name], url) if name == "stock" else measure_ours(name, arms[name], url)
+            if name == "candidate79":
+                r = measure_ours(name, binaries[name], url)
+            elif name == "stock_window":
+                r = in_child(name, "window", binaries[name], url, dict(os.environ))
+            else:
+                r = measure_headless(binaries[name], url)
             assert r["seen"]["none"] == 0 and r["seen"]["closed"] == 0 and r["seen"]["open"] > 0, r
             got[name].append(r)
             print(p, name, json.dumps(r), flush=True)
-    pathlib.Path(out).write_text(json.dumps(got))
+            pathlib.Path(out).write_text(json.dumps(got))
 
 
 def wilcoxon(differences):
@@ -149,33 +266,39 @@ def quantile(values, q):
 def compare(folder):
     jobs = {}
     for path in sorted(pathlib.Path(folder).rglob("ratio-*.json")):
-        _, system, job = path.stem.split("-")
-        jobs.setdefault(system, {})[int(job)] = json.loads(path.read_text())
-    print("| system | arm | reading | loads | median | p5 | p95 | min | max |")
-    print("|---|---|---|---|---|---|---|---|---|")
-    for system, per_job in sorted(jobs.items()):
-        for arm in ("stock", "candidate79", "pub78"):
-            for key in READINGS:
-                v = [r[key] for got in per_job.values() for r in got[arm]]
-                print("| %s | %s | %s | %d | %.3f | %.3f | %.3f | %.3f | %.3f |" % (
-                    system, arm, key, len(v), statistics.median(v), quantile(v, .05), quantile(v, .95), min(v), max(v)))
+        jobs[int(path.stem.split("-")[2])] = json.loads(path.read_text())
+    every = {arm: [r for _, got in sorted(jobs.items()) for r in got[arm]] for arm in ARMS}
+    print("| arm | reading | loads | median | p5 | p95 |")
+    print("|---|---|---|---|---|---|")
+    for arm in ARMS:
+        for key in READINGS:
+            v = [r[key] for r in every[arm]]
+            print("| %s | %s | %d | %.3f | %.3f | %.3f |" % (arm, key, len(v), statistics.median(v), quantile(v, .05), quantile(v, .95)))
     print()
-    print("| system | against stock | reading | pairs | median diff | p | AUC | jobs up/down/zero | verdict |")
-    print("|---|---|---|---|---|---|---|---|---|")
-    for system, per_job in sorted(jobs.items()):
-        for arm in ("candidate79", "pub78"):
-            for key in READINGS:
-                pairs = [[b[key] - a[key] for a, b in zip(got["stock"], got[arm])] for _, got in sorted(per_job.items())]
-                flat = [x for job in pairs for x in job]
-                medians = [statistics.median(job) for job in pairs]
-                up, down = sum(m > 0 for m in medians), sum(m < 0 for m in medians)
-                p = wilcoxon(flat)
-                a = auc([r[key] for got in per_job.values() for r in got["stock"]], [r[key] for got in per_job.values() for r in got[arm]])
-                one_sign = max(up, down) == len(medians)
-                verdict = ("DISTINGUISHES" if p < .005 and (a >= .75 or a <= .25) and one_sign
-                           else "mean difference only" if p < .005 else "no difference shown")
-                print("| %s | %s | %s | %d | %+.4f | %.2g | %.3f | %d/%d/%d | %s |" % (
-                    system, arm, key, len(flat), statistics.median(flat), p, a, up, down, len(medians) - up - down, verdict))
+    print("| pair (second against first) | reading | pairs | median rel diff | p | AUC | jobs up/down/zero | verdict |")
+    print("|---|---|---|---|---|---|---|---|")
+    for base, other in (("stock_window", "candidate79"), ("stock_window", "stock_headless"), ("stock_headless", "candidate79")):
+        for key in READINGS:
+            pairs = [[(b[key] - a[key]) / a[key] for a, b in zip(got[base], got[other])] for _, got in sorted(jobs.items())]
+            flat = [x for job in pairs for x in job]
+            medians = [statistics.median(job) for job in pairs]
+            up, down = sum(m > 0 for m in medians), sum(m < 0 for m in medians)
+            p, rel = wilcoxon(flat), statistics.median(flat)
+            a = auc([r[key] for r in every[base]], [r[key] for r in every[other]])
+            different = p < .005 and (a >= .75 or a <= .25) and max(up, down) == len(medians)
+            verdict = "DIFFERENT" if different else "SAME" if abs(rel) <= .05 else "UNCLEAR"
+            print("| %s vs %s | %s | %d | %+.1f%% | %.2g | %.3f | %d/%d/%d | %s |" % (
+                other, base, key, len(flat), 100 * rel, p, a, up, down, len(medians) - up - down, verdict))
+    print()
+    print("| arm | priority of the busy process (samples) | power throttling (samples) | visibility | CPU s, median |")
+    print("|---|---|---|---|---|")
+    for arm in ARMS:
+        prio, throttle = collections.Counter(), collections.Counter()
+        for r in every[arm]:
+            prio.update(r["prio"])
+            throttle.update(r["throttle"])
+        print("| %s | %s | %s | %s | %.2f |" % (arm, dict(prio), dict(throttle), dict(collections.Counter(r["vis"] for r in every[arm])),
+                                                 statistics.median(r["busy_cpu_s"] for r in every[arm])))
 
 
 if __name__ == "__main__":
@@ -183,5 +306,7 @@ if __name__ == "__main__":
         compare(sys.argv[2])
     elif sys.argv[1] == "open":
         open_page(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == "window":
+        open_window(sys.argv[2], sys.argv[3])
     else:
         run(int(sys.argv[2]), sys.argv[3], dict(a.split("=", 1) for a in sys.argv[4:]))

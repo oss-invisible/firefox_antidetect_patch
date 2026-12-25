@@ -1,4 +1,4 @@
-# A probe, never merged: the time of el.shadowRoot on no root, an open root and a closed root; stock, the 79 candidate and firefox-78.
+# A probe, never merged: on Windows, stock with a window on a hidden desktop, stock headless and the 79 candidate, the same loops.
 name: probe-shadow-79
 on:
   push:
@@ -9,13 +9,13 @@ permissions:
 jobs:
   measure:
     name: measure ${{ matrix.system }} ${{ matrix.job }}
-    runs-on: ${{ matrix.system == 'windows' && 'windows-2025' || 'ubuntu-24.04' }}
-    timeout-minutes: 40
+    runs-on: windows-2025
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        system: [linux, windows]
-        job: [0, 1, 2, 3, 4]
+        system: [windows]
+        job: [0, 1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: { sparse-checkout: probe }
@@ -23,25 +23,16 @@ jobs:
         with: { name: 'asset-${{ matrix.system == ''windows'' && ''win'' || ''linux'' }}-x86_64', path: asset-candidate79, run-id: 51807395708, github-token: '${{ github.token }}' }
       - shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          PACKAGE: firefox-159.0-stealth-${{ matrix.system == 'windows' && 'win-x86_64.zip' || 'linux-x86_64.tar.gz' }}
-        run: gh release download firefox-78 -R "$GITHUB_REPOSITORY" -p "$PACKAGE" -D asset-pub78
-      - shell: bash
-        env:
-          PASSES: 12
+          PASSES: 9
         run: |
           python probe/fetch.py
-          # arm:core:wrapper, each arm with the core and wrapper of the round that built it (release-plan of runs 51807395708 and 51647945013).
-          for spec in candidate79:4c40aac73f1beb77032b43575a5f852652491fae:4fff953758bb4d3872772a78aa9ebbc63ff5a26f \
-                      pub78:d172722adbd8216a9bd8e27a856ae932a98b5d0a:1228e476165bc662ff575f47482d8eb2a6b65c25; do
-            IFS=: read -r name core wrapper <<< "$spec"
-            python -m venv "venv-$name"
-            PY="venv-$name/bin/python"; [ -x "$PY" ] || PY="venv-$name/Scripts/python.exe"
-            "$PY" -m pip install -q "git+https://github.com/oss-invisible/core@$core"
-            "$PY" -m pip install -q "git+https://github.com/oss-invisible/playwright@$wrapper"
-            echo "== $name"; "$PY" -m pip freeze | grep -iE 'invisible|^playwright'
-            export "PY_$name=$PY"
-          done
+          # The core and wrapper of the round that built the candidate (release-plan of run 51807395708).
+          python -m venv venv-candidate79
+          PY=venv-candidate79/Scripts/python.exe
+          "$PY" -m pip install -q "git+https://github.com/oss-invisible/core@4c40aac73f1beb77032b43575a5f852652491fae"
+          "$PY" -m pip install -q "git+https://github.com/oss-invisible/playwright@4fff953758bb4d3872772a78aa9ebbc63ff5a26f"
+          "$PY" -m pip freeze | grep -iE 'invisible|^playwright'
+          export PY_candidate79=$PY
           mapfile -t arms < <(tr -d '\r' < arms.txt; echo)
           python probe/ratio.py run ${{ matrix.job }} ratio-${{ matrix.system }}-${{ matrix.job }}.json "${arms[@]}"
           cp meta.json meta-${{ matrix.system }}-${{ matrix.job }}.json
