@@ -10,6 +10,7 @@ line, the environment and the profile the shell is given, which the fake binary 
 """
 from __future__ import annotations
 
+import ast
 import contextlib
 import hashlib
 import io
@@ -18,12 +19,14 @@ import os
 import subprocess
 import sys
 import tempfile
+import urllib.error
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
+import git_network  # noqa: E402
 import known_defects  # noqa: E402
 import test_known_defects as kdt  # noqa: E402
 import xpcshell_run as x  # noqa: E402
@@ -647,6 +650,34 @@ def cases() -> list:
             code = x.fetch(t.series, t.lock, Path(tmp.name) / "fetched3", opener=down, sleep=lambda s: None)
         add("fetch: a file that cannot be read after the retries is red, not a traceback", code == 1)
 
+        # A server that refuses for half a minute (503 Backend.max_conn) does not make a candidate red: the waits are those of git_network.
+        nfiles = len(json.loads(t.lock.read_text(encoding="utf-8"))["files"])
+        tries, slept = {}, []
+
+        def busy(request, timeout=None):
+            tries[request.full_url] = tries.get(request.full_url, 0) + 1
+            if tries[request.full_url] <= len(git_network.WAITS_S):
+                raise urllib.error.HTTPError(request.full_url, 503, "Backend.max_conn reached", {}, None)
+            return serve(request)
+
+        into4 = Path(tmp.name) / "fetched4"
+        with contextlib.redirect_stdout(io.StringIO()) as busy_out:
+            code = x.fetch(t.series, t.lock, into4, opener=busy, sleep=slept.append)
+        add("fetch: a server that answers 503 four times and then serves gives the locked files and exit 0",
+            code == 0 and all((into4 / r).read_bytes() == (t.support / r).read_bytes() for r in json.loads(t.lock.read_text(encoding="utf-8"))["files"]))
+        add("fetch: between the tries it waits what git_network waits, and says each new try with the error",
+            sorted(slept) == sorted(git_network.WAITS_S * nfiles) and busy_out.getvalue().count("HTTP Error 503") == len(slept) and "try 1 of 5: again in" in busy_out.getvalue())
+
+        lost, naps = [], []
+
+        def absent(request, timeout=None):
+            lost.append(request.full_url)
+            raise urllib.error.HTTPError(request.full_url, 404, "Not Found", {}, None)
+
+        with contextlib.redirect_stdout(io.StringIO()) as lost_out:
+            code = x.fetch(t.series, t.lock, Path(tmp.name) / "fetched5", opener=absent, sleep=naps.append)
+        add("fetch: a 404 is red at once, with one request for each file and no wait", code == 1 and len(lost) == nfiles == len(set(lost)) and not naps and "404" in lost_out.getvalue())
+
     # --- the list is the set: our xpcshell tests that the series holds against the declared list
     def series_with(paths):
         tmp_ = tempfile.TemporaryDirectory()
@@ -1251,6 +1282,22 @@ def cases() -> list:
         run_dl = [st for st in steps if st.get("name", "").startswith("Download asset (the run's)")]
         pub_dl = [st for st in steps if st.get("name", "").startswith("Download asset (the published")]
         add("xpcshell.yml: the legs have 15 minutes", doc["jobs"]["xpcshell"]["timeout-minutes"] == 15)
+        # The fetch step runs from a partial checkout: a sibling module imported at the top of one of its scripts and not listed there is an ImportError after the build.
+        # (An import inside a function is not read: `run` imports known_defects there, and it is main's copy of the whole folder that runs.)
+        partial = [st["with"]["sparse-checkout"] for st in steps if (st.get("with") or {}).get("path") == "engine-ci"]
+        listed = [Path(ln.strip()).name for ln in partial[0].splitlines() if ln.strip()] if partial else []
+        missing = []
+        for name in listed:
+            todo = list(ast.parse((HERE / name).read_text(encoding="utf-8")).body)
+            while todo:
+                node = todo.pop()
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    continue
+                todo.extend(ast.iter_child_nodes(node))
+                mods = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module] if isinstance(node, ast.ImportFrom) and node.module else []
+                missing += ["%s imports %s" % (name, m) for m in mods if (HERE / (m.split(".")[0] + ".py")).is_file() and m.split(".")[0] + ".py" not in listed]
+        add("xpcshell.yml: the partial checkout engine-ci holds every module of ours that its scripts import at the top" + (": missing " + "; ".join(missing) if missing else ""),
+            bool(listed) and not missing)
         latest = [st for st in steps if "published_release.py" in st.get("run", "")]
         cond = latest[0].get("if", "") if latest else ""
         add("xpcshell.yml: the published engine is the input, else the latest published one on this workflow's own push or dispatch (no build_run_id), and never because the caller's event is a push",

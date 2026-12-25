@@ -11,7 +11,7 @@
   "test_suite_parts": 12,
   "test_every_download_of_the_gate_has_a_limit_and_a_second_try": 9,
   "test_every_upload_is_tried_a_second_time": 36,
-  "test_xpcshell_run": 206,
+  "test_xpcshell_run": 210,
   "test_ab_package": 110,
   "test_cargo_junit": 12,
   "test_junit_legs": 27,
