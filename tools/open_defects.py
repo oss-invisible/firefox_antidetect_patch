@@ -1,14 +1,17 @@
 """The defects the series knows of and has not closed: while one is open, no release is made (tools/open-defects.json).
 
-The job `open-defects` of checks.yml, the plan of release.yml (before any build) and publish.yml (before the release is made) run this on the list of main. The file is public, so a row says no more than the area of the defect
+The job `open-defects` of checks.yml, the plan of release.yml (before any build), publish.yml (before the release is made) and promote.yml (before the approval and before
+the tag) run this on the list of main. The file is public, so a row says no more than the area of the defect
 (one of AREAS), never what a site can read: the words stay private until the defect is closed, and are then those of its row in tools/regressions.json.
 A row closed by a test of the series is closed only in the change that adds that test to tools/regressions.json.
 Every row of main stays in the file (tools/tests/test_open_defects.py), in one of three states: open (no further field) stops a
 release; closed_by names the test that closes it, a row of tools/regressions.json or, with the prefix `wrapper:`, a test of the wrapper; accepted says who decided to
-leave a known defect out and when, and the plan prints it every time. A candidate and a red-on-old run print the same and go on. A file that is missing or wrong is
-red for every kind, and no option skips the check.
+leave a known defect out and when, and the plan prints it every time. It counts for the release it names and no other: a release (--kind release) takes its number with
+--release, and a row accepted for another number is open. No defect can be accepted for a release above LAST_RELEASE_WITH_ACCEPTED: from the next one on, every known
+defect is closed with its test. A candidate and a red-on-old run print the rows and go on. A file that is missing or wrong is red for every kind, and no option skips
+the check.
 
-    python tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release
+    python tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release --release N
 """
 import argparse
 import datetime
@@ -27,6 +30,8 @@ ID = re.compile(r"[A-Z]+\d+(/[A-Z]+\d+)*")
 STATES = ("closed_by", "accepted")
 # The one reason the public file gives, with the release that leaves the defect in: the file says no more about a defect than its area.
 ACCEPTED_REASON = "already in a published release, outside the goals of {release}"
+# The last release a known defect may be left in: from firefox-80 on every known defect is closed with its test. No option changes it.
+LAST_RELEASE_WITH_ACCEPTED = 79
 WRAPPER_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)?")
 
 
@@ -78,6 +83,9 @@ def problems(rows, registry):
                 reason = ACCEPTED_REASON.format(release="N")
                 shape = f'{{"by": "the owner", "date": "YYYY-MM-DD", "release": N, "reason": "{reason}"}}'
                 found.append(failed(name, f"accepted is {shape}", "write the four fields as shown, or remove accepted and leave the row open"))
+            elif said["release"] > LAST_RELEASE_WITH_ACCEPTED:
+                found.append(failed(name, f"no defect can be accepted from firefox-{LAST_RELEASE_WITH_ACCEPTED + 1} on: close it with its test",
+                                    "remove accepted, add the row of the test that closes the defect to tools/regressions.json and name it in closed_by"))
     return found
 
 
@@ -94,8 +102,13 @@ def unproven(rows, main_rows, main_registry):
     return [row["id"] for row in rows if "closed_by" in row and row["id"] not in before and row["closed_by"] in main_registry]
 
 
-def state(row):
-    return "closed" if "closed_by" in row else "accepted" if "accepted" in row else "open"
+def state(row, release=None):
+    """`release` is the number that goes out, None when nothing does: a row accepted for another release is open."""
+    if "closed_by" in row:
+        return "closed"
+    if "accepted" in row and (release is None or row["accepted"]["release"] == release):
+        return "accepted"
+    return "open"
 
 
 def main(argv=None):
@@ -103,7 +116,11 @@ def main(argv=None):
     parser.add_argument("--file", required=True)
     parser.add_argument("--regressions", required=True)
     parser.add_argument("--kind", required=True, choices=KINDS)
+    parser.add_argument("--release", type=int, help="N of the firefox-N that goes out; required with --kind release")
     options = parser.parse_args(argv)
+    if options.kind == "release" and options.release is None:
+        parser.error("--kind release needs --release N: a row accepted for another release is open")
+    leaving = options.release if options.kind == "release" else None
     try:
         rows = json.loads(Path(options.file).read_text(encoding="utf-8"))
         registry = {row["test"] for row in json.loads(Path(options.regressions).read_text(encoding="utf-8"))}
@@ -115,11 +132,12 @@ def main(argv=None):
         print("RED: " + options.file + " is wrong:\n  " + "\n  ".join(wrong))
         return 1
     for row in rows:
-        if state(row) == "accepted":
+        if state(row, leaving) == "accepted":
             print(f"accepted by the owner on {row['accepted']['date']}, left in this release: {row['id']} ({row['area']})")
-    still = [row for row in rows if state(row) == "open"]
+    still = [row for row in rows if state(row, leaving) == "open"]
     for row in still:
-        print(f"open since {row['since']}: {row['id']} ({row['area']})")
+        only = f", accepted for firefox-{row['accepted']['release']} only" if "accepted" in row else ""
+        print(f"open since {row['since']}: {row['id']} ({row['area']}){only}")
     if still and options.kind == "release":
         print(f"RED: {len(still)} known defects are open, and no release is made while one is")
         return 1

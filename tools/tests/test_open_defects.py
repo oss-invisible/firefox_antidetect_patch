@@ -19,12 +19,16 @@ OPEN = {"id": "F1", "area": "network", "since": "2026-12-24"}
 ACCEPTED = {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}
 
 
-def run(tmp_path, rows, kind, registry=({"test": "gtest:A.B"},), text=None):
+LATE = {**ACCEPTED, "release": 80, "reason": "already in a published release, outside the goals of 80"}
+
+
+def run(tmp_path, rows, kind, registry=({"test": "gtest:A.B"},), text=None, release=79):
     listed, known = tmp_path / "open-defects.json", tmp_path / "regressions.json"
     if rows is not None:
         listed.write_text(json.dumps(rows) if text is None else text, encoding="utf-8")
     known.write_text(json.dumps(list(registry)), encoding="utf-8")
-    return open_defects.main(["--file", str(listed), "--regressions", str(known), "--kind", kind])
+    number = ["--release", str(release)] if kind == "release" and release is not None else []
+    return open_defects.main(["--file", str(listed), "--regressions", str(known), "--kind", kind, *number])
 
 
 def test_an_empty_list_passes_a_release(tmp_path):
@@ -48,6 +52,25 @@ def test_an_accepted_row_is_printed_every_time(tmp_path, capsys):
     assert "accepted by the owner on 2026-12-24" in capsys.readouterr().out
 
 
+def test_a_row_accepted_for_another_release_is_open(tmp_path, capsys):
+    rows = [{**OPEN, "accepted": ACCEPTED}]
+    assert run(tmp_path, rows, "release", release=80) == 1
+    assert "F1 (network), accepted for firefox-79 only" in capsys.readouterr().out
+    assert run(tmp_path, rows, "release", release=79) == 0
+    assert run(tmp_path, rows, "candidate") == 0
+
+
+def test_a_release_without_its_number_is_red(tmp_path):
+    with pytest.raises(SystemExit) as stop:
+        run(tmp_path, [], "release", release=None)
+    assert stop.value.code == 2
+
+
+def test_no_defect_can_be_accepted_from_firefox_80_on(tmp_path, capsys):
+    assert run(tmp_path, [{**OPEN, "accepted": LATE}], "release", release=80) == 1
+    assert "no defect can be accepted from firefox-80 on: close it with its test" in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("row", [
     {**OPEN, "closed_by": "gtest:A.Other"},
     {**OPEN, "closed_by": "tests/test_x_e2e.py"},
@@ -56,6 +79,7 @@ def test_an_accepted_row_is_printed_every_time(tmp_path, capsys):
     {**OPEN, "accepted": {"by": "the owner", "date": "2026-12-24"}},
     {**OPEN, "accepted": {**ACCEPTED, "reason": "a sentence of its own"}},
     {**OPEN, "accepted": {**ACCEPTED, "release": 80}},
+    {**OPEN, "accepted": LATE},
     {**OPEN, "accepted": {"by": "somebody", "date": "2026-12-24"}},
     {**OPEN, "since": "24/12"},
     {**OPEN, "closed": True},
@@ -124,7 +148,7 @@ STEP = """name: The known defects of the series, from main
 shell: bash
 env:
   SERIES_MAIN: {series_main}
-  KIND: {kind}
+  KIND: {kind}{number_env}
 run: |
   set -e
   python3 .series/platform/ci/src/scripts/ci/git_network.py git -C .series fetch --no-tags --depth=1 origin "$SERIES_MAIN"
@@ -132,12 +156,15 @@ run: |
   if [ "$KIND" != release ] && ! git -C .series cat-file -e "$SERIES_MAIN:tools/open-defects.json" 2>/dev/null; then from=HEAD; fi
   mkdir -p .main-list/tools .main-list/docs/decisions
   for f in tools/open_defects.py tools/failure.py tools/open-defects.json tools/regressions.json docs/decisions/ci-14-the-regression-registry-and-the-known-defects.md; do git -C .series show "$from:$f" > ".main-list/$f"; done
-  python3 .main-list/tools/open_defects.py --file .main-list/tools/open-defects.json --regressions .main-list/tools/regressions.json --kind "$KIND\""""
+  python3 .main-list/tools/open_defects.py --file .main-list/tools/open-defects.json --regressions .main-list/tools/regressions.json --kind "$KIND"{number_option}"""
+
+# How a step that has the number of the release hands it over. A step that has none passes no --release, and the judge is red on kind release.
+NUMBER_OPTION = ' ${RELEASE_TAG:+--release "${RELEASE_TAG#firefox-}"}'
 
 STEPS = [
-    ("checks.yml", "open-defects", "${{ needs.core-ref.outputs.series_main }}", "${{ inputs.kind }}"),
-    ("release.yml", "plan", "${{ steps.pins.outputs.series_main }}", "${{ inputs.kind || 'candidate' }}"),
-    ("publish.yml", "publish", "${{ inputs.series_main }}", "release"),
+    ("checks.yml", "open-defects", "${{ needs.core-ref.outputs.series_main }}", "${{ inputs.kind }}", None),
+    ("release.yml", "plan", "${{ steps.pins.outputs.series_main }}", "${{ inputs.kind || 'candidate' }}", "${{ inputs.release_tag }}"),
+    ("publish.yml", "publish", "${{ inputs.series_main }}", "release", "${{ inputs.tag }}"),
 ]
 
 
@@ -151,14 +178,28 @@ def step_without_comments(step):
     return "\n".join([lines[0].strip()] + [line[8:] for line in lines[1:]])
 
 
-@pytest.mark.parametrize("workflow,job,series_main,kind", STEPS)
-def test_the_jobs_that_must_run_the_check_run_it_with_no_way_around_it(workflow, job, series_main, kind):
+@pytest.mark.parametrize("workflow,job,series_main,kind,number", STEPS)
+def test_the_jobs_that_must_run_the_check_run_it_with_no_way_around_it(workflow, job, series_main, kind, number):
     """The step is compared whole: an `if`, a `continue-on-error`, a pipe or a `; true` anywhere in it is a difference. The job itself has no condition either."""
     body = re.search(r"^  %s:\n(.*?)(?=^  [\w-]+:\n|\Z)" % job, workflow_text(workflow), re.S | re.M).group(1)
     assert not re.search(r"^    (if|continue-on-error):", body, re.M), f"{workflow}: the job {job} has no condition"
     steps = [step for step in re.split(r"^      - ", body, flags=re.M) if "open_defects.py" in step]
     assert len(steps) == 1, f"{workflow}: the job {job} runs tools/open_defects.py in one step"
-    assert step_without_comments(steps[0]) == STEP.format(series_main=series_main, kind=kind)
+    number_env, number_option = ("\n  RELEASE_TAG: " + number, NUMBER_OPTION) if number else ("", "")
+    assert step_without_comments(steps[0]) == STEP.format(series_main=series_main, kind=kind, number_env=number_env, number_option=number_option)
+
+
+PROMOTE_CHECK = 'python3 tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release --release "${TAG#firefox-}"'
+
+
+def test_promote_asks_about_the_number_of_the_tag_it_publishes():
+    """Both checks of promote.yml, the one before the approval and the one before the tag, count a row accepted for another release as open."""
+    text = workflow_text("promote.yml")
+    calls = [line[line.index("python3 "):] for line in text.splitlines() if "open_defects.py" in line and not line.lstrip().startswith("#")]
+    assert calls == [PROMOTE_CHECK] * 2
+    verify = re.search(r"^  verify:\n(.*?)(?=^  [\w-]+:\n)", text, re.S | re.M).group(1)
+    assert "          TAG: ${{ steps.main.outputs.tag }}\n        run: " + PROMOTE_CHECK + "\n" in verify
+    assert "      TAG: ${{ needs.verify.outputs.tag }}\n" in text[text.index("\n  promote:\n"):]
 
 
 def test_whatever_makes_a_release_asks_about_the_open_defects_before_it_does():
