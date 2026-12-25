@@ -73,7 +73,7 @@
  *    plain-text origin behind an HTTPS proxy, whose handshake is the proxy's.
  *  - StealthTunnelAnswered, the notice of nsHttpConnection::HandleTunnelResponse. For a plain-text origin the 200 is the end of the
  *    connection: it is written as connectEnd on the transaction of the request (SetConnectEnd), or on the connect phase of the connection
- *    when the null transaction of the speculative connection drives the CONNECT (SetEvent, as the end of a handshake), which hands it to the request.
+ *    when the null transaction of the speculative connection drives the CONNECT (SetConnectBootstrapTimings), which hands it to the request.
  * The other statuses go through, and so does every SENDING_TO of a transaction that is not a request (the null transaction of the speculative
  * connection, an HTTP/2 session) and of a connection that is not a tunnel of the session.
  *
