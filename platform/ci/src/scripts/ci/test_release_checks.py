@@ -362,6 +362,50 @@ def sparse_script_problems(docs: dict, tree: Path = TREE) -> list:
     return found
 
 
+# The repositories whose closed rows are judged against the registry on their main, as the pair the loop of the job reads.
+OTHER_REGISTRIES = ("mcp:playwright_mcp", "core:core")
+OTHER_READ = '"repos/oss-invisible/$repo/contents/ci/regressions.json?ref=main" > "$dir/regressions.json"'
+
+
+def other_registry_problems(doc: dict) -> list:
+    """What would let a row closed by a test of the MCP server or of the core pass unchecked, from the job `wrapper-closed` of release.yml's document `doc`: one step
+    reads ci/regressions.json of each from its main into .mcp and .core, authenticated, tried again, and fails the job when it cannot; the judge runs after it, is
+    given --mcp .mcp and --core .core, and nothing lets either step pass."""
+    found = []
+    steps = (doc.get("jobs") or {}).get("wrapper-closed", {}).get("steps", [])
+    reads = [n for n, st in enumerate(steps) if OTHER_READ in str(st.get("run", ""))]
+    judges = [n for n, st in enumerate(steps) if "tools/wrapper_closed.py" in str(st.get("run", ""))]
+    if len(reads) != 1:
+        found.append("it does not read the registries from their main in one step (%d)" % len(reads))
+    if len(judges) != 1:
+        found.append("the judge of the closed rows does not run in one step (%d)" % len(judges))
+    for n in reads + judges:
+        run = str(steps[n].get("run", ""))
+        if "continue-on-error" in steps[n] or "if" in steps[n] or "|| true" in run or "|| :" in run or "set +e" in run:
+            found.append("the step %r may fail or is skipped" % steps[n].get("name"))
+    if len(reads) == 1:
+        read = steps[reads[0]]
+        run = str(read.get("run", ""))
+        loop = re.search(r"for pair in ([^;\n]*); do", run)
+        for pair in OTHER_REGISTRIES:
+            if loop is None or pair not in loop.group(1).split():
+                found.append("the registry of %s is not in the loop" % pair)
+        if 'dir=".${pair%%:*}/ci"' not in run or 'repo="${pair#*:}"' not in run:
+            found.append("the folder and the repository are not taken from the pair")
+        if (read.get("env") or {}).get("GH_TOKEN") != "${{ github.token }}":
+            found.append("the registries are read with no token")
+        if "for try in 1 2 3" not in run or "exit 1" not in run:
+            found.append("the read is not tried again, or a failed one does not fail the job")
+    if len(reads) == 1 and len(judges) == 1:
+        if reads[0] > judges[0]:
+            found.append("the registries are read after the judge")
+        for pair in OTHER_REGISTRIES:
+            name = pair.split(":")[0]
+            if "--%s .%s " % (name, name) not in str(steps[judges[0]].get("run", "")):
+                found.append("the judge is not given the registry (--%s .%s)" % (name, name))
+    return found
+
+
 def release_closed_problems(doc: dict) -> list:
     """What lets a published release stay open (main still holding rows the published engine has), from release-closed.yml's document `doc`: it runs when a release is published
     and by hand, its job is not allowed to fail, it dumps the published engine of the tag (`prefs --binary`), and its last step runs `prefs-stale` of MAIN's judge
@@ -956,6 +1000,37 @@ def _cases() -> list:
         changed = copy.deepcopy(closed)
         edit(changed)
         out.append(("release closed: red on a copy where %s" % label, any(want in line for line in release_closed_problems(changed))))
+    # --- ... and a row of the series closed by a test of the MCP server or of the core is judged against the registry on that repository's main, in `wrapper-closed`
+    out.append(("other registries: wrapper-closed reads ci/regressions.json of the MCP server and of the core from their main, authenticated and tried again, and gives "
+                "them to the judge of the closed rows, with nothing that skips it or lets it pass%s"
+                % ("" if not other_registry_problems(doc) else " [" + "; ".join(other_registry_problems(doc)) + "]"),
+                other_registry_problems(doc) == []))
+
+    def closed_steps(d):
+        return d["jobs"]["wrapper-closed"]["steps"]
+
+    def closed_read(d):
+        return next(st for st in closed_steps(d) if "for pair in" in str(st.get("run", "")))
+
+    def closed_judge(d):
+        return next(st for st in closed_steps(d) if "tools/wrapper_closed.py" in str(st.get("run", "")))
+
+    def rewrite(step, old, new):
+        step.update({"run": step["run"].replace(old, new)})
+
+    for label, edit, want in (
+            ("the registries are not read", lambda d: closed_steps(d).remove(closed_read(d)), "does not read"),
+            ("they are read from a branch", lambda d: rewrite(closed_read(d), "?ref=main", "?ref=dev"), "does not read"),
+            ("the core is taken out of the loop", lambda d: rewrite(closed_read(d), " core:core", ""), "core:core is not in the loop"),
+            ("the read may fail", lambda d: closed_read(d).update({"continue-on-error": True}), "may fail"),
+            ("a failed read passes", lambda d: rewrite(closed_read(d), "exit 1", "exit 0"), "does not fail the job"),
+            ("the read has no token", lambda d: closed_read(d).pop("env"), "no token"),
+            ("the judge is not given the registry of the MCP server", lambda d: rewrite(closed_judge(d), "--mcp .mcp ", ""), "--mcp"),
+            ("the judge is not given the registry of the core", lambda d: rewrite(closed_judge(d), "--core .core ", ""), "--core"),
+            ("the registries are read after the judge", lambda d: closed_steps(d).append(closed_steps(d).pop(closed_steps(d).index(closed_read(d)))), "after the judge")):
+        changed = copy.deepcopy(doc)
+        edit(changed)
+        out.append(("other registries: red on a copy where %s" % label, any(want in line for line in other_registry_problems(changed))))
     # --- a sparse checkout holds every script its job runs and every module those scripts import (checks.yml core-ref ran release_plan.py, which imports scripts/ci/gtest_suites.py:
     # ModuleNotFoundError, run 46606338186)
     import copy

@@ -7,11 +7,14 @@
 # module of ours reported its floor of tests, all ok (a filter that matches nothing is a green for cargo).
 #
 # THE TREE: the same as every job that reads it, `tools/engine.py materialize` (the Mozilla tag + the series, the tree checked against UPSTREAM.json),
-# but into a repository whose sparse checkout is set first: only gfx/wr, scripts and browser/config are written to disk, not the 300,000 files of
-# Firefox. The fetch of the tag is the whole of it, as in `checks`.
+# but into a repository whose sparse checkout is set first: only gfx/wr, scripts, browser/config and the few crates named below are written to disk,
+# not the 300,000 files of Firefox. The fetch of the tag is the whole of it, as in `checks`.
 # THE RUST: the retail's release for this tree (scripts/upstream_toolchain.py), as the build's, never the runner's.
-# THE CRATES: crates.io (Cargo's registry, with the sparse index) and github.com for the one git crate of gfx/wr/Cargo.toml's [patch], at the versions
-# of gfx/wr/Cargo.lock. The vendored crates of third_party/rust belong to Gecko's own lock and are not in the sparse tree; nothing else is fetched.
+# THE CRATES: crates.io (Cargo's registry, with the sparse index), at the versions of gfx/wr/Cargo.lock, and no git repository. cargo clones a git crate
+# with all its submodules: jamienicol/gl-rs, the one of gfx/wr/Cargo.toml's [patch], brings OpenGL-Registry, ANGLE and WebGL, and took 14 of the 18
+# minutes of run 51970256450, which was cancelled. The tag holds that very revision in third_party/rust (the build replaces the git source with it,
+# .cargo/config.toml.in; the revision is the one of the root Cargo.lock), so the runner's copy of gfx/wr points at it. The other git crate, osmesa-src,
+# is the headless backend of wrench, which none of our tests build: wrench leaves the runner's workspace. A new git crate turns the step red by name.
 # THE SECOND RUN: mdns_service (dom/media/webrtc/transport/mdns_service) is not in gfx/wr's workspace and is no member of anything on the runner: its own
 # `cargo test --lib`, in its directory, for the module of ours in it (src/stealth_tests.rs, `mod stealth_tests`, one test: the responder on the loopback hears its own query, real UDP sockets on
 # the loopback, 3 seconds at most). The crate builds outside Gecko: its dependencies (byteorder, dns-parser, log, socket2, uuid) are all on crates.io, at the
@@ -96,7 +99,8 @@ jobs:
           date +%s > .t0
           git config --global core.longpaths true
           git init -q .
-          git sparse-checkout set --no-cone '/gfx/wr/' '/scripts/' '/browser/config/' '/Cargo.lock' '/dom/media/webrtc/transport/mdns_service/' '/third_party/rust/glean-core/'
+          git sparse-checkout set --no-cone '/gfx/wr/' '/scripts/' '/browser/config/' '/Cargo.lock' '/dom/media/webrtc/transport/mdns_service/' '/third_party/rust/glean-core/' \
+            '/third_party/rust/gl_generator/' '/third_party/rust/khronos_api/'
           python .series/tools/engine.py materialize --into .
           test -f gfx/wr/Cargo.lock
           echo "tree: $(( $(date +%s) - $(cat .t0) )) s" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -116,6 +120,21 @@ jobs:
           sed -i '/^glutin = /d;/^glutin-winit = /d;/^winit = /d' wr_glyph_rasterizer/Cargo.toml
           if grep -n '^mozangle = \|^glutin\|^winit' webrender/Cargo.toml wr_glyph_rasterizer/Cargo.toml; then
             echo "ERROR: a dev-dependency is still there"; exit 1
+          fi
+      - name: No git repository for cargo - gl-rs from the tag's third_party/rust, wrench and its osmesa-src out of the workspace
+        working-directory: gfx/wr
+        run: |
+          set -eo pipefail
+          # LF only: a checkout that wrote CRLF would keep the `$` of the patterns below from matching
+          sed -i 's/\r$//' Cargo.toml
+          rev="$(sed -n 's|^gl_generator = { git = "https://github.com/jamienicol/gl-rs", rev = "\([0-9a-f]*\)" }$|\1|p' Cargo.toml)"
+          if [ -z "$rev" ] || ! grep -q "gl-rs?rev=$rev#$rev" ../../Cargo.lock; then
+            echo "ERROR: the gl_generator of gfx/wr/Cargo.toml is not the git revision the tag vendors (root Cargo.lock): third_party/rust cannot stand for it"; exit 1
+          fi
+          sed -i 's|^gl_generator = { git = .*$|gl_generator = { path = "../../third_party/rust/gl_generator" }|' Cargo.toml
+          sed -i '/^ *"wrench",$/d' Cargo.toml
+          if grep -rn --include=Cargo.toml --exclude-dir=wrench '\bgit *=' .; then
+            echo "ERROR: a git dependency is left (above): cargo would clone it, submodules included"; exit 1
           fi
       # Only the modules of ours (scripts/ci/cargo_oracles.py: FILTERS). The log is the verdict's input; cargo's own exit code is this step's.
       - name: The unit tests of our Rust in WebRender (webrender lib tests, our module stealth_shared_fonts only)

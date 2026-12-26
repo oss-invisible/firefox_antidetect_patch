@@ -130,12 +130,13 @@ def cases() -> list:
         'os.path.abspath(sys.argv[1]))\' "$FF_EXE")' in run and 'INVPW_BINARY_PATH="$ff"' in run and 'STEALTHFOX_E2E_BINARY="$ff"' in run
         and "gate.seal.json" in run and 'INVISIBLE_SEAL_FILE="$seal"' in run)
     add("core e2e, gate: the tests are the core's e2e files that are given a binary, found in the core under test by the name INVPW_BINARY_PATH (none is written here), and none found is red",
-        "grep -l INVPW_BINARY_PATH tests/test_*.py" in run and 'if [ "${#files[@]}" = 0 ]' in run and "exit 1" in run and "::test_" not in run
+        '{ grep -l INVPW_BINARY_PATH tests/test_*.py || [ "$?" = 1 ]; } | tr -d \'\\r\' > "$home/files.txt"' in run and run.count('> "$home/files.txt"') == 1
+        and 'if [ ! -s "$home/files.txt" ]' in run and "exit 1" in run and "::test_" not in run
         and "tests/test_user_install_e2e" not in run and "test_headless" not in run)
     pytests = [l.strip() for l in run.splitlines() if "python -m pytest" in l]
     add("core e2e, gate: NOTHING IS DESELECTED OR NARROWED: no plugin, no --deselect, no -k, no --ignore, no mark rewritten; the collection and the run take the same options and the same files, "
         "so a test that only one system can run is collected and skips on the other (%s)" % pytests,
-        len(pytests) == 2 and all('"${opts[@]}"' in l and '"${files[@]}"' in l for l in pytests) and "--collect-only" in pytests[0] and "--collect-only" not in pytests[1]
+        len(pytests) == 2 and all('"${opts[@]}"' in l and "@../files.txt" in l and "tests/" not in l for l in pytests) and "--collect-only" in pytests[0] and "--collect-only" not in pytests[1]
         and not any(word in run for word in ("--deselect", "-k ", "--ignore", "pytest_collection_modifyitems", "core_e2e_this_os", "deselect", "-p core_", "skipif", "<<'PY'"))
         and 'opts=(-m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures)' in run)
     add("core e2e, gate: Linux runs under xvfb-run like the other legs, Windows without it, and the run itself (not the collection) carries the prefix",
