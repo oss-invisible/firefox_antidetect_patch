@@ -1,0 +1,21 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
+ * You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+/* The two animations a tab runs while its page loads, for the browser windows of
+ * a display the core started, which nobody looks at (TargetRegistry.js loads
+ * this sheet into those windows alone). Occlusion tracking is off, so such a
+ * window is composited at every refresh, and drawing these two is a large part
+ * of what the GPU process does while pages load.
+ *
+ * visibility and nothing else, so that the animations stay running. A running
+ * animation ticks the frame clock of the window whatever it draws
+ * (Animation::NeedsTicks, DocumentTimeline), as in Firefox, and being hidden
+ * only makes its restyles rarer (KeyframeEffect::CanThrottleIfNotVisible).
+ * Taking the animation away (animation: none, display: none) stops that clock,
+ * and a page reads it: a requestAnimationFrame asked during a load is answered
+ * at once. */
+.tab-throbber::before,
+.tab-loading-burst::before {
+  visibility: hidden !important;
+}

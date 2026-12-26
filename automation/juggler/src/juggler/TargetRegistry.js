@@ -576,6 +576,13 @@ export class TargetRegistry {
     const setupWindowTabListeners = (appWindow, domWindow) => {
       if (domWindowTabListeners.has(domWindow))
         return;
+      // A display the core started is looked at by nobody: its windows leave the
+      // tabs' loading animations running and do not draw them. On the user's own
+      // screen the sheet is not loaded.
+      if (Services.prefs.getBoolPref('zoom.stealth.display.core_owned', false)) {
+        domWindow.windowUtils.loadSheetUsingURIString(
+            'resource://gre/modules/juggler/content/quiet-throbber.css', domWindow.windowUtils.USER_SHEET);
+      }
       const tabContainer = domWindow.gBrowser.tabContainer;
       domWindowTabListeners.set(domWindow, [
         helper.addEventListener(tabContainer, 'TabOpen', event => onTabOpenListener(appWindow, domWindow, event)),
