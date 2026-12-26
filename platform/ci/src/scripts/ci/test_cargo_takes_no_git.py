@@ -3,7 +3,8 @@
 
 cargo clones a git crate with all its submodules. gfx/wr asks jamienicol/gl-rs (OpenGL-Registry, ANGLE, WebGL), whose clone took 14 of the 18 minutes of the Windows leg of run
 51970256450 and got it cancelled. The tag holds that very revision in third_party/rust, and servo/osmesa-src is only the headless backend of wrench, which no test builds. The
-step of the workflow points the runner's copy of gfx/wr at the copies and takes wrench out of the workspace: this test runs that step's own script on a copy of gfx/wr's manifests.
+step of the workflow points the runner's copy of gfx/wr at the copies and takes wrench out of the workspace: this test runs that step's own script on a copy of gfx/wr's manifests
+(the cases, in the job `tree`, which has the Firefox tree) and, for the row of the registry of the regressions, on a workspace written here: the series carries no Firefox tree.
 
     python3 scripts/ci/test_cargo_takes_no_git.py
 """
@@ -39,47 +40,67 @@ def locked(lock: str, name: str) -> str:
     return found.group(1) if found else ""
 
 
-def run_step(script: str, lock: str, added: str = "") -> tuple:
-    """The step's script on a copy of gfx/wr's manifests and of the root Cargo.lock: (exit code, output, the manifests the copy has after it)."""
-    with tempfile.TemporaryDirectory() as raw:
-        tree = Path(raw)
-        copy = tree / "gfx" / "wr"
-        for manifest in WR.rglob("Cargo.toml"):
-            if "target" not in manifest.relative_to(WR).parts:
-                (copy / manifest.relative_to(WR)).parent.mkdir(parents=True, exist_ok=True)
-                (copy / manifest.relative_to(WR)).write_bytes(manifest.read_bytes())
-        if added:
-            with open(copy / "webrender" / "Cargo.toml", "a", encoding="utf-8") as manifest:
-                manifest.write('\n%s = { git = "https://example.invalid/repository" }\n' % added)
-        (tree / "Cargo.lock").write_text(lock, encoding="utf-8", newline="\n")
-        done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=copy, capture_output=True, text=True, timeout=60)
-        after = {p.relative_to(copy).as_posix(): p.read_text(encoding="utf-8") for p in copy.rglob("Cargo.toml")}
-    return done.returncode, done.stdout + done.stderr, after
+REVISION = "0123456789abcdef0123456789abcdef01234567"
+# A workspace with the shapes the step rewrites: the git revision of gl_generator, and wrench with a git dependency of its own.
+WRITTEN = {
+    "Cargo.toml": '[workspace]\nmembers = [\n    "webrender",\n    "wrench",\n]\n\n[patch.crates-io]\n'
+                  'gl_generator = { git = "https://github.com/jamienicol/gl-rs", rev = "%s" }\n' % REVISION,
+    "webrender/Cargo.toml": '[package]\nname = "webrender"\n',
+    "wrench/Cargo.toml": '[dependencies]\nosmesa-src = { git = "https://example.invalid/osmesa-src" }\n',
+}
+WRITTEN_LOCK = 'source = "git+https://github.com/jamienicol/gl-rs?rev=%s#%s"\n' % (REVISION, REVISION)
 
 
-def cases() -> list:
+def manifests() -> dict:
+    """gfx/wr's own manifests, by their path under gfx/wr."""
+    return {p.relative_to(WR).as_posix(): p.read_bytes().decode("utf-8") for p in WR.rglob("Cargo.toml") if "target" not in p.relative_to(WR).parts}
+
+
+def workflow_steps() -> tuple:
+    """(the run of every step of cargo-tests.yml, the script of the step that rewrites gfx/wr, whether that step is the only one, before every cargo test, never skipped)."""
     import yaml
-
-    out = []
-
-    def add(title, ok, detail=""):
-        out.append(("cargo takes no git: " + title + ("" if ok or not detail else " (%s)" % detail), bool(ok)))
 
     steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["cargo-tests"]["steps"]
     runs = [str(s.get("run", "")) for s in steps]
     mine = [i for i, run in enumerate(runs) if "gl_generator" in run and "sed -i" in run]
     tests = [i for i, run in enumerate(runs) if "cargo test" in run]
     step = steps[mine[0]] if len(mine) == 1 else {}
-    script = str(step.get("run", ""))
-    add("one step of cargo-tests.yml rewrites gfx/wr, before every cargo test, and cannot be skipped",
-        len(mine) == 1 and bool(tests) and mine[0] < min(tests) and step.get("working-directory") == "gfx/wr" and "if" not in step and "continue-on-error" not in step)
+    held = len(mine) == 1 and bool(tests) and mine[0] < min(tests) and step.get("working-directory") == "gfx/wr" and "if" not in step and "continue-on-error" not in step
+    return runs, str(step.get("run", "")), held
+
+
+def run_step(script: str, lock: str, files: dict, added: str = "") -> tuple:
+    """The step's script on a gfx/wr that holds `files` and on a root Cargo.lock: (exit code, output, the manifests the workspace has after it)."""
+    with tempfile.TemporaryDirectory() as raw:
+        tree = Path(raw)
+        copy = tree / "gfx" / "wr"
+        for path, text in files.items():
+            (copy / path).parent.mkdir(parents=True, exist_ok=True)
+            (copy / path).write_bytes(text.encode("utf-8"))
+        if added:
+            with open(copy / "webrender" / "Cargo.toml", "a", encoding="utf-8") as manifest:
+                manifest.write('\n%s = { git = "https://example.invalid/repository" }\n' % added)
+        (tree / "Cargo.lock").write_text(lock, encoding="utf-8", newline="\n")
+        done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=copy, capture_output=True, text=True)
+        after = {p.relative_to(copy).as_posix(): p.read_text(encoding="utf-8") for p in copy.rglob("Cargo.toml")}
+    return done.returncode, done.stdout + done.stderr, after
+
+
+def cases() -> list:
+    out = []
+
+    def add(title, ok, detail=""):
+        out.append(("cargo takes no git: " + title + ("" if ok or not detail else " (%s)" % detail), bool(ok)))
+
+    runs, script, held = workflow_steps()
+    add("one step of cargo-tests.yml rewrites gfx/wr, before every cargo test, and cannot be skipped", held)
     tree = [run for run in runs if "git sparse-checkout set" in run]
     add("the sparse tree has third_party/rust/gl_generator and khronos_api, the copies the step points at",
         len(tree) == 1 and all("'/third_party/rust/%s/'" % crate in tree[0] for crate in ("gl_generator", "khronos_api")))
 
     lock = (ROOT / "Cargo.lock").read_text(encoding="utf-8")
     before = tomllib.loads((WR / "Cargo.toml").read_text(encoding="utf-8"))
-    code, said, after = run_step(script, lock)
+    code, said, after = run_step(script, lock, manifests())
     root = tomllib.loads(after["Cargo.toml"])
     left = sorted(name for path, text in after.items() if not path.startswith("wrench/") for name in git_dependencies(tomllib.loads(text)))
     add("on gfx/wr's own manifests the step is green and leaves no git dependency: gl_generator on the copy of the tag, wrench alone out of the workspace",
@@ -94,17 +115,24 @@ def cases() -> list:
         generator["package"]["version"] == locked(wr_lock, "gl_generator") and api["package"]["version"] == locked(wr_lock, "khronos_api")
         and generator["dependencies"]["khronos_api"].get("path") == "../khronos_api")
 
-    code, said, _ = run_step(script, lock, added="newcomer")
+    code, said, _ = run_step(script, lock, manifests(), added="newcomer")
     add("a member that gains a git dependency turns the step red, and the output names it", code != 0 and "newcomer" in said, "exit %d" % code)
     revision = before["patch"]["crates-io"]["gl_generator"].get("rev", "")
-    code, said, _ = run_step(script, lock.replace(revision, "0" * 40) if revision else "")
+    code, said, _ = run_step(script, lock.replace(revision, "0" * 40) if revision else "", manifests())
     add("a gl_generator revision the tag does not vendor turns the step red", bool(revision) and code != 0 and "ERROR" in said, "exit %d" % code)
     return out
 
 
 def test_cargo_tests_gives_cargo_no_git_repository():
-    """The row of the registry of the regressions runs this one."""
-    assert not [title for title, ok in cases() if not ok]
+    """The row of the registry of the regressions runs this one, with no Firefox tree: the step's script on the workspace written above, then what it left."""
+    _, script, held = workflow_steps()
+    assert held, "cargo-tests.yml has no step that rewrites gfx/wr before every cargo test and cannot be skipped"
+    code, said, after = run_step(script, WRITTEN_LOCK, WRITTEN)
+    assert code == 0, said
+    assert not [name for path, text in after.items() if not path.startswith("wrench/") for name in git_dependencies(tomllib.loads(text))]
+    root = tomllib.loads(after["Cargo.toml"])
+    assert root["patch"]["crates-io"]["gl_generator"] == {"path": COPIES}
+    assert root["workspace"]["members"] == ["webrender"]
 
 
 def main() -> int:
