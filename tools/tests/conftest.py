@@ -1,6 +1,7 @@
 """The shared fixture of tools/tests.
 
-`series`: a copy of this series that a test may change or write in (hard links, its own git repository with the origin/main `check` compares with); the real tree is never written.
+`series`: a copy of this series that a test may change or write in (hard links, its own git repository with the origin/main `check` compares with and
+the HEAD of this checkout); the real tree is never written.
 """
 import os
 import shutil
@@ -57,4 +58,6 @@ def series(tmp_path_factory):
     (copy / ".git" / "objects" / "info").mkdir(parents=True, exist_ok=True)
     (copy / ".git" / "objects" / "info" / "alternates").write_bytes((objects.as_posix() + "\n").encode("utf-8"))
     git("update-ref", "refs/remotes/origin/main", git("rev-parse", engine.compare_ref() + "^{commit}", cwd=REPO), cwd=copy)
+    # The HEAD of this checkout: `check` in the copy then knows, as it does here, whether the commit judged is main's (engine.port_state).
+    git("update-ref", "--no-deref", "HEAD", git("rev-parse", "HEAD^{commit}", cwd=REPO), cwd=copy)
     return copy

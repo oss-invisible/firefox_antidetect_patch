@@ -251,6 +251,7 @@ It builds, gates, runs the gtests and the named hook tests, and makes `seal.json
 
 ## 12. Close
 
+- Right after the merge, a branch that empties `tools/lost-hooks.json` and `tools/hook-debt-rekeys.json` (`[]`): main's own run passes their rows, and on any other branch each row is red once main is on `NEW` ([port-01](decisions/port-01-one-run.md), [hook-03](decisions/hook-03-budgets-and-debt-only-go-down.md)).
 - `FEATURE.md` and the hand fields of every folder whose hook moved or changed ([hook-04](decisions/hook-04-one-test-per-hook.md)).
 - [NEXT.md](NEXT.md) rewritten with the measure of the version after this one (the output of step 2 for it), or emptied.
 - `docs/` describes only what is now ([repo-07](decisions/repo-07-one-fact-one-place.md)): a decision that changed is rewritten in its place.
