@@ -851,14 +851,6 @@
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-  "function": "void nsHttpConnectionMgr::UpdateCoalescingForNewConn(",
-  "kind": "add",
-  "form": "scope",
-  "line": "  const StealthProxySessionHasNoKeys noKeys(newConn, ent);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthCoalescing.TheKeyIsTheOneWithNoProxyAndSaysTheRoad"
- },
- {
-  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
   "function": "nsresult nsHttpConnectionMgr::MakeNewConnection(",
   "kind": "add",
   "form": "anchor",

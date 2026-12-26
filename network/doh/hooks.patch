@@ -885,7 +885,7 @@ index 3fa428049a3f9c61d63c426d9d4eca213a89a071..94a0a3b15bb4047098d750a67527c5b1
    void Init(const nsACString& host, int32_t port, const nsACString& npnToken,
              const nsACString& username, nsProxyInfo* proxyInfo,
 diff --git a/netwerk/protocol/http/nsHttpConnectionMgr.cpp b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
-index 4f9ccc5e0a0e5724f8644c3143ca02ad36a8b609..169b98b6c744445363f41fc72cc12304db0e0793 100644
+index 4f9ccc5e0a0e5724f8644c3143ca02ad36a8b609..b434d71b11c0e3d5b4682623f03a80bf46eb199f 100644
 --- a/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 +++ b/netwerk/protocol/http/nsHttpConnectionMgr.cpp
 @@ -51,6 +51,8 @@
@@ -905,15 +905,7 @@ index 4f9ccc5e0a0e5724f8644c3143ca02ad36a8b609..169b98b6c744445363f41fc72cc12304
        if (NS_FAILED(rv)) {
          // Err on the side of not coalescing
          return false;
-@@ -923,6 +926,7 @@ HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnection(
- 
- void nsHttpConnectionMgr::UpdateCoalescingForNewConn(
-     HttpConnectionBase* newConn, ConnectionEntry* ent, bool aNoHttp3) {
-+  const StealthProxySessionHasNoKeys noKeys(newConn, ent);  // STEALTH-HOOK(network/doh)
-   MOZ_ASSERT(OnSocketThread(), "not on socket thread");
-   MOZ_ASSERT(newConn);
-   MOZ_ASSERT(newConn->ConnectionInfo());
-@@ -1546,6 +1550,7 @@ nsresult nsHttpConnectionMgr::MakeNewConnection(
+@@ -1546,6 +1549,7 @@ nsresult nsHttpConnectionMgr::MakeNewConnection(
      return NS_ERROR_NOT_AVAILABLE;
    }
  
@@ -921,7 +913,7 @@ index 4f9ccc5e0a0e5724f8644c3143ca02ad36a8b609..169b98b6c744445363f41fc72cc12304
    nsresult rv = ent->CreateDnsAndConnectSocket(
        trans, trans->Caps(), false,
        trans->GetClassOfService().Flags() & nsIClassOfService::UrgentStart, true,
-@@ -1936,6 +1941,7 @@ nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,
+@@ -1936,6 +1940,7 @@ nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,
         "isHttp3=%d]\n",
         ent->mConnInfo->HashKey().get(), ent, trans, caps, conn, priority,
         conn->UsingSpdy(), conn->UsingHttp3()));
@@ -929,7 +921,7 @@ index 4f9ccc5e0a0e5724f8644c3143ca02ad36a8b609..169b98b6c744445363f41fc72cc12304
  
    // It is possible for a rate-paced transaction to be dispatched independent
    // of the token bucket when the amount of parallelization has changed or
-@@ -2135,6 +2141,7 @@ nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
+@@ -2135,6 +2140,7 @@ nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {
          LOG(("no active conn for proxy tunnel; pending trans=%p", trans));
          rv = NS_ERROR_NOT_AVAILABLE;
        } else {
@@ -937,7 +929,7 @@ index 4f9ccc5e0a0e5724f8644c3143ca02ad36a8b609..169b98b6c744445363f41fc72cc12304
          RefPtr<HttpConnectionBase> newTunnel;
          conn->CreateTunnelStream(trans, getter_AddRefs(newTunnel));
  
-@@ -3839,6 +3846,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnection(
+@@ -3839,6 +3845,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnection(
  
  void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
      ConnectionEntry* aEnt, SpeculativeTransaction* aTrans, bool aFetchHTTPSRR) {
@@ -945,7 +937,7 @@ index 4f9ccc5e0a0e5724f8644c3143ca02ad36a8b609..169b98b6c744445363f41fc72cc12304
    MOZ_ASSERT(OnSocketThread(), "not on socket thread");
    MOZ_ASSERT(aTrans);
    MOZ_ASSERT(aEnt);
-@@ -3849,6 +3857,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
+@@ -3849,6 +3856,7 @@ void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(
  
    nsIHttpChannelInternal::ProxyDNSStrategy strategy = GetProxyDNSStrategyHelper(
        aEnt->mConnInfo->ProxyType(), aEnt->mConnInfo->ProxyFlag());

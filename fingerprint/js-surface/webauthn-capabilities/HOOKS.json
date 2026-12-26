@@ -56,14 +56,6 @@
   "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_platform_authenticator_is_the_one_the_seed_declares"
  },
  {
-  "file": "dom/webauthn/WebAuthnService.cpp",
-  "function": "WebAuthnService::GetIsUVPAA(bool* aAvailable) {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthDeclaredPlatformAuthenticator(aAvailable)) return NS_OK;  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)",
-  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_platform_authenticator_is_the_one_the_seed_declares"
- },
- {
   "file": "dom/webauthn/WebAuthnService.h",
   "function": "",
   "kind": "add",
@@ -72,28 +64,11 @@
   "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_a_request_waits_as_in_a_session_with_a_window"
  },
  {
-  "file": "dom/webauthn/WebAuthnService.h",
-  "function": "class WebAuthnService final : public nsIWebAuthnService {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    return StealthWebAuthnServiceForSession(mAuthrsService, mPlatformService);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)",
-  "removed": "    return mPlatformService;",
-  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_a_request_waits_as_in_a_session_with_a_window"
- },
- {
   "file": "dom/webauthn/WebAuthnTransactionParent.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthWebAuthnCapabilities.h\"  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)",
-  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_platform_authenticator_takes_the_time_the_seed_declares"
- },
- {
-  "file": "dom/webauthn/WebAuthnTransactionParent.cpp",
-  "function": "mozilla::ipc::IPCResult WebAuthnTransactionParent::RecvRequestIsUVPAA(",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  aResolver = StealthDeclaredUvpaaTime(std::move(aResolver));  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)",
   "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_the_platform_authenticator_takes_the_time_the_seed_declares"
  },
  {

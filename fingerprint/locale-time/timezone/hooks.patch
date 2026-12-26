@@ -1,5 +1,5 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
-index a291fabc38da8b7ba7508cb68aed2c43152569e0..97c3fce91d1f0ca0ee3773a07a7745e1ae606064 100644
+index ec0994951f43ef3a67a058659ba59321586602e3..ef5ddc7d5f4b9f2569a9fa45c15faf52307e8796 100644
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
 @@ -104,6 +104,8 @@
@@ -37,7 +37,7 @@ index a291fabc38da8b7ba7508cb68aed2c43152569e0..97c3fce91d1f0ca0ee3773a07a7745e1
                realm, PromiseFlatCString(languageOverride).get());
          }
  
-@@ -3972,10 +3975,10 @@ void BrowsingContext::SetGeolocationServiceOverride(
+@@ -3971,10 +3974,10 @@ void BrowsingContext::SetGeolocationServiceOverride(
  }
  
  void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
@@ -50,7 +50,7 @@ index a291fabc38da8b7ba7508cb68aed2c43152569e0..97c3fce91d1f0ca0ee3773a07a7745e1
  
    PreOrderWalk([&](BrowsingContext* aBrowsingContext) {
      if (RefPtr<WindowContext> windowContext =
-@@ -3999,6 +4002,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
+@@ -3998,6 +4001,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
        }
      }
    });

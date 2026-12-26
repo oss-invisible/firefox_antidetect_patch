@@ -11,7 +11,7 @@ index 65750f5ffdf468bb3a03edb92df321d9ee38111a..82e25eda678082eb58ea2db2ecb62bad
  if CONFIG["MOZ_BUILD_APP"] == "browser":
      DEFINES["MOZ_BUILD_APP_IS_BROWSER"] = True
 diff --git a/uriloader/exthandler/nsExternalHelperAppService.cpp b/uriloader/exthandler/nsExternalHelperAppService.cpp
-index f1bf75c45382d254ffc93f3e1d0b9ba23f9d3ac6..9d20beff4c82d58ac461996956578398f8f58198 100644
+index f1bf75c45382d254ffc93f3e1d0b9ba23f9d3ac6..a1c10eb5a29cecfb33f5bc00ed28ea03e2381806 100644
 --- a/uriloader/exthandler/nsExternalHelperAppService.cpp
 +++ b/uriloader/exthandler/nsExternalHelperAppService.cpp
 @@ -120,6 +120,9 @@
@@ -24,14 +24,6 @@ index f1bf75c45382d254ffc93f3e1d0b9ba23f9d3ac6..9d20beff4c82d58ac461996956578398
  using namespace mozilla;
  using namespace mozilla::ipc;
  using namespace mozilla::dom;
-@@ -3339,6 +3342,7 @@ bool nsExternalHelperAppService::GetTypeFromExtras(const nsACString& aExtension,
- 
- bool nsExternalHelperAppService::GetMIMETypeFromOSForExtension(
-     const nsACString& aExtension, nsACString& aMIMEType) {
-+  if (mozilla::gfx::StealthEngineActive()) return StealthContentTypeOfExtension(aExtension, aMIMEType);  // STEALTH-HOOK(fingerprint/js-surface/file-types)
-   bool found = false;
-   nsCOMPtr<nsIMIMEInfo> mimeInfo;
-   nsresult rv =
 diff --git a/uriloader/exthandler/tests/gtest/moz.build b/uriloader/exthandler/tests/gtest/moz.build
 index b1475d641bc4e590ad1bc7e27fe942f016d4f55c..2a3c105731ff413b710b99e3192f276c8a27d507 100644
 --- a/uriloader/exthandler/tests/gtest/moz.build
@@ -44,7 +36,7 @@ index b1475d641bc4e590ad1bc7e27fe942f016d4f55c..2a3c105731ff413b710b99e3192f276c
  
  FINAL_LIBRARY = "xul-gtest"
 diff --git a/uriloader/exthandler/win/nsOSHelperAppService.cpp b/uriloader/exthandler/win/nsOSHelperAppService.cpp
-index b3049c3999b58209453a4e0dd3bb3658364a3134..9e0c115b64e609f995cffa36d956a2f6a2428dc4 100644
+index b3049c3999b58209453a4e0dd3bb3658364a3134..7e93cc32d173eb17a59571028cbbc92e02b2dd13 100644
 --- a/uriloader/exthandler/win/nsOSHelperAppService.cpp
 +++ b/uriloader/exthandler/win/nsOSHelperAppService.cpp
 @@ -19,6 +19,8 @@
@@ -56,11 +48,3 @@ index b3049c3999b58209453a4e0dd3bb3658364a3134..9e0c115b64e609f995cffa36d956a2f6
  #define LOG(...) MOZ_LOG(sLog, mozilla::LogLevel::Debug, (__VA_ARGS__))
  
  // helper methods: forward declarations...
-@@ -588,6 +590,7 @@ nsOSHelperAppService::GetProtocolHandlerInfoFromOS(const nsACString& aScheme,
- 
- bool nsOSHelperAppService::GetMIMETypeFromOSForExtension(
-     const nsACString& aExtension, nsACString& aMIMEType) {
-+  if (mozilla::gfx::StealthEngineActive()) return StealthContentTypeOfExtension(aExtension, aMIMEType);  // STEALTH-HOOK(fingerprint/js-surface/file-types)
-   if (aExtension.IsEmpty()) return false;
- 
-   // windows registry assumes your file extension is going to include the '.'.

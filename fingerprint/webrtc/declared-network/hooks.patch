@@ -111,7 +111,7 @@ index 3518834b1261c047b14a1cea35e575c972105f45..2590e1fe4af4467a2c4b8908298dd95b
  LICENSED_UNDER["libjingle"].paths = [
      "sigslot.h",
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index 0ad287e2a040ec011a4549bd1a7aad52a7746890..769dfe85600b115f063e3a4a286a44dd754fdd4a 100644
+index 5741fa5250659662b8cef639ca2db858efd2e6f5..a63fcd9f2f1e4454f55e0dccd76b4a90173f0296 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
 @@ -159,6 +159,7 @@ nrappkit copyright:
