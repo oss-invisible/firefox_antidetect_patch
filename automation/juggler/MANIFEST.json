@@ -342,7 +342,7 @@
   "juggler/tests/_turns.mjs": "329fe11b2e4c0d918031620659360379b02bcb174e2f8f98c0a2aa9514b5331c",
   "juggler/tests/a_body_the_disk_refused_is_evicted_never_an_error.test.mjs": "74c4bad70b59abc517b1c0e67cf764380491bfa1548bf1220f764f78c4591451",
   "juggler/tests/a_bound_on_the_input_counts_only_the_time_this_process_ran.test.mjs": "d0f6e77d7cd06988ec6a45ec08e3c5ca656dd18081074ace5e6fb4be1b399d5c",
-  "juggler/tests/a_call_that_focuses_is_made_in_a_task_of_its_own.test.mjs": "5a68a6d66394f7728ff783490d6b96ee38102c2f2ee5d20bc5cd2ece4e487423",
+  "juggler/tests/a_call_that_focuses_is_made_in_a_task_of_its_own.test.mjs": "9832af3e7a81b41854debd99cca76d875bf8d6f910c1598ee31303084e4ad001",
   "juggler/tests/a_channel_does_not_say_again_what_it_said_before_it_detached.test.mjs": "57f4850f4ae1843855b53af829e6392b46bbf8cd831f4f11dab4b4c7c4ea6eb7",
   "juggler/tests/a_channel_of_a_proxied_context_is_ended_when_its_proxy_lookup_fails.test.mjs": "ae70dd8b29fe34e5461220feb3c9061b5ec493e915fa5d870415795a27c129c6",
   "juggler/tests/a_client_navigation_stops_the_pages_navigation_in_flight.test.mjs": "d50b0f8f279793d4ad9996dc0a9ff502ea0d834ba91da431eed63d3e369d75b9",

@@ -50,7 +50,7 @@ function page({isolated = true} = {}) {
   const note = what => log.push([what, inTask]);
   const object = new Function('Services', 'kUserValueTypes', 'return {\n' + [
     TASK_HELPER, bodyOf('async _callFunction(', CALL_AT_ONCE), bodyOf('async _setFileInputFiles('),
-    bodyOf('async _setUserInput('), bodyOf('\n  _fireAsFirefoxDoes('), bodyOf('async _insertText('),
+    bodyOf('async _setUserInput('), bodyOf('\n  _fireAsFirefoxDoes('), bodyOf('async _insertText('), bodyOf('\n  _takesNoUserInput(', '_takesNoUserInput() { return 0; }'),
   ].join(',\n') + '\n};')(manual.Services, USER_VALUE_TYPES);
 
   const win = {
