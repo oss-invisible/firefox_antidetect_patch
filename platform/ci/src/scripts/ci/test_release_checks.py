@@ -7,7 +7,8 @@ Three things, each red on the workflow as it was:
   * the job `checks`, a call of checks.yml (every check that guards main, the same file series.yml calls on a pull request): asset names, declared upstream
     source, Juggler's tests without a browser and the release scripts' known-bad inputs. They used to run in the build job, minutes after its machine had been
     ordered (run 43156862361: 7.9 minutes of a paid hour for «Juggler's tests without a browser»). They run BESIDE the build (the py-deps jobs wait for the plan and the guard, not for
-    `checks`); what publishes or judges the run waits for them green (`_beside_cases`: the jobs are derived from release.yml and the workflows it calls, not listed);
+    `checks`); what publishes or judges the run waits for them green (`_beside_cases`: the jobs are derived from release.yml and the workflows it calls, not listed). The `gate` of the build is not one of them: it
+    waits for the plan and the build alone, so a red `checks` leaves the run red and does not cost it the e2e of the build;
   * no `concurrency` (release.yml and republish.yml have none): the newer candidate replaces the older through its job `supersede`, which leaves the legs that
     are compiling to the link (scripts/ci/test_supersede.py);
   * the guard `scripts/ci/still_head.py`, last step of the job `still-head` (after the plan, beside `checks`, before the legs): a candidate that was queued behind a newer push is cancelled before a leg starts.
@@ -495,9 +496,10 @@ def crash_dump_problems(doc: dict, jobs=("gate", "wrapper-e2e")) -> list:
 #:   * a job PUBLISHES when it holds a write scope other than `actions` (`actions: write` cancels runs and deletes caches: it publishes nothing), or calls a workflow of this
 #:     repository whose own jobs or top level hold one;
 #:   * a job JUDGES when it calls a workflow of this repository whose file name ends in JUDGE_FILE (the named hook tests judge, alone or on a reused run).
-#:   * the GATE of the build (the job `gate`, which tests this run's bytes) waits for them too: it used to through the py-deps jobs, and it costs no time (the checks end before a build does). It has
-#:     no status function in its `if`, so a `checks` that is not green skips it; `gate-reuse` (the gate of a reused build) and the gtests judge the build, not the checks, and are not in it: a red
-#:     `checks` leaves the run red whatever they say. A job of the build side (the guard, the py-deps jobs, the build) must not have `checks` among its ancestors.
+#: The GATE of the build (the job `gate`, which tests this run's bytes), `gate-reuse` (the gate of a reused build) and the gtests judge the BUILD, not the checks, and do not wait for them: a red `checks`
+#: leaves the run red (the job `verdict`, the publish and the hook tests judges do not move) and the e2e of the build run all the same, so a run does not compile for an hour to test nothing (runs
+#: 51991355337 and 51994912725). Every run that reaches the gate is a candidate: the plan refuses `kind=release`, and `red-on-old` has no gate. Neither the gate nor a job of the build side (the guard,
+#: the py-deps jobs, the build) may have `checks` among its ancestors.
 JUDGE_FILE = "-judge.yml"
 GATE_JOB = "gate"
 LOCAL = "./.github/workflows/"
@@ -505,6 +507,7 @@ LOCAL = "./.github/workflows/"
 SHAPES = (("release", ""), ("candidate", "123"))
 RULE_WAITS = "Rule: what publishes or judges a run waits for the checks green (the comment above the job `checks` of release.yml)."
 RULE_BESIDE = "Rule: the build runs beside the checks, and only the plan and the guard come before it (the comment above the job `checks` of release.yml)."
+RULE_GATE = "Rule: the gate of a candidate runs on a green build, whatever `checks` said (the comment above the job `checks` of release.yml)."
 
 
 def _writes(permissions) -> bool:
@@ -512,7 +515,7 @@ def _writes(permissions) -> bool:
 
 
 def waiting_jobs(jobs: dict, load_workflow=load) -> dict:
-    """{job: "publishes" | "judges" | "gates"} for the jobs of release.yml that follow the rule above."""
+    """{job: "publishes" | "judges"} for the jobs of release.yml that follow the rule above."""
     found = {}
     for name, job in jobs.items():
         uses = str(job.get("uses", ""))
@@ -522,8 +525,6 @@ def waiting_jobs(jobs: dict, load_workflow=load) -> dict:
             found[name] = "publishes"
         elif called.endswith(JUDGE_FILE):
             found[name] = "judges"
-        elif name == GATE_JOB:
-            found[name] = "gates"
     return found
 
 
@@ -570,10 +571,10 @@ def beside_problems(jobs: dict, load_workflow=load) -> list:
         if name == WHOLE_JUDGE:
             out += ["release.yml, job `%s` (the judge of the whole run): %s. %s" % (name, what, RULE_WAITS) for what in whole_judge_problems(job)]
             continue
-        fix = "Correct it: add `checks` to the `needs` of `%s`%s." % (name, "" if why == "gates" else " and `needs.checks.result == 'success'` to its `if`")
+        fix = "Correct it: add `checks` to the `needs` of `%s` and `needs.checks.result == 'success'` to its `if`." % name
         if "checks" not in gh_expr._needs(job):
             out.append("release.yml, job `%s` (it %s the run): `checks` is not in its `needs`. %s %s" % (name, why, fix, RULE_WAITS))
-        if why != "gates" and "needs.checks.result == 'success'" not in str(job.get("if", "")):
+        if "needs.checks.result == 'success'" not in str(job.get("if", "")):
             out.append("release.yml, job `%s` (it %s the run): its `if` does not ask `needs.checks.result == 'success'`. %s %s" % (name, why, fix, RULE_WAITS))
         # the job's own condition, with everything else green: a `checks` that is not green must skip it, and a green one must let it run in one of the shapes
         for bad in ("failure", "cancelled", "skipped"):
@@ -594,6 +595,13 @@ def beside_problems(jobs: dict, load_workflow=load) -> list:
         late = [j for j in ("still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build") if got[j] != "success"]
         if late:
             out.append("release.yml: with `checks` %s the jobs %s do not run. Correct it: they must not wait for `checks`. %s" % (bad, ", ".join(late), RULE_BESIDE))
+    fix = "Correct it: its `needs` are the plan and the build, and its `if` has no status function, so a build that is not green still skips it."
+    if "checks" in gh_expr.ancestors(jobs, GATE_JOB):
+        out.append("release.yml, job `%s`: `checks` is among its ancestors. %s %s" % (GATE_JOB, fix, RULE_GATE))
+    for bad in ("failure", "cancelled", "skipped"):
+        got = _after(jobs, {"checks": bad}, "candidate", "")[GATE_JOB]
+        if got != "success":
+            out.append("release.yml, job `%s`: it is %s on a green build when `checks` ended %s. %s %s" % (GATE_JOB, got, bad, fix, RULE_GATE))
     return out
 
 
@@ -1240,16 +1248,20 @@ def _beside_cases(doc) -> list:
     members = waiting_jobs(jobs)
     problems = beside_problems(jobs)
     out.append(("beside the checks: the jobs that publish (a write scope other than `actions`, or a call of a workflow that holds one) or judge (a call of a *-judge.yml workflow) are derived from "
-                "release.yml and the workflows it calls: the publish and both hook tests judges are in, and so is the gate of the build; the guard, the py-deps jobs, the build, the reuse gate and the gtests, which publish and judge nothing, are not",
-                members.get("publish") == "publishes" and members.get("hook-tests-judge") == "judges" and members.get("hook-tests-judge-reuse") == "judges" and members.get("gate") == "gates"
-                and not {"still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "gate-reuse", "gtest-cross", "gtest-linux", "supersede", "cache-trim"} & set(members)))
-    out.append(("beside the checks: each of them has `checks` in its `needs` (all but the gate, whose `if` has no status function, also `needs.checks.result == 'success'` in its `if`), is skipped when `checks` ended failure, cancelled or skipped with every "
+                "release.yml and the workflows it calls: the publish and both hook tests judges are in; the guard, the py-deps jobs, the build, the two gates (of this run's build and of a reused one) and the gtests, which publish and judge nothing, are not",
+                members.get("publish") == "publishes" and members.get("hook-tests-judge") == "judges" and members.get("hook-tests-judge-reuse") == "judges"
+                and not {"still-head", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "gate", "gate-reuse", "gtest-cross", "gtest-linux", "supersede", "cache-trim"} & set(members)))
+    out.append(("beside the checks: each of them has `checks` in its `needs` and `needs.checks.result == 'success'` in its `if` (the judge of the whole run is held to more), is skipped when `checks` ended failure, cancelled or skipped with every "
                 "other job green, and runs in one of the shapes (a build and a release, a reused run) when it is green%s" % ("" if not problems else ": " + "; ".join(problems[:3])),
-                not problems and all("checks" in jobs[n]["needs"] and (members[n] == "gates" or n == WHOLE_JUDGE or "needs.checks.result == 'success'" in jobs[n]["if"]) for n in members)))
+                not problems and all("checks" in jobs[n]["needs"] and (n == WHOLE_JUDGE or "needs.checks.result == 'success'" in jobs[n]["if"]) for n in members)))
     out.append(("beside the checks: the guard waits for the plan alone, the py-deps jobs for the plan and the guard, the build for the py-deps jobs: `checks` is not among the ancestors of the guard "
                 "or of the build, the guard is among the build's, and a `checks` that failed, was cancelled or skipped stops none of them",
                 "checks" not in gh_expr.ancestors(jobs, "still-head") and "checks" not in gh_expr.ancestors(jobs, "build") and "still-head" in gh_expr.ancestors(jobs, "build")
                 and not [p for p in problems if "checks` is among" in p or "do not run" in p]))
+    out.append(("beside the checks: the gate of the build does not wait for them: with `checks` failed, cancelled or skipped it runs on a green build, and with a build that failed, was cancelled or skipped it does not",
+                "checks" not in gh_expr.ancestors(jobs, GATE_JOB)
+                and all(_after(jobs, {"checks": bad}, "candidate", "")[GATE_JOB] == "success" for bad in ("failure", "cancelled", "skipped"))
+                and all(_after(jobs, {"build": bad}, "candidate", "")[GATE_JOB] == "skipped" for bad in ("failure", "cancelled", "skipped"))))
     out.append(("beside the checks: one commit. Every checkout of this repository in the job `build` and in checks.yml takes the run's own commit (no `ref`), but the named side checkouts of the main "
                 "the plan pinned and the base of a pull request; the call of checks.yml hands over no ref of the series; both have a checkout of the series under test",
                 checkout_problems(doc, checks_doc) == []
@@ -1290,10 +1302,11 @@ def _beside_cases(doc) -> list:
         out.append(("beside the checks: RED on a judge of the whole run where %s" % label, any(want in p for p in broken(edit))))
     out.append(("beside the checks: RED on the old graph (the guard after the checks, the py-deps jobs after both), and the message says where, what, how to correct it and the rule",
                 any("`still-head`: `checks` is among" in p and "Correct it:" in p and "Rule:" in p for p in broken(old_graph)) and any("`build`: `checks` is among" in p for p in broken(old_graph))))
-    out.append(("beside the checks: RED on a publish or a gate with no `checks` in its `needs`, a publish or a judge whose `if` does not ask for it, a judge that no longer waits for it, and a new job with a "
-                "write permission that does not wait for it",
+    out.append(("beside the checks: RED on a publish with no `checks` in its `needs`, a publish or a judge whose `if` does not ask for it, a judge that no longer waits for it, a new job with a "
+                "write permission that does not wait for it, and a gate that waits for it again",
                 any("job `publish`" in p and "`checks` is not in its `needs`" in p for p in broken(lambda j: j["publish"].update(needs=[n for n in j["publish"]["needs"] if n != "checks"])))
-                and any("job `gate` (it gates the run): `checks` is not in its `needs`" in p and "Correct it:" in p for p in broken(lambda j: j["gate"].update(needs=[n for n in j["gate"]["needs"] if n != "checks"])))
+                and all(any(want in p and "Correct it:" in p and "Rule:" in p for p in broken(lambda j: j["gate"].update(needs=["plan", "checks", "build"])))
+                        for want in ("job `gate`: `checks` is among its ancestors", "job `gate`: it is skipped on a green build when `checks` ended failure"))
                 and all(any("job `%s`" % n in p and "does not ask `needs.checks.result == 'success'`" in p for p in broken(loosened(n, check_if)))
                         for n in ("publish", "hook-tests-judge", "hook-tests-judge-reuse"))
                 and any("job `new-writer` (it publishes the run)" in p and "Correct it:" in p for p in broken(writer))
@@ -1327,8 +1340,8 @@ def _reuse_cases(doc) -> list:
                 and reuse_gate["with"]["build_run_id"] == "${{ needs.plan.outputs.reuse_run_id }}"
                 and reuse_gate["with"]["wrapper_ref"] == "${{ needs.plan.outputs.wrapper_commit }}" and reuse_gate["with"]["core_ref"] == "${{ needs.plan.outputs.core_ref }}"
                 and reuse_gate["with"]["seal_tag"] == "${{ needs.plan.outputs.seal_tag }}" and reuse_gate["needs"] == "plan"))
-    out.append(("reuse: the ordinary gate still waits for the build (a run that built is judged on what it built) and, as the build runs beside the checks, for the checks green",
-                jobs["gate"]["needs"] == ["plan", "checks", "build"] and jobs["gate"]["with"]["build_run_id"] == "${{ github.run_id }}"))
+    out.append(("reuse: the ordinary gate still waits for the build (a run that built is judged on what it built), and besides for the plan alone",
+                jobs["gate"]["needs"] == ["plan", "build"] and jobs["gate"]["with"]["build_run_id"] == "${{ github.run_id }}"))
     out.append(("reuse: the report of the legs' events does not run for a run that built nothing", jobs["report"]["if"] == "always() && needs.build.result != 'skipped'"))
     record = next(x for x in jobs["build"]["steps"] if x.get("name") == "Record source commit (for auto release notes)")
     upload = next(x for x in jobs["build"]["steps"] if x.get("name") == "Upload source-commit artifact")
