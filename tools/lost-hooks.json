@@ -1,0 +1,212 @@
+[
+ {
+  "folder": "fingerprint/fonts/metrics",
+  "file": "gfx/thebes/gfxFont.cpp",
+  "line": "  StealthImposeBundleVMetrics(mFontEntry, GetAdjustedSize(), &mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)",
+  "why": "The underline and strikeout metrics of bundled and web fonts are read from post and OS/2 in StealthDWriteVerticalMetrics, as gfxDWriteFonts.cpp does, so nothing is imposed before SanitizeMetrics any more."
+ },
+ {
+  "folder": "fingerprint/fonts/synthetic-bold",
+  "file": "gfx/thebes/gfxFT2FontBase.cpp",
+  "line": "#include \"StealthSyntheticBold.h\"  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
+  "why": "At 162 gfxFont::InitMetrics widens the metrics for synthetic bold for every font class (at 159 only gfxDWriteFont::ComputeMetrics did): the FreeType copy of that widening would widen twice."
+ },
+ {
+  "folder": "fingerprint/fonts/synthetic-bold",
+  "file": "gfx/thebes/gfxFT2FontBase.cpp",
+  "line": "  StealthSyntheticBoldMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
+  "why": "At 162 gfxFont::InitMetrics widens the metrics for synthetic bold for every font class (at 159 only gfxDWriteFont::ComputeMetrics did): the FreeType copy of that widening would widen twice."
+ },
+ {
+  "folder": "fingerprint/screen-window/geometry",
+  "file": "toolkit/actors/InputPickerParentCommon.sys.mjs",
+  "line": "import { StealthScreenRectToReal } from \"resource://gre/modules/StealthScreenMap.sys.mjs\";  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "why": "Mozilla's showPicker at 162 destructures the picker data in one line: the hook converts the whole data before it (StealthPickerScreenToReal, the same conversion of its rect)."
+ },
+ {
+  "folder": "fingerprint/screen-window/geometry",
+  "file": "toolkit/actors/InputPickerParentCommon.sys.mjs",
+  "line": "    let rect = StealthScreenRectToReal(this.browsingContext, aData.rect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "why": "Mozilla's showPicker at 162 destructures the picker data in one line: the hook converts the whole data before it (StealthPickerScreenToReal, the same conversion of its rect)."
+ },
+ {
+  "folder": "fingerprint/webgpu/adapter-declaration",
+  "file": "dom/webgpu/ipc/WebGPUParent.cpp",
+  "line": "  StealthWebGPUZeroLuid(aOutLuid);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
+  "why": "At 162 wgpu_parent_get_compositor_device_luid returns whether it wrote the LUID, and Mozilla's caller zeroes it and reads it only then; with no device stealth_webgpu_adapter::settle takes the software adapter."
+ },
+ {
+  "folder": "fingerprint/webrtc/declared-network",
+  "file": "dom/media/webrtc/transport/build/moz.build",
+  "line": "EXPORTS.transport += [\"../nr_stealth_network.h\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "why": "Rewritten: the same export line now also exports nr_stealth_address_layer.h."
+ },
+ {
+  "folder": "network/doh",
+  "file": "netwerk/ipc/PSocketProcess.ipdl",
+  "line": "  async StealthProxyLookupOrigin(OriginAttributes? aOriginAttributes);  // STEALTH-HOOK(network/doh)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/PSocketProcess.ipdl is not in FIREFOX_162_0_2_RELEASE. The proxy lookup and the context of its resolution stay in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/doh",
+  "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
+  "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/ProxyConfigLookupChild.cpp is not in FIREFOX_162_0_2_RELEASE. The proxy lookup and the context of its resolution stay in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/doh",
+  "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
+  "line": "  StealthSendTRRLookupContext(socketChild);  // STEALTH-HOOK(network/doh)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/ProxyConfigLookupChild.cpp is not in FIREFOX_162_0_2_RELEASE. The proxy lookup and the context of its resolution stay in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/doh",
+  "file": "netwerk/ipc/SocketProcessParent.cpp",
+  "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/SocketProcessParent.cpp is not in FIREFOX_162_0_2_RELEASE. The proxy lookup and the context of its resolution stay in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/doh",
+  "file": "netwerk/ipc/SocketProcessParent.cpp",
+  "line": "  StealthTakeParkedTRRLookupContext(this);  // STEALTH-HOOK(network/doh)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/SocketProcessParent.cpp is not in FIREFOX_162_0_2_RELEASE. The proxy lookup and the context of its resolution stay in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/doh",
+  "file": "netwerk/ipc/SocketProcessParent.h",
+  "line": "  mozilla::ipc::IPCResult RecvStealthProxyLookupOrigin(const Maybe<OriginAttributes>& aOriginAttributes);  // STEALTH-HOOK(network/doh)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/SocketProcessParent.h is not in FIREFOX_162_0_2_RELEASE. The proxy lookup and the context of its resolution stay in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/doh",
+  "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
+  "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
+  "why": "At 162 TLSTransportLayer::Init takes the OriginAttributes of the connection from nsHttpConnection, so Mozilla's own call passes the context."
+ },
+ {
+  "folder": "network/doh",
+  "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
+  "line": "      PR_AF_INET, aTLSHost, aTLSPort, nullptr, StealthTransportContext(this, OriginAttributes()), 0, 0, mFD,  // STEALTH-HOOK(network/doh)",
+  "why": "At 162 TLSTransportLayer::Init takes the OriginAttributes of the connection from nsHttpConnection, so Mozilla's own call passes the context."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "line": "      *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket-process branch of NrSocketBase::CreateSocket at 162, so one of the two wraps of NrSocket has no line left to wrap; the parent branch keeps the other."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
+  "line": "      if (config) ABORT(R_REJECTED);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "A content process no longer refuses a proxied UDP socket: the parent makes it and puts the road of its PeerConnection on it before the bind (StealthNotePcSocketContext sends the context; without one the road is Blocked and nothing leaves)."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "dom/media/webrtc/transport/nricectx.cpp",
+  "line": "#include \"StealthIceGatherWait.h\"  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "The wait before gathering existed for the socket process, which Mozilla removed at 162: the road of the UDP is kept and put on the socket in the parent."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "dom/media/webrtc/transport/nricectx.cpp",
+  "line": "  if (StealthIceGatherWaitsForProxy(this, default_route_only, obfuscate_host_addresses)) return NS_OK;  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "The wait before gathering existed for the socket process, which Mozilla removed at 162: the road of the UDP is kept and put on the socket in the parent."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/PSocketProcess.ipdl",
+  "line": "  async StealthProxyLookupLoadInfo(LoadInfoArgs? aLoadInfo);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/PSocketProcess.ipdl is not in FIREFOX_162_0_2_RELEASE. The load info of a lookup stays in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/PSocketProcess.ipdl",
+  "line": "  async StealthWarmSocksUdp(nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/PSocketProcess.ipdl is not in FIREFOX_162_0_2_RELEASE. The SOCKS5 UDP layer is warmed in the parent only."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/PSocketProcess.ipdl",
+  "line": "  async StealthDeclareUdpRoad(bool aForContext, uint32_t aUserContextId, uint8_t aState, uint8_t aKind, nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass) returns (bool aKept);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/PSocketProcess.ipdl is not in FIREFOX_162_0_2_RELEASE. The declared UDP road is kept and applied in the parent."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
+  "line": "#include \"mozilla/net/StealthDocumentChannel.h\"  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/ProxyConfigLookupChild.cpp is not in FIREFOX_162_0_2_RELEASE. The load info of a lookup stays in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
+  "line": "  StealthSendLookupLoadInfo(socketChild);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/ProxyConfigLookupChild.cpp is not in FIREFOX_162_0_2_RELEASE. The load info of a lookup stays in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/SocketProcessChild.h",
+  "line": "  mozilla::ipc::IPCResult RecvStealthWarmSocksUdp(const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/SocketProcessChild.h is not in FIREFOX_162_0_2_RELEASE. The SOCKS5 UDP layer is warmed in the parent only."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/SocketProcessChild.h",
+  "line": "  mozilla::ipc::IPCResult RecvStealthDeclareUdpRoad(const bool& aForContext, const uint32_t& aUserContextId, const uint8_t& aState, const uint8_t& aKind, const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass, StealthDeclareUdpRoadResolver&& aResolve);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/SocketProcessChild.h is not in FIREFOX_162_0_2_RELEASE. The declared UDP road is kept and applied in the parent."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/SocketProcessParent.cpp",
+  "line": "#include \"mozilla/net/StealthDocumentChannel.h\"  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/SocketProcessParent.cpp is not in FIREFOX_162_0_2_RELEASE. The load info of a lookup stays in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/SocketProcessParent.cpp",
+  "line": "  StealthTakeParkedLookupLoadInfo(this);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/SocketProcessParent.cpp is not in FIREFOX_162_0_2_RELEASE. The load info of a lookup stays in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "netwerk/ipc/SocketProcessParent.h",
+  "line": "  mozilla::ipc::IPCResult RecvStealthProxyLookupLoadInfo(const Maybe<LoadInfoArgs>& aLoadInfo);  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "Mozilla removed the socket process: netwerk/ipc/SocketProcessParent.h is not in FIREFOX_162_0_2_RELEASE. The load info of a lookup stays in the parent, so nothing is handed to another process."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "toolkit/xre/moz.build",
+  "line": "UNIFIED_SOURCES += [\"StealthIcePrefs.cpp\"]  # STEALTH-HOOK(network/proxy-udp)",
+  "why": "StealthIcePrefs is gone: it locked the two ICE prefs that kept the WebRTC sockets in the socket process, and Mozilla removed the socket process at 162."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "toolkit/xre/nsAppRunner.cpp",
+  "line": "#include \"StealthIcePrefs.h\"  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "StealthIcePrefs is gone: it locked the two ICE prefs that kept the WebRTC sockets in the socket process, and Mozilla removed the socket process at 162."
+ },
+ {
+  "folder": "network/proxy-udp",
+  "file": "toolkit/xre/nsAppRunner.cpp",
+  "line": "    StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)",
+  "why": "StealthIcePrefs is gone: it locked the two ICE prefs that kept the WebRTC sockets in the socket process, and Mozilla removed the socket process at 162."
+ },
+ {
+  "folder": "platform/build-tools",
+  "file": "python/mozbuild/mozbuild/jar.py",
+  "line": "from mozbuild.stealth_build_tools import stealth_long_path  # STEALTH-HOOK(platform/build-tools)",
+  "why": "Mozilla removed JarMaker (jar.py keeps only the manifest parser, the build backend installs the files): there is no flat output of JarMaker to give a long path to."
+ },
+ {
+  "folder": "platform/build-tools",
+  "file": "python/mozbuild/mozbuild/jar.py",
+  "line": "            out = stealth_long_path(out)  # STEALTH-HOOK(platform/build-tools)",
+  "why": "Mozilla removed JarMaker (jar.py keeps only the manifest parser, the build backend installs the files): there is no flat output of JarMaker to give a long path to."
+ },
+ {
+  "folder": "platform/startup-cache",
+  "file": "startupcache/StartupCache.h",
+  "line": "                               bool aUseLowPriorityIO = false);  // STEALTH-HOOK(platform/startup-cache)",
+  "why": "Mozilla removed the low-priority parameter of MaybeWriteOffMainThread itself at 162.0.1 (bug 2095840), the same change as ours."
+ }
+]

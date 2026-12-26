@@ -30,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -62,6 +63,7 @@ D_HOOK02 = "hook-02-shape-and-contract"
 D_HOOK03 = "hook-03-budgets-and-debt-only-go-down"
 D_HOOK04 = "hook-04-one-test-per-hook"
 D_HOOK05 = "hook-05-no-values-in-mozilla-numbered-spaces"
+D_PORT01 = "port-01-one-run"
 D_PORT06 = "port-06-hooks-only-add"
 D_PORT07 = "port-07-quiet-anchors"
 D_TABLES = "hook-02-shape-and-contract"     # the decision of the tables themselves (RULES, FORMS_TABLE, EXPLAIN) and of the generated sections
@@ -2480,6 +2482,72 @@ def apply_rekeys(rows: list, entries: list, violations: list, main_debt: list) -
                 listed.add(new)
         left.append(row)
     return entries, left
+
+
+# tools/lost-hooks.json: the rows {folder, file, line, why} of the hooks of main that a port leaves behind, each with its reason (port-01).
+LOST_FIELDS = ("folder", "file", "line", "why")
+LOST_MARKER = re.compile(r"(//|/\*|#|;|<!--)\s*STEALTH-HOOK.*", re.S)
+LOST_NAME = re.compile(r"(?:Stealth|stealth_|STEALTH_)\w+")
+
+
+def hook_name(line: str) -> str:
+    """The name of ours in the hook of `line` (the first Stealth* identifier of its code), or the code itself when it has none."""
+    code = " ".join(LOST_MARKER.sub("", line).split())
+    found = LOST_NAME.search(code)
+    return found.group(0) if found else code
+
+
+def lost_hooks(main: dict, branch: dict) -> list:
+    """[(folder, file, line)] of the hooks of main ({folder: HOOKS.json entries}) that `branch` does not have, each once. The branch has a
+    hook when its folder lists the same file and line, or lists as many hooks of that file with its name (hook_name) as main does."""
+    found = []
+    for folder, entries in sorted(main.items()):
+        ours = branch.get(folder, [])
+        same = Counter((e["file"], e["line"]) for e in ours)
+        have = Counter((e["file"], hook_name(e["line"])) for e in ours)
+        want = Counter((e["file"], hook_name(e["line"])) for e in entries)
+        for e in entries:
+            line, name = (e["file"], e["line"]), (e["file"], hook_name(e["line"]))
+            if same[line]:
+                same[line] -= 1
+            elif have[name] < want[name] and (folder, *line) not in found:
+                found.append((folder, *line))
+    return found
+
+
+def lost_hook_problems(rows: list, main: dict, branch: dict, ported: bool, on_main: bool) -> list:
+    """The check of tools/lost-hooks.json, as a list of Failure. While the series is on another Mozilla tag than main (`ported`), every
+    hook of main is on the branch or has a row that says why. A row is red when it is not four texts that are not empty, when another row
+    names its hook, when it is not for a hook the branch has lost, or when the series is not porting. `on_main` (the commit checked is
+    main's): the rows have nothing left to say, only their shape is judged."""
+    lost = lost_hooks(main, branch) if ported else []
+    listed = {(folder, e["file"], e["line"]) for folder, entries in main.items() for e in entries}
+    found, seen = [], set()
+    for row in rows:
+        what = ""
+        if not (isinstance(row, dict) and set(row) == set(LOST_FIELDS) and all(isinstance(row[k], str) and row[k].strip() for k in LOST_FIELDS)):
+            what = "a row is {folder, file, line, why}, four texts that are not empty"
+        else:
+            key = (row["folder"], row["file"], row["line"])
+            hook = "%s, %s, `%s`" % (key[0], key[1], key[2].strip())
+            if key in seen:
+                what = "another row names the same hook: %s" % hook
+            seen.add(key)
+            if not what and not on_main:
+                if not ported:
+                    what = "the series is on the same Mozilla tag as main: a hook is left behind only by a port (%s)" % hook
+                elif key not in listed:
+                    what = "main has no such hook: %s" % hook
+                elif key not in lost:
+                    what = "the branch still has the hook: %s" % hook
+        if what:
+            found.append(fail("tools/lost-hooks.json", what, "delete the row", D_PORT01))
+    for folder, file, line in lost:
+        if (folder, file, line) not in seen:
+            found.append(fail("%s/HOOKS.json of main, %s" % (folder, file), "the port lost the hook `%s`" % line.strip(),
+                              "put the hook back, or add to tools/lost-hooks.json a row {folder, file, line, why} (`line` as main has it) "
+                              "with the reason read in the source of the new tag", D_PORT01))
+    return found
 
 
 def debt_problems(violations: list, debt: list, main_debt: list | None, rekeys: list = (), ported: bool = False,
