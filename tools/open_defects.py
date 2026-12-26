@@ -5,7 +5,8 @@ the tag) run this on the list of main. The file is public, so a row says no more
 (one of AREAS), never what a site can read: the words stay private until the defect is closed, and are then those of its row in tools/regressions.json.
 A row closed by a test of the series is closed only in the change that adds that test to tools/regressions.json.
 Every row of main stays in the file (tools/tests/test_open_defects.py), in one of three states: open (no further field) stops a
-release; closed_by names the test that closes it, a row of tools/regressions.json or, with the prefix `wrapper:`, a test of the wrapper; accepted says who decided to
+release; closed_by names the test that closes it, a row of tools/regressions.json or, with the prefix `wrapper:` or `mcp:`, a test of the wrapper or of the MCP
+server (tools/wrapper_closed.py reads their registries in release.yml); accepted says who decided to
 leave a known defect out and when, and the plan prints it every time. It counts for the release it names and no other: a release (--kind release) takes its number with
 --release, and a row accepted for another number is open. No defect can be accepted for a release above LAST_RELEASE_WITH_ACCEPTED: from the next one on, every known
 defect is closed with its test. The defects that release leaves in are a closed list (ACCEPTED_FOR_79): an accepted row of any other id is red. A candidate and a
@@ -40,6 +41,8 @@ ACCEPTED_FOR_79 = frozenset({
     "F419",
 })
 WRAPPER_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)?")
+# The MCP server's legs leave no junit in this run, so a row names one test and never a whole file.
+MCP_TEST = re.compile(r"mcp:tests/[\w./-]+\.py(::[\w\[\]-]+)+")
 
 
 def is_date(value):
@@ -82,8 +85,8 @@ def problems(rows, registry):
             found.append(failed(name, "both closed_by and accepted", "keep the one that is true: a test closes the row, or the owner accepted it"))
         if "closed_by" in row:
             test = row["closed_by"]
-            if not isinstance(test, str) or not (test in registry or WRAPPER_TEST.fullmatch(test)):
-                found.append(failed(name, "closed_by is neither a test of tools/regressions.json nor wrapper:tests/<file>.py", "add the row of the test to tools/regressions.json, or name a test that has one"))
+            if not isinstance(test, str) or not (test in registry or WRAPPER_TEST.fullmatch(test) or MCP_TEST.fullmatch(test)):
+                found.append(failed(name, "closed_by is neither a test of tools/regressions.json nor wrapper:tests/<file>.py nor mcp:tests/<file>.py::<test>", "add the row of the test to tools/regressions.json, or name a test that has one"))
         if "accepted" in row:
             said = row["accepted"]
             if not isinstance(said, dict) or set(said) != {"by", "date", "release", "reason"} or said["by"] != "the owner" or not is_date(said["date"]) or type(said["release"]) is not int or said["reason"] != ACCEPTED_REASON.format(release=said["release"]):
@@ -107,7 +110,7 @@ def gone(rows, main_rows):
 
 def unproven(rows, main_rows, main_registry):
     """The ids of rows this change closes with a test main's registry already had: a row leaves only with the registry row of the test that proves it, added by the
-    same change. A `wrapper:` test is registered in the wrapper, which this repository cannot read."""
+    same change. A `wrapper:` or `mcp:` test is registered in its own repository, which this repository cannot read."""
     before = {row["id"] for row in main_rows if "closed_by" in row}
     return [row["id"] for row in rows if "closed_by" in row and row["id"] not in before and row["closed_by"] in main_registry]
 
