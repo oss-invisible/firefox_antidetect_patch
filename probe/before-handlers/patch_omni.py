@@ -2,9 +2,10 @@
 
     a: the landing and click listeners are not registered
     b: the same listeners, registered in the system group (they run after the listeners of the page)
+    d: c without the look at the first frame; e: c with the frame and without its hit test
     c: the file FrameTree.c.js beside this one, padded with blank space to the length of the one it takes the place of
 
-    python patch_omni.py <directory of the build> <a|b|c> <where to write the new FrameTree.js>
+    python patch_omni.py <directory of the build> <a|b|c|d|e> <where to write the new FrameTree.js>
 """
 import hashlib
 import pathlib
@@ -43,8 +44,8 @@ def locate(data):
 
 
 def rewrite(source, variant):
-    if variant == "c":
-        new = pathlib.Path(__file__).with_name("FrameTree.c.js").read_bytes()
+    if variant in ("c", "d", "e"):
+        new = pathlib.Path(__file__).with_name("FrameTree.%s.js" % variant).read_bytes()
         assert len(new) < len(source), "the new file does not fit: %d bytes in %d" % (len(new), len(source))
         new += b"\n" + b" " * (len(source) - len(new) - 1)
     elif variant == "a":
@@ -60,7 +61,7 @@ def rewrite(source, variant):
 
 def main():
     root, variant, copy = pathlib.Path(sys.argv[1]), sys.argv[2], pathlib.Path(sys.argv[3])
-    assert variant in ("a", "b", "c")
+    assert variant in ("a", "b", "c", "d", "e")
     patched = []
     for jar in sorted(root.rglob("omni.ja")):
         data = bytearray(jar.read_bytes())

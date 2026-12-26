@@ -2,10 +2,13 @@
 
 The page reads it as `performance.now() - event.timeStamp`. One build per run; the job runs the two builds turn and turn about and compares the medians.
 The page is 30 nodes deep and cross-origin isolated, so that the clock is at its finest.
+It also reads `held` (mouseup.timeStamp - mousedown.timeStamp) and `down_to_up` (the time between the first listeners of the two).
+HOLD_MS holds each press that long (0: the client's own), CLICKS and MOVES say how many per turn.
 
     python measure.py <path to firefox> <out.json>
 """
 import json
+import os
 import statistics
 import sys
 import threading
@@ -13,7 +16,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from invisible_playwright import InvisiblePlaywright
 
-TYPES = ["mousemove", "pointerdown", "mousedown", "mouseup", "click"]
+TYPES = ["mousemove", "pointerdown", "mousedown", "mouseup", "click", "held", "down_to_up"]
+HOLD_MS = float(os.environ.get("HOLD_MS") or 0)
+CLICKS = int(os.environ.get("CLICKS") or 100)
+MOVES = int(os.environ.get("MOVES") or 200)
 PAGE = b"""<!doctype html><meta charset="utf-8"><title>before the handlers</title><body style="margin:0"><script>
 let node = document.body;
 for (let i = 0; i < 30; i++) node = node.appendChild(document.createElement("div"));
@@ -24,6 +30,14 @@ window.times = {};
   window.times[type] = [];
   window.addEventListener(type, function (event) { window.times[type].push(performance.now() - event.timeStamp); }, true);
 });
+let down = {stamp: 0, seen: 0};
+window.times.held = [];
+window.times.down_to_up = [];
+window.addEventListener("mousedown", function (event) { down = {stamp: event.timeStamp, seen: performance.now()}; }, true);
+window.addEventListener("mouseup", function (event) {
+  window.times.down_to_up.push(performance.now() - down.seen);
+  window.times.held.push(event.timeStamp - down.stamp);
+}, true);
 </script></body>
 """
 
@@ -61,10 +75,10 @@ def turn(binary, url):
         page = browser.new_page()
         page.goto(url)
         assert page.evaluate("() => crossOriginIsolated")
-        for i in range(200):
+        for i in range(MOVES):
             page.mouse.move(50 + i % 40 * 10, 50 + i % 7 * 20)
-        for i in range(100):
-            page.mouse.click(60 + i % 40 * 10, 60)
+        for i in range(CLICKS):
+            page.mouse.click(60 + i % 40 * 10, 60, delay=HOLD_MS or None)
         times = page.evaluate("() => window.times")
         page.goto(url + "check")
         said = {}
@@ -77,6 +91,8 @@ def turn(binary, url):
     out = {"check": said}
     for kind in TYPES:
         values = sorted(times[kind])
+        if not values:
+            continue
         out[kind] = {"n": len(values), "median_ms": round(statistics.median(values), 3), "p90_ms": round(values[int(len(values) * 0.9)], 3)}
     return out
 

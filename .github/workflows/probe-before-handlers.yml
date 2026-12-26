@@ -1,8 +1,9 @@
-# A probe, not a round: how long after its own timestamp a pointer event reaches the first listener of a page, on four builds turn and turn about.
+# A probe, not a round: how long after its own timestamp a pointer event reaches the first listener of a page, on builds turn and turn about.
 # porto = the archives of run 52000685673, unione = the archives of run 52005967326, each with the core and the wrapper its gate built.
-# a, c = unione with only juggler/content/FrameTree.js rewritten inside omni.ja (patch_omni.py): a without the landing and click
-# listeners, b with the same listeners in the system group (both measured in an earlier run), c with FrameTree.c.js in its
-# place. Three machines per system. Nothing is compiled.
+# c, d, e = unione with only juggler/content/FrameTree.js rewritten inside omni.ja (patch_omni.py): c the record made at the ack,
+# d is c without the look at the first frame after a press, e is c with that frame and without its hit test.
+# f = the build of c driven by the core and the wrapper of porto. porto300 and c300 = porto and c with each press held 300 ms.
+# Three machines per system. Nothing is compiled.
 name: probe before-handlers
 
 on:
@@ -17,7 +18,7 @@ jobs:
   measure:
     name: before-handlers (${{ matrix.leg }}, machine ${{ matrix.rep }})
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -65,17 +66,19 @@ jobs:
             esac
             chmod +x "ff/$s/${{ matrix.exe }}" 2>/dev/null || true
           done
-          for v in a c; do
+          for v in c d e; do
             cp -a ff/unione "ff/$v"
             python probe/before-handlers/patch_omni.py "ff/$v" "$v" "FrameTree.$v.mjs"
             node --check "FrameTree.$v.mjs"
           done
-          for s in porto unione a c; do
-            deps=unione; [ "$s" = porto ] && deps=porto
+          for s in porto c d e f; do
+            deps=unione; build=$s
+            [ "$s" = porto ] && deps=porto
+            [ "$s" = f ] && { deps=porto; build=c; }
             PY="v-$deps/bin/python"; [ -e "v-$deps/Scripts/python.exe" ] && PY="v-$deps/Scripts/python.exe"
-            INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow "$PY" -m invisible_core seal --binary "ff/$s/${{ matrix.exe }}" --tag firefox-80 -o "seal-$s.json"
+            INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow "$PY" -m invisible_core seal --binary "ff/$build/${{ matrix.exe }}" --tag firefox-80 -o "seal-$s.json"
           done
-      - name: Measure, the four builds turn and turn about
+      - name: Measure, the builds turn and turn about
         shell: bash
         env:
           INVISIBLE_CORE_AUTOFIX: 'off'
@@ -83,17 +86,27 @@ jobs:
         run: |
           set -e
           mkdir -p out
+          # one <label> <round>: porto and f run on the packages of porto; f runs the build of c
+          one() {
+            deps=unione; build=${1%300}
+            [ "$build" = porto ] && deps=porto
+            [ "$build" = f ] && { deps=porto; build=c; }
+            PY="v-$deps/bin/python"; [ -e "v-$deps/Scripts/python.exe" ] && PY="v-$deps/Scripts/python.exe"
+            echo "== $1 $2"
+            INVISIBLE_SEAL_FILE="$PWD/seal-${1%300}.json" "$PY" probe/before-handlers/measure.py "$PWD/ff/$build/${{ matrix.exe }}" "out/$1-$2.json" || echo "== $1 $2 FAILED"
+          }
           i=0
-          # two Williams squares of four: every build follows every other one the same number of times
-          for order in "porto unione c a" "unione a porto c" "a c unione porto" "c porto a unione" \
-                       "porto unione c a" "unione a porto c" "a c unione porto" "c porto a unione"; do
+          # two Williams squares of five: every build follows every other one the same number of times
+          for order in "porto c f d e" "c d porto e f" "d e c f porto" "e f d porto c" "f porto e c d" \
+                       "e d f c porto" "f e porto d c" "porto f c e d" "c porto d f e" "d c e porto f"; do
             i=$((i+1))
-            for s in $order; do
-              deps=unione; [ "$s" = porto ] && deps=porto
-              PY="v-$deps/bin/python"; [ -e "v-$deps/Scripts/python.exe" ] && PY="v-$deps/Scripts/python.exe"
-              echo "== $s $i"
-              INVISIBLE_SEAL_FILE="$PWD/seal-$s.json" "$PY" probe/before-handlers/measure.py "$PWD/ff/$s/${{ matrix.exe }}" "out/$s-$i.json"
-            done
+            for s in $order; do one "$s" "$i"; done
+          done
+          i=0
+          for order in "porto300 c300" "c300 porto300" "c300 porto300" "porto300 c300" \
+                       "porto300 c300" "c300 porto300" "c300 porto300" "porto300 c300"; do
+            i=$((i+1))
+            for s in $order; do HOLD_MS=300 CLICKS=40 MOVES=1 one "$s" "$i"; done
           done
       - name: The table
         if: always()
