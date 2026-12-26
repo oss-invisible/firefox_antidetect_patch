@@ -86,6 +86,7 @@ function client() {
     target.channel = () => object._contentChannel;
     object._holdReleaseForItsPress = async () => {};
     object._awaitFirstPaint = async () => {};
+    object._deliver = (ticket, turn) => turn({waits: 0, unknown: true});   // the gate for user input is another test's
     object._pagePixels = async () => ({browser: name, contains: () => true, inBrowser: (x, y) => ({x, y})});
     object._watchRollupOfPress = () => {};
     object._watchPopupOpenedByPress = () => {};

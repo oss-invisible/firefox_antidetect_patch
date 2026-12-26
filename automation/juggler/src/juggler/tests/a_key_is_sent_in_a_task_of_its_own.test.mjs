@@ -54,6 +54,7 @@ function page() {
     }),
     domWindow: () => ({KeyboardEvent, browsingContext: {top: {id: 7}}}),
   })};
+  object._takesNoUserInput = () => 0;   // every document here takes user input
   const gate = new StrokeBirth({now: () => 0, sleep: () => new Promise(() => {})});
   object._inputGate = () => gate;
   world.run = () => {

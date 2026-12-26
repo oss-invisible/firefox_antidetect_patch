@@ -72,6 +72,7 @@ function handler(code, {zoom = 1, dpr = 1, humanize = null} = {}) {
   };
   Object.assign(object, {
     _awaitFirstPaint: async () => {},
+    _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,
     _isDragging: false,
@@ -325,8 +326,8 @@ test('the idl of the doors: the <browser> is an argument, and no door has more t
   }
   // The mouse door takes no argument that every caller would pass as the same constant.
   assert.doesNotMatch(idlLine('jugglerSendMouseEvent'), /aIgnoreRootScrollFrame/);
-  // The event's own ten, and aBeginsDrag.
-  assert.equal(argumentsOf(idlLine('jugglerSendMouseEvent')), 11);
+  // The event's own ten, aBeginsDrag and aSentAgain.
+  assert.equal(argumentsOf(idlLine('jugglerSendMouseEvent')), 12);
   assert.ok(!/jugglerRollupForWheel/.test(idl), 'the apart rollup door is gone');
 });
 

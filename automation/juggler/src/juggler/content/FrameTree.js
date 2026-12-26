@@ -181,8 +181,10 @@ export class FrameTree {
           return;
         const id = +(jugglerEventId ?? '0');
         // The renderer's ack, restored with [B217]. The parent reads it, from every root of the page
-        // (PageHandler._onPageInputEvent), and waits on the largest id acked.
-        this.emit(FrameTree.Events.InputEvent, type === 'wheel' ? { type, jugglerEventId: id, pixels: +pixels } : { type, jugglerEventId: id });
+        // (PageHandler._onPageInputEvent), and waits on the largest id acked. "<type> <id> refused <context>" is an
+        // event a document too young for user input turned away (StealthJugglerAck.h): `refused` is that context.
+        this.emit(FrameTree.Events.InputEvent, type === 'wheel' ? { type, jugglerEventId: id, pixels: +pixels }
+            : pixels === 'refused' ? { type, jugglerEventId: id, refused: +browserId } : { type, jugglerEventId: id });
       }, 'juggler-mouse-event-hit-renderer'),
       helper.addProgressListener(webProgress, this, flags),
     ];

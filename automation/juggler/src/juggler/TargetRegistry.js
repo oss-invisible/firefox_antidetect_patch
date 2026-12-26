@@ -576,6 +576,13 @@ export class TargetRegistry {
     const setupWindowTabListeners = (appWindow, domWindow) => {
       if (domWindowTabListeners.has(domWindow))
         return;
+      // A display the core started is looked at by nobody: its windows leave the
+      // tabs' loading animations running and do not draw them. On the user's own
+      // screen the sheet is not loaded.
+      if (Services.prefs.getBoolPref('zoom.stealth.display.core_owned', false)) {
+        domWindow.windowUtils.loadSheetUsingURIString(
+            'resource://gre/modules/juggler/content/quiet-throbber.css', domWindow.windowUtils.USER_SHEET);
+      }
       const tabContainer = domWindow.gBrowser.tabContainer;
       domWindowTabListeners.set(domWindow, [
         helper.addEventListener(tabContainer, 'TabOpen', event => onTabOpenListener(appWindow, domWindow, event)),
@@ -1278,7 +1285,7 @@ export class PageTarget {
       const notificationsPopup = muteNotificationsPopup ? this._linkedBrowser?.ownerDocument.getElementById('notification-popup') : null;
       notificationsPopup?.style.setProperty('pointer-events', 'none');
       try {
-        await callback(activate, cameForward);
+        return await callback(activate, cameForward);
       } finally {
         notificationsPopup?.style.removeProperty('pointer-events');
       }
@@ -1305,6 +1312,9 @@ export class PageTarget {
     this.updateJavaScriptDisabled();
     actor.actorName = `browser::page[${this._targetId}]/${actor.browsingContext.browserId}/${actor.browsingContext.id}/${this.nextActorSequenceNumber()}`;
     const isMain = !actor.browsingContext.parent;
+    // Which document of the top is known to take the input of a user is kept by this (PageHandler._openDocument).
+    if (isMain)
+      this._mainActorNumber = this._actorSequenceNumber;
     traceRegistry('registry', 'setActor', {targetId: this._targetId, browserId: actor.browsingContext.browserId, rootId, isMain, actor: actor.actorName});
     this._contentMux.onRootAdded(rootId, actor.browsingContext);
     this._contentMux.bindRoot(rootId, actor, {isMain});

@@ -77,7 +77,9 @@ test('a "chrome" event answers at once: null for a plain event, so the result of
   assert.equal(await h._awaitInputHandled(41, 'mouseup', 0), null);
   assert.deepEqual(waits, [], 'no wait began');
   // The command turns null into {} (`landing ? {landing} : {}`), as for a click that was acked.
-  assert.match(source, /const landing = await this\._awaitInputHandled\([^;]*\);\s*return landing \? \{ landing \} : \{\};/);
+  // Between that answer and the return there is only the branch of an event turned away, which null does not take.
+  assert.match(source, /landing = await this\._awaitInputHandled\(lastEventId, type, armed \? armed\.token : 0\);\s*if \(landing\?\.refused\) \{/);
+  assert.match(source, /\n    return landing \? \{ landing \} : \{\};\r?\n  \}/);
 });
 
 test('a "chrome" event with an armed landing answers "not landed" and the armed entry is taken out of the mux', async () => {

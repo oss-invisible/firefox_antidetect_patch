@@ -212,6 +212,7 @@ export class PageAgent {
         frameViewport: this._frameViewport.bind(this),
         elementAtom: this._elementAtom.bind(this),
         focusHere: this._focusHere.bind(this),
+        awaitUserInput: this._awaitUserInput.bind(this),
         dispatchKeyEvent: this._dispatchKeyEvent.bind(this),
         armLanding: this._armLanding.bind(this),
         getFrameQuads: this._getFrameQuads.bind(this),
@@ -1003,6 +1004,7 @@ export class PageAgent {
     // none): nothing is computed or waited for here, and the order of the commands is that of their arrival. It is set
     // inside the text input processor (chrome only: setNextKeyBirth, taken by the next key), not by a timer: a timer
     // moves the delivery itself, and under load the page saw gaps and dwells of the timer, not of the declared timing.
+    let closed = 0;
     await this._inATaskOfItsOwn(() => {
       // The page is read here, at the key's birth, never when the command arrived: a key held at the gate beyond a
       // navigation (the keyup of an Enter that navigates) is for the document that is alive now, and the window, the
@@ -1013,6 +1015,12 @@ export class PageAgent {
       // The page the key is for: its top-level browsing context. The engine keeps one order of births per page, and
       // this process cannot tell two pages of it apart by itself (setNextKeyBirth, chrome only).
       const pageId = frame.domWindow().browsingContext.top.id;
+      // A document that takes no user input yet hears nothing of a key: none is made, the answer says so, and the
+      // parent waits for the gate and sends it again (PageHandler._deliver). Read in the task that makes the key.
+      if (!behind)
+        closed = this._takesNoUserInput(frame);
+      if (closed)
+        return;
       const keyEvent = new (frame.domWindow().KeyboardEvent)("", {
         key,
         code,
@@ -1052,6 +1060,27 @@ export class PageAgent {
         tip.setNextKeyBirth(0);
       }
     });
+    return closed ? {closed} : undefined;
+  }
+
+  /**
+   * The context of the document this process is the root of when that document takes no user input yet, else 0: what a
+   * person could not do yet, a command does not do either. A page under a modal dialog is left to the dialog.
+   */
+  _takesNoUserInput(frame) {
+    const win = frame.domWindow();
+    const utils = win.windowUtils;
+    return utils?.jugglerUserInputOpening() && !utils.isInModalState() ? win.browsingContext.id : 0;
+  }
+
+  /**
+   * `{open}` once the document this process is the root of takes user input, as Firefox answers it for a person
+   * (nsIDOMWindowUtils.jugglerUserInputOpening, nsPresContext::UserInputEventsAllowed). `{open: false}` when the
+   * document stops being shown first: the parent asks again. `waited`: it was not already so.
+   */
+  async _awaitUserInput() {
+    const opening = this._frameTree.mainFrame().domWindow().windowUtils.jugglerUserInputOpening();
+    return opening ? {open: await opening, waited: true} : {open: true, waited: false};
   }
 
   /**
@@ -1215,11 +1244,15 @@ export class PageAgent {
 
   async _insertText({text, born = 0}) {
     // The text is born as a key is, with the birth the parent decided: its composition events are born with it.
-    // As a key: the page is read and the text is committed in one task of its own.
+    // As a key: the page is read and the text is committed in one task of its own, if the document takes user input.
+    let closed = 0;
     await this._inATaskOfItsOwn(() => {
       const frame = this._frameTree.mainFrame();
       const tip = frame.textInputProcessor();
       const pageId = frame.domWindow().browsingContext.top.id;
+      closed = this._takesNoUserInput(frame);
+      if (closed)
+        return;
       try {
         tip.setNextKeyBirth(born, pageId);
         tip.commitCompositionWith(text);
@@ -1227,6 +1260,7 @@ export class PageAgent {
         tip.setNextKeyBirth(0);
       }
     });
+    return closed ? {closed} : undefined;
   }
 }
 

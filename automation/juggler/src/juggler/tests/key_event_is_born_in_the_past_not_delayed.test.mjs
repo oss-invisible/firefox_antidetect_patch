@@ -69,6 +69,7 @@ function agent(services = Services) {
   const make = new Function('setTimeout', 'Services', 'return {\n' + TASK_HELPER + ',\n' + methodSource + '\n};');
   const object = make((...args) => { timers.push(args); }, services);
   object._frameTree = {mainFrame: () => frame};
+  object._takesNoUserInput = () => 0;   // every document here takes user input
   return {object, timers, calls};
 }
 

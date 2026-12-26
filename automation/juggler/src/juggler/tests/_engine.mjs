@@ -691,6 +691,12 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
         getInterface() { return this; },
         focus() {},
         resizeBy() {},
+        // nsIDOMWindowUtils, as far as the Juggler asks it of a browser window: the sheets it loads into the window.
+        windowUtils: {
+          USER_SHEET: 1,
+          sheets: [],
+          loadSheetUsingURIString(uri, type) { this.sheets.push([uri, type]); },
+        },
       });
       win.gBrowser = {
         tabContainer,

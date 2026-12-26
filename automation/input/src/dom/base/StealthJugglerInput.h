@@ -31,6 +31,7 @@
 #include "StealthDragGesture.h"
 #include "StealthInputEventBirth.h"
 #include "StealthJugglerEventId.h"
+#include "StealthJugglerInputGate.h"
 #include "StealthJugglerPoint.h"
 #include "StealthJugglerRollup.h"
 #include "StealthLastMouseMove.h"
@@ -75,6 +76,7 @@
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
 #include "nsXULAppAPI.h"
+#include "xpcpublic.h"
 
 // The one counter of the Juggler event ids: the mouse door and the drag door
 // draw from it, so an id names one event of the page whichever door sent it
@@ -252,11 +254,16 @@ static mozilla::LayoutDeviceIntPoint StealthJugglerWidgetPoint(
 //
 // The id is stored on the event itself as WidgetMouseEventBase::mJugglerEventId
 // (widget/MouseEvents.h, see automation/input/FEATURE.md).
+//
+// aSentAgain: the event is one the content process turned away (a document too
+// young for user input heard nothing of it, StealthJugglerAck.h), sent once
+// more. It is neither a new point of the pointer nor a new press, so it is sent
+// whatever the last move was, and it counts no click.
 NS_IMETHODIMP
 nsDOMWindowUtils::JugglerSendMouseEvent(
     const nsAString& aType, mozilla::dom::Element* aBrowser, float aX,
     float aY, int32_t aButton, int32_t aClickCount, int32_t aModifiers,
-    int32_t aButtons, double aBirthMs, bool aBeginsDrag,
+    int32_t aButtons, double aBirthMs, bool aBeginsDrag, bool aSentAgain,
     uint32_t* aJugglerEventId) {
   *aJugglerEventId = StealthNextJugglerEventId();
 
@@ -320,7 +327,8 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
     const mozilla::LayoutDeviceIntPoint screenPoint =
         refPoint + widget->WidgetToScreenOffset();
     const bool fullscreen = widget->SizeMode() == nsSizeMode_Fullscreen;
-    if (!aBeginsDrag && lastMove->ShouldIgnore(screenPoint, fullscreen)) {
+    if (!aBeginsDrag && !aSentAgain &&
+        lastMove->ShouldIgnore(screenPoint, fullscreen)) {
       *aJugglerEventId = 0;
       return NS_OK;
     }
@@ -328,7 +336,7 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   }
 
   const int32_t rollupCount =
-      isPress &&
+      isPress && !aSentAgain &&
               sClicks.IsDoubleClickPress(widget.get(), refPoint, aButton, when)
           ? 2
           : aClickCount;
@@ -355,7 +363,8 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   }
 
   const int32_t clickCount = sClicks.Count(
-      isPress ? mozilla::StealthClickEvent::Press
+      aSentAgain ? mozilla::StealthClickEvent::Other
+      : isPress ? mozilla::StealthClickEvent::Press
       : aType.EqualsLiteral("mouseup") ? mozilla::StealthClickEvent::Release
       : aType.EqualsLiteral("mousemove") ? mozilla::StealthClickEvent::Move
                                          : mozilla::StealthClickEvent::Other,
@@ -471,6 +480,20 @@ nsDOMWindowUtils::JugglerKeyBirth(double aBirthMs, double* aTicks) {
   *aTicks = mozilla::StealthKeyBirthAt(
       aBirthMs, mozilla::StealthPageOfSource(presShell.get(), 0));
   return NS_OK;
+}
+
+// Playwright: null when this process takes user input now, so the content
+// process asks in the task it dispatches a key in; else the promise of the
+// moment it does (Stealthfox [F426], StealthJugglerInputGate.h).
+NS_IMETHODIMP
+nsDOMWindowUtils::JugglerUserInputOpening(JSContext* aCx,
+                                          mozilla::dom::Promise** aPromise) {
+  RefPtr<mozilla::PresShell> presShell = GetPresShell();
+  RefPtr<nsPresContext> presContext =
+      presShell ? presShell->GetPresContext() : nullptr;
+  NS_ENSURE_TRUE(presContext, NS_ERROR_FAILURE);
+  return mozilla::StealthUserInputOpening(
+      presContext, xpc::CurrentNativeGlobal(aCx), aPromise);
 }
 
 // Playwright: whether the declared engine is on (the same answer as every

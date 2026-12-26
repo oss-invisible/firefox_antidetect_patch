@@ -59,6 +59,7 @@ function handler(humanize) {
   };
   Object.assign(object, {
     _awaitFirstPaint: async () => {},
+    _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,
     _isDragging: false,
@@ -121,8 +122,11 @@ test('a press, a release and a move with a button down or up give the door only 
   for (const {calls, what} of made)
     assert.ok(!calls.some(args => args.includes(0.5)), what + ': the door was given a pressure');
   const doorArguments = doorArgumentsOfIdl();
+  // The one argument of the door these calls do not pass is, by name, the optional aSentAgain that only an event sent
+  // again carries: every call passes all the others.
   for (const {calls, what} of made)
-    assert.deepEqual([...new Set(calls.map(args => args.length))], [doorArguments.length], what);
+    assert.deepEqual([...new Set(calls.map(args => args.length))].map(passed => doorArguments.slice(passed)),
+        [['in boolean aSentAgain']], what);
 });
 
 test('the vertical jitter of the humanized path leans to no side', () => {

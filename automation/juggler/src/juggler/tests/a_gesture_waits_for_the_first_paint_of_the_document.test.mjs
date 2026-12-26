@@ -10,6 +10,12 @@
 // minimized). A document still loading, or hidden, does not wait. The bound and the dialog of every input wait hold, and the
 // bound is no error here: the gesture goes, and the frameLoader is asked again.
 //
+// The first wait is outside the activation, which is one chain for every page of the client: the turn that finds its
+// frameLoader not painted sends nothing and gives the chain back, the paint is waited for, and the turn is asked again
+// (PageHandler._deliver). Inside the chain one page waiting for its paint held the input of every other page. A turn
+// that still finds no paint waits inside it: a tab behind another of its window paints only while it is in front, and
+// outside the activation another page's command takes the front.
+//
 // Run: node --test juggler/tests/*.test.mjs
 
 import { test } from 'node:test';
@@ -259,11 +265,15 @@ test('a document that goes away answers that it did not paint', async () => {
   assert.equal(added.size, 0);
 });
 
-test('the mouse and the wheel wait for it before anything in their activation, a key does not', () => {
+test('the mouse and the wheel look for it before anything in their activation, wait outside once, then inside; a key does not', () => {
   for (const name of ['_dispatchMouseEvent', '_dispatchWheelEvent']) {
-    assert.match(methodText(handler, name), /activateAndRun\(async \(\) => \{\s*await this\._awaitFirstPaint\(\);/, name);
+    assert.match(methodText(handler, name), /activateAndRun\(async \(\) => \{\s*if \(!gate\.unknown && this\._notOpenYet\(gate\.waits\)\)\s*return \{closed: this\._contentChannel\.mainRootId\(\), paint: true\};\s*(?:\/\/[^\n]*\s*)+await this\._awaitFirstPaint\(\);/, name);
   }
-  assert.equal(handler.match(/await this\._awaitFirstPaint\(\);/g).length, 2);
+  assert.match(methodText(handler, '_notOpenYet'), /!waits && !this\._paintedFrameLoaders\.has\(this\._pageTarget\._linkedBrowser\.frameLoader\)/);
+  assert.match(methodText(handler, '_deliver'), /if \(outcome\.paint\) \{\s*await this\._awaitFirstPaint\(\);/);
+  // those three and nowhere else: a key asks for no paint
+  assert.equal(handler.match(/await this\._awaitFirstPaint\(\);/g).length, 3);
+  assert.equal(handler.match(/paint: true/g).length, 2);
   assert.match(agent, /firstPaint: this\._firstPaint\.bind\(this\),/);
 });
 

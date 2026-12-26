@@ -77,7 +77,8 @@ test('a wait that only delays an input lasts 5 s and lets it go', async () => {
   run(5);
   assert.equal(timers.length, 5, 'no turn after the last one');
   assert.equal(await waited, 'expired');
-  const release = h._holdReleaseForItsPress({handled: new Promise(() => {})});
+  const release = h._holdReleaseForItsPress({sent: Promise.resolve(), handled: new Promise(() => {})});
+  await new Promise(setImmediate);   // its 5 s start at the turn after the press went
   run(5);
   assert.equal(timers.length, 10);
   await release;
