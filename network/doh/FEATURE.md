@@ -203,7 +203,7 @@ Declared with STEALTH-MIRROR and a row of tools/mirror-ledger.json: `interim-1xx
 
 ## Shape
 
-chosen: hooks=119 files=42 removed=26 conflicts=0; one lookup state shared with network/proxy-udp: hooks=116 files=41 removed=26 conflicts=0; why the two states answer two readers with two different things, and one state would put the data of one feature under the other's marker.
+chosen: hooks=120 files=42 removed=26 conflicts=0; one lookup state shared with network/proxy-udp: hooks=116 files=41 removed=26 conflicts=0; why the two states answer two readers with two different things, and one state would put the data of one feature under the other's marker.
 
 The other shape would keep the load info and the origin attributes of the DoH request in one state, and drop the include and the two calls of this folder in ProxyConfigLookup.cpp. The load info replaces the stand-in channel of the lookup (netwerk/ipc/StealthDocumentChannel.cpp), the origin attributes amend it (netwerk/ipc/StealthTRRContext.cpp), and each is read by its own reader.
 

@@ -17,6 +17,8 @@ NOT_EXPORTED = {
     ("StealthConfigH264Aac.h", "media/ffvpx/config_override.h"),
     ("StealthFfvpxDecodes.h", "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h"),
     ("StealthIceResolverContext.h", "dom/media/webrtc/transport/nriceresolver.h"),
+    # WebAuthnService.h is not exported: its includers are files of dom/webauthn and components.conf, by the path from the top of the tree.
+    ("StealthWaitingWebAuthnService.h", "dom/webauthn/WebAuthnService.h"),
     ("StealthStackPrincipal.h", "js/src/vm/Realm.h"),
     ("StealthWebGLShaderLanguage.h", "dom/canvas/WebGLShaderValidator.h"),
     ("nr_stealth_test_network.h", "dom/media/webrtc/transport/test/gtest_utils.h"),

@@ -855,7 +855,7 @@
   "kind": "add",
   "form": "scope",
   "line": "  const StealthProxySessionHasNoKeys noKeys(newConn, ent);  // STEALTH-HOOK(network/doh)",
-  "test": ""
+  "test": "gtest:StealthCoalescing.TheKeyIsTheOneWithNoProxyAndSaysTheRoad"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",

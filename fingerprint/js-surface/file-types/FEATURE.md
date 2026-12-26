@@ -11,7 +11,7 @@ Test: gtest `StealthContentTypes.TheTablesOfTheHostAreNotRead` and `StealthConte
 
 `File.type` of a chosen or dropped file, and the `Content-Type` of its part in a multipart body, come from
 `nsExternalHelperAppService::GetTypeFromExtension`: Firefox's default entries, then the operating system, then its extra entries. A Linux
-build asked the desktop of the host, so it answered types that no Firefox for Windows answers (`a.zip` as `application/zip`, `a.md` as
+build asked the desktop of the host, so it answered types that no Firefox for Windows answers (`a.zip` as `application/zip`, the extension `md` as
 `text/markdown`). A declared machine takes the step of the operating system from a table of Windows on every build.
 
 The table is the `Content Type` of every `.<extension>` class in the `SOFTWARE` hive of a clean Windows 11 image: Windows 11 Enterprise
@@ -43,6 +43,6 @@ no page reads that. Downloads on Linux are unchanged.
 
 ## Shape
 
-chosen: hooks=4 files=4 removed=0 conflicts=0; a call that wraps the question to the operating system in `GetTypeFromExtension`: hooks=3
+chosen: hooks=8 files=4 removed=0 conflicts=0; a call that wraps the question to the operating system in `GetTypeFromExtension`: hooks=3
 files=3 removed=1 conflicts=0; why the two guards: the type is born where Firefox asks the system, so every caller of the method reads it,
 and no line of Mozilla is rewritten.

@@ -5,7 +5,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"StealthWindowsContentTypes.cpp\"]  # STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": ""
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
  },
  {
   "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
@@ -13,7 +13,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthEngineActive.h\"  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": ""
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
  },
  {
   "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
@@ -21,7 +21,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthWindowsContentTypes.h\"  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": ""
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
  },
  {
   "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
@@ -29,7 +29,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (mozilla::gfx::StealthEngineActive()) return StealthContentTypeOfExtension(aExtension, aMIMEType);  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": ""
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
  },
  {
   "file": "uriloader/exthandler/tests/gtest/moz.build",
@@ -37,7 +37,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthContentTypes.cpp\"]  # STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": ""
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
  },
  {
   "file": "uriloader/exthandler/win/nsOSHelperAppService.cpp",
@@ -45,7 +45,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthEngineActive.h\"  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": ""
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
  },
  {
   "file": "uriloader/exthandler/win/nsOSHelperAppService.cpp",
@@ -53,7 +53,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthWindowsContentTypes.h\"  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": ""
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
  },
  {
   "file": "uriloader/exthandler/win/nsOSHelperAppService.cpp",
@@ -61,6 +61,6 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (mozilla::gfx::StealthEngineActive()) return StealthContentTypeOfExtension(aExtension, aMIMEType);  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": ""
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
  }
 ]
