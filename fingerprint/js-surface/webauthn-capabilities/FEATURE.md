@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.fpp.hw_seed (the engine is on), zoom.stealth.webauthn.platform_authenticator, zoom.stealth.webauthn.uvpaa_first_ms, zoom.stealth.webauthn.uvpaa_ms
-Test: the wrapper's e2e tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py (`PublicKeyCredential.getClientCapabilities()` against the record of retail Firefox for Windows, the declared answer and times of `isUserVerifyingPlatformAuthenticatorAvailable()`, and a `create()`/`get()` that waits), and the gtests StealthWebAuthnCapabilities.* and StealthWaitingWebAuthnService.*
+Test: the wrapper's e2e tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py (`PublicKeyCredential.getClientCapabilities()` against the record of retail Firefox for Windows, the declared answer and times of `isUserVerifyingPlatformAuthenticatorAvailable()`, and a `create()`/`get()` that waits), and the gtests StealthWebAuthnCapabilities.*, StealthDeclaredTimes.* and StealthWaitingWebAuthnService.*
 
 ## What it does
 
@@ -68,7 +68,10 @@ need.
 ## Our own files
 
 `dom/webauthn/StealthWebAuthnCapabilities.h`: the answer of the build at hand or true
-when the engine is on, the declared authenticator, and the clock of its times.
+when the engine is on, the declared authenticator, and its declared times.
+`gfx/thebes/StealthDeclaredTimes.h`: the clock of the declared times of a call (the first
+one, then one of a list, and the first again after an idle time when the caller has one),
+shared with network/speech-recognition; this folder has none, the first call of the browser is the only first.
 `dom/webauthn/StealthWaitingWebAuthnService.{h,cpp}`: the service that holds a
 request.
 
