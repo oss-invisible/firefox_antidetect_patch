@@ -18,6 +18,10 @@ is there, and tools/wrapper_closed.py wants it passed on Linux and on Windows in
 only the ids of WITHDRAWN can carry it, the list is closed and lives in this file, and every new id is a line of a diff that the reviewer of the series reads, with the
 test it stands on, before the merge.
 
+The reason "as retail" is for a difference the retail Firefox has too (a defect of Mozilla's, which gets no patch), and it names no test but
+{"date", "reason", "run", "mozilla"}: mozilla is the entry D<n> of the wrapper's ci/mozilla-defects.json that holds retail's counts, and run is one of the runs those counts
+come from. tools/wrapper_closed.py --package reads the entry on the main of the wrapper.
+
     python tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release --release N
 """
 import argparse
@@ -43,16 +47,20 @@ LAST_RELEASE_WITH_ACCEPTED = 79
 ACCEPTED_FOR_79 = frozenset({
     "F57", "F100", "F101", "F121", "F290", "F357", "F358", "F359",
     "F364", "F365", "F366", "F367", "F369", "F371", "F372", "F374", "F375", "F376", "F378", "F380", "F381",
-    "F383", "F392", "F394", "F395", "F396", "F399", "F404", "F406", "F409", "F413", "F414", "F415",
+    "F383", "F392", "F394", "F395", "F396", "F399", "F404", "F409", "F413", "F414", "F415",
     "F419",
 })
 WRAPPER_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)?")
 # The MCP server's legs and the core's leave no junit that the closed rows are judged on, so a row names one test and never a whole file.
 OTHER_TEST = re.compile(r"(mcp|core):tests/[\w./-]+\.py(::[\w\[\]-]+)+")
 # The rows that may say withdrawn: the list is closed. A new id enters it in the change that writes the row, with the test the row stands on, for the reviewer to read.
-WITHDRAWN = frozenset({"F244", "F268", "F271", "F384"})
+WITHDRAWN = frozenset({"F244", "F268", "F271", "F384", "F406"})
 WITHDRAWN_FIELDS = {"date", "reason", "run", "test"}
-WITHDRAWN_REASONS = ("not reproduced", "same as stock", "documented behaviour")
+WITHDRAWN_REASONS = ("not reproduced", "same as stock", "documented behaviour", "as retail")
+# "as retail" stands on no test of the row but on retail's counts of a D<n>: it has its own fields.
+AS_RETAIL = "as retail"
+COUNTED_FIELDS = {"date", "reason", "run", "mozilla"}
+MOZILLA = re.compile(r"D\d+")
 RUN = re.compile(r"oss-invisible/[\w.-]+/actions/runs/\d+")
 WITHDRAWN_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)+")
 
@@ -68,10 +76,23 @@ def failed(where, what, fix):
     return fail(f"tools/open-defects.json, {where}", what, fix, RULE)
 
 
+def is_text(pattern, value):
+    return isinstance(value, str) and bool(pattern.fullmatch(value))
+
+
 def is_withdrawal(said):
-    return (isinstance(said, dict) and set(said) == WITHDRAWN_FIELDS and is_date(said["date"]) and said["reason"] in WITHDRAWN_REASONS
-            and isinstance(said["run"], str) and bool(RUN.fullmatch(said["run"]))
-            and isinstance(said["test"], str) and bool(WITHDRAWN_TEST.fullmatch(said["test"])))
+    if not isinstance(said, dict) or not is_date(said.get("date")) or said.get("reason") not in WITHDRAWN_REASONS:
+        return False
+    if said["reason"] != AS_RETAIL:
+        return set(said) == WITHDRAWN_FIELDS and is_text(RUN, said["run"]) and is_text(WITHDRAWN_TEST, said["test"])
+    return set(said) == COUNTED_FIELDS and is_text(RUN, said["run"]) and is_text(MOZILLA, said["mozilla"])
+
+
+def stands_on(said):
+    """What a row withdrawn stands on, as main prints it."""
+    if "test" in said:
+        return said["test"]
+    return f"retail's counts of {said['mozilla']} ({said['run']})"
 
 
 def problems(rows, registry):
@@ -108,9 +129,11 @@ def problems(rows, registry):
                                     "add the row of the test to tools/regressions.json, or name a test that has one"))
         if "withdrawn" in row:
             if not is_withdrawal(row["withdrawn"]):
-                reasons = " | ".join(f'"{reason}"' for reason in WITHDRAWN_REASONS)
-                shape = f'{{"date": "YYYY-MM-DD", "reason": {reasons}, "run": "oss-invisible/<repo>/actions/runs/<id>", "test": "wrapper:tests/<file>.py::<test>"}}'
-                found.append(failed(name, f"withdrawn is {shape}", "write the four fields as shown, or remove withdrawn and leave the row open"))
+                reasons = " | ".join(f'"{reason}"' for reason in WITHDRAWN_REASONS if reason != AS_RETAIL)
+                run = '"run": "oss-invisible/<repo>/actions/runs/<id>"'
+                shape = f'{{"date": "YYYY-MM-DD", "reason": {reasons}, {run}, "test": "wrapper:tests/<file>.py::<test>"}}'
+                found.append(failed(name, f'withdrawn is {shape}, or with the reason "{AS_RETAIL}" {{"date", "reason", {run}, "mozilla": "D<n>"}}',
+                                    "write the fields of one form as shown, or remove withdrawn and leave the row open"))
             if not (isinstance(row.get("id"), str) and row["id"] in WITHDRAWN):
                 found.append(failed(name, "the rows that may be withdrawn are a closed list, WITHDRAWN of tools/open_defects.py",
                                     "close the row with its test, or add the id to the list in the change that writes the row, for the reviewer to read"))
@@ -179,7 +202,7 @@ def main(argv=None):
             print(f"accepted by the owner on {row['accepted']['date']}, left in this release: {row['id']} ({row['area']})")
         elif state(row, leaving) == "withdrawn":
             said = row["withdrawn"]
-            print(f"withdrawn on {said['date']}, {said['reason']}: {row['id']} ({row['area']}), on {said['test']}")
+            print(f"withdrawn on {said['date']}, {said['reason']}: {row['id']} ({row['area']}), on {stands_on(said)}")
     still = [row for row in rows if state(row, leaving) == "open"]
     for row in still:
         only = f", accepted for firefox-{row['accepted']['release']} only" if "accepted" in row else ""

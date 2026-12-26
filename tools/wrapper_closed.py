@@ -8,8 +8,12 @@ of the core (--core): that repository runs the test in its own gate, not in this
 row `withdrawn` (tools/open_defects.py) passed in this run on Linux and on Windows; no row of a registry is asked for it, because a registry wants a test that was
 red on the old code and a row that is not a defect has none.
 
+A row withdrawn "as retail" names no test: it is read on the list of the wrapper's main (--package). ci/mozilla-defects.json has the entry D<n> of the row with
+retail's counts (`counted.retail`: times of of, and the run), and the run of the row is one of them.
+
     python tools/wrapper_closed.py --file tools/open-defects.json --wrapper <folder holding ci/regressions.json> --results <folder of result-*-<system> folders> \
-        [--mcp <folder holding ci/regressions.json of the MCP server>] [--core <folder holding ci/regressions.json of the core>]
+        [--mcp <folder holding ci/regressions.json of the MCP server>] [--core <folder holding ci/regressions.json of the core>] \
+        [--package <folder holding ci/mozilla-defects.json of the wrapper's main>]
 """
 import argparse
 import json
@@ -24,6 +28,7 @@ PREFIX = "wrapper:"
 OTHERS = {"mcp": ("MCP server", "playwright_mcp"), "core": ("core", "core")}
 SYSTEMS = ("linux", "windows")
 RULE = "ci-14-the-regression-registry-and-the-known-defects"
+AS_RETAIL = "as retail"
 
 
 def failed(row, what, fix):
@@ -95,7 +100,7 @@ def withdrawn_problems(rows, cases):
     """A row withdrawn stands on one test of the wrapper that passed on every system of SYSTEMS in this run and failed nowhere."""
     found = []
     for row in rows:
-        if "withdrawn" not in row:
+        if "withdrawn" not in row or row["withdrawn"].get("reason") == AS_RETAIL:
             continue
         test = row["withdrawn"]["test"]
         mine = [(system, passed) for classname, case, system, passed in cases
@@ -110,11 +115,42 @@ def withdrawn_problems(rows, cases):
     return found
 
 
+def counted_problems(row, said, defects):
+    entry = next((entry for entry in defects if entry.get("id") == said["mozilla"]), None)
+    if entry is None:
+        return [failed(row["id"], f"{said['mozilla']} is not an entry of the wrapper's ci/mozilla-defects.json",
+                       "add the entry with retail's counts to the wrapper and merge it in its main, or remove withdrawn and leave the row open")]
+    counts = (entry.get("counted") or {}).get("retail")
+    if not (isinstance(counts, list) and counts and all(type(c.get("times")) is int and type(c.get("of")) is int and 1 <= c["times"] <= c["of"]
+                                                        and c.get("run") for c in counts)):
+        return [failed(row["id"], f"{said['mozilla']} holds no counts of retail (counted.retail: times of of, and the run)",
+                       "count the defect in retail and write the counts in the entry, or remove withdrawn and leave the row open")]
+    if said["run"] not in [c["run"] for c in counts]:
+        return [failed(row["id"], f"the run of the row is none of the runs of the counts of {said['mozilla']}", "name in run one of the runs that counted retail")]
+    return []
+
+
+def package_problems(rows, package):
+    """A row withdrawn "as retail" stands on retail's counts of a D<n> in the list of the wrapper's main."""
+    found = []
+    for row in rows:
+        said = row.get("withdrawn")
+        if said is None or said.get("reason") != AS_RETAIL:
+            continue
+        if not package:
+            found.append(failed(row["id"], f"it is withdrawn {AS_RETAIL}, and the files of the wrapper's main were not given",
+                                "give --package the folder holding ci/mozilla-defects.json of its main"))
+        else:
+            found += counted_problems(row, said, json.loads(Path(package, "ci", "mozilla-defects.json").read_text(encoding="utf-8")))
+    return found
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--file", required=True)
     parser.add_argument("--wrapper", required=True)
     parser.add_argument("--results", required=True)
+    parser.add_argument("--package")
     for prefix in OTHERS:
         parser.add_argument(f"--{prefix}")
     options = parser.parse_args(argv)
@@ -131,7 +167,7 @@ def main(argv=None):
         rows = json.loads(Path(options.file).read_text(encoding="utf-8"))
         registry = json.loads(Path(options.wrapper, "ci", "regressions.json").read_text(encoding="utf-8"))
         cases = list(outcomes(options.results))
-        wrong = problems(rows, registry, cases) + other_problems(rows, listed) + withdrawn_problems(rows, cases)
+        wrong = problems(rows, registry, cases) + other_problems(rows, listed) + withdrawn_problems(rows, cases) + package_problems(rows, options.package)
     except (OSError, ValueError, KeyError, TypeError, AttributeError, ET.ParseError) as error:
         print(f"RED: the tests that close the defects cannot be read: {error}")
         return 1
