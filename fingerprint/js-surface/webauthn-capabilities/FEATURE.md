@@ -21,14 +21,15 @@ declares (`platform_authenticator`, 1 or 0) on Windows and on Linux, and
 value undeclared.
 
 It also takes the time a page reads on that machine: `uvpaa_first_ms` for the first
-call of the browser, and for the calls after it the times of the list `uvpaa_ms` in
-turn (whole milliseconds separated by commas). The core draws them from the times
-measured on a retail Firefox for Windows. The list is taken in turn, so it repeats
-after its last entry, and two launches of one seed read the same sequence. A call
-made while the first one is still out ends with it. The clock is one for the whole
-browser, on the parent's main thread; the answer waits in a delayed runnable and no
-thread sleeps. A machine without Windows Hello declares 0 and an empty list, and a
-text that is not a list counts as empty: nothing is delayed.
+call of the browser, and for each call after it a time of the list `uvpaa_ms` (whole
+milliseconds separated by commas) drawn at random. The core draws the list from the
+times measured on a retail Firefox for Windows; the order of the times of a real
+machine is chance, so no sequence repeats within a browser or at the next launch of
+the same seed. A time is not a byte of the page, so one seed need not give the same
+one twice. A call made while the first one is still out ends with it. The clock is one
+for the whole browser, on the parent's main thread; the answer waits in a delayed
+runnable and no thread sleeps. A machine without Windows Hello declares 0 and an empty
+list, and a text that is not a list counts as empty: nothing is delayed.
 
 A declared machine that cannot show the Windows Hello dialog (a hidden Windows
 session, and Linux) holds a `create()` or `get()` pending until the page cancels it,
