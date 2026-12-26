@@ -56,7 +56,7 @@ function handler(code, consumed) {
     },
   };
   Object.assign(object, {
-    _awaitFirstPaint: async () => {},
+    _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _pagePixels: async () => ({browser: {}, contains: () => false, inBrowser: (x, y) => ({x: x + 100, y: y + 200})}),
     _pageTarget: {
       _window: {windowUtils},

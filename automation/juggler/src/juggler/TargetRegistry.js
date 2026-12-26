@@ -1278,7 +1278,7 @@ export class PageTarget {
       const notificationsPopup = muteNotificationsPopup ? this._linkedBrowser?.ownerDocument.getElementById('notification-popup') : null;
       notificationsPopup?.style.setProperty('pointer-events', 'none');
       try {
-        await callback(activate, cameForward);
+        return await callback(activate, cameForward);
       } finally {
         notificationsPopup?.style.removeProperty('pointer-events');
       }
@@ -1305,6 +1305,9 @@ export class PageTarget {
     this.updateJavaScriptDisabled();
     actor.actorName = `browser::page[${this._targetId}]/${actor.browsingContext.browserId}/${actor.browsingContext.id}/${this.nextActorSequenceNumber()}`;
     const isMain = !actor.browsingContext.parent;
+    // Which document of the top is known to take the input of a user is kept by this (PageHandler._openDocument).
+    if (isMain)
+      this._mainActorNumber = this._actorSequenceNumber;
     traceRegistry('registry', 'setActor', {targetId: this._targetId, browserId: actor.browsingContext.browserId, rootId, isMain, actor: actor.actorName});
     this._contentMux.onRootAdded(rootId, actor.browsingContext);
     this._contentMux.bindRoot(rootId, actor, {isMain});

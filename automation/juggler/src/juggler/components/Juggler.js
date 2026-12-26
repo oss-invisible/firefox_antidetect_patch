@@ -96,6 +96,11 @@ export class Juggler {
         if (!jugglerPipeFlag)
           return;
         TargetRegistry.markDriven();
+        // The input of the client is marked as synthesized for tests, and Firefox lets that through before a
+        // document takes input from a person (PresShell::CanHandleUserInputEvents). This preference is Firefox's
+        // own way to hold it to the same gate. On the default branch, before the first content process: every
+        // process starts with it, and the profile never holds it.
+        Services.prefs.getDefaultBranch('').setBoolPref('dom.input_events.security.isUserInputHandlingDelayTest', true);
         registerFrameActors();
         // The first point where the pipe flag is known: from here every proxied
         // channel is held until a command decides the road of the session. The

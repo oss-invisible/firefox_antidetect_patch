@@ -64,7 +64,7 @@ function page({pixels = 102, consumed = false, inside = true, order = 'pixels fi
     },
   };
   Object.assign(h, {
-    _awaitFirstPaint: async () => {},
+    _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _pagePixels: async () => ({browser: {isRemoteBrowser: remote}, contains: () => inside, inBrowser: (x, y) => ({x, y})}),
     _pageTarget: {_window: {windowUtils}, dialogs: () => [], activateAndRun: async fn => await fn()},
   });

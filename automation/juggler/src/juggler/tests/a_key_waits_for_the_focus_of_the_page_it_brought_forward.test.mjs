@@ -68,6 +68,7 @@ function page() {
     activateAndRun: run => (chain = chain.then(() => run(true, cameForward))),
   };
   object._passInputGate = async () => ({born: () => null, birthToDeclare: () => 0});
+  object._deliver = (ticket, turn) => turn({waits: 0, unknown: true});   // the gate for user input is another test's
   object._focusedRootId = () => 'what the parent sees';
   object._contentChannel = {
     mainRootId: () => 1,

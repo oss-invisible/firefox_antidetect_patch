@@ -59,6 +59,7 @@ function parent() {
     _isDragging: false,
     _keyRoots: new Map(),
     _inputGate: () => gate,
+    _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _rootForInput: async () => { log.push({step: 'root'}); return 3; },
     _focusedRootId: () => 9,
     _contentChannel: {sendTo: send},
@@ -118,6 +119,7 @@ test('the content declares the birth it is given and decides none', async () => 
   const object = new Function('Services', 'return {\n' + [TASK_HELPER, methodText(agent, 'async _dispatchKeyEvent('),
     methodText(agent, 'async _insertText(')].join(',\n') + '\n};')(Services);
   object._frameTree = {mainFrame: () => frame};
+  object._takesNoUserInput = () => 0;   // every document here takes user input
   await object._dispatchKeyEvent({type: 'keydown', keyCode: 65, code: 'KeyA', key: 'a', repeat: false, location: 0,
     born: 4242});
   await object._insertText({text: 'x', born: 4343});
