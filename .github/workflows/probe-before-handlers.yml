@@ -1,5 +1,7 @@
-# A probe, not a round: how long after its own timestamp a pointer event reaches the first listener of a page, on two builds of the engine, turn and turn about.
-# before = the archives of run 52000685673, after = the archives of run 52005967326; each with the core and the wrapper its gate built.
+# A probe, not a round: how long after its own timestamp a pointer event reaches the first listener of a page, on four builds turn and turn about.
+# porto = the archives of run 52000685673, unione = the archives of run 52005967326, each with the core and the wrapper its gate built.
+# a, b = unione with only juggler/content/FrameTree.js rewritten inside omni.ja (patch_omni.py): a without the landing and click
+# listeners, b with the same listeners in the system group. Nothing is compiled.
 name: probe before-handlers
 
 on:
@@ -26,26 +28,26 @@ jobs:
         with: { fetch-depth: 1, persist-credentials: false }
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
-      - name: The archive of the build before
+      - name: The archive of the porto build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { name: 'asset-${{ matrix.leg }}', path: art/before, run-id: '52000685673', github-token: '${{ github.token }}' }
-      - name: The archive of the build after
+        with: { name: 'asset-${{ matrix.leg }}', path: art/porto, run-id: '52000685673', github-token: '${{ github.token }}' }
+      - name: The archive of the union build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { name: 'asset-${{ matrix.leg }}', path: art/after, run-id: '52005967326', github-token: '${{ github.token }}' }
-      - name: The packages of the build before
+        with: { name: 'asset-${{ matrix.leg }}', path: art/unione, run-id: '52005967326', github-token: '${{ github.token }}' }
+      - name: The packages of the porto build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { name: 'py-deps-gate-${{ matrix.os }}', path: deps/before, run-id: '52005971726', github-token: '${{ github.token }}' }
-      - name: The packages of the build after
+        with: { name: 'py-deps-gate-${{ matrix.os }}', path: deps/porto, run-id: '52005971726', github-token: '${{ github.token }}' }
+      - name: The packages of the union build
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { name: 'py-deps-gate-${{ matrix.os }}', path: deps/after, run-id: '52012998249', github-token: '${{ github.token }}' }
+        with: { name: 'py-deps-gate-${{ matrix.os }}', path: deps/unione, run-id: '52012998249', github-token: '${{ github.token }}' }
       - name: The virtual display
         if: matrix.os == 'linux'
         run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xvfb xauth
-      - name: One environment per build, and its archive unpacked
+      - name: One environment per pair of packages, and the four builds unpacked
         shell: bash
         run: |
           set -e
-          for s in before after; do
+          for s in porto unione; do
             python -m venv "v-$s"
             PY="v-$s/bin/python"; [ -e "v-$s/Scripts/python.exe" ] && PY="v-$s/Scripts/python.exe"
             "$PY" -m pip install --quiet --no-index --find-links "deps/$s" --require-hashes -r "deps/$s/lock.txt"
@@ -59,9 +61,18 @@ jobs:
               linux) tar xzf "$1" -C "ff/$s";;
             esac
             chmod +x "ff/$s/${{ matrix.exe }}" 2>/dev/null || true
+          done
+          for v in a b; do
+            cp -a ff/unione "ff/$v"
+            python probe/before-handlers/patch_omni.py "ff/$v" "$v" "FrameTree.$v.mjs"
+            node --check "FrameTree.$v.mjs"
+          done
+          for s in porto unione a b; do
+            deps=unione; [ "$s" = porto ] && deps=porto
+            PY="v-$deps/bin/python"; [ -e "v-$deps/Scripts/python.exe" ] && PY="v-$deps/Scripts/python.exe"
             INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow "$PY" -m invisible_core seal --binary "ff/$s/${{ matrix.exe }}" --tag firefox-80 -o "seal-$s.json"
           done
-      - name: Measure, the two builds turn and turn about
+      - name: Measure, the four builds turn and turn about
         shell: bash
         env:
           INVISIBLE_CORE_AUTOFIX: 'off'
@@ -69,9 +80,14 @@ jobs:
         run: |
           set -e
           mkdir -p out
-          for i in 1 2 3 4; do
-            for s in before after; do
-              PY="v-$s/bin/python"; [ -e "v-$s/Scripts/python.exe" ] && PY="v-$s/Scripts/python.exe"
+          i=0
+          # two Williams squares of four: every build follows every other one the same number of times
+          for order in "porto unione b a" "unione a porto b" "a b unione porto" "b porto a unione" \
+                       "porto unione b a" "unione a porto b" "a b unione porto" "b porto a unione"; do
+            i=$((i+1))
+            for s in $order; do
+              deps=unione; [ "$s" = porto ] && deps=porto
+              PY="v-$deps/bin/python"; [ -e "v-$deps/Scripts/python.exe" ] && PY="v-$deps/Scripts/python.exe"
               echo "== $s $i"
               INVISIBLE_SEAL_FILE="$PWD/seal-$s.json" "$PY" probe/before-handlers/measure.py "$PWD/ff/$s/${{ matrix.exe }}" "out/$s-$i.json"
             done

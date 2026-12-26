@@ -1,9 +1,12 @@
-"""One table from the files of the two builds: per event type, the median of the medians and of the p90s, and the difference."""
+"""One table from the files of the four builds: per event type, the median of the medians of the turns, and the difference from porto.
+
+A difference counts when it is over 5% of porto's median or over the 0.1 ms ceiling; both are printed.
+"""
 import glob
 import json
 import statistics
-import sys
 
+BUILDS = ["porto", "unione", "a", "b"]
 TYPES = ["mousemove", "pointerdown", "mousedown", "mouseup", "click"]
 
 
@@ -11,19 +14,29 @@ def turns(label):
     return [turn for name in sorted(glob.glob("out/%s-*.json" % label)) for turn in json.load(open(name, encoding="utf-8"))]
 
 
-def middle(rows, kind, key):
-    return statistics.median(row[kind][key] for row in rows)
+def main():
+    rows = {label: turns(label) for label in BUILDS}
+    print("turns " + " ".join("%s=%d" % (label, len(rows[label])) for label in BUILDS))
+    if not all(rows.values()):
+        raise SystemExit("a build has no turn")
+    for key in ("median_ms", "p90_ms"):
+        print("\n### %s per turn, median over the turns (difference from porto)\n" % key)
+        print("| event | porto | unione | a | b |")
+        print("|---|---|---|---|---|")
+        for kind in TYPES:
+            values = {label: statistics.median(row[kind][key] for row in rows[label]) for label in BUILDS}
+            base = values["porto"]
+            cells = ["%.3f" % base]
+            for label in BUILDS[1:]:
+                delta = values[label] - base
+                marks = ("5%" if delta > base * 0.05 else "") + (" 0.1ms" if delta > 0.1 else "")
+                cells.append("%.3f (%+.3f%s)" % (values[label], delta, " OVER " + marks.strip() if marks else ""))
+            print("| %s | %s |" % (kind, " | ".join(cells)))
+    print("\n### medians of each turn\n")
+    for kind in TYPES:
+        for label in BUILDS:
+            print("    %s %s %s" % (kind, label, [row[kind]["median_ms"] for row in rows[label]]))
 
 
-before, after = turns("before"), turns("after")
-print("turns before=%d after=%d" % (len(before), len(after)))
-if not before or not after:
-    sys.exit("one of the two builds has no turn")
-print("| event | median before | median after | delta ms | p90 before | p90 after | delta ms |")
-print("|---|---|---|---|---|---|---|")
-for kind in TYPES:
-    a, b = middle(before, kind, "median_ms"), middle(after, kind, "median_ms")
-    c, d = middle(before, kind, "p90_ms"), middle(after, kind, "p90_ms")
-    print("| %s | %.3f | %.3f | %+.3f | %.3f | %.3f | %+.3f |" % (kind, a, b, b - a, c, d, d - c))
-    spread = [row[kind]["median_ms"] for row in before], [row[kind]["median_ms"] for row in after]
-    print("    medians of each turn: before %s after %s" % (spread[0], spread[1]))
+if __name__ == "__main__":
+    main()
