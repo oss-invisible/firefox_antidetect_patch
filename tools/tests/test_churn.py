@@ -13,7 +13,7 @@ Mozilla's releases are four tags of a few files; the series is one or two folder
   * `--fetch` puts the tags a file lists into a repository, one commit deep and without file content, then the content of the files the series
     patches and nothing else; the cache key is the commits and the set of files, not the names of the tags;
   * a file of the series that the repository was not fetched for is red (where / what / fix / rule), never absent and never a churn of 0;
-  * the numbers of three hunks of the real series at the base 159 equal the ones measured with the first tool, and the committed file is what the
+  * the numbers of three hunks of the real series at the committed base equal the ones measured there, and the committed file is what the
     series gives (skipped when the release tags are not in the repository named by CHURN_TAGS_REPO; with CHURN_REQUIRE_TAGS=1, the round that
     runs it, their absence is a failure, not a skip).
 
@@ -445,7 +445,9 @@ def test_the_cache_key_is_the_commits_and_the_files_not_the_names_of_the_tags(tm
 # --------------------------------------------------------------------------- the real series
 SNAPSHOTS = os.environ.get("CHURN_TAGS_REPO", "")
 REQUIRED = os.environ.get("CHURN_REQUIRE_TAGS") == "1"      # the round that runs the real series: no tags there is red, not a skip
-REAL = churn.default_releases("FIREFOX_159_0_RELEASE")
+# the window the committed file is for: the one CI fetches, so it moves with the base (a point release included)
+COMMITTED = json.loads((churn.ROOT / "tools" / "churn.json").read_text(encoding="utf-8"))
+REAL = [r["tag"] for r in COMMITTED["releases"]]
 
 
 def snapshots_available():
@@ -459,23 +461,25 @@ def snapshots_available():
 
 
 def test_the_round_that_requires_the_tags_has_them():
-    assert snapshots_available() or not REQUIRED, "CHURN_REQUIRE_TAGS=1 and the tags 151..159 are not in CHURN_TAGS_REPO=%r" % SNAPSHOTS
+    assert snapshots_available() or not REQUIRED, "CHURN_REQUIRE_TAGS=1 and the tags of tools/churn.json are not in CHURN_TAGS_REPO=%r" % SNAPSHOTS
 
 
 @pytest.mark.skipif(not snapshots_available() and not REQUIRED,
-                    reason="the Mozilla release tags 151..159 are not in the repository named by CHURN_TAGS_REPO")
-def test_three_hunks_of_the_series_at_159_equal_the_first_measurement():
-    data = churn.compute(churn.ROOT, SNAPSHOTS, "FIREFOX_159_0_RELEASE")
+                    reason="the Mozilla release tags of tools/churn.json are not in the repository named by CHURN_TAGS_REPO")
+def test_three_hunks_of_the_series_at_its_base_equal_the_measurement():
+    # measured at 162.0.2 and checked against git diff of consecutive Mozilla tags: one hunk changed at 161, one at 160 and 162.0.2,
+    # one at 159. A port moves the base: measure the three again.
+    data = churn.compute(churn.ROOT, SNAPSHOTS, COMMITTED["base"], REAL)
     h = by_hunk(data)
-    assert h[("fingerprint/fonts/font-list", "gfx/thebes/gfxDWriteFontList.cpp", 5)]["which"] == ["153"]
-    assert h[("network/proxy-udp", "netwerk/socket/nsSOCKSIOLayer.cpp", 1)]["which"] == ["154"]
-    assert h[("network/proxy-udp", "netwerk/test/gtest/moz.build", 1)]["which"] == ["153", "154", "157"]
+    assert h[("fingerprint/fonts/font-list", "gfx/thebes/gfxDWriteFontList.cpp", 13)]["which"] == ["159"]
+    assert h[("network/proxy-udp", "netwerk/protocol/http/HttpBaseChannel.cpp", 2)]["which"] == ["161"]
+    assert h[("network/proxy-udp", "netwerk/test/gtest/moz.build", 1)]["which"] == ["160", "162.0.2"]
     rel = churn.Releases(SNAPSHOTS, REAL, ["gfx/thebes/gfxDWriteFontList.cpp"])
     last = len(REAL) - 1
     found = churn.regions(churn.ROOT, lambda p: rel.blob(last, p) if rel.exists(last, p) else None)
     region = [r["region"] for r in found if (r["folder"], r["file"], r["hunk"]) ==
-              ("fingerprint/fonts/font-list", "gfx/thebes/gfxDWriteFontList.cpp", 5)]
-    assert region == [(1128, 1135)]
+              ("fingerprint/fonts/font-list", "gfx/thebes/gfxDWriteFontList.cpp", 13)]
+    assert region == [(2116, 2123)]
     committed = json.loads((churn.ROOT / "tools" / "churn.json").read_text(encoding="utf-8"))
     assert committed["base"] == data["base"] and committed["hooks"] == data["hooks"] and committed["releases"] == data["releases"]
     assert churn.check(churn.ROOT, SNAPSHOTS) == []
