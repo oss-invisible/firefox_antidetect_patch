@@ -2294,6 +2294,96 @@ def test_a_declared_import_is_found_by_the_plain_name_or_by_via():
         assert "does not rename powf" in ab_package.check_row(row(), source)
 
 
+# ---------------------------------------------------------------- the language packs (rule 10)
+
+ENGLISH_MANIFEST = b"content global toolkit/content/global/\nlocale global en-US en-US/locale/en-US/global/\nlocale pdf.js en-US pdfjs/locale/pdf.js/ flags=yes\n"
+PACKS = {"by": ["scripts/ci/language_packs.json"], "old": [], "new": ["de", "ja"]}
+
+
+def _localized(languages, manifest=None, multilocale=None, extra=None, prefix_files=()):
+    """A package whose two omni.ja hold en-US and these languages, as language_packs.py mounts them."""
+    lines = manifest
+    if lines is None:
+        english = [l for l in ENGLISH_MANIFEST.decode().splitlines() if l.startswith("locale ")]
+        lines = ENGLISH_MANIFEST + "".join(l.replace("en-US", code) + "\n" for code in languages for l in english).encode()
+    ja = dict(JA_FILES, **{"chrome/chrome.manifest": lines, "res/multilocale.txt": multilocale or (",".join([*languages, "en-US"]) + "\n").encode(),
+                           "localization/en-US/toolkit/a.ftl": b"a = A\n", **(extra or {})})
+    browser = {"chrome/chrome.manifest": lines, "chrome/en-US/locale/browser/b.properties": b"b=B\n"}
+    for code in languages:
+        ja["localization/%s/toolkit/a.ftl" % code] = b"a = x\n"
+        browser["chrome/%s/locale/browser/b.properties" % code] = b"b=x\n"
+    for name in prefix_files:
+        browser[name] = b"c=C\n"
+    return package(ja=ja, **{"browser/omni.ja": make_ja(browser, optimized=True)})
+
+
+def test_the_files_manifests_and_locale_list_of_the_pinned_languages_are_explained():
+    report = compare(_localized([]), _localized(["de", "ja"]), language_packs=PACKS)
+    assert report["verdict"] == "green", (report["red"], report["added"], report["changed_ja_entry"])
+    assert report["counts"]["added"] == 4 and all(r["explained"] == PACKS["by"] for r in report["added"] + report["changed_ja_entry"]), report
+    # without the pins (the comparator of before, or a series whose two files did not change) every one of them is red
+    bare = compare(_localized([]), _localized(["de", "ja"]))
+    assert bare["red"] == {"added": 4, "changed_ja_entry_unexplained": 3}, bare["red"]
+    # the other direction: the files and lines of a language the older side pinned are gone
+    gone = compare(_localized(["de", "ja"]), _localized([]), language_packs={"by": PACKS["by"], "old": ["de", "ja"], "new": []})
+    assert gone["verdict"] == "green" and gone["counts"]["missing"] == 4, gone["red"]
+
+
+def test_a_file_of_a_language_the_pins_do_not_name_is_red_and_so_is_a_file_outside_the_languages():
+    new = _localized(["de", "ja"], prefix_files=("chrome/fr/locale/browser/b.properties", "modules/New.sys.mjs"))
+    report = compare(_localized([]), new, language_packs=PACKS)
+    assert [r["path"] for r in report["added"] if not r["explained"]] == ["browser/omni.ja!chrome/fr/locale/browser/b.properties",
+                                                                        "browser/omni.ja!modules/New.sys.mjs"], report["added"]
+    assert report["red"] == {"added": 2}, report["red"]
+    # the red rows are printed first: a low limit keeps them on the screen
+    text = ab_package.summary(report, 2)
+    assert text.count("<-- RED") == 2 and "added: 4 more in the report" in text, text
+
+
+def test_a_manifest_of_a_jar_may_gain_only_the_locale_lines_of_the_pinned_languages():
+    english = ENGLISH_MANIFEST.decode()
+    good = english + "locale global de de/locale/de/global/\n"
+    for name, lines in (("a line that is no locale line", good + "override chrome://a chrome://b\n"),
+                        ("a language that is not pinned", good + "locale global fr fr/locale/fr/global/\n"),
+                        ("a package en-US does not have", good + "locale other de de/locale/de/other/\n"),
+                        ("another path", good + "locale global ja ja/locale/ja/elsewhere/\n"),
+                        ("the same line twice", good + "locale global de de/locale/de/global/\n"),
+                        ("an en-US line lost", good.replace("locale pdf.js en-US pdfjs/locale/pdf.js/ flags=yes\n", "")),
+                        ("the lines only changed place", "\n".join(reversed(english.splitlines())) + "\n")):
+        report = compare(_localized(["de", "ja"], manifest=english.encode()), _localized(["de", "ja"], manifest=lines.encode()), language_packs=PACKS)
+        assert report["red"] == {"changed_ja_entry_unexplained": 2}, (name, report["red"])
+    report = compare(_localized(["de", "ja"], manifest=english.encode()), _localized(["de", "ja"], manifest=good.encode()), language_packs=PACKS)
+    assert report["verdict"] == "green", report["red"]
+
+
+def test_the_list_of_locales_is_explained_only_when_it_names_the_pinned_languages_and_en_US():
+    for listed in (b"de,en-US\n", b"de,fr,ja,en-US\n", b"en-US,de,ja\n", b"de,ja,en-US"):
+        report = compare(_localized([]), _localized(["de", "ja"], multilocale=listed), language_packs=PACKS)
+        assert report["red"] == {"changed_ja_entry_unexplained": 1}, (listed, report["red"])
+
+
+def test_explain_names_the_languages_pinned_on_each_side_when_the_pins_or_the_mount_changed():
+    with tempfile.TemporaryDirectory() as repo:
+        _git(repo, "init", "-q")
+
+        def commit(rel, text):
+            path = Path(repo, rel)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8", newline="\n")
+            _git(repo, "add", "-A")
+            _git(repo, "commit", "-qm", "c")
+            return _git(repo, "rev-parse", "HEAD")
+
+        scripts = "platform/ci/src/scripts/ci/"
+        first = commit("a/src/x.js", "1\n")
+        pinned = commit(scripts + "language_packs.json", json.dumps({"sha256": {"ja": "0", "de": "1"}}))
+        other = commit("a/src/x.js", "2\n")
+        mount = commit(scripts + "language_packs.py", "1\n")
+        assert ab_package.explain(repo, first, pinned)["language_packs"] == {"by": ["scripts/ci/language_packs.json"], "old": [], "new": ["de", "ja"]}
+        assert ab_package.explain(repo, pinned, other)["language_packs"] == {}
+        assert ab_package.explain(repo, other, mount)["language_packs"] == {"by": ["scripts/ci/language_packs.py"], "old": ["de", "ja"], "new": ["de", "ja"]}
+
+
 def cases() -> list:
     """The tests above as (title, ok) pairs, for scripts/ci/test_ci.py, which the plan job runs (a test that no job runs is deleted); each also knows its function's name
     (py_junit.Case.name), which is the name of its testcase in the junit test_ci.py writes."""
