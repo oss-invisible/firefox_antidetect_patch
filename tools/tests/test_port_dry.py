@@ -79,6 +79,38 @@ def test_the_same_tag_and_a_newer_one_are_not_older():
     assert port_dry.older(dict(LISTED, tag="FIREFOX_161_0_RELEASE"), "FIREFOX_160_0_1_RELEASE", LISTED) == []
 
 
+AT_BASE = {"tag": "FIREFOX_160_0_1_RELEASE", "commit": "a" * 40, "checked_on": "2026-12-26", "folders": []}
+
+
+def run_at_the_base(tmp_path, monkeypatch, data):
+    (tmp_path / "tools").mkdir()
+    (tmp_path / port_dry.NEXT_TAG).write_text(port_dry.render(data), encoding="utf-8")
+    monkeypatch.setattr(port_dry, "main_file", lambda root: LISTED)
+    monkeypatch.setattr(port_dry, "prepare", lambda *a, **k: pytest.fail("there is nothing to port to"))
+    monkeypatch.setattr(port_dry.churn, "load_committed", lambda path: None)
+    monkeypatch.setattr(port_dry.churn, "recorded", lambda committed: {"FIREFOX_160_0_1_RELEASE": "a" * 40})
+    said = []
+    return port_dry.run(tmp_path, tmp_path / "source", "FIREFOX_160_0_1_RELEASE", None, say=said.append), said
+
+
+def test_with_no_release_after_the_base_the_file_pins_the_base_and_says_since_when(tmp_path, monkeypatch):
+    code, said = run_at_the_base(tmp_path, monkeypatch, AT_BASE)
+    assert code == 0
+    assert said == ["port-dry: no Mozilla release after FIREFOX_160_0_1_RELEASE as of 2026-12-26"]
+
+
+@pytest.mark.parametrize("data, where", [
+    ({key: value for key, value in AT_BASE.items() if key != "checked_on"}, "checked_on"),
+    (dict(AT_BASE, checked_on="today"), "checked_on"),
+    (dict(AT_BASE, checked_on="2026-13-01"), "checked_on"),
+    (dict(AT_BASE, folders=["area/one"]), "folders"),
+    (dict(AT_BASE, commit="b" * 40), "commit"),
+])
+def test_a_file_at_the_base_with_no_day_a_folder_or_another_commit_is_red(tmp_path, monkeypatch, data, where):
+    code, said = run_at_the_base(tmp_path, monkeypatch, data)
+    assert code == 1 and len(said) == 1 and where in said[0]
+
+
 def test_the_file_of_the_series_pins_a_tag_and_a_commit():
     data = port_dry.load(ROOT)
     assert re.fullmatch(r"FIREFOX_\w+_RELEASE", data["tag"]) and re.fullmatch(r"[0-9a-f]{40}", data["commit"])

@@ -4,9 +4,12 @@ tools/next-tag.json pins the release (tag and commit) and lists the folders that
 --source <dir>` fills <dir> (a bare partial clone of Mozilla's, made when it is not there) with the two tags and the files the series
 patches, runs `port` from mozilla_tag of UPSTREAM.json to the pinned tag and compares the folders it cannot merge with the list:
 a folder that conflicts and is not listed is red, a listed one that merges is red too. The tag moves only by a commit that edits the file.
+While no release of Mozilla follows the base of the series, the file pins the base itself, with no folder and the date the tags were read
+(`checked_on`): there is nothing to run dry. The release path reads the tags in the network and warns when one follows (platform/ci).
 """
 from __future__ import annotations
 
+import datetime
 import json
 import re
 import subprocess
@@ -68,6 +71,33 @@ def older(data: dict, base: str, main: dict | None) -> list:
                  "pin a release newer than that one", DECISION) for tag, who in against if version(data["tag"]) < version(tag)][:1]
 
 
+def read_on(data: dict) -> bool:
+    """`checked_on` is a day, as YYYY-MM-DD."""
+    text = data.get("checked_on")
+    if not isinstance(text, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return False
+    try:
+        datetime.date.fromisoformat(text)
+    except ValueError:
+        return False
+    return True
+
+
+def at_the_base(data: dict, base: str, recorded: str | None) -> list:
+    """The FAILs of a file that pins the base itself: it says that no release follows it, since when, and it lists no folder."""
+    out = []
+    if not read_on(data):
+        out.append(fail("%s: checked_on" % NEXT_TAG, "it pins %s, the base of the series, and does not say on which day Mozilla had no release after it" % base,
+                        "read the tags of Mozilla (`git ls-remote`): pin the release after the base, or write checked_on as YYYY-MM-DD", DECISION))
+    if data.get("commit") != recorded:
+        out.append(fail("%s: commit" % NEXT_TAG, "it pins %s, and the commit recorded for it in tools/churn.json is %s" % (base, recorded),
+                        "write that commit", DECISION))
+    if data.get("folders"):
+        out.append(fail("%s: folders" % NEXT_TAG, "it pins %s, the base of the series, onto which every folder merges" % base,
+                        "empty the list", DECISION))
+    return out
+
+
 def main_file(root: Path) -> dict | None:
     done = subprocess.run(["git", "-C", str(root), "show", "origin/main:%s" % NEXT_TAG], capture_output=True)
     return json.loads(done.stdout) if done.returncode == 0 else None
@@ -107,6 +137,13 @@ def run(root: Path, source: Path, base: str, port, write: bool = False, say=prin
     for problem in older(data, base, main):
         say(str(problem))
         return 1
+    if data["tag"] == base:
+        problems = at_the_base(data, base, churn.recorded(churn.load_committed(Path(root) / "tools" / "churn.json")).get(base))
+        for problem in problems:
+            say(str(problem))
+        if not problems:
+            say("port-dry: no Mozilla release after %s as of %s" % (base, data["checked_on"]))
+        return 1 if problems else 0
     prepare(root, source, base, data, say)
     found = []
     port(source, base, data["tag"], BRANCH, True, by_hand_out=found)

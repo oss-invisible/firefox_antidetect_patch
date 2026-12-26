@@ -834,6 +834,7 @@ def main() -> int:
     import test_published_mode_is_apart
     import test_published_gate_workflow
     import test_main_pins
+    import test_next_release
     import test_round_set
     import test_linux_stdcxx
     def safe(module, brings):
@@ -876,6 +877,7 @@ def main() -> int:
              "test_published_mode_is_apart": safe("test_published_mode_is_apart", test_published_mode_is_apart.cases),
              "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases),
              "test_main_pins": safe("test_main_pins", test_main_pins.cases),
+             "test_next_release": safe("test_next_release", test_next_release.cases),
              "test_round_set": safe("test_round_set", test_round_set.cases),
              "test_git_network": safe("test_git_network", test_git_network.cases),
              "test_linux_stdcxx": safe("test_linux_stdcxx", test_linux_stdcxx.cases)}

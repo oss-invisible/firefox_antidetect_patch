@@ -206,6 +206,9 @@ jobs:
             | sed 's#.*refs/tags/firefox-##' | grep -E '^[0-9]+$' | sort -n | tail -1)
           [ -n "$LAST" ] || { echo "ERROR: no firefox-N tag in ${GITHUB_REPOSITORY}: the number of the next engine is unknown"; exit 1; }
           echo "last_release=$LAST" | tee -a "$GITHUB_OUTPUT"
+      # port-09: port-dry reads only tools/next-tag.json, so this is where the tags of Mozilla are read in the network. A warning, never a red.
+      - name: A Firefox release newer than the base of the series
+        run: python3 .series/platform/ci/src/scripts/ci/next_release.py --series .series
       - name: Plan
         id: plan
         env:

@@ -33,7 +33,7 @@ git -C <source> fetch --depth 1 <mozilla_repository> refs/tags/$NEW:refs/tags/$N
 
 `port` needs git 2.40 or later (`git merge-tree --write-tree --merge-base`).
 
-**The next release is measured before it is chosen.** `tools/next-tag.json` pins it and lists the folders that do not merge onto it; the job `port-dry` of `checks.yml` keeps that list true on every pull request and candidate ([port-09](decisions/port-09-the-next-port-runs-dry.md)). The port to the pinned tag pins the release after it in the same change.
+**The next release is measured before it is chosen.** `tools/next-tag.json` pins it and lists the folders that do not merge onto it; the job `port-dry` of `checks.yml` keeps that list true on every pull request and candidate ([port-09](decisions/port-09-the-next-port-runs-dry.md)). The port to the pinned tag pins the release after it in the same change; while Mozilla has published none, it pins the new base itself, with `checked_on`.
 
 ## 2. Measure before changing anything
 
