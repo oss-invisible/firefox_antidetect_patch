@@ -198,3 +198,10 @@ def test_the_job_checks_out_the_series_and_reads_the_wrapper_as_data():
     assert "WRAPPER_COMMIT: ${{ needs.plan.outputs.wrapper_commit }}" in job and "contents/ci/regressions.json?ref=$WRAPPER_COMMIT" in job, \
         "the registry read is the one of the wrapper's commit of the plan"
 
+
+
+def test_the_job_reads_the_list_of_mozilla_defects_of_the_wrappers_commit_and_hands_it_over():
+    """A row withdrawn "as retail" is red without --package, and the list it is read on is the one of the commit the run takes."""
+    job = job_of("wrapper-closed")
+    assert 'contents/ci/mozilla-defects.json?ref=$WRAPPER_COMMIT" > .wrapper/ci/mozilla-defects.json' in job
+    assert "--package .wrapper" in job
