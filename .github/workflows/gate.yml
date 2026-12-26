@@ -915,11 +915,13 @@ jobs:
                   print("not due: %s (%s)" % (test, why), file=sys.stderr)
           PY
           tr -d '\r' < "$home/ids.txt" > "$home/ids.lf"
-          mapfile -t ids < "$home/ids.lf"
-          echo "the core's regression tests for $LEG_OS that are due in the core under test: ${#ids[@]}"
-          if [ "${#ids[@]}" = 0 ]; then exit 0; fi
+          n="$(wc -l < "$home/ids.lf")"
+          echo "the core's regression tests for $LEG_OS that are due in the core under test: $n"
+          if [ "$n" = 0 ]; then exit 0; fi
           cd "$home"
-          python -m pytest "${ids[@]}" -c core/pyproject.toml --rootdir . -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs \
+          # pytest reads the ids from the file (`@file`, one argument a line): the rows of the registry spelled on the command line passed the 32767 characters a process of
+          # Windows takes (candidate 51970256450: "Argument list too long", exit 126, before any test ran).
+          python -m pytest @ids.lf -c core/pyproject.toml --rootdir . -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs \
             --junitxml="junit/$LEG.xml"
       - name: THE CORE'S REGRESSION TESTS - keep the junit (the part of this leg)
         if: always()
@@ -977,18 +979,20 @@ jobs:
           ff="$(python -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$FF_EXE")"
           seal="$(python -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' gate.seal.json)"
           cd "$home/core"
-          mapfile -t files < <(grep -l INVPW_BINARY_PATH tests/test_*.py | tr -d '\r')
-          if [ "${#files[@]}" = 0 ]; then echo "::error::no test file of the core under test is given the binary (INVPW_BINARY_PATH)"; exit 1; fi
-          echo "the core's test files that are given the binary: ${files[*]}"
+          # One file a line, for pytest's `@file`. No match is grep's exit 1, answered below; its exit 2 (a file it could not read) still ends the step.
+          { grep -l INVPW_BINARY_PATH tests/test_*.py || [ "$?" = 1 ]; } | tr -d '\r' > "$home/files.txt"
+          if [ ! -s "$home/files.txt" ]; then echo "::error::no test file of the core under test is given the binary (INVPW_BINARY_PATH)"; exit 1; fi
+          echo "the core's test files that are given the binary:"
+          cat "$home/files.txt"
           export PYTHONPATH="$home/core/src" INVPW_BINARY_PATH="$ff" STEALTHFOX_E2E_BINARY="$ff" INVISIBLE_SEAL_FILE="$seal"
           PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
           opts=(-m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures)
-          python -m pytest "${opts[@]}" --collect-only -q "${files[@]}" > "$home/collected.txt"
+          python -m pytest "${opts[@]}" --collect-only -q @../files.txt > "$home/collected.txt"
           cat "$home/collected.txt"
           n="$(python -c 'import sys; ids = [l.rstrip("\r\n") for l in open(sys.argv[1], encoding="utf-8", errors="replace") if l.startswith("tests/") and "::" in l]; open(sys.argv[2], "w", encoding="utf-8", newline="\n").write("".join(i + "\n" for i in ids)); print(len(ids))' "$home/collected.txt" "$home/junit/$LEG.collected")"
           echo "the core's e2e tests collected: $n"
           if [ "$n" -lt 1 ]; then echo "::error::the selection collected no e2e test of the core"; exit 1; fi
-          "${PREFIX[@]}" python -m pytest "${opts[@]}" -v -rs --junitxml="$home/junit/$LEG.xml" "${files[@]}"
+          "${PREFIX[@]}" python -m pytest "${opts[@]}" -v -rs --junitxml="$home/junit/$LEG.xml" @../files.txt
       - name: THE CORE'S E2E TESTS - keep the junit and the collection (the part of this leg)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

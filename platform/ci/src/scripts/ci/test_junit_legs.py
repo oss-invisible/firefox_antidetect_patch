@@ -202,7 +202,8 @@ def cases() -> list:
     add("checks: the pytest line names the plan's four tests that hooks name (scripts/ci/ is left out of py_junit's list), in the same session as the tree's tests",
         len(tree_tests) == 1 and all(n in tree_tests[0]["run"] for n in ("scripts/ci/test_stealth_build_tools.py", "scripts/ci/test_stealth_download_watchdog.py",
                                                                       "scripts/ci/test_objects_first.py", "scripts/test_release_plan.py"))
-        and tree_tests[0]["run"].index("scripts/ci/test_stealth_build_tools.py") < tree_tests[0]["run"].index("python3 -m pytest $FILES"))
+        and 'py_junit.py list --series .series --tree . > "$files"' in tree_tests[0]["run"] and 'scripts/test_release_plan.py >> "$files"' in tree_tests[0]["run"]
+        and tree_tests[0]["run"].index("scripts/ci/test_stealth_build_tools.py") < tree_tests[0]["run"].index('python3 -m pytest "@$files" '))
     merge = release["jobs"].get("junit-py") or {}
     dl, up = downloads(merge), uploads(merge)
     add("junit-py: one job puts every junitpart-py-* together (merged) after checks and both gates, whatever they said, and uploads the one artifact junit-py",

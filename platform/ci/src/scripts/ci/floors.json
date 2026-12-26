@@ -1,5 +1,5 @@
 {
-  "test_release_checks": 149,
+  "test_release_checks": 159,
   "test_export_commit_names": 18,
   "test_gate_geoip": 6,
   "test_gate_security_state": 10,
@@ -24,6 +24,8 @@
   "test_regressions_rounds": 34,
   "test_supersede": 18,
   "test_core_e2e_in_gate": 17,
+  "test_lists_go_to_pytest_in_files": 19,
+  "test_cargo_takes_no_git": 6,
   "test_floors_judge": 46,
   "test_prebuild_judge": 8,
   "test_red_on_old": 55,
@@ -39,6 +41,7 @@
   "test_published_mode_is_apart": 9,
   "test_published_gate_workflow": 6,
   "test_main_pins": 51,
+  "test_refs_hold_main": 28,
   "test_round_set": 20,
   "test_linux_stdcxx": 6
 }
