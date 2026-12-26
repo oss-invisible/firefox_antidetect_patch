@@ -10,11 +10,11 @@ Subject: [PATCH] feat(hal vulkan): Unconditionally expose
  1 file changed, 2 insertions(+)
 
 diff --git a/wgpu-hal/src/vulkan/adapter.rs b/wgpu-hal/src/vulkan/adapter.rs
-index 6b1fdaefa..537580490 100644
+index 6db8fc73f..fc844ac39 100644
 --- a/wgpu-hal/src/vulkan/adapter.rs
 +++ b/wgpu-hal/src/vulkan/adapter.rs
-@@ -1125,6 +1125,8 @@ impl PhysicalDeviceFeatures {
-                 || caps.supports_extension(c"VK_KHR_shader_draw_parameters"),
+@@ -1115,6 +1115,8 @@ impl PhysicalDeviceFeatures {
+                 || caps.supports_extension(khr::shader_non_semantic_info::NAME),
          );
  
 +        features.insert(F::EXTERNAL_TEXTURE);

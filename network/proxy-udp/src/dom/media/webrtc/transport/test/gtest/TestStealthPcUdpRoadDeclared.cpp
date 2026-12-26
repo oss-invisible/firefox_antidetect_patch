@@ -10,18 +10,14 @@
 // declares the road (the nsIProxyInfo its filter gives a channel of that road, StealthPcUdpRoadDeclare); the PeerConnection made after it
 // has the kind AT ONCE, with no turn of the event loop, equal to what the old lookup gave for the same nsIProxyInfo (PcUdpProxy::KindFor);
 // and a road
-// that was not declared is asked as it always was, with the gather waiting for the event that the kind is known (StealthIceGatherWait.h).
+// that was not declared is asked as it always was, and stays Resolving until the lookup answers (the socket holds its datagrams until then).
 //
 // Each case is red without the correction. The call that declares (StealthPcUdpRoadDeclare) does not exist in the old code, so none of them
 // builds there; with the table but without the line of StealthPcUdpProxyLookup that reads it, the line that fails is the EXPECT_NE(Resolving)
-// of ExpectKnownAtOnce (every case that declares), and with the lookup but without the wait, AGatherThatStartsBeforeTheKindIsKnown...
-// fails at its first EXPECT_TRUE (the gather was not put off, so it would start with the kind Resolving).
+// of ExpectKnownAtOnce (every case that declares).
 
 #include "gtest/gtest.h"
 
-#include <memory>
-
-#include "StealthIceGatherWait.h"
 #include "StealthPcUdpProxy.h"
 #include "StealthPcUdpRoad.h"
 #include "StealthTestProxyKit.h"
@@ -35,7 +31,6 @@
 #include "mozilla/ipc/BackgroundUtils.h"
 #include "mozilla/net/NeckoChannelParams.h"
 #include "mozilla/net/WebrtcProxyConfig.h"
-#include "nr_socket_proxy_config.h"
 #include "nsCOMPtr.h"
 #include "nsContentUtils.h"
 #include "nsIChannel.h"
@@ -105,7 +100,7 @@ RefPtr<PcUdpProxy> ProxyOfAPeerConnection(uint32_t aUserContextId) {
 void Declare(bool aForContext, uint32_t aUserContextId, bool aHasOwn, nsIProxyInfo* aInfo) {
   bool done = false;
   bool kept = false;
-  net::StealthPcUdpRoadDeclare(aForContext, aUserContextId, aHasOwn, aInfo, 10000)
+  net::StealthPcUdpRoadDeclare(aForContext, aUserContextId, aHasOwn, aInfo)
       ->Then(
           GetCurrentSerialEventTarget(), __func__,
           [&](bool aKept) {
@@ -150,55 +145,18 @@ void ExpectKnownAtOnce(uint32_t aUserContextId, nsIProxyInfo* aInfo) {
   EXPECT_EQ(want.mPass, got.mPass);
 }
 
-// No proxy filter and network.proxy.type 0 (the lookup of a PeerConnection answers "no proxy"), the sockets made in this process, and no
-// road kept from another test; the lookups the tests start are drained before the scope ends.
+// No proxy filter and network.proxy.type 0 (the lookup of a PeerConnection answers "no proxy"), and no road kept from another test; the
+// lookups the tests start are drained before the scope ends.
 class Scope {
  public:
-  Scope() : mProxy(stealthtest::ProxyOfTheSession::None) {
-    mHadSocketProcess = Preferences::HasUserValue("media.peerconnection.mtransport_process");
-    mSocketProcess = Preferences::GetBool("media.peerconnection.mtransport_process", false);
-    Preferences::SetBool("media.peerconnection.mtransport_process", false);
-    net::StealthPcUdpRoadForgetAllForTests();
-  }
+  Scope() : mProxy(stealthtest::ProxyOfTheSession::None) { net::StealthPcUdpRoadForgetAllForTests(); }
   ~Scope() {
     net::StealthPcUdpRoadForgetAllForTests();
     NS_ProcessPendingEvents(NS_GetCurrentThread());
-    if (mHadSocketProcess) {
-      Preferences::SetBool("media.peerconnection.mtransport_process", mSocketProcess);
-    } else {
-      Preferences::ClearUser("media.peerconnection.mtransport_process");
-    }
   }
 
  private:
   stealthtest::SessionProxyScope mProxy;
-  bool mHadSocketProcess = false;
-  bool mSocketProcess = false;
-};
-
-// An ICE context as far as the gather wait asks of it: its config, its thread, and the gather.
-class FakeIceCtx {
- public:
-  NS_INLINE_DECL_THREADSAFE_REFCOUNTING(FakeIceCtx)
-  explicit FakeIceCtx(uint32_t aUserContextId)
-      : mConfig(std::make_shared<NrSocketProxyConfig>(ConfigOfContext(aUserContextId))) {}
-  const std::shared_ptr<NrSocketProxyConfig>& GetProxyConfig() { return mConfig; }
-  nsCOMPtr<nsIEventTarget> thread() { return GetCurrentSerialEventTarget(); }
-  nsresult StartGathering(bool aDefaultRouteOnly, bool aObfuscate) {
-    mGathers++;
-    mLastDefaultRouteOnly = aDefaultRouteOnly;
-    mLastObfuscate = aObfuscate;
-    mKindAtTheGather = mConfig->UdpProxy()->GetKind();
-    return NS_OK;
-  }
-  std::shared_ptr<NrSocketProxyConfig> mConfig;
-  int mGathers = 0;
-  bool mLastDefaultRouteOnly = false;
-  bool mLastObfuscate = false;
-  PcUdpProxy::Kind mKindAtTheGather = PcUdpProxy::Kind::Resolving;
-
- private:
-  ~FakeIceCtx() = default;
 };
 
 // Spins the loop until the kind of aProxy is known (bounded: a lookup that never answers fails the test, it does not hang the job).
@@ -348,44 +306,6 @@ TEST(StealthPcUdpRoadDeclared, NoRecordIsNoProxyOnlyWhileTheProxyTypeIsTheEngine
   ASSERT_TRUE(proxy);
   EXPECT_EQ(PcUdpProxy::Kind::Resolving, proxy->GetKind()) << "no record under another proxy type was declared as no proxy";
   ASSERT_TRUE(SpinUntilKnown(proxy));
-}
-
-TEST(StealthPcUdpRoadDeclared, AGatherThatStartsBeforeTheKindIsKnownWaitsForTheEventAndStartsOnceAfterIt)
-{
-  Scope scope;
-  // Nothing declared: the kind is Resolving when the gather is asked.
-  RefPtr<FakeIceCtx> ctx = new FakeIceCtx(0);
-  ASSERT_EQ(PcUdpProxy::Kind::Resolving, ctx->mConfig->UdpProxy()->GetKind());
-  EXPECT_TRUE(StealthIceGatherWaitsForProxy(ctx.get(), true, false)) << "the gather was not put off while the kind was Resolving";
-  EXPECT_EQ(0, ctx->mGathers) << "the gather started with the kind Resolving";
-  ASSERT_TRUE(SpinEventLoopUntil("StealthPcUdpRoadDeclaredGather"_ns, [&] { return ctx->mGathers > 0; }));
-  NS_ProcessPendingEvents(NS_GetCurrentThread());
-  EXPECT_EQ(1, ctx->mGathers) << "the gather started more than once";
-  EXPECT_NE(PcUdpProxy::Kind::Resolving, ctx->mKindAtTheGather) << "the gather started before the kind was known";
-  EXPECT_TRUE(ctx->mLastDefaultRouteOnly);
-  EXPECT_FALSE(ctx->mLastObfuscate);
-}
-
-TEST(StealthPcUdpRoadDeclared, AGatherOfAPeerConnectionWhoseKindIsKnownIsNotPutOff)
-{
-  Scope scope;
-  Declare(false, 0, true, nullptr);
-  RefPtr<FakeIceCtx> ctx = new FakeIceCtx(0);
-  EXPECT_FALSE(StealthIceGatherWaitsForProxy(ctx.get(), false, false)) << "a gather of a PeerConnection that knows its road was put off";
-  EXPECT_EQ(0, ctx->mGathers) << "the guard gathers by itself: the body of Mozilla's function does";
-}
-
-TEST(StealthPcUdpRoadDeclared, AContextDestroyedWhileItWaitedDoesNotGather)
-{
-  Scope scope;
-  RefPtr<FakeIceCtx> ctx = new FakeIceCtx(0);
-  RefPtr<PcUdpProxy> proxy = ctx->mConfig->UdpProxy();
-  ASSERT_EQ(PcUdpProxy::Kind::Resolving, proxy->GetKind());
-  EXPECT_TRUE(StealthIceGatherWaitsForProxy(ctx.get(), false, false));
-  ctx->mConfig = nullptr;  // NrIceCtx::Destroy
-  ASSERT_TRUE(SpinUntilKnown(proxy));
-  NS_ProcessPendingEvents(NS_GetCurrentThread());
-  EXPECT_EQ(0, ctx->mGathers) << "a destroyed ICE context gathered";
 }
 
 }  // namespace mozilla

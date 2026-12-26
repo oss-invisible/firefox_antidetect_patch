@@ -48,7 +48,9 @@ pub(super) fn stealth_bundled_vulkan(backends: wgt::Backends) -> wgt::Backends {
 }
 
 /// Runs after the server's compositor search in `RequestAdapter`. `result`
-/// is that search's outcome: `Some(false)` when it found no adapter.
+/// is that search's outcome: `Some(true)` when it found the adapter,
+/// `Some(false)` when it ran and found none, `None` when it did not run because
+/// there is no compositor device. Both kinds of nothing take the software one.
 pub(super) fn settle(
     global: &wgpu_core_remote::global::Global,
     desc: &wgpu_core_remote_types::RequestAdapterOptions,
@@ -57,7 +59,7 @@ pub(super) fn settle(
 ) {
     #[cfg(windows)]
     {
-        if *result != Some(false)
+        if *result == Some(true)
             || desc.force_fallback_adapter
             || !unsafe { stealth_webgpu_engine_active() }
         {
@@ -181,11 +183,11 @@ pub extern "C" fn stealth_wgpu_cut_device_request(
 }
 
 /// For the gtest StealthWebGPUAdapter: a server built like the browser's,
-/// `settle` after a compositor search that did (`found`) or did not find an
-/// adapter. 0: null; 1: an adapter of device type Cpu (WARP); 2: another
+/// `settle` after a compositor search that ran (`searched`) and did (`found`)
+/// or did not find an adapter, or did not run at all. 0: null; 1: an adapter of device type Cpu (WARP); 2: another
 /// adapter; 3: not Windows; 4: the found adapter, left alone.
 #[no_mangle]
-pub extern "C" fn stealth_wgpu_adapter_after_search(found: bool) -> u32 {
+pub extern "C" fn stealth_wgpu_adapter_after_search(searched: bool, found: bool) -> u32 {
     #[cfg(windows)]
     {
         let server = super::wgpu_server_new(super::WebGPUParentPtr(core::ptr::null_mut()));
@@ -196,7 +198,7 @@ pub extern "C" fn stealth_wgpu_adapter_after_search(found: bool) -> u32 {
             power_preference: wgt::PowerPreference::None,
             force_fallback_adapter: false,
         };
-        let mut result = Some(found);
+        let mut result = searched.then_some(found);
         settle(&server, &desc, adapter_id, &mut result);
         match result {
             Some(true) if found => 4,
@@ -209,7 +211,7 @@ pub extern "C" fn stealth_wgpu_adapter_after_search(found: bool) -> u32 {
     }
     #[cfg(not(windows))]
     {
-        let _ = found;
+        let _ = (searched, found);
         3
     }
 }

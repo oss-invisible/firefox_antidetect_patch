@@ -20,17 +20,3 @@ def stealth_absolute_object_path(absolute, relative):
     `relative`, so it is still evaluated; its value is not used.
     """
     return absolute
-
-
-def stealth_long_path(path):
-    """The path JarMaker's flat output opens, as a Windows long path (the
-    absolute path with backslashes only, behind the extended-length prefix) where
-    os.name is "nt", else `path` unchanged.
-
-    The webcompat built-in add-ons have CSS file names long enough to overflow
-    MAX_PATH (260) from the objdir; abspath collapses the `..` so the resolved
-    absolute path is much shorter, and the prefix lifts the limit.
-    """
-    if os.name == "nt":
-        return "\\\\?\\" + os.path.abspath(path).replace("/", "\\")
-    return path

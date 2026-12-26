@@ -41,10 +41,10 @@ index ba044dac59c9f61c4c8dd833428f9dba9fb3d859..1ffbda5c81629c0b0d5961b4d8aceeca
    EnsureOSMonitoring(aName);
  }
 diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js
-index 0b50aa3c5419d44000e2816b31584c458ef99b3f..11b97684a5fe2aaf05d7027b7f976f0fa9297699 100644
+index 008f36c18658dde20efb6af12ef4c74cbfdba1cd..f521b94cd14ec1c0f8e29ca53e12a13a6bf4cb71 100644
 --- a/modules/libpref/init/all.js
 +++ b/modules/libpref/init/all.js
-@@ -3072,7 +3072,7 @@ pref("network.tcp.keepalive.idle_time", 600); // seconds; 10 mins
+@@ -3062,7 +3062,7 @@ pref("network.tcp.keepalive.idle_time", 600); // seconds; 10 mins
  // All the Geolocation preferences are here.
  //
  #if !defined(ANDROID) && !defined(XP_WIN)
@@ -54,7 +54,7 @@ index 0b50aa3c5419d44000e2816b31584c458ef99b3f..11b97684a5fe2aaf05d7027b7f976f0f
    // Timeout to wait before sending the location request.
    pref("geo.provider.network.timeToWaitBeforeSending", 5000);
 diff --git a/toolkit/components/geolocation/GeolocationService.cpp b/toolkit/components/geolocation/GeolocationService.cpp
-index 70af7ec0c23833766fdee173c1bcf35448e3af85..e8904de4d409309e4ab39546acb33f5eeccdc76e 100644
+index 28f8b38e2fdedd9abbc3c5de9355410c3154045d..3f1da65cb03455cbf5495d36a1098415ca4f5e62 100644
 --- a/toolkit/components/geolocation/GeolocationService.cpp
 +++ b/toolkit/components/geolocation/GeolocationService.cpp
 @@ -34,6 +34,8 @@
@@ -66,7 +66,7 @@ index 70af7ec0c23833766fdee173c1bcf35448e3af85..e8904de4d409309e4ab39546acb33f5e
  using namespace mozilla;
  using namespace mozilla::dom;
  
-@@ -68,6 +70,7 @@ nsresult GeolocationService::Init() {
+@@ -75,6 +77,7 @@ nsresult GeolocationService::Init(bool aIsOverride) {
    }
  
    obs->AddObserver(this, "xpcom-shutdown", false);

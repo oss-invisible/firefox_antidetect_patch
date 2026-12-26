@@ -11,6 +11,7 @@
 
 #include "StealthWorkerDeclaration.h"
 #include "gtest/gtest.h"
+#include "mozilla/ErrorResult.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
@@ -99,12 +100,33 @@ TEST(StealthContainerTimezone, OnlyAChangeOfADeclaredValueWalksTheKeptWindows)
   ASSERT_EQ(top->SetTimezoneOverride(phoenix), NS_OK);
   EXPECT_EQ(StealthKeptWindowWalksForTests(), before + 1);
   // The language the same way. The first write may or may not be a change.
-  ASSERT_EQ(top->SetLanguageOverride(nsCString("it-IT"_ns)), NS_OK);
+  ASSERT_EQ(top->SetLanguageOverrideInternal(nsCString("it-IT"_ns)), NS_OK);
   const uint32_t declared = StealthKeptWindowWalksForTests();
-  ASSERT_EQ(top->SetLanguageOverride(nsCString("it-IT"_ns)), NS_OK);
+  ASSERT_EQ(top->SetLanguageOverrideInternal(nsCString("it-IT"_ns)), NS_OK);
   EXPECT_EQ(StealthKeptWindowWalksForTests(), declared);
-  ASSERT_EQ(top->SetLanguageOverride(nsCString("fr-FR"_ns)), NS_OK);
+  ASSERT_EQ(top->SetLanguageOverrideInternal(nsCString("fr-FR"_ns)), NS_OK);
   EXPECT_EQ(StealthKeptWindowWalksForTests(), declared + 1);
+}
+
+// The override Firefox takes is one language tag (162); ours is the list a page
+// reads in navigator.languages: a list of tags is taken whole, and a list with
+// a broken element is refused as Firefox refuses a broken tag.
+
+TEST(StealthLanguageChange, AContextTakesAListOfLanguagesAndRefusesABrokenOne)
+{
+  RefPtr<BrowsingContext> top = CreateTop(0);
+  auto taken = [&](const nsACString& aList) {
+    ErrorResult rv;
+    top->SetLanguageOverride(aList, rv);
+    const bool ok = !rv.Failed();
+    rv.SuppressException();
+    return ok;
+  };
+  EXPECT_TRUE(taken("de-DE, de, en-US, en"_ns));
+  EXPECT_TRUE(top->GetLanguageOverride().EqualsLiteral("de-DE, de, en-US, en"));
+  EXPECT_TRUE(taken("it-IT"_ns));
+  EXPECT_TRUE(taken(""_ns));
+  EXPECT_FALSE(taken("de-DE, not a tag, en"_ns));
 }
 
 // T1: a worker born with no zone from its owner takes its container's.

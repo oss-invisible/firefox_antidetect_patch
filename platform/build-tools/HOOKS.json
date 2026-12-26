@@ -43,22 +43,6 @@
   "pm": "approvato"
  },
  {
-  "file": "python/mozbuild/mozbuild/jar.py",
-  "function": "from mozbuild.action.buildlist import addEntriesToListFile",
-  "kind": "add",
-  "form": "registration",
-  "line": "from mozbuild.stealth_build_tools import stealth_long_path  # STEALTH-HOOK(platform/build-tools)",
-  "test": "py:scripts/ci/test_stealth_build_tools.py::test_the_removal_takes_the_path_mozilla_computed_and_the_open_takes_the_hooked_one"
- },
- {
-  "file": "python/mozbuild/mozbuild/jar.py",
-  "function": "class JarMaker:",
-  "kind": "add",
-  "form": "rewire",
-  "line": "            out = stealth_long_path(out)  # STEALTH-HOOK(platform/build-tools)",
-  "test": "py:scripts/ci/test_stealth_build_tools.py::test_the_removal_takes_the_path_mozilla_computed_and_the_open_takes_the_hooked_one"
- },
- {
   "file": "third_party/python/vsdownload/vsdownload.py",
   "function": "import urllib.request",
   "kind": "add",

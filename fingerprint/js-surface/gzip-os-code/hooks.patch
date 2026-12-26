@@ -1,11 +1,11 @@
 diff --git a/modules/zlib/src/moz.build b/modules/zlib/src/moz.build
-index e7499b4e8eb5bfb72a102472be389924ed7c9ee0..89730ad91f22b404e8ac776446abfc22494965f0 100644
+index 258e2fc8d56e29bfce77cdd14eedbf6e216ebfc1..a8d2c513a189a28a177285fe433c927450ae23d6 100644
 --- a/modules/zlib/src/moz.build
 +++ b/modules/zlib/src/moz.build
-@@ -36,3 +36,5 @@ AllowCompilerWarnings()
- # ... most warnings, anyway. https://github.com/madler/zlib/issues/633
- if CONFIG['CC_TYPE'] in ('clang', 'clang-cl'):
-     CFLAGS += ["-Wno-deprecated-non-prototype"]
+@@ -48,3 +48,5 @@ SOURCE_HEADERS += [
+ 	"trees.h",
+ 	"zutil.h",
+ ]
 +
 +include("StealthZlibOsCode.mozbuild")  # STEALTH-HOOK(fingerprint/js-surface/gzip-os-code)
 diff --git a/third_party/rust/zlib-rs/src/c_api.rs b/third_party/rust/zlib-rs/src/c_api.rs

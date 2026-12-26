@@ -9,7 +9,7 @@ index 0ebf2de60f2c32f58635deaccae164c0a9b22ed5..8ef5c32c65570c7e9d5715a632202cae
 +
 +include("StealthFonts.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
 diff --git a/gfx/2d/ScaledFontDWrite.cpp b/gfx/2d/ScaledFontDWrite.cpp
-index 9c934ea5e7593b4595c79d27fafdb6f404699798..5221ff6e27a735fc35a4211226889403a7714b94 100644
+index 6faa40b63bdb2cd2a75d340aac52e2f7e4726a82..cdeb576e034f4bc86683d538ffe2039795026840 100644
 --- a/gfx/2d/ScaledFontDWrite.cpp
 +++ b/gfx/2d/ScaledFontDWrite.cpp
 @@ -270,6 +270,7 @@ static bool GetFontFileName(RefPtr<IDWriteFontFace> aFontFace,
@@ -19,7 +19,7 @@ index 9c934ea5e7593b4595c79d27fafdb6f404699798..5221ff6e27a735fc35a4211226889403
 +  if (StealthGetSeededDescriptor(aCb, aBaton)) return true;  // STEALTH-HOOK(fingerprint/fonts/bundle)
    MOZ_ASSERT(NS_IsMainThread());
  
-   if (!mFont) {
+   // We cache the font file name as it involves multiple DirectWrite calls.
 diff --git a/gfx/2d/UnscaledFontDWrite.h b/gfx/2d/UnscaledFontDWrite.h
 index 14fea8ac8725e33901e18ac1b714df2a3ca56f8a..635a4192e3b1d84298ee24c0d9aaae56ecb06062 100644
 --- a/gfx/2d/UnscaledFontDWrite.h
@@ -50,11 +50,11 @@ index 14fea8ac8725e33901e18ac1b714df2a3ca56f8a..635a4192e3b1d84298ee24c0d9aaae56
    static already_AddRefed<UnscaledFont> CreateFromFontDescriptor(
        const uint8_t* aData, uint32_t aDataLength, uint32_t aIndex);
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index 78bc5bc135c4a36aeef4cc6fca49a099ee7d614d..2fdf42f8a054e0a6340a959b07ddd35d8367be0e 100644
+index c24b8a9ee604b13f7856b059cd50fe6f850fcbd6..a0979bc811fabcfadf0592f67a46074ea22082f2 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -43,6 +43,7 @@ if CONFIG["OS_TARGET"] != "Android":
-         "TestRect.cpp",
+@@ -52,6 +52,7 @@ if CONFIG["OS_TARGET"] == "WINNT":
+         "TestFontPathSet.cpp",
      ]
  
 +include("StealthBundleTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
@@ -62,7 +62,7 @@ index 78bc5bc135c4a36aeef4cc6fca49a099ee7d614d..2fdf42f8a054e0a6340a959b07ddd35d
      # Not in UNIFIED_SOURCES: MacIOSurface.h includes Carbon headers (MacTypes.h)
      # which would make Rect/Point/Size ambiguous in all subsequent unified files.
 diff --git a/gfx/thebes/gfxDWriteFontList.h b/gfx/thebes/gfxDWriteFontList.h
-index 93bd8c8d01c3b5c339d6b4ff8e4ae670ceb313dc..a13c77ea75abfb74a98c1163de805a4bc652c2ca 100644
+index ca5fcf129ce2af54230cf5e3217a79d62bfc2291..3a8f3c9b2c7e6604e6e39c0856f86c32bf9d527d 100644
 --- a/gfx/thebes/gfxDWriteFontList.h
 +++ b/gfx/thebes/gfxDWriteFontList.h
 @@ -18,6 +18,8 @@
@@ -94,7 +94,7 @@ index 93bd8c8d01c3b5c339d6b4ff8e4ae670ceb313dc..a13c77ea75abfb74a98c1163de805a4b
     * Fonts listed in the registry as substitutes but for which no actual
     * font family is found.
 diff --git a/gfx/thebes/gfxFontUtils.cpp b/gfx/thebes/gfxFontUtils.cpp
-index e4e2d989e730b529bd226a419b7e6113934c055e..76b9b1d9b5190fcc4e25661c91e60699f09c6c59 100644
+index 97ecec51080e4b608dd935fa944ad8a928f2d471..573d4e7aabe6ae2b094655c5807ccdc18bcfa3a4 100644
 --- a/gfx/thebes/gfxFontUtils.cpp
 +++ b/gfx/thebes/gfxFontUtils.cpp
 @@ -29,6 +29,8 @@
@@ -116,7 +116,7 @@ index e4e2d989e730b529bd226a419b7e6113934c055e..76b9b1d9b5190fcc4e25661c91e60699
    return static_cast<TableDirEntry*>(
        bsearch(&aTableTag, dir, uint16_t(header->numTables),
 diff --git a/gfx/thebes/gfxPlatformGtk.cpp b/gfx/thebes/gfxPlatformGtk.cpp
-index de866d03d3a2be630a2bdab1e83963bf3740779c..4322200607bdfa6886cad92acc3a0baa96a4a1e3 100644
+index bce78bbddd3751a23ccb8592a805a509bd959d0d..f6f0427753be9505be6dd77b16322c31430d5d87 100644
 --- a/gfx/thebes/gfxPlatformGtk.cpp
 +++ b/gfx/thebes/gfxPlatformGtk.cpp
 @@ -72,6 +72,8 @@
@@ -128,7 +128,7 @@ index de866d03d3a2be630a2bdab1e83963bf3740779c..4322200607bdfa6886cad92acc3a0baa
  #define GDK_PIXMAP_SIZE_MAX 32767
  
  #define GFX_PREF_MAX_GENERIC_SUBSTITUTIONS \
-@@ -428,6 +430,7 @@ static const char kFontNotoSansSymbols2[] = "Noto Sans Symbols2";
+@@ -431,6 +433,7 @@ static const char kFontNotoSansSymbols2[] = "Noto Sans Symbols2";
  void gfxPlatformGtk::GetCommonFallbackFonts(uint32_t aCh, Script aRunScript,
                                              FontPresentation aPresentation,
                                              nsTArray<const char*>& aFontList) {
@@ -137,10 +137,10 @@ index de866d03d3a2be630a2bdab1e83963bf3740779c..4322200607bdfa6886cad92acc3a0baa
      aFontList.AppendElement(kFontTwemojiMozilla);
    }
 diff --git a/gfx/thebes/gfxTextRun.cpp b/gfx/thebes/gfxTextRun.cpp
-index 121abbea9808dd46cbbcd67f5783f645a0db4fbb..f2fd6fb7fbdffd2fde09e5cdb03517c612c290be 100644
+index 107b2557654c1c83e7132ef20157c0e0130a88cf..1c240fda4b208112b6e2ee16af5aa6d241097f81 100644
 --- a/gfx/thebes/gfxTextRun.cpp
 +++ b/gfx/thebes/gfxTextRun.cpp
-@@ -39,6 +39,8 @@
+@@ -40,6 +40,8 @@
  #  include "gfxWindowsPlatform.h"
  #endif
  
@@ -149,7 +149,7 @@ index 121abbea9808dd46cbbcd67f5783f645a0db4fbb..f2fd6fb7fbdffd2fde09e5cdb03517c6
  using namespace mozilla;
  using namespace mozilla::gfx;
  using namespace mozilla::intl;
-@@ -3112,7 +3114,7 @@ already_AddRefed<gfxFont> gfxFontGroup::FindFallbackFaceForChar(
+@@ -3175,7 +3177,7 @@ already_AddRefed<gfxFont> gfxFontGroup::FindFallbackFaceForChar(
    // If async fallback is enabled, and the family isn't fully initialized yet,
    // just start the async cmap loading and return.
    if (!aFamily->IsFullyInitialized() &&
@@ -159,10 +159,10 @@ index 121abbea9808dd46cbbcd67f5783f645a0db4fbb..f2fd6fb7fbdffd2fde09e5cdb03517c6
      pfl->StartCmapLoadingFromFamily(aFamily - list->Families());
      return nullptr;
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
-index 0832e0a0331e006dd9fc05ac5977f1946164bcc8..600423bfa44672bee5e7b9587cc98b62b19e8f86 100644
+index d94576010f14deea027afdaff40af1f176c853fb..3b04de4218f81ab47f69b5da35ebd1e9451342ad 100644
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
-@@ -244,6 +244,7 @@ USE_LIBS += [
+@@ -259,6 +259,7 @@ USE_LIBS += [
  
  include("/ipc/chromium/chromium-config.mozbuild")
  include("StealthDeclarationGate.mozbuild")  # STEALTH-HOOK(platform/declaration-gate)

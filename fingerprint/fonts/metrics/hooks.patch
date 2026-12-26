@@ -1,5 +1,5 @@
 diff --git a/gfx/2d/moz.build b/gfx/2d/moz.build
-index d9dc5f24154bb4bae503efff2af0b268315ec4aa..2236718a4a82ab13109111223a7ae923b4ae1e1f 100644
+index fac4d1e28ca5e5295c93f42e18bfc7f4c07c17eb..6ac79dd54ff1559076e7ed4c0189786d2e7e8b95 100644
 --- a/gfx/2d/moz.build
 +++ b/gfx/2d/moz.build
 @@ -60,6 +60,7 @@ EXPORTS.mozilla.gfx += [
@@ -10,7 +10,7 @@ index d9dc5f24154bb4bae503efff2af0b268315ec4aa..2236718a4a82ab13109111223a7ae923
  EXPORTS.mozilla.gfx += ["StealthRefuse.h"]  # STEALTH-HOOK(platform/declaration-gate)
  EXPORTS.mozilla.gfx += ["StealthBundleFontFile.h"]  # STEALTH-HOOK(fingerprint/fonts/font-list)
  
-@@ -172,6 +173,7 @@ UNIFIED_SOURCES += [
+@@ -198,6 +199,7 @@ UNIFIED_SOURCES += [
      "Swizzle.cpp",
      "Types.cpp",
  ]
@@ -41,10 +41,10 @@ index 85edc26a3f7930ec9ffff752141ffacb881e7e23..fc723ae64a416c7f067590a156a983ff
          // k3D_Format should not be mask filtered.
          SkASSERT(SkMask::k3D_Format != unfilteredGlyph->fMaskFormat);
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index 6f1d45fecc137ddbac6c4898df9ab26242ed1e1a..68c584b52c91bdbc2ec72db99a9e14d3f243789f 100644
+index 45bb3a7f8caeb2a55b2a48d338ae69be38cfda42..cabd49dea9a8741456528c1cddcddc01cefac4e0 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -45,6 +45,8 @@ if CONFIG["OS_TARGET"] != "Android":
+@@ -54,6 +54,8 @@ if CONFIG["OS_TARGET"] == "WINNT":
  
  include("StealthFcFontListTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)
  include("StealthBundleTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
@@ -54,7 +54,7 @@ index 6f1d45fecc137ddbac6c4898df9ab26242ed1e1a..68c584b52c91bdbc2ec72db99a9e14d3
      # Not in UNIFIED_SOURCES: MacIOSurface.h includes Carbon headers (MacTypes.h)
      # which would make Rect/Point/Size ambiguous in all subsequent unified files.
 diff --git a/gfx/thebes/gfxDWriteFonts.cpp b/gfx/thebes/gfxDWriteFonts.cpp
-index ce52760aeeed01b32648a6d9164cf9384acf3889..846579f800beee95d1701c44e5ff8912d0cbd97f 100644
+index a89fbeb62adfe116f4a998c9405c375e34e47097..36cd052ac50b027c90e659248dc4b134a5456331 100644
 --- a/gfx/thebes/gfxDWriteFonts.cpp
 +++ b/gfx/thebes/gfxDWriteFonts.cpp
 @@ -18,6 +18,8 @@
@@ -74,7 +74,7 @@ index ce52760aeeed01b32648a6d9164cf9384acf3889..846579f800beee95d1701c44e5ff8912
    BOOL font_smoothing;
    UINT smoothing_type;
  
-@@ -199,7 +202,7 @@ void gfxDWriteFont::UpdateClearTypeVars() {
+@@ -198,7 +201,7 @@ void gfxDWriteFont::UpdateClearTypeVars() {
  
    // Override these from DWrite function if available.
    RefPtr<IDWriteRenderingParams> defaultRenderingParams;
@@ -83,7 +83,7 @@ index ce52760aeeed01b32648a6d9164cf9384acf3889..846579f800beee95d1701c44e5ff8912
        getter_AddRefs(defaultRenderingParams));
    if (SUCCEEDED(hr) && defaultRenderingParams) {
      clearTypeLevel = defaultRenderingParams->GetClearTypeLevel();
-@@ -233,7 +236,7 @@ void gfxDWriteFont::UpdateClearTypeVars() {
+@@ -232,7 +235,7 @@ void gfxDWriteFont::UpdateClearTypeVars() {
    // gfxWindowsPlatform::SetupClearTypeParams, but it seems odd because the
    // default params will still be the ClearType ones although we won't use the
    // anti-alias for ClearType because of GetSystemDefaultAAMode.
@@ -93,7 +93,7 @@ index ce52760aeeed01b32648a6d9164cf9384acf3889..846579f800beee95d1701c44e5ff8912
      if (prefInt >= 0 && prefInt <= 100) {
        clearTypeLevel = float(prefInt / 100.0);
 diff --git a/gfx/thebes/gfxFT2FontBase.cpp b/gfx/thebes/gfxFT2FontBase.cpp
-index 6cf3d24740f15fd830576024f327a94bd8dcac59..0d5efdf76a81a5b9eeaa1cb5da72314679aad48f 100644
+index a9b03deb6f45216c47834607254e53ee41794d5a..66f31935c986003cdeafc3ecbfd46800c60820fa 100644
 --- a/gfx/thebes/gfxFT2FontBase.cpp
 +++ b/gfx/thebes/gfxFT2FontBase.cpp
 @@ -22,6 +22,7 @@
@@ -104,7 +104,7 @@ index 6cf3d24740f15fd830576024f327a94bd8dcac59..0d5efdf76a81a5b9eeaa1cb5da723146
  #ifndef FT_LOAD_COLOR
  #  define FT_LOAD_COLOR (1L << 20)
  #endif
-@@ -558,6 +559,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
+@@ -513,6 +514,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
    if (mMetrics.aveCharWidth == 0.0) {
      mMetrics.aveCharWidth = mMetrics.spaceWidth;
    }
@@ -112,15 +112,15 @@ index 6cf3d24740f15fd830576024f327a94bd8dcac59..0d5efdf76a81a5b9eeaa1cb5da723146
    // Apparently hinting can mean that max_advance is not always accurate.
    mMetrics.maxAdvance = std::max(mMetrics.maxAdvance, mMetrics.aveCharWidth);
  
-@@ -589,6 +591,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
+@@ -543,6 +545,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
+   mMetrics.emAscent =
        sum > 0.0 ? mMetrics.emAscent * mMetrics.emHeight / sum : 0.0;
    mMetrics.emDescent = mMetrics.emHeight - mMetrics.emAscent;
- 
 +  StealthDWriteVerticalMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)
-   SanitizeMetrics(false);
+ }
  
- #if 0
-@@ -677,6 +680,7 @@ FT_Vector gfxFT2FontBase::GetEmboldenStrength(FT_Face aFace) const {
+ void gfxFT2FontBase::FinishInitFontMetrics() {
+@@ -637,6 +640,7 @@ FT_Vector gfxFT2FontBase::GetEmboldenStrength(FT_Face aFace) const {
  
  bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,
                                         IntRect* aBounds) {
@@ -128,7 +128,7 @@ index 6cf3d24740f15fd830576024f327a94bd8dcac59..0d5efdf76a81a5b9eeaa1cb5da723146
    gfxFT2LockedFace face(this);
    MOZ_ASSERT(face.get());
    if (!face.get()) {
-@@ -742,6 +746,7 @@ bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,
+@@ -702,6 +706,7 @@ bool gfxFT2FontBase::GetFTGlyphExtents(uint16_t aGID, int32_t* aAdvance,
      }
      *aAdvance = NS_lround(advance * extentsScale);
    }
@@ -136,7 +136,7 @@ index 6cf3d24740f15fd830576024f327a94bd8dcac59..0d5efdf76a81a5b9eeaa1cb5da723146
  
    if (aBounds) {
      const FT_Glyph_Metrics& metrics = face.get()->glyph->metrics;
-@@ -824,6 +829,7 @@ gfxFT2FontBase::GlyphMetrics gfxFT2FontBase::GetCachedGlyphMetrics(
+@@ -784,6 +789,7 @@ gfxFT2FontBase::GlyphMetrics gfxFT2FontBase::GetCachedGlyphMetrics(
  
  bool gfxFT2FontBase::GetGlyphBounds(uint16_t aGID, gfxRect* aBounds,
                                      bool aTight) {
@@ -145,10 +145,10 @@ index 6cf3d24740f15fd830576024f327a94bd8dcac59..0d5efdf76a81a5b9eeaa1cb5da723146
    const GlyphMetrics metrics = GetCachedGlyphMetrics(aGID, &bounds);
    if (!metrics.HasValidBounds()) {
 diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
-index f4a983fcb965b391604f62d37b6ceebb7ee8b3ad..32af058596db13462825ecd53b57f5b46b42f46d 100644
+index c40131d6686bffb75ebf7d564f46aae76fac7937..36352100fea76fcf66d3bd58a085d0935421396e 100644
 --- a/gfx/thebes/gfxFont.cpp
 +++ b/gfx/thebes/gfxFont.cpp
-@@ -57,6 +57,8 @@
+@@ -58,6 +58,8 @@
  #include <limits>
  #include <numeric>
  
@@ -157,7 +157,7 @@ index f4a983fcb965b391604f62d37b6ceebb7ee8b3ad..32af058596db13462825ecd53b57f5b4
  using namespace mozilla;
  using namespace mozilla::gfx;
  using namespace mozilla::unicode;
-@@ -141,6 +143,7 @@ gfxFontCache::Observer::Observe(nsISupports* aSubject, const char* aTopic,
+@@ -142,6 +144,7 @@ gfxFontCache::Observer::Observe(nsISupports* aSubject, const char* aTopic,
  }
  
  nsresult gfxFontCache::Init() {
@@ -165,7 +165,7 @@ index f4a983fcb965b391604f62d37b6ceebb7ee8b3ad..32af058596db13462825ecd53b57f5b4
    StaticMutexAutoLock lock(gMutex);
    NS_ASSERTION(!gGlobalCache, "Where did this come from?");
    gGlobalCache = new gfxFontCache(GetMainThreadSerialEventTarget());
-@@ -4456,6 +4459,7 @@ void gfxFont::SanitizeMetrics(bool aIsBadUnderlineFont) {
+@@ -4677,6 +4680,7 @@ void gfxFont::SanitizeMetrics(bool aIsBadUnderlineFont) {
      memset(&mMetrics, 0, sizeof(mMetrics));
      return;
    }
@@ -202,10 +202,10 @@ index e6d43b6a3998fc2a1905b9da680f0ac544d413b1..3f91a12a345c2ef458e0a82dc6013502
    // Held for the duration of ShapeText(): the shaper (and its hb_buffer_t)
    // is shared across threads via the global gfxFontCache, so concurrent
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
-index 8a1800e7e3b9bec89046103110d373efa9fece32..8eb910fb3454901cbb6aae6cc47930eb462d0961 100644
+index 587b424d2bc8348f4af5b1b2f465ed8ff963c012..0c508df748289687aacf18244627088d8e65d611 100644
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
-@@ -246,6 +246,7 @@ include("/ipc/chromium/chromium-config.mozbuild")
+@@ -261,6 +261,7 @@ include("/ipc/chromium/chromium-config.mozbuild")
  include("StealthDeclarationGate.mozbuild")  # STEALTH-HOOK(platform/declaration-gate)
  include("StealthBundleFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
  include("StealthFcFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)

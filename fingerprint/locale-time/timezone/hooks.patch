@@ -1,8 +1,8 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
-index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfdb05a0ec7 100644
+index a291fabc38da8b7ba7508cb68aed2c43152569e0..97c3fce91d1f0ca0ee3773a07a7745e1ae606064 100644
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
-@@ -102,6 +102,8 @@
+@@ -104,6 +104,8 @@
  #include "AutoplayPolicy.h"
  #include "GVAutoplayRequestStatusIPC.h"
  
@@ -11,7 +11,7 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
  extern mozilla::LazyLogModule gAutoplayPermissionLog;
  extern mozilla::LazyLogModule gNavigationAPILog;
  extern mozilla::LazyLogModule gTimeoutDeferralLog;
-@@ -1089,6 +1091,7 @@ void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {
+@@ -1128,6 +1130,7 @@ void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {
    if (XRE_IsParentProcess()) {
      Canonical()->CanonicalAttach();
    }
@@ -19,8 +19,8 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
  }
  
  void BrowsingContext::Detach(bool aFromIPC) {
-@@ -3579,7 +3582,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
-                              nsCString&& aOldValue) {
+@@ -3641,7 +3644,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
+                              nsCString&& aOldValue) {  // STEALTH-HOOK(fingerprint/locale-time/language)
    MOZ_ASSERT(IsTop());
  
 -  const nsCString& languageOverride = GetLanguageOverride();
@@ -28,7 +28,7 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
  
    workerinternals::RuntimeService* rts =
        workerinternals::RuntimeService::GetService();
-@@ -3596,7 +3599,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,
+@@ -3658,7 +3661,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,
          if (languageOverride.IsEmpty()) {
            JS::SetRealmLocaleOverride(realm, nullptr);
          } else {
@@ -37,8 +37,12 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
                realm, PromiseFlatCString(languageOverride).get());
          }
  
-@@ -3890,7 +3893,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
-                              nsString&& aOldValue) {
+@@ -3972,10 +3975,10 @@ void BrowsingContext::SetGeolocationServiceOverride(
+ }
+ 
+ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
+-                             nsString&& /*aOldValue*/) {
++                             nsString&& aOldValue) {  // STEALTH-HOOK(fingerprint/locale-time/timezone)
    MOZ_ASSERT(IsTop());
  
 -  const nsString& timezoneOverride = GetTimezoneOverride();
@@ -46,7 +50,7 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
  
    PreOrderWalk([&](BrowsingContext* aBrowsingContext) {
      if (RefPtr<WindowContext> windowContext =
-@@ -3914,6 +3917,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
+@@ -3999,6 +4002,7 @@ void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,
        }
      }
    });
@@ -55,10 +59,10 @@ index 20769912e336d5a519c0898ebe8d0a237bf4fe14..41f3ea0f77f5ce063dbe780c48b6adfd
  
  auto BrowsingContext::CanSet(FieldIndex<IDX_DefaultLoadFlags>,
 diff --git a/dom/base/Document.cpp b/dom/base/Document.cpp
-index 24fc4978206ae6eba18971f243d680a8b8802e65..47e64b3ce60e3afb47ce6b29cdc15d7f6914038f 100644
+index 0e2f89ffd00e02f8761e4a2d982edb509e88b9b1..add3334da055449b4e72654d87e34816eecd6b79 100644
 --- a/dom/base/Document.cpp
 +++ b/dom/base/Document.cpp
-@@ -486,6 +486,8 @@
+@@ -490,6 +490,8 @@
  #include "encoding_rs.h"
  // clang-format on
  
@@ -67,7 +71,7 @@ index 24fc4978206ae6eba18971f243d680a8b8802e65..47e64b3ce60e3afb47ce6b29cdc15d7f
  #define XML_DECLARATION_BITS_DECLARATION_EXISTS (1 << 0)
  #define XML_DECLARATION_BITS_ENCODING_EXISTS (1 << 1)
  #define XML_DECLARATION_BITS_STANDALONE_EXISTS (1 << 2)
-@@ -4600,7 +4602,7 @@ void Document::SetDocumentURI(nsIURI* aURI) {
+@@ -4669,7 +4671,7 @@ void Document::SetDocumentURI(nsIURI* aURI) {
  static void GetFormattedTimeString(PRTime aTime, bool aUniversal,
                                     nsAString& aFormattedTimeString) {
    PRExplodedTime prtime;
@@ -76,7 +80,7 @@ index 24fc4978206ae6eba18971f243d680a8b8802e65..47e64b3ce60e3afb47ce6b29cdc15d7f
                   &prtime);
    // "MM/DD/YYYY hh:mm:ss"
    char formatedTime[24];
-@@ -4619,6 +4621,7 @@ void Document::GetLastModified(nsAString& aLastModified) const {
+@@ -4688,6 +4690,7 @@ void Document::GetLastModified(nsAString& aLastModified) const {
    if (!mLastModified.IsEmpty()) {
      aLastModified.Assign(mLastModified);
    } else {
@@ -84,7 +88,7 @@ index 24fc4978206ae6eba18971f243d680a8b8802e65..47e64b3ce60e3afb47ce6b29cdc15d7f
      GetFormattedTimeString(PR_Now(),
                             ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
                             aLastModified);
-@@ -8541,6 +8544,7 @@ void Document::SetContainer(nsDocShell* aContainer) {
+@@ -8617,6 +8620,7 @@ void Document::SetContainer(nsDocShell* aContainer) {
  
    mInChromeDocShell =
        aContainer && aContainer->GetBrowsingContext()->IsChrome();
@@ -92,7 +96,7 @@ index 24fc4978206ae6eba18971f243d680a8b8802e65..47e64b3ce60e3afb47ce6b29cdc15d7f
  
    NotifyActivityChanged();
  
-@@ -12233,6 +12237,7 @@ void Document::RetrieveRelevantHeaders(nsIChannel* aChannel) {
+@@ -12377,6 +12381,7 @@ void Document::RetrieveRelevantHeaders(nsIChannel* aChannel) {
  
    mLastModified.Truncate();
    if (modDate != 0) {
@@ -100,7 +104,7 @@ index 24fc4978206ae6eba18971f243d680a8b8802e65..47e64b3ce60e3afb47ce6b29cdc15d7f
      GetFormattedTimeString(modDate,
                             ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
                             mLastModified);
-@@ -20983,7 +20988,7 @@ const LangGroupFontPrefs* Document::GetFontPrefsForLang(
+@@ -21736,7 +21741,7 @@ const LangGroupFontPrefs* Document::GetFontPrefsForLang(
  }
  
  void Document::RecomputeLanguageFromCharset() {
@@ -110,10 +114,10 @@ index 24fc4978206ae6eba18971f243d680a8b8802e65..47e64b3ce60e3afb47ce6b29cdc15d7f
    if (language == mLanguageFromCharset) {
      return;
 diff --git a/dom/base/Document.h b/dom/base/Document.h
-index 8d5870ae7c2d09a637e5230780a8cd62fece1e2e..eb001affdb0c0f210ad2387505a3ee0a1697290b 100644
+index 507f14a1f25f32c4c70656bd027696bb69829cc4..eb6d738db39e08b9793a0359d8cc9c07aa30161a 100644
 --- a/dom/base/Document.h
 +++ b/dom/base/Document.h
-@@ -4442,6 +4442,7 @@ class Document : public nsINode,
+@@ -4583,6 +4583,7 @@ class Document : public nsINode,
  
   private:
    void RecomputeLanguageFromCharset();
@@ -122,10 +126,10 @@ index 8d5870ae7c2d09a637e5230780a8cd62fece1e2e..eb001affdb0c0f210ad2387505a3ee0a
  
    void AppendAutoFocusCandidateToTopDocument(Element* aAutoFocusCandidate);
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 784cb675a30d1552276f5f2f7a9aae0cd2cc36b3..8c9e4d5ea658bf564fe3412c3a410a0308591ae8 100644
+index 25090bec6aa41de67b2e0c0f7da6be8e74f6a076..85d822e9230b852199fbcf4db27f1bb4a77d6b17 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -18,8 +18,10 @@ UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerpri
+@@ -19,8 +19,10 @@ UNIFIED_SOURCES += ["TestStealthDocumentLanguage.cpp"]  # STEALTH-HOOK(fingerpri
  UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
  UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
  UNIFIED_SOURCES += ["TestStealthStackFrames.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/stack-frames)
@@ -167,7 +171,7 @@ index ba2f3c2e6022c7dc4c15b331a3f0ee5eadc6b550..2979289176a064412b9d94615122b526
        int32_t offset =
            (prtime.tm_params.tp_gmt_offset + prtime.tm_params.tp_dst_offset) /
 diff --git a/js/xpconnect/src/Sandbox.cpp b/js/xpconnect/src/Sandbox.cpp
-index 6ee9015c85b8a4426d75a1934a5dd98216b7c5b7..48b7b4ec397caddc0ed5e6ba4ad8875ade555756 100644
+index e4b8ba331ecc4f4abda885305f3555f3ea2a6cac..b7bf6c37f023846a6965c5123d3e866d79dbcb81 100644
 --- a/js/xpconnect/src/Sandbox.cpp
 +++ b/js/xpconnect/src/Sandbox.cpp
 @@ -112,6 +112,7 @@
@@ -188,7 +192,7 @@ index 6ee9015c85b8a4426d75a1934a5dd98216b7c5b7..48b7b4ec397caddc0ed5e6ba4ad8875a
  
        const nsAString& timezoneOverride =
 diff --git a/js/xpconnect/src/nsXPConnect.cpp b/js/xpconnect/src/nsXPConnect.cpp
-index e9b93e5e8d2151b63ded2abb6a3a6293df8bb5e2..4fae1ca137b8e60cf72cee4a6a3a0506555ccd5b 100644
+index fd650a5266aaaf5c3bbea1f58472cbd6707e8e06..2797ae3c8408672799da1cf9f193285825367e6c 100644
 --- a/js/xpconnect/src/nsXPConnect.cpp
 +++ b/js/xpconnect/src/nsXPConnect.cpp
 @@ -60,6 +60,8 @@
@@ -200,7 +204,7 @@ index e9b93e5e8d2151b63ded2abb6a3a6293df8bb5e2..4fae1ca137b8e60cf72cee4a6a3a0506
  using namespace mozilla;
  using namespace mozilla::dom;
  using namespace xpc;
-@@ -552,6 +554,7 @@ void InitGlobalObjectOptions(JS::RealmOptions& aOptions,
+@@ -554,6 +556,7 @@ void InitGlobalObjectOptions(JS::RealmOptions& aOptions,
      aOptions.behaviors().setLocaleOverride(
          PromiseFlatCString(aLanguageOverride).get());
    }

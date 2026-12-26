@@ -1,7 +1,7 @@
 [
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "SOURCES += [\"TestStealthAudioContextValues.cpp\"]  # STEALTH-HOOK(fingerprint/aud",
+  "function": "include(\"/ipc/chromium/chromium-config.mozbuild\")",
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthPresentationTimes.cpp\"]  # STEALTH-HOOK(fingerprint/media/presentation-times)",
@@ -30,8 +30,12 @@
   "form": "anchor",
   "line": "    decoder->mStealthTimes.StealthKeep(aParams, V);  // STEALTH-HOOK(fingerprint/media/presentation-times)",
   "test": "wrapper:tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py::test_the_times_of_decoded_h264_frames_are_those_of_retail_on_windows",
-  "anchor": "CreateVideoDecoder, after the decoder is made and before it is returned",
-  "why": "the decoder is a local of CreateVideoDecoder: it gets the params between its construction and the return, and Mozilla has no call at that point to wrap"
+  "anchor": "AsyncCreateDecoder, after the decoder is made and before its Init",
+  "why": "the decoder and the CreateDecoderParams are both locals of AsyncCreateDecoder: the decoder gets the params between its construction and Init, and Mozilla has no call at that point to wrap",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "StealthKeep needs the CreateDecoderParams and the decoder. They exist together only after CreateVideoDecoder has returned inside AsyncCreateDecoder, and every line there (that call and the ones after it) was changed by 160 or 162.0.2. CreateVideoDecoder churns as much around its return, and the decoder constructor does not receive the params."
+  }
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
@@ -89,11 +93,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthPresentationTimes.h\"  // STEALTH-HOOK(fingerprint/media/presentation-times)",
-  "test": "wrapper:tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py::test_the_times_of_decoded_h264_frames_are_those_of_retail_on_windows",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "The class holds our member by value, so its type must be complete in this header: the include sits with the header's includes, the only place for it."
-  }
+  "test": "wrapper:tests/test_webcodecs_h264_times_are_those_of_windows_e2e.py::test_the_times_of_decoded_h264_frames_are_those_of_retail_on_windows"
  },
  {
   "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h",

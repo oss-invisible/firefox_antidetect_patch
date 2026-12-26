@@ -1,8 +1,8 @@
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 3efdf2f5dc5616f1902d165f0c3520f7d2e22f18..e7ac04c0f33740eb0098ba3c6260892871bcb2e1 100644
+index 32c8cf8e1ba415b35aad5289b3876e7e31866f99..c4a64e23c4ff245658fcc6cba89e659c5ce38685 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
+@@ -15,6 +15,7 @@ UNIFIED_SOURCES += [
      "TestXPathGenerator.cpp",
  ]
  UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
@@ -11,10 +11,10 @@ index 3efdf2f5dc5616f1902d165f0c3520f7d2e22f18..e7ac04c0f33740eb0098ba3c62608928
  LOCAL_INCLUDES += ["/dom/base"]
  
 diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
-index d9b4a1e916cde5aad02d4678fa11137c3ac40787..8ba829cd4d3eb571b93f0716d4710aade2290d11 100644
+index 1d041a62f2e580d85f41d165d93316630e0a4cd6..7a236de39978d96ab982b69a59d2f0c1a1c08931 100644
 --- a/dom/workers/RuntimeService.cpp
 +++ b/dom/workers/RuntimeService.cpp
-@@ -88,6 +88,8 @@
+@@ -89,6 +89,8 @@
  #  include "nsICookieJarSettings.h"
  #endif
  
@@ -23,7 +23,7 @@ index d9b4a1e916cde5aad02d4678fa11137c3ac40787..8ba829cd4d3eb571b93f0716d4710aad
  #define WORKERS_SHUTDOWN_TOPIC "web-workers-shutdown"
  
  static mozilla::LazyLogModule gWorkerShutdownDumpLog("WorkerShutdownDump");
-@@ -2101,6 +2103,7 @@ void RuntimeService::MemoryPressureAllWorkers() {
+@@ -2102,6 +2104,7 @@ void RuntimeService::MemoryPressureAllWorkers() {
  
  uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,
                                                      bool aRFPTiered) const {

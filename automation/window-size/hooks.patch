@@ -1,8 +1,8 @@
 diff --git a/toolkit/components/windowwatcher/nsWindowWatcher.cpp b/toolkit/components/windowwatcher/nsWindowWatcher.cpp
-index a1044338912d917f109fb89bda437cece4007e09..4de5c2290a01997a5fe0784b15525055d56f6893 100644
+index ade74ea01ff42e731c887cad8d121034b3d44ff6..73f672072b96a1a8925b70fa5179fab31e00a32e 100644
 --- a/toolkit/components/windowwatcher/nsWindowWatcher.cpp
 +++ b/toolkit/components/windowwatcher/nsWindowWatcher.cpp
-@@ -77,6 +77,7 @@
+@@ -76,6 +76,7 @@
  #include "nsIXULBrowserWindow.h"
  #include "ReferrerInfo.h"
  
@@ -10,7 +10,7 @@ index a1044338912d917f109fb89bda437cece4007e09..4de5c2290a01997a5fe0784b15525055
  using namespace mozilla;
  using namespace mozilla::dom;
  
-@@ -1902,7 +1903,7 @@ uint32_t nsWindowWatcher::CalculateChromeFlagsForContent(
+@@ -1901,7 +1902,7 @@ uint32_t nsWindowWatcher::CalculateChromeFlagsForContent(
      return nsIWebBrowserChrome::CHROME_DOCUMENT_PICTURE_IN_PICTURE_FLAGS;
    }
    *aIsPopupRequested = ShouldOpenPopup(aFeatures);

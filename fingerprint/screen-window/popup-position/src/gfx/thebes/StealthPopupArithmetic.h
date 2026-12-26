@@ -35,7 +35,7 @@ constexpr int32_t kStealthPopupStaggerSlopCss = 4;
 // SizeOpenedWindow: a size the page gave is
 // at least 100 CSS pixels.
 // STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of nsWindowWatcher.cpp
-// at FIREFOX_159_0_RELEASE.
+// at FIREFOX_162_0_2_RELEASE.
 constexpr int32_t kStealthPopupMinContentCss = 100;
 
 /**

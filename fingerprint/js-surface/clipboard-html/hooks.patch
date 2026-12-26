@@ -1,5 +1,5 @@
 diff --git a/widget/gtk/moz.build b/widget/gtk/moz.build
-index e4be8ea072892ced0d3d6191f2ce122929e3b335..2d273c34a7a0480bf47e732b4ec3a28776841d92 100644
+index 375d8f97d6297a2ec537a8c06dbd17024d658739..5adc2c7ea26401e9108117758848ef0cbdf06477 100644
 --- a/widget/gtk/moz.build
 +++ b/widget/gtk/moz.build
 @@ -117,6 +117,8 @@ SOURCES += [
@@ -12,10 +12,10 @@ index e4be8ea072892ced0d3d6191f2ce122929e3b335..2d273c34a7a0480bf47e732b4ec3a287
  if CONFIG["MOZ_WAYLAND"]:
      UNIFIED_SOURCES += [
 diff --git a/widget/gtk/nsClipboard.cpp b/widget/gtk/nsClipboard.cpp
-index be98f12e02250b68f914793515e6bb61c9a0b1fc..048f37031de237e2ef55725ef6cc24ff4cb9c6fc 100644
+index d186f7faaf84a4e6334380795a42befcc22d0379..a2ecd2bab57919aac5a7b18e0d41ae7aff386500 100644
 --- a/widget/gtk/nsClipboard.cpp
 +++ b/widget/gtk/nsClipboard.cpp
-@@ -44,6 +44,7 @@
+@@ -45,6 +45,7 @@
  #if defined(MOZ_X11)
  #  include <gtk/gtkx.h>
  #endif
@@ -23,7 +23,7 @@ index be98f12e02250b68f914793515e6bb61c9a0b1fc..048f37031de237e2ef55725ef6cc24ff
  
  using namespace mozilla;
  using namespace mozilla::widget;
-@@ -504,6 +505,7 @@ mozilla::Result<nsCOMPtr<nsISupports>, nsresult>
+@@ -505,6 +506,7 @@ mozilla::Result<nsCOMPtr<nsISupports>, nsresult>
  nsClipboard::GetNativeClipboardData(const nsACString& aFlavor,
                                      ClipboardType aWhichClipboard,
                                      uint64_t aThreshold) {
@@ -31,7 +31,7 @@ index be98f12e02250b68f914793515e6bb61c9a0b1fc..048f37031de237e2ef55725ef6cc24ff
    MOZ_DIAGNOSTIC_ASSERT(
        nsIClipboard::IsClipboardTypeSupported(aWhichClipboard));
    MOZ_DIAGNOSTIC_ASSERT(IsValidFlavor(aFlavor));
-@@ -1068,6 +1070,7 @@ void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {
+@@ -1069,6 +1071,7 @@ void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {
  }
  
  static bool FlavorMatchesTarget(const nsACString& aFlavor, GdkAtom aTarget) {
@@ -39,7 +39,7 @@ index be98f12e02250b68f914793515e6bb61c9a0b1fc..048f37031de237e2ef55725ef6cc24ff
    GUniquePtr<gchar> atom_name(gdk_atom_name(aTarget));
    if (!atom_name) {
      return false;
-@@ -1518,7 +1521,7 @@ void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,
+@@ -1519,7 +1522,7 @@ void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,
      nsAutoCString html;
      // Add the prefix so the encoding is correctly detected.
      html.AppendLiteral(kHTMLMarkupPrefix);
@@ -71,12 +71,12 @@ index 8776c5767a844e1560c83fa18a1ebb48b152f020..6776d950958bad79411856e05d4d3cc6
  
  }  // namespace mozilla::widget
 diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
-index 6df00b19b64a0a066b05e4abd8e65551a71688f6..cbfa3f4470954b72203283c7cddf6299dfb33f25 100644
+index 74c79eca895c08d4b10e5b1cb35024fcfde51b07..94e1596919e9e1e5136da239913be18fd946c6a4 100644
 --- a/widget/tests/gtest/moz.build
 +++ b/widget/tests/gtest/moz.build
-@@ -33,6 +33,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
-         "TestDMABufSurface.cpp",
+@@ -44,6 +44,7 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
          "TestGtkDragDrop.cpp",
+         "TestSourceSurfaceToPixbuf.cpp",
      ]
 +    UNIFIED_SOURCES += ["TestStealthHtmlClipboard.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
  

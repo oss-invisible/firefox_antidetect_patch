@@ -19,7 +19,7 @@
  },
  {
   "file": "docshell/base/BrowsingContext.cpp",
-  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
+  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,",
   "kind": "rewrite",
   "form": "wrap-expression",
   "line": "  const nsCString& languageOverride = StealthLanguageOrSession(GetLanguageOverride());  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
@@ -28,12 +28,24 @@
  },
  {
   "file": "docshell/base/BrowsingContext.cpp",
-  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
+  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,",
   "kind": "rewrite",
   "form": "wrap-call",
   "line": "          StealthSetRealmLocaleOverride(  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
   "removed": "          JS::SetRealmLocaleOverride(",
   "test": "wrapper:tests/test_context_locale_e2e.py::test_a_context_locale_reaches_navigator_intl_and_the_header"
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,",
+  "kind": "rewrite",
+  "form": "excepted",
+  "line": "                             nsString&& aOldValue) {  // STEALTH-HOOK(fingerprint/locale-time/timezone)",
+  "removed": "                             nsString&& /*aOldValue*/) {",
+  "test": "wrapper:tests/test_context_locale_e2e.py::test_a_worker_with_its_own_language_ignores_the_accept_languages_pref",
+  "exception": "pm 26/12: Mozilla 162 comments out the parameter name of this DidSet signature (`/*aOldValue*/`); the line gives the name back and adds no parameter. Our announce hook below compares the new value with the old one, and no side state can carry it: the old value exists only as this argument, the field already holds the new one.",
+  "reason_kind": "declaration",
+  "pm": "approvato"
  },
  {
   "file": "docshell/base/BrowsingContext.cpp",

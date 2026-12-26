@@ -9,7 +9,7 @@
  },
  {
   "file": "gfx/wgpu_bindings/src/lib.rs",
-  "function": "use nsstring::nsACString;",
+  "function": "use nsstring::{nsACString, nsCString};",
   "kind": "add",
   "form": "registration",
   "line": "pub mod stealth_external_texture; // STEALTH-HOOK(fingerprint/webgpu/external-texture-vulkan)",

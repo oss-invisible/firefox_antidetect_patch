@@ -43,7 +43,7 @@ No copy of Mozilla code.
 
 ## Shape
 
-chosen: hooks=7 files=5 removed=1 conflicts=0; two calls at the end of DidSet of the language override: hooks=8 files=5 removed=1 conflicts=0; why one function of ours holds the order of the two announcements, and Mozilla's function gets one line.
+chosen: hooks=9 files=5 removed=2 conflicts=0; two calls at the end of DidSet of the language override: hooks=8 files=5 removed=1 conflicts=0; why one function of ours holds the order of the two announcements, and Mozilla's function gets one line.
 
 The other shape adds a second line to BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>) in docshell/base/BrowsingContext.cpp: the
 declared language is announced, then the languagechange event, both after the field has changed, so the two belong to one call.

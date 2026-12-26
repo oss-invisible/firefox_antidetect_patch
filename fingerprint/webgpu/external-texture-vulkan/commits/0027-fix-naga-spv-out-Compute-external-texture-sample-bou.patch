@@ -18,10 +18,10 @@ every sample uses a clamped coordinate.
  2 files changed, 106 insertions(+), 2 deletions(-)
 
 diff --git a/naga/src/back/spv/image.rs b/naga/src/back/spv/image.rs
-index 4fe394077..19b2b16ad 100644
+index 1c6542ccc..e9b96eab1 100644
 --- a/naga/src/back/spv/image.rs
 +++ b/naga/src/back/spv/image.rs
-@@ -2373,10 +2373,12 @@ impl super::Writer {
+@@ -2408,10 +2408,12 @@ impl super::Writer {
              bounds_max_norm_id,
          ));
  
@@ -35,7 +35,7 @@ index 4fe394077..19b2b16ad 100644
              vec2f_type_id,
              bounds_min_id,
              &[bounds_min_xform_id, bounds_max_xform_id],
-@@ -2385,7 +2387,7 @@ impl super::Writer {
+@@ -2420,7 +2422,7 @@ impl super::Writer {
          let bounds_max_id = self.id_gen.next();
          block.body.push(Instruction::ext_inst_gl_op(
              self.gl450_ext_inst_id,

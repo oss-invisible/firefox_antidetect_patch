@@ -1,17 +1,17 @@
 diff --git a/dom/webgpu/Adapter.cpp b/dom/webgpu/Adapter.cpp
-index 2814b6354a43690a2550e13a0bc312183609bb97..6ec82bb817a419d93ad9cbb985f6e9b8f7814e3a 100644
+index d71f954f48362c9e931f141a63bb7fed2d6e3062..8241adb08b922ebabd24e9b86e97bef8954293b8 100644
 --- a/dom/webgpu/Adapter.cpp
 +++ b/dom/webgpu/Adapter.cpp
-@@ -17,6 +17,8 @@
- #include "mozilla/dom/WebGPUBinding.h"
+@@ -20,6 +20,8 @@
  #include "mozilla/webgpu/ffi/wgpu.h"
+ #include "nsDebug.h"
  
 +#include "StealthWebGPUDeclaration.h"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 +
  namespace mozilla::webgpu {
  
  GPU_IMPL_CYCLE_COLLECTION(AdapterInfo, mParent)
-@@ -69,6 +71,7 @@ uint32_t AdapterInfo::SubgroupMaxSize() const {
+@@ -72,6 +74,7 @@ uint32_t AdapterInfo::SubgroupMaxSize() const {
  }
  
  bool AdapterInfo::IsFallbackAdapter() const {
@@ -19,7 +19,7 @@ index 2814b6354a43690a2550e13a0bc312183609bb97..6ec82bb817a419d93ad9cbb985f6e9b8
    if (GetParentObject()->ShouldResistFingerprinting(
            RFPTarget::WebGPUIsFallbackAdapter)) {
      // Always report hardware support for WebGPU.
-@@ -252,6 +255,8 @@ struct FeatureImplementationStatus {
+@@ -255,6 +258,8 @@ struct FeatureImplementationStatus {
    }
  };
  
@@ -28,7 +28,7 @@ index 2814b6354a43690a2550e13a0bc312183609bb97..6ec82bb817a419d93ad9cbb985f6e9b8
  Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
                   const std::shared_ptr<ffi::WGPUAdapterInformation>& aInfo)
      : ObjectBase(aChild, aInfo->id, ffi::wgpu_client_drop_adapter),
-@@ -283,6 +288,7 @@ Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
+@@ -302,6 +307,7 @@ Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
    }();
  
    auto remainingFeatureBits = aInfo->features;
@@ -36,7 +36,7 @@ index 2814b6354a43690a2550e13a0bc312183609bb97..6ec82bb817a419d93ad9cbb985f6e9b8
    auto bitMask = decltype(remainingFeatureBits){0};
    while (remainingFeatureBits) {
      if (bitMask) {
-@@ -308,6 +314,7 @@ Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
+@@ -327,6 +333,7 @@ Adapter::Adapter(Instance* const aParent, WebGPUChild* const aChild,
        // feature.
      }
    }
@@ -45,7 +45,7 @@ index 2814b6354a43690a2550e13a0bc312183609bb97..6ec82bb817a419d93ad9cbb985f6e9b8
    // <https://bugzilla.mozilla.org/show_bug.cgi?id=1905951>), do not report this
    // unconditionally.
 diff --git a/dom/webgpu/Instance.cpp b/dom/webgpu/Instance.cpp
-index d07fa7a9c96565a18f218be8d48438c21afe1a65..d3853b99f26e276d748de96dd81d43e64c9af1c0 100644
+index f9b6afe0256b8aa170b7a209bd44d5fd863ab53c..e815f416797dee446d33304241eb1478c19a3f6f 100644
 --- a/dom/webgpu/Instance.cpp
 +++ b/dom/webgpu/Instance.cpp
 @@ -25,6 +25,8 @@
@@ -57,7 +57,7 @@ index d07fa7a9c96565a18f218be8d48438c21afe1a65..d3853b99f26e276d748de96dd81d43e6
  namespace mozilla::webgpu {
  
  GPU_IMPL_CYCLE_COLLECTION(WGSLLanguageFeatures, mParent)
-@@ -222,9 +224,11 @@ already_AddRefed<dom::Promise> Instance::RequestAdapter(
+@@ -227,9 +229,11 @@ already_AddRefed<dom::Promise> Instance::RequestAdapter(
      power_preference = ffi::WGPUPowerPreference_None;
    }
  
@@ -70,10 +70,10 @@ index d07fa7a9c96565a18f218be8d48438c21afe1a65..d3853b99f26e276d748de96dd81d43e6
        PendingRequestAdapterPromise{promise, this, adapter_id});
  
 diff --git a/dom/webgpu/ipc/WebGPUParent.cpp b/dom/webgpu/ipc/WebGPUParent.cpp
-index a5587e0c02b9fc062e32be9329f1699376abc96f..0f7a6e103cfbb6242e2b3db75f277c3332c0b36f 100644
+index 746f5842f349fb8dd60163244a194c61ce48a434..4691f5d3bec51c59e04af09f72e99037abe404ee 100644
 --- a/dom/webgpu/ipc/WebGPUParent.cpp
 +++ b/dom/webgpu/ipc/WebGPUParent.cpp
-@@ -32,6 +32,8 @@
+@@ -34,6 +34,8 @@
  #  include "mozilla/webgpu/SharedTextureMacIOSurface.h"
  #endif
  
@@ -82,32 +82,24 @@ index a5587e0c02b9fc062e32be9329f1699376abc96f..0f7a6e103cfbb6242e2b3db75f277c33
  namespace mozilla::webgpu {
  
  const uint64_t POLL_TIME_MS = 100;
-@@ -317,6 +319,7 @@ extern void wgpu_parent_swap_chain_drop(
- #ifdef XP_WIN
- extern void wgpu_parent_get_compositor_device_luid(
-     struct WGPUFfiLUID* aOutLuid) {
-+  StealthWebGPUZeroLuid(aOutLuid);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
-   auto luid = WebGPUParent::GetCompositorDeviceLuid();
-   if (luid.isSome()) {
-     *aOutLuid = luid.extract();
 diff --git a/dom/webgpu/moz.build b/dom/webgpu/moz.build
-index a0d0ceba2c0d4615e259d7a04bed61adaff26203..1007a9714304e0c383c2b7ba242b4fef1787818f 100644
+index 99afb55461b76dc4f3e6f2a3b415adff9cdaa3ba..d4a872e643cf559bb49bf0ddb8826b5dc9db1784 100644
 --- a/dom/webgpu/moz.build
 +++ b/dom/webgpu/moz.build
-@@ -58,6 +58,8 @@ h_and_cpp = [
+@@ -77,6 +77,8 @@ UNIFIED_SOURCES += [
+     "ipc/WebGPUParent.cpp",
  ]
- EXPORTS.mozilla.webgpu += [x + ".h" for x in h_and_cpp]
- UNIFIED_SOURCES += [x + ".cpp" for x in h_and_cpp]
+ 
 +EXPORTS.mozilla.webgpu += ["StealthWebGPUDeclaration.h"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
 +SOURCES += ["StealthWebGPUDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)
- 
- IPDL_SOURCES += [
-     "ipc/PWebGPU.ipdl",
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
+     EXPORTS.mozilla.webgpu += [
+         "SharedTextureD3D11.h",
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index 68c584b52c91bdbc2ec72db99a9e14d3f243789f..fb6af893e6dcf07dea16983a545af488dddae65d 100644
+index cabd49dea9a8741456528c1cddcddc01cefac4e0..1e8d968a76fe48d038d8da57b988c9a681e4de4f 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -32,6 +32,7 @@ UNIFIED_SOURCES += [
+@@ -36,6 +36,7 @@ UNIFIED_SOURCES += [
      "TestVsync.cpp",
      "TestYUVtoRGB32.cpp",
  ]
@@ -116,7 +108,7 @@ index 68c584b52c91bdbc2ec72db99a9e14d3f243789f..fb6af893e6dcf07dea16983a545af488
  
  SOURCES += [
 diff --git a/gfx/thebes/gfxPlatform.cpp b/gfx/thebes/gfxPlatform.cpp
-index 1c41d029698aa4cba208d483fa042319712a2739..0e7c4f981d52fb0b1bdc2327208b40eba0001013 100644
+index f49762844723a2ee292d5c9c6212e847e5fdaf3c..a4e55b10c17da78d8fdb8a6d0bf8f9bb7e0ddda6 100644
 --- a/gfx/thebes/gfxPlatform.cpp
 +++ b/gfx/thebes/gfxPlatform.cpp
 @@ -152,6 +152,7 @@ static const uint32_t kDefaultGlyphCacheSize = -1;
@@ -127,7 +119,7 @@ index 1c41d029698aa4cba208d483fa042319712a2739..0e7c4f981d52fb0b1bdc2327208b40eb
  #include "StealthColorProfile.h"  // STEALTH-HOOK(fingerprint/canvas/color-profile)
  
  using namespace mozilla;
-@@ -3241,7 +3242,8 @@ void gfxPlatform::InitWebGPUConfig() {
+@@ -3263,7 +3264,8 @@ void gfxPlatform::InitWebGPUConfig() {
      featureExternalTexture.Disable(FeatureStatus::Blocklisted, message.get(),
                                     failureId);
    }
@@ -138,10 +130,10 @@ index 1c41d029698aa4cba208d483fa042319712a2739..0e7c4f981d52fb0b1bdc2327208b40eb
        FeatureStatus::Blocked,
        "WebGPU external textures are not supported on this Operating System",
 diff --git a/gfx/wgpu_bindings/src/server.rs b/gfx/wgpu_bindings/src/server.rs
-index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..820c735ab8b05fa57980b406709f6ea99b5d0863 100644
+index 4820c17870ed2fa9a6f4699174cb2cd62c899898..8da959158241588fdfd299e13895db5a195aa394 100644
 --- a/gfx/wgpu_bindings/src/server.rs
 +++ b/gfx/wgpu_bindings/src/server.rs
-@@ -48,6 +48,7 @@ use windows::Win32::{Foundation, Graphics::Direct3D12};
+@@ -52,6 +52,7 @@ use windows::Win32::{Foundation, Graphics::Direct3D12};
  #[cfg(target_os = "linux")]
  use ash::{khr, vk};
  
@@ -149,7 +141,7 @@ index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..820c735ab8b05fa57980b406709f6ea9
  // The seemingly redundant u64 suffix helps cbindgen with generating the right C++ code.
  // See https://github.com/mozilla/cbindgen/issues/849#issuecomment-4759987548.
  
-@@ -334,6 +335,7 @@ pub extern "C" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {
+@@ -338,6 +339,7 @@ pub extern "C" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {
          );
          wgt::Backends::from_comma_list(&backends_pref)
      };
@@ -157,7 +149,7 @@ index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..820c735ab8b05fa57980b406709f6ea9
  
      let mut instance_flags = (wgt::InstanceFlags::from_build_config()
          | wgt::InstanceFlags::AUTOMATIC_TIMESTAMP_NORMALIZATION
-@@ -2745,6 +2747,7 @@ unsafe fn process_message(
+@@ -2846,6 +2848,7 @@ unsafe fn process_message(
                      }
                  }
              }
@@ -165,7 +157,7 @@ index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..820c735ab8b05fa57980b406709f6ea9
  
              if result.is_none() {
                  let created = match global.request_adapter(
-@@ -2830,6 +2833,7 @@ unsafe fn process_message(
+@@ -2931,6 +2934,7 @@ unsafe fn process_message(
              queue_id,
              desc,
          } => {
@@ -173,7 +165,7 @@ index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..820c735ab8b05fa57980b406709f6ea9
              let res =
                  adapter_request_device(global, adapter_id, desc, device_id, queue_id).map(|()| {
                      set_uncaptured_error_handler(global, device_id);
-@@ -2837,7 +2841,7 @@ unsafe fn process_message(
+@@ -2938,7 +2942,7 @@ unsafe fn process_message(
                      wgpu_parent_post_request_device(global.owner, device_id);
                      // Not the limits we were asked for: wgpu-core adjusts them
                      // per <https://www.w3.org/TR/webgpu/#a-new-device>.
@@ -183,10 +175,10 @@ index b4ee977ca56ca3afa98cfcf2215b7790b97bd4fe..820c735ab8b05fa57980b406709f6ea9
  
              *response_byte_buf = make_byte_buf(&ServerMessage::RequestDeviceResponse(
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
-index fcc11de2376e60b9f5c629e6705f948acfc04664..eedc5840446411a96e9be3a036781c839d49542f 100644
+index 6af313f8eadebcfac776761723e69d170034130d..602bbfbe998a79589ad3212661150b34c3966551 100644
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -6248,7 +6248,7 @@
+@@ -6349,7 +6349,7 @@
  #if defined(XP_WIN) || defined(XP_MACOSX)
    value: true
  #else

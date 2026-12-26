@@ -7,7 +7,6 @@
 #include "mozilla/Components.h"
 #include "mozilla/dom/RemoteType.h"
 #include "mozilla/ipc/BackgroundUtils.h"
-#include "mozilla/net/SocketProcessParent.h"
 #include "nsContentUtils.h"
 #include "nsIChannel.h"
 #include "nsIContentPolicy.h"
@@ -52,8 +51,6 @@ namespace {
 struct LookupLoadInfoState {
   Maybe<LoadInfoArgs> mPending;
   Maybe<LoadInfoArgs> mActive;
-  const void* mParkedOwner = nullptr;
-  Maybe<LoadInfoArgs> mParked;
 };
 
 LookupLoadInfoState* LookupState() {
@@ -84,25 +81,6 @@ Maybe<LoadInfoArgs> StealthActiveLookupLoadInfo() {
   return state ? state->mActive : Maybe<LoadInfoArgs>();
 }
 
-void StealthParkLookupLoadInfo(const void* aOwner,
-                               const Maybe<LoadInfoArgs>& aLoadInfo) {
-  if (LookupLoadInfoState* state = LookupState()) {
-    state->mParkedOwner = aOwner;
-    state->mParked = aLoadInfo;
-  }
-}
-
-void StealthTakeParkedLookupLoadInfo(const void* aOwner) {
-  if (LookupLoadInfoState* state = LookupState()) {
-    state->mPending.reset();
-    if (state->mParkedOwner == aOwner) {
-      state->mPending = std::move(state->mParked);
-    }
-    state->mParked.reset();
-    state->mParkedOwner = nullptr;
-  }
-}
-
 bool StealthSwapChannelOfLoadInfo(nsIURI* aURI, uint32_t aProxyResolveFlags,
                                   const LoadInfoArgs& aLoadInfo,
                                   nsCOMPtr<nsIChannel>& aChannel,
@@ -126,12 +104,6 @@ bool StealthSwapLookupChannel(nsIURI* aURI, uint32_t aProxyResolveFlags,
   }
   return StealthSwapChannelOfLoadInfo(aURI, aProxyResolveFlags, loadInfo.ref(),
                                       aChannel, aRv);
-}
-
-mozilla::ipc::IPCResult SocketProcessParent::RecvStealthProxyLookupLoadInfo(
-    const Maybe<LoadInfoArgs>& aLoadInfo) {
-  StealthParkLookupLoadInfo(this, aLoadInfo);
-  return IPC_OK();
 }
 
 }  // namespace mozilla::net

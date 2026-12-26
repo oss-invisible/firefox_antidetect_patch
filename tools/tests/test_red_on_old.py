@@ -2,6 +2,8 @@
 before only shrinks."""
 import json
 
+import pytest
+
 import hook_contract
 import hooks_list
 
@@ -48,3 +50,58 @@ def test_words_are_not_a_proof_and_are_never_debt(tmp_path):
 
 def test_a_notice_needs_none(tmp_path):
     assert a_series(tmp_path, CALL) == []
+
+
+# tools/hook-debt-rekeys.json (hook-03): a port leaves an entry of the debt with another key, and a row gives it main's place.
+def a_v(function="void F(int a) {", file="dom/x.cpp", folder="area/one", line="StealthF();", rule="C22"):
+    return hook_contract.Violation(rule, folder, file, function, line, hook_contract._key(rule, folder, file, function, line))
+
+
+OLD = a_v("void F() {")          # main's entry, before the port
+NEW = a_v()                      # the same hook after Mozilla changed the signature of its function
+ROW = {"old": OLD.key, "new": NEW.key, "why": "Mozilla changed the signature"}
+MAIN = [hook_contract.entry_of(OLD)]
+
+
+def problems(rows, violations=(NEW,), debt=(NEW,), main=MAIN, ported=True, on_main=False):
+    return [str(p) for p in hook_contract.debt_problems(list(violations), [hook_contract.entry_of(v) for v in debt], list(main), rows, ported,
+                                                        on_main)]
+
+
+def test_a_row_lets_the_key_a_port_left_into_the_debt():
+    assert problems([ROW]) == []
+    assert any("main's list does not have" in p for p in problems([]))            # without the row the debt has grown
+
+
+@pytest.mark.parametrize("rows, kwargs, said", [
+    ([ROW], {"ported": False}, "same Mozilla tag"),
+    ([ROW], {"violations": (OLD, NEW), "debt": (OLD, NEW)}, "old key still occurs"),
+    ([ROW], {"violations": (), "debt": ()}, "new key does not occur"),
+    ([ROW], {"debt": ()}, "new key does not occur"),
+    ([ROW, ROW], {}, "another row names"),
+    ([dict(ROW, why=" ")], {}, "three texts"),
+    ([dict(ROW, new=a_v(file="dom/y.cpp").key)], {}, "one folder and one file"),
+    ([dict(ROW, new=a_v(folder="area/two").key)], {}, "one folder and one file"),
+    ([dict(ROW, old=a_v(rule="C2").key, new=a_v(rule="C2").key)], {}, "of rule C22"),
+])
+def test_a_row_that_gives_no_place_is_red(rows, kwargs, said):
+    found = problems(rows, **kwargs)
+    assert any("hook-debt-rekeys.json" in p and said in p for p in found), found
+
+
+def test_a_row_whose_old_key_main_does_not_list_is_red_and_hook_debt_drops_it():
+    merged = [hook_contract.entry_of(NEW)]          # main after the merge
+    assert any("does not have its old key" in p for p in problems([ROW], main=merged))
+    assert problems([ROW], main=merged, ported=False, on_main=True) == []        # main's own run, right after the merge
+    assert hook_contract.apply_rekeys([ROW], merged, [NEW], merged) == (merged, [])
+    # a row main never had a key of is red everywhere, main's own commit included
+    other = dict(ROW, new=a_v("void F(long a) {").key)
+    assert any("does not have its old key" in p for p in problems([other], main=merged, on_main=True))
+
+
+def test_hook_debt_puts_in_the_new_key_of_a_row_and_nothing_else():
+    entries, left = hook_contract.apply_rekeys([ROW], [], [NEW], MAIN)
+    assert entries == [hook_contract.entry_of(NEW)] and left == [ROW]
+    assert hook_contract.apply_rekeys([ROW], [], [], MAIN) == ([], [ROW])                        # the new one does not occur
+    assert hook_contract.apply_rekeys([ROW], [], [OLD, NEW], MAIN) == ([], [ROW])                # the old one still does
+    assert hook_contract.apply_rekeys([dict(ROW, why="")], [], [NEW], MAIN)[0] == []             # a row with no reason

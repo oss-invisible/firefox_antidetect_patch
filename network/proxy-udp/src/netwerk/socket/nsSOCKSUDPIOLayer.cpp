@@ -55,10 +55,6 @@
 #include "nsTArray.h"
 #include "nsThreadUtils.h"
 #include "prnetdb.h"
-#include "nsXULAppAPI.h"
-#include "nsIOService.h"
-#include "mozilla/net/SocketProcessParent.h"
-#include "mozilla/net/SocketProcessChild.h"
 
 namespace mozilla {
 namespace net {
@@ -147,7 +143,7 @@ class SocksUdpShared final {
   // The association is made: send what was held, then go on.
   void MakeReady(const PRNetAddr& aRelay) {
     MutexAutoLock lock(mMutex);
-    if (!mLayer || mState != State::Pending) {
+    if (!mNet || mState != State::Pending) {
       mState = State::Failed;
       mHeld.Clear();
       return;
@@ -165,8 +161,8 @@ class SocksUdpShared final {
       uint8_t frame[kHeaderMax + kPayloadMax];
       size_t hlen = BuildFrame(&held.mTo, held.mData.Elements(), held.mData.Length(), frame);
       // UDP: one that cannot be sent is lost, as any datagram can be.
-      if (!hlen || mLayer->lower->methods->sendto(mLayer->lower, frame, hlen + held.mData.Length(), 0, &relayForSocket,
-                                                  PR_INTERVAL_NO_WAIT) < 0) {
+      if (!hlen || mNet->methods->sendto(mNet, frame, hlen + held.mData.Length(), 0, &relayForSocket,
+                                         PR_INTERVAL_NO_WAIT) < 0) {
         LOGE(("SOCKS UDP: a held datagram was not sent (%d)", PR_GetError()));
       }
     }
@@ -177,12 +173,11 @@ class SocksUdpShared final {
   // The PeerConnection has no proxy: the socket is a plain one, and what was held goes where it was sent.
   void MakeDirect() {
     MutexAutoLock lock(mMutex);
-    if (!mLayer || mState != State::Pending) {
+    if (!mNet || mState != State::Pending) {
       return;
     }
     for (const HeldDatagram& held : mHeld) {
-      (void)mLayer->lower->methods->sendto(mLayer->lower, held.mData.Elements(), held.mData.Length(), 0, &held.mTo,
-                                           PR_INTERVAL_NO_WAIT);
+      (void)mNet->methods->sendto(mNet, held.mData.Elements(), held.mData.Length(), 0, &held.mTo, PR_INTERVAL_NO_WAIT);
     }
     mHeld.Clear();
     mState = State::Direct;
@@ -201,7 +196,7 @@ class SocksUdpShared final {
 
   bool IsDetached() {
     MutexAutoLock lock(mMutex);
-    return !mLayer;
+    return !mNet;
   }
 
   // The association the pool gave this socket. False when the socket is already closed: the caller keeps it.
@@ -210,10 +205,10 @@ class SocksUdpShared final {
   // The family of the socket under the layer, asked once the socket is bound (an unbound socket has no name on Windows);
   // 0 until it can be told. The mutex is held by the caller.
   PRUint16 SocketFamilyLocked() {
-    if (!mSocketFamily && mLayer && mLayer->lower) {
+    if (!mSocketFamily && mNet) {
       PRNetAddr name;
       memset(&name, 0, sizeof(name));
-      if (PR_GetSockName(mLayer->lower, &name) == PR_SUCCESS &&
+      if (PR_GetSockName(mNet, &name) == PR_SUCCESS &&
           (name.raw.family == PR_AF_INET || name.raw.family == PR_AF_INET6)) {
         mSocketFamily = name.raw.family;
       }
@@ -225,7 +220,9 @@ class SocksUdpShared final {
   State mState = State::Pending;
   PRNetAddr mRelay;
   PRUint16 mSocketFamily = 0;  // PR_AF_INET or PR_AF_INET6: the family of the socket the layer is on (0 = not known yet)
-  PRFileDesc* mLayer = nullptr;  // the layer's fd; null once the socket closes
+  // What the layer is on, where it sends its frames: the socket, or what was pushed there before the layer (the declared
+  // address of a PeerConnection's socket). It stays where it is when something is pushed over the layer; null once the socket closes.
+  PRFileDesc* mNet = nullptr;
   nsTArray<HeldDatagram> mHeld;
   RefPtr<SocksUdpAssociation> mAssociation;  // the one this socket was given, to let go of it when the socket closes
 
@@ -821,7 +818,7 @@ void SocksUdpShared::Detach() {
   RefPtr<SocksUdpAssociation> association;
   {
     MutexAutoLock lock(mMutex);
-    mLayer = nullptr;
+    mNet = nullptr;
     mState = State::Failed;
     mHeld.Clear();
     association = std::move(mAssociation);
@@ -833,7 +830,7 @@ void SocksUdpShared::Detach() {
 
 bool SocksUdpShared::SetAssociation(SocksUdpAssociation* aAssociation) {
   MutexAutoLock lock(mMutex);
-  if (!mLayer) {
+  if (!mNet) {
     return false;
   }
   mAssociation = aAssociation;
@@ -1484,7 +1481,8 @@ nsresult nsSOCKSUDPIOLayerPushOnUnbornSocket(PRFileDesc* aFd, PcUdpProxy* aProxy
   data->mUnborn = aProxy;
   layer->secret = reinterpret_cast<PRFilePrivate*>(data);
 
-  if (PR_PushIOLayer(aFd, PR_GetLayersIdentity(aFd), layer) != PR_SUCCESS) {
+  // Right over the socket itself: a layer already on it stays over this one, and sends through it.
+  if (PR_PushIOLayer(aFd, PR_NSPR_IO_LAYER, layer) != PR_SUCCESS) {
     LOGE(("PR_PushIOLayer failed"));
     layer->secret = nullptr;
     delete data;
@@ -1492,10 +1490,9 @@ nsresult nsSOCKSUDPIOLayerPushOnUnbornSocket(PRFileDesc* aFd, PcUdpProxy* aProxy
     return NS_ERROR_FAILURE;
   }
   {
-    // aFd is the layer now (the stack keeps its head).
-    PRFileDesc* layerFd = PR_GetIdentitiesLayer(aFd, gIdentity);
+    PRFileDesc* self = PR_GetIdentitiesLayer(aFd, gIdentity);
     MutexAutoLock lock(data->mShared->mMutex);
-    data->mShared->mLayer = layerFd ? layerFd : aFd;
+    data->mShared->mNet = self ? self->lower : nullptr;
   }
   LOG(("SOCKS5 UDP layer pushed onto fd; its road is taken when the socket is born"));
   return NS_OK;
@@ -1541,162 +1538,6 @@ void nsSOCKSUDPIOLayerWarm(const nsACString& aHost, int32_t aPort, const nsACStr
   SocksUdpPool::Warm(key);
 }
 
-namespace {
-
-// The proxies the parent told the socket process about, with the id of that process. Main thread only.
-struct WarmSent {
-  uint64_t mProcessId = 0;
-  nsTArray<PcUdpSocks5Info> mKeys;
-};
-StaticAutoPtr<WarmSent> sWarmSent;
-
-// The proxies whose message to the socket process is queued on the main thread and not yet decided: a page that opens a hundred
-// SOCKS connections queues one message, not a hundred. Taken off when the main thread has decided (told, or not needed). Any thread.
-StaticMutex sWarmQueuedMutex;
-StaticAutoPtr<nsTArray<PcUdpSocks5Info>> sWarmQueued MOZ_GUARDED_BY(sWarmQueuedMutex);
-bool sWarmQueuedShutDown MOZ_GUARDED_BY(sWarmQueuedMutex) = false;
-
-void RegisterWarmQueuedShutdown() {
-  auto hook = [] {
-    RunOnShutdown(
-        [] {
-          nsTArray<PcUdpSocks5Info> doomed;
-          StaticMutexAutoLock lock(sWarmQueuedMutex);
-          sWarmQueuedShutDown = true;
-          if (sWarmQueued) {
-            doomed = std::move(*sWarmQueued);
-            sWarmQueued = nullptr;
-          }
-        },
-        ShutdownPhase::XPCOMShutdown);
-  };
-  if (NS_IsMainThread()) {
-    if (!ApplicationIsShuttingDown()) hook();
-    return;
-  }
-  NS_DispatchToMainThread(NS_NewRunnableFunction("WarmQueued::RegisterShutdown", [hook] {
-    if (!ApplicationIsShuttingDown()) hook();
-  }));
-}
-
-bool WarmQueueEnter(const PcUdpSocks5Info& aKey) {
-  StaticMutexAutoLock lock(sWarmQueuedMutex);
-  if (sWarmQueuedShutDown || ApplicationIsShuttingDown()) {
-    return false;
-  }
-  if (!sWarmQueued) {
-    sWarmQueued = new nsTArray<PcUdpSocks5Info>();
-    RegisterWarmQueuedShutdown();
-  }
-  if (sWarmQueued->Contains(aKey)) {
-    return false;
-  }
-  if (sWarmQueued->Length() >= kPoolKeys) {
-    sWarmQueued->RemoveElementAt(0);
-  }
-  sWarmQueued->AppendElement(aKey);
-  return true;
-}
-
-void WarmQueueLeave(const PcUdpSocks5Info& aKey) {
-  StaticMutexAutoLock lock(sWarmQueuedMutex);
-  if (sWarmQueued) {
-    sWarmQueued->RemoveElement(aKey);
-  }
-}
-
-}  // namespace
-
-bool nsSOCKSUDPIOLayerFirstWarmForProcess(uint64_t aProcessId, const nsACString& aHost, int32_t aPort, const nsACString& aUser,
-                                          const nsACString& aPass) {
-  MOZ_ASSERT(NS_IsMainThread());
-  if (!sWarmSent) {
-    sWarmSent = new WarmSent();
-    ClearOnShutdown(&sWarmSent);
-  }
-  if (sWarmSent->mProcessId != aProcessId) {
-    sWarmSent->mProcessId = aProcessId;
-    sWarmSent->mKeys.Clear();
-  }
-  PcUdpSocks5Info key{nsCString(aHost), aPort, nsCString(aUser), nsCString(aPass)};
-  if (sWarmSent->mKeys.Contains(key)) {
-    return false;
-  }
-  if (sWarmSent->mKeys.Length() >= kPoolKeys) {
-    sWarmSent->mKeys.RemoveElementAt(0);
-  }
-  sWarmSent->mKeys.AppendElement(std::move(key));
-  return true;
-}
-
-bool nsSOCKSUDPIOLayerWarmTheSocketProcess(uint64_t aProcessId, const nsACString& aHost, int32_t aPort, const nsACString& aUser,
-                                           const nsACString& aPass, const std::function<bool()>& aSend) {
-  MOZ_ASSERT(NS_IsMainThread());
-  if (!nsSOCKSUDPIOLayerFirstWarmForProcess(aProcessId, aHost, aPort, aUser, aPass)) {
-    return false;
-  }
-  if (aSend()) {
-    return true;
-  }
-  // The message did not go out (the channel is not open yet, or is closing): the proxy is not told, so it is not counted told. The next
-  // SOCKS5 connection to it comes through here again and tells the process.
-  if (sWarmSent && sWarmSent->mProcessId == aProcessId) {
-    PcUdpSocks5Info key{nsCString(aHost), aPort, nsCString(aUser), nsCString(aPass)};
-    sWarmSent->mKeys.RemoveElement(key);
-  }
-  return false;
-}
-
-bool nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets() {
-  MOZ_ASSERT(NS_IsMainThread());
-  // The conditions under which the sockets of a PeerConnection are made in the socket process (MediaTransportHandler::Create) and
-  // the socket process is launched at all (nsIOService::LaunchSocketProcess). NOT nsIOService::UseSocketProcess(): that one asks
-  // whether HTTP runs in the socket process, which it does not by default, and the PeerConnections' sockets are there all the same.
-  return XRE_IsParentProcess() && StaticPrefs::network_process_enabled() &&
-         Preferences::GetBool("media.peerconnection.mtransport_process", false) && !PR_GetEnv("MOZ_DISABLE_SOCKET_PROCESS");
-}
-
-namespace {
-
-// Parent process: the sockets of the PeerConnections are made in the SOCKET process, which opens no SOCKS5 connection of Necko's, so
-// nothing there would ever warm the pool before its first socket: the parent, where Necko does open them, says so ONCE per proxy and
-// per socket process. It is an advance and nothing more: the pool of that process takes care of itself from the first socket on (a
-// taken association is replaced, one the proxy closes is replaced), so there is no timer and no message repeated. If the socket
-// process is not up yet the message waits for it (CallOrWaitForSocketProcess), and nothing waits on this thread.
-void WarmTheSocketProcess(const nsACString& aHost, int32_t aPort, const nsACString& aUser, const nsACString& aPass) {
-  if (!XRE_IsParentProcess()) {
-    return;
-  }
-  PcUdpSocks5Info key{nsCString(aHost), aPort, nsCString(aUser), nsCString(aPass)};
-  if (!WarmQueueEnter(key)) {
-    return;
-  }
-  NS_DispatchToMainThread(NS_NewRunnableFunction(
-      "WarmTheSocketProcess", [key, host = nsCString(aHost), aPort, user = nsCString(aUser), pass = nsCString(aPass)] {
-        // The key leaves the queue NOW, whatever follows: it only keeps a page's hundred SOCKS connections from queueing a hundred messages
-        // at once, and a socket process that never calls back (it failed to start) must not leave the proxy unannounced for good. A second
-        // message for the same process is refused by nsSOCKSUDPIOLayerFirstWarmForProcess.
-        WarmQueueLeave(key);
-        if (!nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets()) {
-          return;
-        }
-        RefPtr<nsIOService> io = nsIOService::GetInstance();
-        if (!io) {
-          return;
-        }
-        io->CallOrWaitForSocketProcess([host, aPort, user, pass] {
-          RefPtr<SocketProcessParent> actor = SocketProcessParent::GetSingleton();
-          if (actor) {
-            nsSOCKSUDPIOLayerWarmTheSocketProcess(static_cast<uint64_t>(actor->OtherPid()), host, aPort, user, pass, [&] {
-              return actor->SendStealthWarmSocksUdp(host, aPort, user, pass);
-            });
-          }
-        });
-      }));
-}
-
-}  // namespace
-
 void nsSOCKSUDPIOLayerWarm(nsIProxyInfo* aProxy, int32_t aSocksVersion) {
   if (aSocksVersion != 5 || !aProxy) {
     return;
@@ -1713,8 +1554,7 @@ void nsSOCKSUDPIOLayerWarm(nsIProxyInfo* aProxy, int32_t aSocksVersion) {
   if (NS_SUCCEEDED(aProxy->GetHost(host)) && NS_SUCCEEDED(aProxy->GetPort(&port))) {
     (void)aProxy->GetUsername(user);
     (void)aProxy->GetPassword(pass);
-    nsSOCKSUDPIOLayerWarm(host, port, user, pass);   // this process: the HTTP/3 sockets of the parent
-    WarmTheSocketProcess(host, port, user, pass);    // the socket process: the sockets of the PeerConnections
+    nsSOCKSUDPIOLayerWarm(host, port, user, pass);   // the HTTP/3 sockets and the sockets of the PeerConnections: all in this process
   }
 }
 
@@ -1773,21 +1613,16 @@ bool nsSOCKSUDPIOLayerIsOn(PRFileDesc* aFd) {
          PR_GetIdentitiesLayer(aFd, gIdentity) != nullptr;
 }
 
-bool StealthSocksUdpLayerFailed(PRFileDesc* aFd, nsIProxyInfo* aSocksProxy) {
+bool StealthSocksUdpLayerFailed(PRFileDesc* aFd, nsIProxyInfo* aSocksProxy, const Maybe<int64_t>& aPcContext) {
+  if (aPcContext) {
+    return StealthPcSocketLayersFailed(aFd, *aPcContext);
+  }
   return aSocksProxy && NS_FAILED(StealthPutSocksUdpLayer(aFd, aSocksProxy));
 }
 
 void StealthSocksUdpBorn(PRFileDesc* aFd) { nsSOCKSUDPIOLayerSocketBorn(aFd); }
 
 bool StealthSocksUdpHasNoHandle(PRFileDesc* aFd) { return nsSOCKSUDPIOLayerIsOn(aFd); }
-
-// A SOCKS5 proxy the parent opened a connection to, whose UDP the session measured coherent: the pool of UDP associations of that
-// proxy is made HERE, where the sockets of the PeerConnections are. Endpoint and credentials travel in this message only.
-mozilla::ipc::IPCResult SocketProcessChild::RecvStealthWarmSocksUdp(const nsACString& aHost, const int32_t& aPort,
-                                                                    const nsACString& aUser, const nsACString& aPass) {
-  nsSOCKSUDPIOLayerWarm(aHost, aPort, aUser, aPass);
-  return IPC_OK();
-}
 
 }  // namespace net
 }  // namespace mozilla

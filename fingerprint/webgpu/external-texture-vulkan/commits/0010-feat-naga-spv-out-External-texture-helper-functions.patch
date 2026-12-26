@@ -11,7 +11,7 @@ Subject: [PATCH] feat(naga spv-out): External texture helper functions
  3 files changed, 2072 insertions(+), 131 deletions(-)
 
 diff --git a/naga/src/back/spv/image.rs b/naga/src/back/spv/image.rs
-index 34efe084a..1b489d6c3 100644
+index 1daca78a1..3f82061de 100644
 --- a/naga/src/back/spv/image.rs
 +++ b/naga/src/back/spv/image.rs
 @@ -5,10 +5,12 @@ Generating SPIR-V for image operations.
@@ -202,10 +202,10 @@ index 34efe084a..1b489d6c3 100644
  
 -        let sampler_id = self.get_handle_id(sampler);
 -
-         let coordinates = self.write_image_coordinates(coordinate, array_index, block)?;
-         let coordinates_id = if clamp_to_edge {
-             self.writer.require_any(
-@@ -1123,7 +1246,6 @@ impl BlockContext<'_> {
+         let mut coordinates = self.write_image_coordinates(coordinate, array_index, block)?;
+         let is_cube = matches!(
+             self.ir_module.types[image_type].inner,
+@@ -1158,7 +1281,6 @@ impl BlockContext<'_> {
      ) -> Result<Word, Error> {
          use crate::{ImageClass as Ic, ImageDimension as Id, ImageQuery as Iq};
  
@@ -213,7 +213,7 @@ index 34efe084a..1b489d6c3 100644
          let image_type = self.fun_info[image].ty.handle().unwrap();
          let (dim, arrayed, class) = match self.ir_module.types[image_type].inner {
              crate::TypeInner::Image {
-@@ -1139,128 +1261,151 @@ impl BlockContext<'_> {
+@@ -1174,128 +1296,151 @@ impl BlockContext<'_> {
          self.writer
              .require_any("image queries", &[spirv::Capability::ImageQuery])?;
  
@@ -474,7 +474,7 @@ index 34efe084a..1b489d6c3 100644
              }
          };
  
-@@ -1382,3 +1527,1717 @@ impl BlockContext<'_> {
+@@ -1417,3 +1562,1717 @@ impl BlockContext<'_> {
          Ok(())
      }
  }
@@ -2193,10 +2193,10 @@ index 34efe084a..1b489d6c3 100644
 +    }
 +}
 diff --git a/naga/src/back/spv/mod.rs b/naga/src/back/spv/mod.rs
-index e52dac9eb..934a03ef7 100644
+index 960ca0f84..dbd67168d 100644
 --- a/naga/src/back/spv/mod.rs
 +++ b/naga/src/back/spv/mod.rs
-@@ -657,6 +657,10 @@ enum WrappedFunction {
+@@ -665,6 +665,10 @@ enum WrappedFunction {
      MatCx2GetColumn {
          r#type: Handle<crate::Type>,
      },
@@ -2207,7 +2207,7 @@ index e52dac9eb..934a03ef7 100644
  }
  
  /// A map from evaluated [`Expression`](crate::Expression)s to their SPIR-V ids.
-@@ -768,6 +772,9 @@ struct GlobalVariable {
+@@ -776,6 +780,9 @@ struct GlobalVariable {
      /// `OpLoad` instruction in the function's prologue that loads its value.
      /// (This value is assigned as we write the prologue code of each function.)
      /// It is then used for all operations on the global, such as `OpImageSample`.
@@ -2218,10 +2218,10 @@ index e52dac9eb..934a03ef7 100644
  
      /// The SPIR-V id of a pointer to this variable's Naga IR value.
 diff --git a/naga/src/back/spv/writer.rs b/naga/src/back/spv/writer.rs
-index 45a2d4725..17d42619f 100644
+index 7335b7685..7c0505315 100644
 --- a/naga/src/back/spv/writer.rs
 +++ b/naga/src/back/spv/writer.rs
-@@ -384,6 +384,14 @@ impl Writer {
+@@ -435,6 +435,14 @@ impl Writer {
          self.get_type_id(LocalType::Numeric(numeric).into())
      }
  
@@ -2236,7 +2236,7 @@ index 45a2d4725..17d42619f 100644
      pub(super) fn get_u32_type_id(&mut self) -> Word {
          self.get_numeric_type_id(NumericType::Scalar(crate::Scalar::U32))
      }
-@@ -552,6 +560,8 @@ impl Writer {
+@@ -604,6 +612,8 @@ impl Writer {
      ) -> Result<(), Error> {
          log::trace!("Generating wrapped functions for {:?}", ir_function.name);
  
@@ -2245,7 +2245,7 @@ index 45a2d4725..17d42619f 100644
          for (expr_handle, expr) in ir_function.expressions.iter() {
              match *expr {
                  crate::Expression::Binary { op, left, right } => {
-@@ -636,10 +646,46 @@ impl Writer {
+@@ -688,10 +698,46 @@ impl Writer {
                          }
                      }
                  }
@@ -2292,7 +2292,7 @@ index 45a2d4725..17d42619f 100644
          Ok(())
      }
  
-@@ -1504,22 +1550,47 @@ impl Writer {
+@@ -1579,22 +1625,47 @@ impl Writer {
                  // TODO: ideally we would lower this in a way that enables handling
                  // them the same as regular globals
                  let plane_type_id = self.get_type_id(LookupType::Local(LocalType::EXTERNAL_TEXTURE_PLANE));
@@ -2352,7 +2352,7 @@ index 45a2d4725..17d42619f 100644
                  continue;
              }
  
-@@ -3528,7 +3599,8 @@ impl Writer {
+@@ -3628,7 +3699,8 @@ impl Writer {
              self.decorate(id, Decoration::DescriptorSet, &[bind_target.descriptor_set]);
              self.decorate(id, Decoration::Binding, &[bind_target.binding]);
  
@@ -2362,7 +2362,7 @@ index 45a2d4725..17d42619f 100644
                  if let Some(&crate::TypeInner::BindingArray { base, .. }) =
                      ty_handle.map(|ty| &ir_module.types[ty].inner)
                  {
-@@ -3970,6 +4042,9 @@ impl Writer {
+@@ -4078,6 +4150,9 @@ impl Writer {
                  self.write_std140_compat_type_declaration(ir_module, var.ty)?;
              }
          }

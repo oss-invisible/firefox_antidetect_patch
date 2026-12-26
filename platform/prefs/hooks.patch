@@ -1,8 +1,8 @@
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
-index 0f4b2915ad211349c424d1db2bd91c38f140782f..28730fbfacb63722bb2bbd733a2d4e72f3e96fbb 100644
+index cf1a2392c553c747f75a01560f615b240a572831..31f1aa0be1a24062efc250b115601d82527d0363 100644
 --- a/browser/app/profile/firefox.js
 +++ b/browser/app/profile/firefox.js
-@@ -2633,11 +2633,11 @@ pref("media.contextmenu.video-overlay-detection", true);
+@@ -2710,11 +2710,11 @@ pref("media.contextmenu.video-overlay-detection", true);
  
  // Enable Firefox translations powered by the Bergamot translations
  // engine https://browser.mt/.
@@ -17,10 +17,10 @@ index 0f4b2915ad211349c424d1db2bd91c38f140782f..28730fbfacb63722bb2bbd733a2d4e72
  // Enable the Translations QuickAction in the URL bar.
  pref("browser.translations.quickAction.enabled", true);
 diff --git a/modules/libpref/Preferences.cpp b/modules/libpref/Preferences.cpp
-index deb6f79258a66279f16a97b76a5903ba91bfd631..e2ee91daa8a5c5a3468115a377e6e0f4cbd78859 100644
+index b4875fbae1f5f44b66d98e758a3266f72cc94936..577aa090f1be5398500e496301b05ae42b051637 100644
 --- a/modules/libpref/Preferences.cpp
 +++ b/modules/libpref/Preferences.cpp
-@@ -119,6 +119,8 @@
+@@ -120,6 +120,8 @@
  #  include "ChannelPrefsUtil.h"
  #endif
  
@@ -29,7 +29,7 @@ index deb6f79258a66279f16a97b76a5903ba91bfd631..e2ee91daa8a5c5a3468115a377e6e0f4
  using namespace mozilla;
  
  using dom::Promise;
-@@ -7368,6 +7370,7 @@ static bool ShouldSanitizePreference(const Pref* const aPref) {
+@@ -7413,6 +7415,7 @@ static bool ShouldSanitizePreference(const Pref* const aPref) {
    // In the parent process, we use a heuristic to decide if a pref
    // value should be sanitized before sending to subprocesses.
    MOZ_DIAGNOSTIC_ASSERT(XRE_IsParentProcess());
@@ -48,7 +48,7 @@ index c18e30b24e407fe97518150b004b7291de392c2a..bdf50e8590bffcb4ba45dd83429b7c50
 +// STEALTH-HOOK(platform/prefs)
 +#include init/StealthPrefs.js
 diff --git a/modules/libpref/moz.build b/modules/libpref/moz.build
-index 2c8b218c618f8fa73ab4b21f4155d5f063bc1bb4..04df2d125bb7fd87e6247bf6f755731217927132 100644
+index 208fb28620687bc321b9fa56350aa6011cfe082b..49491a4afd3ee2b17b49efb32a3ddd6d12d369c5 100644
 --- a/modules/libpref/moz.build
 +++ b/modules/libpref/moz.build
 @@ -92,6 +92,7 @@ pref_groups = [

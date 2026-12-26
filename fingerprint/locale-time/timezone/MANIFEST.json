@@ -13,7 +13,7 @@
   "dom/base/test/gtest/TestStealthTimezone.cpp": "100644"
  },
  "sha256": {
-  "dom/base/test/gtest/TestStealthContainerTimezone.cpp": "20e1eb42b42703add86dfb55cec54d0bf90eaad92ba6f7fab020b98fdf9b78d8",
+  "dom/base/test/gtest/TestStealthContainerTimezone.cpp": "62339e1259767d9e29bc2012fa82d28f1287b78f0c0715fe3846e38d2cc8266f",
   "dom/base/test/gtest/TestStealthTimezone.cpp": "284b71986500f0929ea1f676cb8e2c1136eb9b2780ed782cddfdfc79cb211572"
  },
  "inventory": [
@@ -25,10 +25,10 @@
     "juggler.timezone.override",
     "juggler.locale.override"
    ],
-   "added": 7,
-   "removed": 3,
+   "added": 8,
+   "removed": 4,
    "hunks": 6,
-   "inline_logic_lines": 0,
+   "inline_logic_lines": 1,
    "hookable": "movable",
    "anchor": "BrowsingContext::Attach; BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>); BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>)",
    "notes": "Attach seeds the timezone and language fields from the session (parent process, top-level only); about 14 logic lines in one hunk, so a one-call hook into our own file is the target. DidSet now reads the declared value (field, else session) instead of the field alone, so a cleared field falls back to the session value in every process. The pref names come from the comments; the reads happen in intl/locale/StealthSessionPrefs.cpp, not in this file. The primary-tag step (intl::PrimaryLanguageTag) is duplicated inline in js/xpconnect/src/Sandbox.cpp. Hunks: 1-2 includes, 3 Attach (timezone and language seeding), 4-5 DidSet(LanguageOverride), 6-7 DidSet(TimezoneOverride). Verified: the two pref reads are StaticPrefs::juggler_locale_override / juggler_timezone_override at intl/locale/StealthSessionPrefs.cpp:15 and :22 (listed prefs are read through OrSessionLanguage/OrSessionTimezone, not by the added lines themselves); GetDeclaredLanguage/GetDeclaredTimezone behave as described (dom/base/StealthSessionDeclaration.cpp:23-37); the duplicated primary-tag logic in Sandbox.cpp is confirmed (intl::PrimaryLanguageTag at StealthSessionPrefs.cpp:41-48 does the same FindChar/Truncate/Trim).",

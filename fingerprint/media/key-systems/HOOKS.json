@@ -36,7 +36,7 @@
  },
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "SOURCES += [\"TestStealthAudioOutputLatency.cpp\"]  # STEALTH-HOOK(fingerprint/aud",
+  "function": "SOURCES += [\"TestStealthBundledCodecs.cpp\"]  # STEALTH-HOOK(fingerprint/media/bu",
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthPlayReadyNames.cpp\"]  # STEALTH-HOOK(fingerprint/media/key-systems)",

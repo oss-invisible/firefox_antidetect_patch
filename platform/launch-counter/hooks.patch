@@ -1,8 +1,8 @@
 diff --git a/browser/components/moz.build b/browser/components/moz.build
-index 9a955225780298c2d7cb1233e36b5b656c5c9050..e7ba407f0892e5b811baaa8ca59673c9e9ab12ba 100644
+index f9ac5091651c227177c275a236fd6c934996ce57..db961363250c5895146b41d64c579580c029d1d3 100644
 --- a/browser/components/moz.build
 +++ b/browser/components/moz.build
-@@ -117,6 +117,7 @@ MOZ_SRC_FILES += [
+@@ -119,6 +119,7 @@ MOZ_SRC_FILES += [
      "BrowserGlue.sys.mjs",
      "distribution.sys.mjs",
  ]
@@ -11,10 +11,10 @@ index 9a955225780298c2d7cb1233e36b5b656c5c9050..e7ba407f0892e5b811baaa8ca59673c9
  MOZ_SRC_FILES += [
      "DefaultBrowserCheck.sys.mjs",
 diff --git a/browser/components/tests/unit/xpcshell.toml b/browser/components/tests/unit/xpcshell.toml
-index 7d7592d349cebe89d3458bab1ed8acce19354a72..dae52eb08f120911d19969a9dacece1748635882 100644
+index 70c1f648a9996f05d3952220154545cb9e7a9874..892e061b74b8667acb7261bf076b49629a9f27af 100644
 --- a/browser/components/tests/unit/xpcshell.toml
 +++ b/browser/components/tests/unit/xpcshell.toml
-@@ -61,3 +61,5 @@ run-if = [
+@@ -63,3 +63,5 @@ run-if = [
  ]
  
  ["test_startupTelemetry_launchOnLoginState.js"]

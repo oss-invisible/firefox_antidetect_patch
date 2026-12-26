@@ -62,12 +62,12 @@
 #include <inttypes.h>
 #include <string.h>
 
+#include <memory>
 #include <utility>
 
 #include "js/experimental/JSStencil.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/TimeStamp.h"
-#include "mozilla/UniquePtr.h"
 #include "nsString.h"
 #include "nsTArray.h"
 #include "nsThreadUtils.h"
@@ -251,7 +251,7 @@ void ScriptPreloader::StealthAdoptWrittenCache() {
 
         size_t offset = 0;
         while (!buf.finished()) {
-          auto script = MakeUnique<CachedStencil>(aCache, buf);
+          auto script = std::make_unique<CachedStencil>(aCache, buf);
           MOZ_RELEASE_ASSERT(script);
 
           auto scriptData = data + script->mOffset;

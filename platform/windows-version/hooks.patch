@@ -1,5 +1,5 @@
 diff --git a/accessible/windows/msaa/CompatibilityUIA.cpp b/accessible/windows/msaa/CompatibilityUIA.cpp
-index 2c130b1f483e9df4365e6b600d573c60b6d6bdfd..4476f53f4f79810f9b77f3cf0000f224482281a6 100644
+index 4e534af70399d2d7f74cb40873ce9785a9e0ed3e..bddfe92ec66f128398f4cc1c9544ff51655f64ca 100644
 --- a/accessible/windows/msaa/CompatibilityUIA.cpp
 +++ b/accessible/windows/msaa/CompatibilityUIA.cpp
 @@ -404,7 +404,7 @@ void Compatibility::GetUiaClientPids(nsTArray<DWORD>& aPids) {
@@ -12,10 +12,10 @@ index 2c130b1f483e9df4365e6b600d573c60b6d6bdfd..4476f53f4f79810f9b77f3cf0000f224
    } else {
      if (DWORD pid = GetUiaClientPidWin10()) {
 diff --git a/gfx/thebes/gfxDWriteFontList.cpp b/gfx/thebes/gfxDWriteFontList.cpp
-index a804e7154b7182fe73a37a94b186b50275971f5e..fd3071ffec3e8e8ac80a4a319737f0cb5bed53f2 100644
+index 477d733416818de30b3439667ce1ef74da381f67..7d9e74c8c4a4ebaf3eaa0ce5e0fd9c9ffae22949 100644
 --- a/gfx/thebes/gfxDWriteFontList.cpp
 +++ b/gfx/thebes/gfxDWriteFontList.cpp
-@@ -849,7 +849,7 @@ nsresult gfxDWriteFontEntry::CreateFontFace(
+@@ -846,7 +846,7 @@ nsresult gfxDWriteFontEntry::CreateFontFace(
        if (mFontFace) {
          mFontFace->QueryInterface(__uuidof(IDWriteFontFace5),
                                    (void**)getter_AddRefs(mFontFace5));
@@ -25,10 +25,10 @@ index a804e7154b7182fe73a37a94b186b50275971f5e..fd3071ffec3e8e8ac80a4a319737f0cb
            // be a distinct face that has the variations applied.
            RefPtr<IDWriteFontResource> resource;
 diff --git a/gfx/thebes/gfxPlatform.cpp b/gfx/thebes/gfxPlatform.cpp
-index 9385c82abed17b64c4dd7a45f15d1d0a26cc791c..80029336589bb0a71f1edbcac2cebd0dca21e8d0 100644
+index 8d83cab8f97ff134f25855548eeb80c953e0b05c..24a978329c52f453310ba29203d2cd8a9d6e1e19 100644
 --- a/gfx/thebes/gfxPlatform.cpp
 +++ b/gfx/thebes/gfxPlatform.cpp
-@@ -2541,7 +2541,7 @@ void gfxPlatform::InitWebRenderConfig() {
+@@ -2582,7 +2582,7 @@ void gfxPlatform::InitWebRenderConfig() {
    }
  
    const bool overlaySupported =
@@ -37,7 +37,7 @@ index 9385c82abed17b64c4dd7a45f15d1d0a26cc791c..80029336589bb0a71f1edbcac2cebd0d
        gfxConfig::IsEnabled(Feature::WEBRENDER_COMPOSITOR);
    MOZ_ASSERT_IF(overlaySupported,
                  gfxConfig::IsEnabled(Feature::WEBRENDER_DCOMP_PRESENT));
-@@ -3222,7 +3222,7 @@ void gfxPlatform::InitWebGPUConfig() {
+@@ -3244,7 +3244,7 @@ void gfxPlatform::InitWebGPUConfig() {
  
    if (StaticPrefs::dom_webgpu_allow_present_without_readback()
  #if XP_WIN
@@ -84,7 +84,7 @@ index 972d577651c34ee2a15c6421fe2092a523263a4d..29fc77be39ec67e4bf0f0cbaa64e36b0
          setProcessDpiAwarenessContext(L"user32.dll",
                                        "SetProcessDpiAwarenessContext");
 diff --git a/netwerk/dns/nsHostResolver.cpp b/netwerk/dns/nsHostResolver.cpp
-index 6ce08c2b016e757f30402b325dd615c332abd76f..bebd64f2de3af64cd42eb0007d58efe6006ceeff 100644
+index 7570b931346af848aceada135139dab7b36527e1..8e468bb6d7beca41a0d33cadd21862abbde49488 100644
 --- a/netwerk/dns/nsHostResolver.cpp
 +++ b/netwerk/dns/nsHostResolver.cpp
 @@ -172,7 +172,7 @@ nsresult nsHostResolver::Init() MOZ_NO_THREAD_SAFETY_ANALYSIS {
@@ -118,10 +118,10 @@ index bd5b80383741d7403a60bc646833170abd2c2647..9ea80903855ce3312acaf9f44479c20d
      DWORD os_type = 0;
      ::GetProductInfo(version_info.dwMajorVersion, version_info.dwMinorVersion,
 diff --git a/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp b/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp
-index 74c0e5486b855849ca9298ae08ab0f32d0d61cb6..99269fb32824e8a32929aab960baeeb46bdcbfcf 100644
+index 456e57ac518066c4c48cd688156329f8a2b355dd..6f23aa9c5f4ca82672d7f0e78e201c9c6758a221 100644
 --- a/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp
 +++ b/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp
-@@ -734,12 +734,12 @@ static sandbox::ResultCode AddCigToConfig(
+@@ -763,12 +763,12 @@ static sandbox::ResultCode AddCigToConfig(
  static sandbox::MitigationFlags DynamicCodeFlagForSystemMediaLibraries() {
    static auto dynamicCodeFlag = []() {
  #ifdef _M_X64
@@ -136,7 +136,7 @@ index 74c0e5486b855849ca9298ae08ab0f32d0d61cb6..99269fb32824e8a32929aab960baeeb4
        return sandbox::MITIGATION_DYNAMIC_CODE_DISABLE_WITH_OPT_OUT;
      }
  
-@@ -879,7 +879,7 @@ void SandboxBroker::EnsureLpacPermsissionsOnDir(const nsString& aDir) {
+@@ -908,7 +908,7 @@ void SandboxBroker::EnsureLpacPermsissionsOnDir(const nsString& aDir) {
  static bool IsLowPrivilegedAppContainerSupported() {
    // Chromium doesn't support adding an LPAC before this version due to
    // incompatibility with some process mitigations.
@@ -145,7 +145,7 @@ index 74c0e5486b855849ca9298ae08ab0f32d0d61cb6..99269fb32824e8a32929aab960baeeb4
  }
  
  // AddAndConfigureAppContainerProfile deliberately fails if it is called on an
-@@ -1812,7 +1812,7 @@ bool BuildUtilitySandbox(sandbox::TargetConfig* config,
+@@ -1777,7 +1777,7 @@ bool BuildUtilitySandbox(sandbox::TargetConfig* config,
  
    // Win32k lockdown might not work on earlier versions
    // Bug 1719212, 1769992
@@ -196,10 +196,10 @@ index 2fec66202c860edbb15d1c3a7162ff7c210b4927..2521f8bb1b801d4f414b32a7a24e4744
      const kMode = Ci.nsIWindowsRegKey.ACCESS_READ | aRegistryNode;
      let registry = Cc["@mozilla.org/windows-registry-key;1"].createInstance(
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
-index 852e9b0bb590e8376ebda3fd6b49d5c3fa374994..abdcf62c0b12f2d6f9970dce21c62a997fd8e605 100644
+index e9bd9a48607e08d852b32883cd21a93d0658546d..4e1594043fcf3afddbd42736f4fa16a512e4c757 100644
 --- a/toolkit/modules/moz.build
 +++ b/toolkit/modules/moz.build
-@@ -217,6 +217,7 @@ EXTRA_JS_MODULES += [
+@@ -218,6 +218,7 @@ EXTRA_JS_MODULES += [
      "UrlUtils.sys.mjs",
      "WebChannel.sys.mjs",
  ]
@@ -221,10 +221,10 @@ index 117d60adeb75f0210bc0c19fba1d46f119543b6c..87cec3acec01563e73ca3ce0fbc11c6e
    }
  
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 7662b1d4babd89a66dff0e19e7cf3cfc4a6b0163..7fd72b3fc8597edefb500616f46a227ab807d32a 100644
+index 488e6a2c41107d0938d523901ac79d52652289ce..ea71c9d268e2150f052f57d77240eabc871d7693 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
-@@ -767,7 +767,7 @@ nsIXULRuntime::ContentWin32kLockdownState GetLiveWin32kLockdownState() {
+@@ -787,7 +787,7 @@ nsIXULRuntime::ContentWin32kLockdownState GetLiveWin32kLockdownState() {
    // Win32k lockdown is available on Win8+, but we are initially limiting it to
    // Windows 10 v1709 (build 16299) or later. Before this COM initialization
    // currently fails if user32.dll has loaded before it is called.
@@ -268,10 +268,10 @@ index dc33bca3c9c4be17b6b2410140db46a2f4cda777..eb3bda863b179a290737b88229d5501d
  if CONFIG["MOZ_BLOCK_PROFILE_DOWNGRADE"]:
      UNIFIED_SOURCES += [
 diff --git a/widget/windows/WinUtils.cpp b/widget/windows/WinUtils.cpp
-index 27b422c0dda1cbbc2bd1414ee9b05db7cac9cc40..adcbdb0ac16436bcc76d59ada23b751d784d9bd3 100644
+index 5486dba6def0c4c72d904a2f86cae29c215ae396..bab73057e5d1231157535def40db1c64269c4cbc 100644
 --- a/widget/windows/WinUtils.cpp
 +++ b/widget/windows/WinUtils.cpp
-@@ -2015,7 +2015,7 @@ void WinUtils::UpdateMicaInAllWindows() {
+@@ -2023,7 +2023,7 @@ void WinUtils::UpdateMicaInAllWindows() {
  
  bool WinUtils::MicaAvailable() {
    static bool sAvailable = [] {

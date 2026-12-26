@@ -4,9 +4,8 @@
   "function": "EXPORTS.transport += [",
   "kind": "add",
   "form": "registration",
-  "line": "EXPORTS.transport += [\"../nr_stealth_network.h\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
-  "test": "gtest:StealthDeclaredNetwork.TheInterfaceListIsTheDeclarationOfTheEnvironment",
-  "why": "the header of the exit STUN left the EXPORTS line: the line changed, so its hand fields are asked again"
+  "line": "EXPORTS.transport += [\"../nr_stealth_address_layer.h\", \"../nr_stealth_network.h\"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)",
+  "test": "gtest:StealthPcSocketOfTheParent.ASocketBoundToTheDeclaredAddressIsBornAndReportsIt"
  },
  {
   "file": "dom/media/webrtc/transport/common.build",

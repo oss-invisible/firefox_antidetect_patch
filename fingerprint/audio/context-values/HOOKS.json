@@ -35,7 +35,7 @@
  },
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [",
+  "function": "TEST_DIRS += [",
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthAudioContextValues.cpp\"]  # STEALTH-HOOK(fingerprint/audio/context-values)",
@@ -43,7 +43,7 @@
  },
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [",
+  "function": "TEST_DIRS += [",
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthAudioOutputLatency.cpp\"]  # STEALTH-HOOK(fingerprint/audio/context-values)",

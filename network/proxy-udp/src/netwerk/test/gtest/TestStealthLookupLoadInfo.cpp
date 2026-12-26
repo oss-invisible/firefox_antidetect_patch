@@ -3,10 +3,9 @@
  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
 
 // The load info of the document of a PeerConnection travels to the proxy lookup made for it without a parameter of
-// Mozilla's signatures (StealthDocumentChannel.h): the caller sets it, the first statement of ProxyConfigLookup::Create
-// takes it, the socket process sends it in a message of its own right before the constructor of PProxyConfigLookup and the
-// parent takes it again at that constructor. These tests are that course, a step each, with the controls: without its
-// message a constructor has no load info, and a lookup never reads the load info of another.
+// Mozilla's signatures (StealthDocumentChannel.h): the caller sets it and the first statement of ProxyConfigLookup::Create
+// takes it. These tests are that course with its controls: a lookup never reads the load info of another, and the channel
+// of the lookup is the one of the load info, never opened before it is dropped.
 
 #include "gtest/gtest.h"
 #include "mozilla/BasePrincipal.h"
@@ -57,80 +56,10 @@ Maybe<LoadInfoArgs> ArgsOfTheDocument(uint32_t aUserContextId) {
   return Some(args);
 }
 
-Maybe<LoadInfoArgs> ArgsOrNothing(uint32_t aUserContextId) {
-  if (aUserContextId == 0) {
-    return Nothing();
-  }
-  return ArgsOfTheDocument(aUserContextId);
-}
-
 // The userContextId of the load info of the lookup being made (0: none).
 uint32_t ContextOfTheActiveLoadInfo() {
   Maybe<LoadInfoArgs> active = StealthActiveLookupLoadInfo();
   return active.isSome() ? active->originAttributes().mUserContextId : 0;
-}
-
-// What the parent does for one constructor of PProxyConfigLookup, on the messages it has received: a message parks the
-// load info in the slot of the socket process actor (SocketProcessParent::RecvStealthProxyLookupLoadInfo), the constructor
-// takes it (the first statement of RecvPProxyConfigLookupConstructor) and the lookup is made (ProxyConfigLookup::Create,
-// whose first statement makes the taken load info the one of the lookup).
-struct ParentSideOfTheLookup {
-  int mActor = 0;  // only its address is used: the SocketProcessParent
-  void OnMessage(const Maybe<LoadInfoArgs>& aLoadInfo) {
-    StealthParkLookupLoadInfo(&mActor, aLoadInfo);
-  }
-  // The context of the load info the lookup of the constructor is made with (0: none).
-  uint32_t OnConstructor() {
-    StealthTakeParkedLookupLoadInfo(&mActor);
-    StealthEnterLookupLoadInfo();
-    return ContextOfTheActiveLoadInfo();
-  }
-};
-
-// The socket process side, as ProxyConfigLookupChild::Create makes it: the first statement of Create, then the message,
-// then the constructor. The wire is what the two sides share, in the order of sending.
-struct WireEvent {
-  bool mIsConstructor;
-  Maybe<LoadInfoArgs> mLoadInfo;
-};
-
-struct FakeSocketProcessChild {
-  nsTArray<WireEvent>* mWire;
-  bool SendStealthProxyLookupLoadInfo(const Maybe<LoadInfoArgs>& aLoadInfo) {
-    mWire->AppendElement(WireEvent{false, aLoadInfo});
-    return true;
-  }
-  void SendPProxyConfigLookupConstructor() {
-    mWire->AppendElement(WireEvent{true, Nothing()});
-  }
-};
-
-// One lookup made in the socket process; aMessage false is a lookup whose message never reaches the parent (the control).
-void LookupInTheSocketProcess(FakeSocketProcessChild* aChild,
-                              const Maybe<LoadInfoArgs>& aLoadInfo,
-                              bool aMessage) {
-  StealthSetLookupLoadInfo(aLoadInfo);  // the caller: the lookup of a PeerConnection's UDP
-  StealthEnterLookupLoadInfo();         // the first statement of Create
-  if (aMessage) {
-    StealthSendLookupLoadInfo(aChild);  // right before the constructor
-  }
-  aChild->SendPProxyConfigLookupConstructor();
-}
-
-// The parent, the events in the order they arrive: the wire of the channel is a queue (ipc/glue/MessageChannel.cpp:
-// OnMessageReceivedFromLink inserts each message at the back of mPending and posts a task for it; the tasks run in the
-// order they were posted). The result is the context of the load info each constructor made its lookup with.
-nsTArray<uint32_t> ContextsOfTheLookupsOfTheParent(
-    ParentSideOfTheLookup& aParent, const nsTArray<WireEvent>& aWire) {
-  nsTArray<uint32_t> made;
-  for (const WireEvent& event : aWire) {
-    if (event.mIsConstructor) {
-      made.AppendElement(aParent.OnConstructor());
-    } else {
-      aParent.OnMessage(event.mLoadInfo);
-    }
-  }
-  return made;
 }
 
 }  // namespace
@@ -187,71 +116,6 @@ TEST(TestStealthLookupLoadInfo, TheStandInChannelIsMadeFromTheLoadInfoOfTheLooku
   EXPECT_EQ(info->InternalContentPolicyType(),
             nsIContentPolicy::TYPE_PROXIED_WEBRTC_MEDIA);
 }
-
-// Between the message of the socket process and its constructor the parent may make a lookup of its own (the one of a
-// PeerConnection when there is no socket process, TRRServiceBase): it never reads the load info parked for the constructor.
-// The constructor takes it, once; a constructor of a socket process that was started again (another actor) gets none.
-TEST(TestStealthLookupLoadInfo, ALookupBetweenTheMessageAndTheConstructorNeverReadsItsLoadInfo)
-{
-  ParentSideOfTheLookup actor;
-  ParentSideOfTheLookup restarted;
-
-  actor.OnMessage(ArgsOfTheDocument(7));
-  // The lookup of the parent in between: no load info.
-  StealthEnterLookupLoadInfo();
-  EXPECT_EQ(ContextOfTheActiveLoadInfo(), 0u);
-  // The constructor: the load info of its message.
-  EXPECT_EQ(actor.OnConstructor(), 7u);
-  // Taken: a constructor with no message in front of it has none (the control: the same take, nothing parked).
-  EXPECT_EQ(actor.OnConstructor(), 0u);
-  // Another actor takes nothing of this one's.
-  actor.OnMessage(ArgsOfTheDocument(12));
-  EXPECT_EQ(restarted.OnConstructor(), 0u);
-}
-
-// The messages and the constructors of one channel arrive in the order they were sent, and each constructor has its
-// message right in front of it: so each lookup of the parent has the load info its caller in the socket process set, the
-// absence of one included (a message is sent for it too), and never the one of the lookup before.
-TEST(TestStealthLookupLoadInfo, EachConstructorTakesTheMessageSentRightBeforeIt)
-{
-  nsTArray<WireEvent> wire;
-  FakeSocketProcessChild child{&wire};
-  LookupInTheSocketProcess(&child, ArgsOrNothing(7), true);
-  LookupInTheSocketProcess(&child, ArgsOrNothing(0), true);
-  LookupInTheSocketProcess(&child, ArgsOrNothing(12), true);
-  // A message and a constructor each, and nothing between a message and its constructor.
-  ASSERT_EQ(wire.Length(), 6u);
-  for (size_t i = 0; i < wire.Length(); ++i) {
-    EXPECT_EQ(wire[i].mIsConstructor, i % 2 == 1);
-  }
-
-  ParentSideOfTheLookup actor;
-  nsTArray<uint32_t> made = ContextsOfTheLookupsOfTheParent(actor, wire);
-  ASSERT_EQ(made.Length(), 3u);
-  EXPECT_EQ(made[0], 7u);
-  EXPECT_EQ(made[1], 0u);
-  EXPECT_EQ(made[2], 12u);
-}
-
-// The control: the same lookups with no message in front of the second constructor. Without our message the load info is
-// absent: the lookup has none, not the one of the lookup before.
-TEST(TestStealthLookupLoadInfo, WithoutItsMessageAConstructorHasNoLoadInfo)
-{
-  nsTArray<WireEvent> wire;
-  FakeSocketProcessChild child{&wire};
-  LookupInTheSocketProcess(&child, ArgsOrNothing(7), true);
-  LookupInTheSocketProcess(&child, ArgsOrNothing(12), false);
-  LookupInTheSocketProcess(&child, ArgsOrNothing(9), true);
-  ASSERT_EQ(wire.Length(), 5u);
-
-  ParentSideOfTheLookup actor;
-  nsTArray<uint32_t> made = ContextsOfTheLookupsOfTheParent(actor, wire);
-  ASSERT_EQ(made.Length(), 3u);
-  EXPECT_EQ(made[0], 7u);
-  EXPECT_EQ(made[1], 0u);
-  EXPECT_EQ(made[2], 9u);
-}
-
 
 namespace {
 

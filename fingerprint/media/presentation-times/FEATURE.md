@@ -35,7 +35,7 @@ Port note: Firefox 160 makes `CreateVideoDecoder` private and moves it, so the h
 
 ## Shape
 
-chosen: hooks=11 files=5 removed=0 conflicts=1; decorator MediaDataDecoder of our own added in PDMFactory: hooks=5 files=3 removed=1 conflicts=0; why it cannot set has_b_frames before the codec opens, so FFmpeg holds back its own number of pictures and not the number Windows holds.
+chosen: hooks=11 files=5 removed=0 conflicts=0; decorator MediaDataDecoder of our own added in PDMFactory: hooks=5 files=3 removed=1 conflicts=0; why it cannot set has_b_frames before the codec opens, so FFmpeg holds back its own number of pictures and not the number Windows holds.
 
 The other shape wraps the decoder that PDMFactory::CreateDecoderWithPDM returns and rewrites the time of each output, without touching the FFmpeg files of dom/media/platforms.
 The number of held pictures is AVCodecContext::has_b_frames, written in FFmpegVideoDecoder::InitCodecContext and InitHWCodecContext before avcodec_open2 reads it, and a wrapper never sees that context.

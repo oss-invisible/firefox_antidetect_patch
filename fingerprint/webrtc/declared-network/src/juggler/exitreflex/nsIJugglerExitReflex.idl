@@ -9,10 +9,10 @@ interface nsIProxyInfo;
 /**
  * What Juggler asks of the engine when it decides the road of a launch or of a context. Parent process, main thread.
  *
- * The commands that decide an exit declare the road of the UDP of a PeerConnection
- * (netwerk/socket/StealthPcUdpRoad.h): Juggler decides the road of a PeerConnection's UDP (direct, a SOCKS5 proxy, or none because the proxy carries no UDP) and the process that makes the ICE
- * sockets has it before a PeerConnection is born. The kind is computed here, from the nsIProxyInfo the filter of Juggler gives a
- * channel, by the rule of the PeerConnection's own lookup (PcUdpProxy::KindFor).
+ * The commands that decide an exit declare the road of the UDP of a PeerConnection (netwerk/socket/StealthPcUdpRoad.h): Juggler
+ * decides it (direct, a SOCKS5 proxy, or none because the proxy carries no UDP) and the engine has it, in this process, before a
+ * PeerConnection is born. The kind is computed here, from the nsIProxyInfo the filter of Juggler gives a channel, by the rule of the
+ * PeerConnection's own lookup (PcUdpProxy::KindFor).
  *
  * Juggler's proxy records also ask one fact of the engine (nameGoesToTheProxy): whether the proxy of a record is told the name, which the
  * engine decides by the one rule the connection of the browser follows (netwerk/base/StealthRoute.h, StealthRouteFor).
@@ -29,8 +29,7 @@ interface nsIJugglerExitReflex : nsISupports
    * aProxy is what the filter gives a channel of the lookup of a PeerConnection's UDP (https://stun.invalid/) for this road, null when no
    * record applies. Null is no proxy when the proxy type of the session is the engine's own (network.proxy.type 0); with another type it is
    * a proxy that does not come as a record (the system's, a PAC, the manual or the WPAD of the preferences): nothing is declared and the
-   * PeerConnection asks for it. Resolves, with whether the process that makes the ICE sockets has it, when it has it (or when its answer
-   * is lost).
+   * PeerConnection asks for it. Resolves once the engine has it.
    */
   [implicit_jscontext]
   Promise declareLaunchUdpRoad(in nsIProxyInfo aProxy);

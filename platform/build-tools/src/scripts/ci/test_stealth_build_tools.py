@@ -12,7 +12,6 @@ needs the whole source tree, not a sparse one.
 import glob
 import os
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
@@ -23,14 +22,8 @@ for pattern in ("python/*", "testing/mozbase/*", "third_party/python/*", "config
             sys.path.append(d)
 
 import mozbuild.backend.recursivemake  # noqa: E402
-import mozbuild.jar  # noqa: E402
 from mozbuild.frontend.data import SimpleProgram, UnifiedSources  # noqa: E402
-from mozbuild.stealth_build_tools import (  # noqa: E402
-    stealth_absolute_object_path,
-    stealth_long_path,
-)
-
-EXTENDED_PREFIX = "\\\\?\\"
+from mozbuild.stealth_build_tools import stealth_absolute_object_path  # noqa: E402
 
 
 class AbsoluteObjectPathsTest(unittest.TestCase):
@@ -60,57 +53,6 @@ class AbsoluteObjectPathsTest(unittest.TestCase):
         process = mozbuild.backend.recursivemake.RecursiveMakeBackend._process_linked_libraries
         process(backend, program, backend_file)
         backend_file.write_once.assert_any_call("p_OBJS := %s\n" % obj_file)
-
-
-class LongPathTest(unittest.TestCase):
-    PATH = os.path.join("dist", "bin", "x" * 200, "y" * 80 + ".css")
-
-    def test_windows_gets_the_extended_prefix_and_backslashes_only(self):
-        with mock.patch.object(os, "name", "nt"):
-            got = stealth_long_path(self.PATH)
-        self.assertTrue(got.startswith(EXTENDED_PREFIX))
-        self.assertNotIn("/", got)
-        self.assertEqual(got[len(EXTENDED_PREFIX):], os.path.abspath(self.PATH).replace("/", "\\"))
-
-    def test_every_other_platform_keeps_the_path(self):
-        with mock.patch.object(os, "name", "posix"):
-            self.assertEqual(stealth_long_path(self.PATH), self.PATH)
-
-
-class JarFlatOutputTest(unittest.TestCase):
-    """The host line: JarMaker.OutputHelper_flat.getOutput of mozbuild/jar.py."""
-
-    def test_the_removal_takes_the_path_mozilla_computed_and_the_open_takes_the_hooked_one(self):
-        with tempfile.TemporaryDirectory() as base:
-            helper = mozbuild.jar.JarMaker.OutputHelper_flat(base)
-            plain = os.path.join(base, "dir/f.css")  # as ensureDirFor joins it
-            removed, opened = [], []
-
-            def fake_remove(path):
-                removed.append(path)
-                raise FileNotFoundError(2, "gone")  # ENOENT, as for a file that was not there
-
-            def fake_open(path, *args, **kwargs):
-                opened.append(path)
-                return mock.MagicMock()
-
-            with mock.patch.object(
-                mozbuild.jar, "stealth_long_path", lambda p: "LONG:" + p
-            ), mock.patch.object(mozbuild.jar.os, "remove", fake_remove), mock.patch.object(
-                mozbuild.jar, "open", fake_open, create=True
-            ):
-                helper.getOutput("dir/f.css")
-            # A file that stayed before is not removed through the long path.
-            self.assertEqual(removed, [plain])
-            self.assertEqual(opened, ["LONG:" + plain])
-
-    def test_getOutput_writes_the_file_in_the_directory(self):
-        with tempfile.TemporaryDirectory() as base:
-            helper = mozbuild.jar.JarMaker.OutputHelper_flat(base)
-            with helper.getOutput("a/b.txt", "w") as f:
-                f.write("x")
-            with open(os.path.join(base, "a", "b.txt")) as f:
-                self.assertEqual(f.read(), "x")
 
 
 class FakeConfig:

@@ -1,7 +1,7 @@
 [
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "UNIFIED_SOURCES += [",
+  "function": "TEST_DIRS += [",
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthBundledCodecs.cpp\"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)",

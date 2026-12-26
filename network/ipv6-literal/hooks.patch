@@ -1,17 +1,17 @@
 diff --git a/netwerk/base/moz.build b/netwerk/base/moz.build
-index 30bdf1cb421971840effd67c5844c5e865a2b86c..59dc7f945ca2ef7ed005cba56250823fc052b5e6 100644
+index 392feb25d1163e3968d6d2c6fe605d68868e3c09..a3ee324bcce09daf9d851e21395c3de42a7d8d20 100644
 --- a/netwerk/base/moz.build
 +++ b/netwerk/base/moz.build
-@@ -257,6 +257,7 @@ UNIFIED_SOURCES += [
+@@ -258,6 +258,7 @@ UNIFIED_SOURCES += [
      "TLSServerSocket.cpp",
      "TRRLoadInfo.cpp",
  ]
 +UNIFIED_SOURCES += ["StealthExitFamily.cpp", "StealthIPv6Literal.cpp"]  # STEALTH-HOOK(network/ipv6-literal)
  EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
  
- if CONFIG["FUZZING"]:
+ if CONFIG["MOZ_ENTERPRISE"]:
 diff --git a/netwerk/base/nsSocketTransport2.cpp b/netwerk/base/nsSocketTransport2.cpp
-index 440e4b8dfd0ad23d2b91b8f84cc8074dd0e1ed5c..12d47b679facb89f189c7fd51d60e83ea12b6c3d 100644
+index 57cb1a6a1b47b1840a00019fe36d5fa5c86dea36..408bf611ad38151f7e19585e37f9199e776324e2 100644
 --- a/netwerk/base/nsSocketTransport2.cpp
 +++ b/netwerk/base/nsSocketTransport2.cpp
 @@ -70,6 +70,8 @@
@@ -45,7 +45,7 @@ index ed81b052e28a78315dfc21115e2f794e11c5b146..47461bf28529609f80c0788fa317a97a
    friend class TLSServerSocket;
  
 diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
-index db77675dde60519f368e358f524da8fa0344d666..a2629a93c489c91868a87a9380ae19e8598270f5 100644
+index f38cd0960defa2f481f496380c40b6c13a85f704..6e3242aa8e6f368cd0ba87d450047489d74c9bf3 100644
 --- a/netwerk/protocol/http/HttpConnectionUDP.cpp
 +++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
 @@ -34,6 +34,7 @@
@@ -56,7 +56,7 @@ index db77675dde60519f368e358f524da8fa0344d666..a2629a93c489c91868a87a9380ae19e8
  namespace mozilla {
  namespace net {
  
-@@ -303,6 +304,7 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
+@@ -311,6 +312,7 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
                                         const NetAddr& aPeerAddr,
                                         nsIInterfaceRequestor* callbacks,
                                         uint32_t caps, bool isInTunnel) {
@@ -64,7 +64,7 @@ index db77675dde60519f368e358f524da8fa0344d666..a2629a93c489c91868a87a9380ae19e8
    mSocket = aSocket;
  
    if (mConnInfo && mConnInfo->GetIsTrrServiceChannel()) {
-@@ -404,6 +406,7 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
+@@ -412,6 +414,7 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
  // called on the socket thread
  nsresult HttpConnectionUDP::Activate(nsAHttpTransaction* trans, uint32_t caps,
                                       int32_t pri) {

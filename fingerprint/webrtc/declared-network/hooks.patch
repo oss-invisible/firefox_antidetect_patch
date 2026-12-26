@@ -1,12 +1,12 @@
 diff --git a/dom/media/webrtc/transport/build/moz.build b/dom/media/webrtc/transport/build/moz.build
-index b85d03a786b52a0598280a9b4da8b006edc59b8e..a3a7630aa54e58e78791cf75fd588273ad5738b8 100644
+index 81d174cdfa412bfab21c759f66eea8db09e5e848..cd2d3a543df5d206604b5d7ceaa44e756144b963 100644
 --- a/dom/media/webrtc/transport/build/moz.build
 +++ b/dom/media/webrtc/transport/build/moz.build
-@@ -27,6 +27,7 @@ EXPORTS.transport += [
+@@ -28,6 +28,7 @@ EXPORTS.transport += [
      "../transportlayerloopback.h",
      "../transportlayersrtp.h",
  ]
-+EXPORTS.transport += ["../nr_stealth_network.h"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
++EXPORTS.transport += ["../nr_stealth_address_layer.h", "../nr_stealth_network.h"]  # STEALTH-HOOK(fingerprint/webrtc/declared-network)
  
  include("../common.build")
  
@@ -54,10 +54,10 @@ index db8a3c004486d5b27e012b0b318b4d8ac477569a..c2f7ce4e4495c34005fe571dcef765a8
  void StunAddrsRequestParent::MDNSServiceWrapper::RegisterHostname(
      const char* hostname, const char* address) {
 diff --git a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp b/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
-index 59912b1f41195811707a27f6dccc3bc8876b01fc..b69c9071f938743ef3a2ecdbf9ad675d3f40b4cd 100644
+index 70f22392f81060caebdc674f8e699455c159bd1d..be4e69bbc211161329004a1a1ed18763c8f2500b 100644
 --- a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
 +++ b/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
-@@ -343,6 +343,8 @@ void WebrtcTCPSocket::OpenWithoutHttpProxy(nsIProxyInfo* aSocksProxyInfo) {
+@@ -339,6 +339,8 @@ void WebrtcTCPSocket::OpenWithoutHttpProxy(nsIProxyInfo* aSocksProxyInfo) {
      return;
    }
  
@@ -98,7 +98,7 @@ index 82d3609ed94472e02ab3a7b9b291824160e8a79b..edad03bd2ec7d0bc589c1b9c207b7b7d
              let mut hosts = HashMap::new();
              let mut unsent_queries = LinkedList::new();
 diff --git a/dom/media/webrtc/transport/moz.build b/dom/media/webrtc/transport/moz.build
-index 98369755834cfc31e3f3df454879a1d6df64cbf6..d5b1cfc5b8919762298b011529b450c94e3ea625 100644
+index 3518834b1261c047b14a1cea35e575c972105f45..2590e1fe4af4467a2c4b8908298dd95b2d72a869 100644
 --- a/dom/media/webrtc/transport/moz.build
 +++ b/dom/media/webrtc/transport/moz.build
 @@ -20,6 +20,8 @@ include("/tools/fuzzing/libfuzzer-config.mozbuild")
@@ -111,7 +111,7 @@ index 98369755834cfc31e3f3df454879a1d6df64cbf6..d5b1cfc5b8919762298b011529b450c9
  LICENSED_UNDER["libjingle"].paths = [
      "sigslot.h",
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index 7063da907c2caf1fe2f7a1b35d1cd490bd3f00ac..56edfded1e4ed169ff731d76bf8bf205e06a137a 100644
+index 0ad287e2a040ec011a4549bd1a7aad52a7746890..769dfe85600b115f063e3a4a286a44dd754fdd4a 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
 @@ -159,6 +159,7 @@ nrappkit copyright:
@@ -123,10 +123,10 @@ index 7063da907c2caf1fe2f7a1b35d1cd490bd3f00ac..56edfded1e4ed169ff731d76bf8bf205
  
  // Implement the nsISupports ref counting
 diff --git a/dom/media/webrtc/transport/nricectx.cpp b/dom/media/webrtc/transport/nricectx.cpp
-index fe240a00eddfda1139942cf6060ac261b193a9a7..5984afa8a75260766e0f04c4223b74b756280c68 100644
+index 75c023402ba8dc7eb7755684f27ca46ec82ba67a..558b694bbafff12385cfa99a7016a8124482eff5 100644
 --- a/dom/media/webrtc/transport/nricectx.cpp
 +++ b/dom/media/webrtc/transport/nricectx.cpp
-@@ -1208,7 +1208,7 @@ void nr_ice_compute_codeword(char* buf, int len, char* codeword) {
+@@ -1242,7 +1242,7 @@ void nr_ice_compute_codeword(char* buf, int len, char* codeword) {
    MOZ_ASSERT(NS_SUCCEEDED(nr));
  }
  
@@ -136,7 +136,7 @@ index fe240a00eddfda1139942cf6060ac261b193a9a7..5984afa8a75260766e0f04c4223b74b7
    using namespace mozilla;
  
 diff --git a/dom/media/webrtc/transport/nricectx.h b/dom/media/webrtc/transport/nricectx.h
-index cfd44904c9349e8e2d59d2662a336212331d7978..7da9d2f437f29f8e3390d6d94a250c2340fe8be0 100644
+index 92d6d75d1d6d686dca5c0cb3ce13ffe9da227a57..cb36dd1dd8c9f00fd9792412df392a3905882774 100644
 --- a/dom/media/webrtc/transport/nricectx.h
 +++ b/dom/media/webrtc/transport/nricectx.h
 @@ -63,6 +63,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
@@ -148,7 +148,7 @@ index cfd44904c9349e8e2d59d2662a336212331d7978..7da9d2f437f29f8e3390d6d94a250c23
  typedef struct nr_ice_ctx_ nr_ice_ctx;
  typedef struct nr_ice_peer_ctx_ nr_ice_peer_ctx;
  typedef struct nr_ice_media_stream_ nr_ice_media_stream;
-@@ -230,6 +232,7 @@ class NrIceCtx {
+@@ -251,6 +253,7 @@ class NrIceCtx {
    const std::shared_ptr<NrSocketProxyConfig>& GetProxyConfig() {
      return proxy_config_;
    }
@@ -156,7 +156,7 @@ index cfd44904c9349e8e2d59d2662a336212331d7978..7da9d2f437f29f8e3390d6d94a250c23
  
    void SetCtxFlags(bool default_route_only);
  
-@@ -315,6 +318,7 @@ class NrIceCtx {
+@@ -336,6 +339,7 @@ class NrIceCtx {
    Config config_;
    RefPtr<TestNat> nat_;
    std::shared_ptr<NrSocketProxyConfig> proxy_config_;
@@ -187,19 +187,19 @@ index 0aaaf799af83322a42ef9f3ef5a9a9c8844b016e..6710eb1a8a020ff7432875d3ba718293
      GetEnvironment("TURN_SERVER_ADDRESS", turn_server_);
      GetEnvironment("TURN_SERVER_USER", turn_user_);
 diff --git a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp
-index 04c91642dc06ae1d0f2551bb0fd305e802c3e745..cfca0d0962e01f19694a94ad06d4028a284c18f9 100644
+index 6ddada9fea3cf5981339566478faee2b88fc568f..4411f5268a8589d1d0c7987b734fb8ed16eec53a 100644
 --- a/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp
 +++ b/dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp
-@@ -53,6 +53,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- #include "addrs.h"
+@@ -54,6 +54,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  #include "nr_socket_local.h"
+ #include "mozilla/Casting.h"
  
 +#include "nr_stealth_addrs.h"  // STEALTH-HOOK(fingerprint/webrtc/declared-network)
 +
  #define ICE_UFRAG_LEN 8
  #define ICE_PWD_LEN 32
  
-@@ -631,6 +633,7 @@ static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_
+@@ -639,6 +641,7 @@ static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_
      nr_transport_addr default_addr;
      int i;
  
@@ -207,7 +207,7 @@ index 04c91642dc06ae1d0f2551bb0fd305e802c3e745..cfca0d0962e01f19694a94ad06d4028a
      if ((r=nr_ice_get_default_address(ctx, ip_version, &default_addr)))
          ABORT(r);
  
-@@ -707,6 +710,7 @@ int nr_ice_set_local_addresses(nr_ice_ctx *ctx,
+@@ -715,6 +718,7 @@ int nr_ice_set_local_addresses(nr_ice_ctx *ctx,
      nr_local_addr default_addrs[2];
      int default_addr_ct = 0;
  

@@ -18,10 +18,10 @@ index 3654f3ed20f6b22d36c4238be40417e77e8f6867..792e6a7e76a29f8a96db31f91d77a445
      /**
       * Attach a header name/value pair to the forthcoming synthesized response.
 diff --git a/netwerk/protocol/http/InterceptedHttpChannel.cpp b/netwerk/protocol/http/InterceptedHttpChannel.cpp
-index 551ed5ba8e3ac370957ca9f95ae376608d38097f..4e53656ea7317c3f6e30dc407c7e6af0a895df28 100644
+index 1ffb95f200437520900ae2d999e71e6b1c268c3e..e71d099134b9c3292229477bb538c2889a77302f 100644
 --- a/netwerk/protocol/http/InterceptedHttpChannel.cpp
 +++ b/netwerk/protocol/http/InterceptedHttpChannel.cpp
-@@ -739,6 +739,7 @@ NS_IMETHODIMP
+@@ -742,6 +742,7 @@ NS_IMETHODIMP
  InterceptedHttpChannel::ResetInterception(bool aBypass) {
    INTERCEPTED_LOG(("InterceptedHttpChannel::ResetInterception [%p] bypass: %s",
                     this, aBypass ? "true" : "false"));
@@ -30,7 +30,7 @@ index 551ed5ba8e3ac370957ca9f95ae376608d38097f..4e53656ea7317c3f6e30dc407c7e6af0
      return mStatus;
    }
 diff --git a/netwerk/protocol/http/InterceptedHttpChannel.h b/netwerk/protocol/http/InterceptedHttpChannel.h
-index ab440756a6745ce3c4785f211db32173c6bd27c5..82b8b11b8e7b348dce28f75e19d41e663ab1e59b 100644
+index 401fd2d321f5df17ccb56881312c45eee0bca493..1658d1002bc5c7049e5e677aa4b9c87e54301bd5 100644
 --- a/netwerk/protocol/http/InterceptedHttpChannel.h
 +++ b/netwerk/protocol/http/InterceptedHttpChannel.h
 @@ -66,6 +66,8 @@ class InterceptedHttpChannel final
@@ -42,7 +42,7 @@ index ab440756a6745ce3c4785f211db32173c6bd27c5..82b8b11b8e7b348dce28f75e19d41e66
  
    UniquePtr<nsHttpResponseHead> mSynthesizedResponseHead;
    nsCOMPtr<nsIChannel> mRedirectChannel;
-@@ -86,8 +88,10 @@ class InterceptedHttpChannel final
+@@ -88,8 +90,10 @@ class InterceptedHttpChannel final
    uint64_t mResumeStartPos;
    nsCString mResumeEntityId;
    nsString mStatusHost;
@@ -54,10 +54,10 @@ index ab440756a6745ce3c4785f211db32173c6bd27c5..82b8b11b8e7b348dce28f75e19d41e66
    /**
     *  InterceptionTimeStamps is used to record the time stamps of the
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
-index d32358de7779726d9b09f0cffb1314355cb67927..ee144c3af5fcbdda83544c44e20a97603b971e0d 100644
+index 480ac6c5a4116ee0fda13420f2c71c96a4ad82b3..5f842e4333f6e8c75486319658849e7365464393 100644
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
-@@ -190,6 +190,7 @@ UNIFIED_SOURCES += [
+@@ -171,6 +171,7 @@ UNIFIED_SOURCES += [
      "WebTransportStreamBase.cpp",
      "ZeroRttHandle.cpp",
  ]

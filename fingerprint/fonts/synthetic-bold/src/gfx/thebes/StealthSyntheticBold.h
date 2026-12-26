@@ -70,15 +70,6 @@ void StealthDeclareMultistrikeBold(FcPattern* aPattern, bool aMultistrike);
 void StealthDeclareSyntheticBold(FcPattern* aPattern, gfxFontEntry* aFontEntry,
                                  const gfxFontStyle* aStyle);
 
-/**
- * What gfxDWriteFont::ComputeMetrics widens when ApplySyntheticBold():
- * spaceWidth, aveCharWidth and maxAdvance by GetSyntheticBoldOffset(), and
- * zeroWidth and ideographicWidth too when the font has the glyph. Called at the
- * end of gfxFT2FontBase::InitExtraMetrics; does nothing for a font that does
- * not apply the multi-strike.
- */
-void StealthSyntheticBoldMetrics(gfxFont& aFont, gfxFont::Metrics& aMetrics);
-
 }  // namespace gfx
 }  // namespace mozilla
 

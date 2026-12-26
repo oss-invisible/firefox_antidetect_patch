@@ -1,8 +1,8 @@
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index aaf31169b44149bd6042cea4eb2e08c87c1378e7..3efdf2f5dc5616f1902d165f0c3520f7d2e22f18 100644
+index 72b4c525ee36ef7a7b46c450ed61eeab5aaf1d0e..32c8cf8e1ba415b35aad5289b3876e7e31866f99 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -13,6 +13,7 @@ UNIFIED_SOURCES += [
+@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
      "TestXMLSerializerNoBreakLink.cpp",
      "TestXPathGenerator.cpp",
  ]
@@ -11,7 +11,7 @@ index aaf31169b44149bd6042cea4eb2e08c87c1378e7..3efdf2f5dc5616f1902d165f0c3520f7
  LOCAL_INCLUDES += ["/dom/base"]
  
 diff --git a/js/xpconnect/src/Sandbox.cpp b/js/xpconnect/src/Sandbox.cpp
-index 34e0724f35b69447027d0791ee3755719f8a9803..6ee9015c85b8a4426d75a1934a5dd98216b7c5b7 100644
+index 9c2d8817a3138eac9209ef73ab88318d0ccb7e98..e4b8ba331ecc4f4abda885305f3555f3ea2a6cac 100644
 --- a/js/xpconnect/src/Sandbox.cpp
 +++ b/js/xpconnect/src/Sandbox.cpp
 @@ -112,6 +112,8 @@
@@ -58,10 +58,10 @@ index 34e0724f35b69447027d0791ee3755719f8a9803..6ee9015c85b8a4426d75a1934a5dd982
              ParseBoolean("wantComponents", &wantComponents) &&
              ParseBoolean("wantExportHelpers", &wantExportHelpers) &&
 diff --git a/js/xpconnect/src/xpcprivate.h b/js/xpconnect/src/xpcprivate.h
-index 4e9ab1c7a65171a7605963714cc18c6635e3e51a..c3c272a4b5e78941484d505f3db9b56f5c2f9501 100644
+index 8cfedc8a8cb8b3c160f20a4a4ed46bf9c56415ba..a9b6b32259520cb94c511ef13aa9c788cd55e394 100644
 --- a/js/xpconnect/src/xpcprivate.h
 +++ b/js/xpconnect/src/xpcprivate.h
-@@ -2272,8 +2272,10 @@ class MOZ_STACK_CLASS SandboxOptions : public OptionsBase {
+@@ -2274,8 +2274,10 @@ class MOZ_STACK_CLASS SandboxOptions : public OptionsBase {
          alwaysUseFdlibm(false) {}
  
    virtual bool Parse() override;
@@ -72,7 +72,7 @@ index 4e9ab1c7a65171a7605963714cc18c6635e3e51a..c3c272a4b5e78941484d505f3db9b56f
    bool allowWaivers;
    bool wantComponents;
    bool wantExportHelpers;
-@@ -2573,6 +2575,7 @@ class CompartmentPrivate {
+@@ -2575,6 +2577,7 @@ class CompartmentPrivate {
    // is deprecated, but is still the default for sandboxes for compatibity
    // reasons.
    bool wantXrays;
@@ -94,7 +94,7 @@ index c33c0962bb247bf0b3d2fc1cdb92048404eaef0e..0bbcb6f79da31b54369d3797465d8484
  
  ["test_structuredClone.js"]
 diff --git a/js/xpconnect/wrappers/WrapperFactory.cpp b/js/xpconnect/wrappers/WrapperFactory.cpp
-index 1d7fbf8922b654f9e4dbb1d7871dbe284668eec6..fa2fec16a3a2336865f7dc3355707d25387ebd00 100644
+index 7dbf81b4db2e9aa833e1ef8862828c6ee0b287c1..1c39aef8089c667834ec613c060b635d64e93531 100644
 --- a/js/xpconnect/wrappers/WrapperFactory.cpp
 +++ b/js/xpconnect/wrappers/WrapperFactory.cpp
 @@ -26,6 +26,8 @@
@@ -173,7 +173,7 @@ index 061f207b99c3f5bb2dee5e6d7d3fe5f2ca1a91ac..427e28e04bfde9d4b1f7a44aad16357d
    /* Standard internal methods. */
    virtual bool getOwnPropertyDescriptor(
 diff --git a/js/xpconnect/wrappers/moz.build b/js/xpconnect/wrappers/moz.build
-index 016e287185b22876a0200ade284eba20e82a488c..9592bbe9a8f2805e17937f32467f45fbc87d096f 100644
+index c2fb631a690b8bbae1f8f1443cc1b2584744b6cd..0cede3716a26d19f1864c85e32175ac4fb60429c 100644
 --- a/js/xpconnect/wrappers/moz.build
 +++ b/js/xpconnect/wrappers/moz.build
 @@ -18,6 +18,7 @@ UNIFIED_SOURCES += [

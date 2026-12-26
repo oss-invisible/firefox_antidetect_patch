@@ -41,7 +41,7 @@
   "line": "  StealthNavigationLoad stealthLoad(this, aLoadState);  // STEALTH-HOOK(automation/navigation)",
   "test": "wrapper:tests/test_requestless_navigation.py::test_navigation_wait",
   "anchor": "nsCOMPtr<nsIRequest> req; (in InternalLoad, before rv = DoURILoad(...))",
-  "why": "FIREFOX_159_0_RELEASE docshell/base/nsDocShell.cpp:8584 `bool sameDocument = ...` is its only declaration; its only writes are the by-reference argument of HandleSameDocumentNavigation at 8726-8727 (the callee sets it at 7971 and 7999); the block at 8725 returns at 8732-8741 whenever sameDocument is still true; no later line writes it; the hook sits before DoURILoad at 9002."
+  "why": "FIREFOX_162_0_2_RELEASE docshell/base/nsDocShell.cpp:8893 `bool sameDocument = ...` is its only declaration and the only write; the name appears once more, in `if (sameDocument)` at 9034, whose block returns unconditionally at 9047; the hook sits before DoURILoad at 9336."
  },
  {
   "file": "docshell/base/nsDocShell.cpp",

@@ -12,7 +12,6 @@
 #include "mozilla/BasePrincipal.h"
 #include "mozilla/NullPrincipal.h"
 #include "mozilla/Preferences.h"
-#include "mozilla/StaticPrefs_network.h"
 #include "mozilla/net/DNS.h"
 #include "mozilla/ipc/BackgroundUtils.h"
 #include "mozilla/net/NeckoChannelParams.h"
@@ -42,7 +41,6 @@
 #include "nsIDNSService.h"
 #include "nsServiceManagerUtils.h"
 #include "nsString.h"
-#include "prenv.h"
 #include "prerror.h"
 #include "prio.h"
 #include "prnetdb.h"
@@ -1484,9 +1482,7 @@ TEST(StealthSocksUdpPool, TheSocks5ConnectionOfAContextWarmsThePool)
   nsCOMPtr<nsIProtocolProxyService> pps = do_GetService(NS_PROTOCOLPROXYSERVICE_CONTRACTID);
   ASSERT_TRUE(pps);
   nsCOMPtr<nsIProxyInfo> info;
-  // Measured coherent (the flag the session sets): only such a proxy is warmed. The parent would also tell the socket process;
-  // a gtest must not launch one.
-  ASSERT_EQ(NS_OK, Preferences::SetBool("media.peerconnection.mtransport_process", false));
+  // Measured coherent (the flag the session sets): only such a proxy is warmed.
   ASSERT_EQ(NS_OK, pps->NewProxyInfoWithAuth("socks"_ns, "127.0.0.1"_ns, proxy.Port(), ""_ns, ""_ns, ""_ns, ""_ns,
                                              nsIProxyInfo::CARRIES_COHERENT_UDP, UINT32_MAX, nullptr, getter_AddRefs(info)));
   PRFileDesc* tcp = PR_OpenTCPSocket(PR_AF_INET);
@@ -1501,7 +1497,6 @@ TEST(StealthSocksUdpPool, TheSocks5ConnectionOfAContextWarmsThePool)
   EXPECT_TRUE(WaitFor([&] { return proxy.Answered() == kReady; }))
       << "the SOCKS5 connection of the context did not make the associations: answered " << proxy.Answered();
   PR_Close(tcp);
-  Preferences::ClearUser("media.peerconnection.mtransport_process");
 }
 
 // An HTTP/3 connection's UDP socket (nsIUDPSocket) goes by the SOCKS5 proxy of the connection: the nsIProxyInfo it was
@@ -1875,61 +1870,6 @@ TEST(StealthSessionUdpProxy, AnHttp3SocketBehindASocks5WithoutTheFlagSendsNothin
   socket->Close();
   PR_Close(receiver);
 }
-// The parent tells the socket process about a SOCKS5 proxy once per proxy and per process: the pool of associations the sockets of the
-// PeerConnections take from is made there. A socket process that was restarted (a new process id) is told again. Nothing else makes
-// it say so again: the pool replaces what it hands out and what the proxy closes, so there is no timer and no message repeated.
-TEST(StealthSessionUdpProxy, TheSocketProcessIsToldOncePerProxyAndPerProcess)
-{
-  EXPECT_TRUE(nsSOCKSUDPIOLayerFirstWarmForProcess(100, "gw"_ns, 1080, "u"_ns, "p"_ns));
-  EXPECT_FALSE(nsSOCKSUDPIOLayerFirstWarmForProcess(100, "gw"_ns, 1080, "u"_ns, "p"_ns)) << "the same proxy twice";
-  EXPECT_TRUE(nsSOCKSUDPIOLayerFirstWarmForProcess(100, "gw"_ns, 1081, "u"_ns, "p"_ns)) << "another port";
-  EXPECT_TRUE(nsSOCKSUDPIOLayerFirstWarmForProcess(100, "gw"_ns, 1080, "u2"_ns, "p"_ns)) << "another user";
-  EXPECT_TRUE(nsSOCKSUDPIOLayerFirstWarmForProcess(101, "gw"_ns, 1080, "u"_ns, "p"_ns)) << "a restarted socket process";
-  EXPECT_FALSE(nsSOCKSUDPIOLayerFirstWarmForProcess(101, "gw"_ns, 1080, "u"_ns, "p"_ns));
-}
-
-// The proxy counts as told only when the message went out. A Send that fails (the channel is not open yet, or is closing) must not leave the
-// pool of the socket process cold for good: the next SOCKS5 connection to that proxy tells the process once more, and a delivered message is
-// not repeated.
-TEST(StealthSessionUdpProxy, ASendThatFailedLeavesTheSocketProcessToBeToldAgain)
-{
-  int sends = 0;
-  auto fails = [&] {
-    ++sends;
-    return false;
-  };
-  auto delivers = [&] {
-    ++sends;
-    return true;
-  };
-  EXPECT_FALSE(nsSOCKSUDPIOLayerWarmTheSocketProcess(200, "gw2"_ns, 1080, "u"_ns, "p"_ns, fails)) << "not delivered";
-  EXPECT_EQ(sends, 1);
-  EXPECT_TRUE(nsSOCKSUDPIOLayerWarmTheSocketProcess(200, "gw2"_ns, 1080, "u"_ns, "p"_ns, delivers))
-      << "the next connection tells the process once more";
-  EXPECT_EQ(sends, 2);
-  EXPECT_FALSE(nsSOCKSUDPIOLayerWarmTheSocketProcess(200, "gw2"_ns, 1080, "u"_ns, "p"_ns, delivers)) << "a delivered message is not repeated";
-  EXPECT_EQ(sends, 2) << "the sending was not even tried";
-  // Another proxy of the same process is its own count: a failure of one does not touch the other.
-  EXPECT_TRUE(nsSOCKSUDPIOLayerWarmTheSocketProcess(200, "gw3"_ns, 1080, "u"_ns, "p"_ns, delivers));
-  EXPECT_FALSE(nsSOCKSUDPIOLayerWarmTheSocketProcess(200, "gw4"_ns, 1080, "u"_ns, "p"_ns, fails));
-  EXPECT_FALSE(nsSOCKSUDPIOLayerWarmTheSocketProcess(200, "gw3"_ns, 1080, "u"_ns, "p"_ns, delivers)) << "still told";
-  EXPECT_TRUE(nsSOCKSUDPIOLayerWarmTheSocketProcess(200, "gw4"_ns, 1080, "u"_ns, "p"_ns, delivers)) << "the one that failed is told again";
-}
-
-// The parent tells the socket process when the sockets of the PeerConnections are made there. NOT when "HTTP runs in the socket
-// process" (nsIOService::UseSocketProcess), which is off by default: with that test the message was never sent.
-TEST(StealthSessionUdpProxy, TheSocketProcessIsToldWhenItMakesTheIceSockets)
-{
-  ASSERT_EQ(NS_OK, Preferences::SetBool("media.peerconnection.mtransport_process", false));
-  EXPECT_FALSE(nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets()) << "the PeerConnections' sockets are made in the content process";
-  ASSERT_EQ(NS_OK, Preferences::SetBool("media.peerconnection.mtransport_process", true));
-  if (StaticPrefs::network_process_enabled() && !PR_GetEnv("MOZ_DISABLE_SOCKET_PROCESS")) {
-    EXPECT_TRUE(nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets())
-        << "the socket process exists and WebRTC uses it, whatever network.http.network_access_on_socket_process.enabled says";
-  }
-  Preferences::ClearUser("media.peerconnection.mtransport_process");
-}
-
 // A proxy the session did not measure coherent is not asked for an association at all (it is a router that drops UDP).
 TEST(StealthSessionUdpProxy, AProxyThatIsNotMeasuredCoherentIsNotWarmed)
 {

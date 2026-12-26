@@ -297,6 +297,12 @@ void StealthAnnounceLanguageOfTheContext(BrowsingContext* aTop,
                                          const nsCString& aOldValue,
                                          const nsCString& aResolved);
 
+// The language override Firefox takes for a context is one BCP 47 tag; ours is
+// the list a page reads in navigator.languages. True when every element of the
+// comma-separated list is a tag that Firefox's parser takes; a list with a
+// broken element is false, and falls to Firefox's own check, which refuses it.
+bool StealthIsLanguageList(const nsACString& aLanguages);
+
 // How many times StealthAnnounceDeclaredTimezone and
 // StealthAnnounceDeclaredLanguage have walked those windows (the gtest).
 uint32_t StealthKeptWindowWalksForTests();

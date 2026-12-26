@@ -285,15 +285,6 @@ LayoutDeviceIntSize StealthRequestedOuterSize(
     const LayoutDeviceIntSize& aDeclaredOuter);
 
 /**
- * The same after an INNER request: the declared window grows by what the inner
- * size grows by (aTopInner is the inner size before the request).
- */
-LayoutDeviceIntSize StealthOuterSizeAfterInnerRequest(
-    const StealthOuterRequest& aInnerRequest,
-    const LayoutDeviceIntSize& aDeclaredOuter,
-    const LayoutDeviceIntSize& aTopInner);
-
-/**
  * The popup's new declared position after a request: the requested
  * coordinates over the current declared position. Nothing() when the request
  * moves nothing.

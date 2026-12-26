@@ -29,29 +29,18 @@ nsresult StealthNewChannelOfLoadInfo(nsIURI* aURI, uint32_t aProxyResolveFlags,
 /**
  * The load info of a proxy lookup (ProxyConfigLookup::Create), without a parameter of Mozilla's signatures.
  *
- * Main thread only: Create is called there, and so are the messages of PSocketProcess and the callers below.
+ * Main thread only: Create is called there, and so are the callers below.
  *
  *  - A caller sets the load info of the lookup it is about to make (StealthSetLookupLoadInfo) on the statement before
  *    the call of Create. It is "pending".
  *  - The first statement of Create (StealthEnterLookupLoadInfo) takes it: pending becomes "active" and pending is empty
  *    again. A Create that no caller set a load info for makes the active one empty. The active load info is read by
- *    nothing but the two places of that one call (the channel built in the parent process, StealthSwapLookupChannel; the
- *    message sent to the parent when the lookup is made in the socket process, StealthSendLookupLoadInfo), and it is
- *    replaced by the next Create: a load info never reaches a lookup it was not set for.
- *  - Socket process: ProxyConfigLookupChild::Create sends it (a message of PSocketProcess, always, empty when empty)
- *    right before the constructor of PProxyConfigLookup. The messages of one protocol arrive in the order they were
- *    sent. The parent keeps what it received in the slot of the socket process actor (StealthParkLookupLoadInfo, called
- *    by SocketProcessParent::RecvStealthProxyLookupLoadInfo), and the constructor of the lookup takes it
- *    (StealthTakeParkedLookupLoadInfo, first statement of RecvPProxyConfigLookupConstructor): the slot is emptied by
- *    that take and is overwritten by the next message, so the load info of one lookup is not the next one's, and a
- *    lookup made in the parent process in between (it has no actor) never reads it.
+ *    nothing but the channel of that one call (StealthSwapLookupChannel), and it is replaced by the next Create: a load
+ *    info never reaches a lookup it was not set for.
  */
 void StealthSetLookupLoadInfo(const Maybe<LoadInfoArgs>& aLoadInfo);
 void StealthEnterLookupLoadInfo();
 Maybe<LoadInfoArgs> StealthActiveLookupLoadInfo();
-void StealthParkLookupLoadInfo(const void* aOwner,
-                               const Maybe<LoadInfoArgs>& aLoadInfo);
-void StealthTakeParkedLookupLoadInfo(const void* aOwner);
 
 /**
  * The swap both lookups make (the lookup of ProxyConfigLookup and the one of WebrtcTCPSocket): aChannel, the channel upstream
@@ -73,15 +62,6 @@ bool StealthSwapChannelOfLoadInfo(nsIURI* aURI, uint32_t aProxyResolveFlags,
  */
 bool StealthSwapLookupChannel(nsIURI* aURI, uint32_t aProxyResolveFlags,
                               nsCOMPtr<nsIChannel>& aChannel, nsresult* aRv);
-
-/**
- * ProxyConfigLookupChild::Create (socket process): the load info of the lookup, in a message of its own, sent on every
- * path that sends the constructor of PProxyConfigLookup and right before it. aActor is the SocketProcessChild.
- */
-template <typename ActorT>
-void StealthSendLookupLoadInfo(ActorT* aActor) {
-  (void)aActor->SendStealthProxyLookupLoadInfo(StealthActiveLookupLoadInfo());
-}
 
 }  // namespace mozilla::net
 

@@ -1,5 +1,5 @@
 diff --git a/widget/GfxInfoBase.cpp b/widget/GfxInfoBase.cpp
-index 9ebeb94673c98bde3238c03208d6fa9408c21452..6770e9d0c35e9ca62e74bec0ee50ab38689253f5 100644
+index 210387df7797d522d5024051a63d196b53b1c59a..12cf358b9974f20cbfd91d8469351717a9f4bf82 100644
 --- a/widget/GfxInfoBase.cpp
 +++ b/widget/GfxInfoBase.cpp
 @@ -40,6 +40,8 @@
@@ -36,10 +36,10 @@ index 9ebeb94673c98bde3238c03208d6fa9408c21452..6770e9d0c35e9ca62e74bec0ee50ab38
    // GetFeatureStatusImpl since we will use the static list instead. In that
    // case, all we want to do is make sure the pref is removed.
 diff --git a/widget/gtk/GfxInfo.cpp b/widget/gtk/GfxInfo.cpp
-index cac1557e2f595204473e75e8977055e6a121a810..7ac390188f78dd7e429e5d08dfeb124ae291590d 100644
+index 779a907492d130b4477a366e2e0df45167f19fb9..75f824cc28d9ee82666ce0479ea3ca76c617fda1 100644
 --- a/widget/gtk/GfxInfo.cpp
 +++ b/widget/gtk/GfxInfo.cpp
-@@ -37,6 +37,8 @@
+@@ -38,6 +38,8 @@
  #include "nsWhitespaceTokenizer.h"
  #include "prenv.h"
  
@@ -48,7 +48,7 @@ index cac1557e2f595204473e75e8977055e6a121a810..7ac390188f78dd7e429e5d08dfeb124a
  #ifdef MOZ_WAYLAND
  #  include "nsWaylandDisplay.h"
  #endif
-@@ -252,6 +254,7 @@ void GfxInfo::GetData() {
+@@ -253,6 +255,7 @@ void GfxInfo::GetData() {
    GfxInfo::FireGLXTestProcess();
  
    GfxInfoBase::GetData();
@@ -56,7 +56,7 @@ index cac1557e2f595204473e75e8977055e6a121a810..7ac390188f78dd7e429e5d08dfeb124a
  
    char* glxData = nullptr;
    auto free = mozilla::MakeScopeExit([&] { g_free((void*)glxData); });
-@@ -695,6 +698,7 @@ int GfxInfo::FireTestProcess(const nsAString& aBinaryFile, int* aOutPipe,
+@@ -696,6 +699,7 @@ int GfxInfo::FireTestProcess(const nsAString& aBinaryFile, int* aOutPipe,
  }
  
  bool GfxInfo::FireGLXTestProcess() {
@@ -65,7 +65,7 @@ index cac1557e2f595204473e75e8977055e6a121a810..7ac390188f78dd7e429e5d08dfeb124a
      return true;
    }
 diff --git a/widget/gtk/moz.build b/widget/gtk/moz.build
-index 0032ec984cb9bce9378c8b19d7e6f2897e6ee8e6..4481efc14cc3dd7b6a0cda56f852b5b223c9f110 100644
+index 16ba7c26665c19a65ca8e2f787d5cae3770451c4..14332a95d7e6d6043c8df013650c97fe218e8338 100644
 --- a/widget/gtk/moz.build
 +++ b/widget/gtk/moz.build
 @@ -118,6 +118,7 @@ SOURCES += [

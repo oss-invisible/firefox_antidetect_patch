@@ -21,7 +21,7 @@ index fe6aa49a19eb361730b430376dcdfe283e0503dd..9c25e70b96f6637b430198fe5d005409
  
  ////////////////////////////////////////////////////////////////////////
 diff --git a/chrome/nsChromeRegistryChrome.cpp b/chrome/nsChromeRegistryChrome.cpp
-index b28f2b7ff80949bb81bedc8574a41187e047f7a4..29cb2ecf3e69a9522abbe2f4c10e3e45fe45deea 100644
+index bbae06cbd615b314feccce72b3aa3a4a88331096..03f3134b588f810861e156a107e75a381c0aa56d 100644
 --- a/chrome/nsChromeRegistryChrome.cpp
 +++ b/chrome/nsChromeRegistryChrome.cpp
 @@ -32,6 +32,8 @@
@@ -42,25 +42,25 @@ index b28f2b7ff80949bb81bedc8574a41187e047f7a4..29cb2ecf3e69a9522abbe2f4c10e3e45
    if (mDynamicRegistration) {
      ChromePackage chromePackage;
 diff --git a/chrome/nsChromeRegistryContent.cpp b/chrome/nsChromeRegistryContent.cpp
-index 0eb6421cfc024e377d4e4ce1ad69959a9bab45c5..633236aa045e7a5f6ccf86403afe090cc993542c 100644
+index f8ec6b8fe044719dbf16b92cd2df824f2c872904..72ca9948e07fb47908fe2e67bd9b5c61a36791be 100644
 --- a/chrome/nsChromeRegistryContent.cpp
 +++ b/chrome/nsChromeRegistryContent.cpp
-@@ -9,6 +9,8 @@
- #include "nsNetUtil.h"
- #include "mozilla/UniquePtr.h"
+@@ -10,6 +10,8 @@
+ 
+ #include <memory>
  
 +#include "mozilla/net/StealthBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
 +
  nsChromeRegistryContent::nsChromeRegistryContent() = default;
  
  void nsChromeRegistryContent::RegisterRemoteChrome(
-@@ -60,6 +62,8 @@ void nsChromeRegistryContent::RegisterPackage(const ChromePackage& aPackage) {
+@@ -61,6 +63,8 @@ void nsChromeRegistryContent::RegisterPackage(const ChromePackage& aPackage) {
      if (NS_FAILED(rv)) return;
    }
  
 +  mozilla::net::StealthBrandingRegisterPackage(aPackage.package, content);  // STEALTH-HOOK(fingerprint/js-surface/branding)
 +
-   mozilla::UniquePtr<PackageEntry> entry = mozilla::MakeUnique<PackageEntry>();
+   auto entry = std::make_unique<PackageEntry>();
    entry->flags = aPackage.flags;
    entry->contentBaseURI = std::move(content);
 diff --git a/chrome/test/moz.build b/chrome/test/moz.build
@@ -121,19 +121,19 @@ index 99ded3530e154b10e55d4a9dabf656294c243570..848750b559fc3cee671cc227cbcdff32
  include("/ipc/chromium/chromium-config.mozbuild")
  
 diff --git a/security/sandbox/linux/broker/SandboxBrokerPolicyFactory.cpp b/security/sandbox/linux/broker/SandboxBrokerPolicyFactory.cpp
-index ad29a0509d34034e3d752dc05121a5cf817ed6ba..9d03b5b8516a89602cc0de550331f281e41ab760 100644
+index da9fc8dbd10c1646261957ab5bdcc9c7323a40d9..7fa905185de249e4ccea7e547dcb7b4f2675f66e 100644
 --- a/security/sandbox/linux/broker/SandboxBrokerPolicyFactory.cpp
 +++ b/security/sandbox/linux/broker/SandboxBrokerPolicyFactory.cpp
-@@ -66,6 +66,8 @@
- #  include "cutils/properties.h"
- #endif
+@@ -68,6 +68,8 @@
+ 
+ #include <memory>
  
 +#include "StealthLinuxSandboxBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
 +
  namespace mozilla {
  
  namespace {
-@@ -745,6 +747,7 @@ void SandboxBrokerPolicyFactory::InitContentPolicy() {
+@@ -747,6 +749,7 @@ void SandboxBrokerPolicyFactory::InitContentPolicy() {
    // Whitelisted for reading by the user/distro
    AddDynamicPathList(policy, "security.sandbox.content.read_path_whitelist",
                       rdonly);
@@ -154,10 +154,10 @@ index 13d4371ae62de892ccb05e13529ec414fecdf0ec..dfb37c14e5030aebf4fd1bd4c70b78cc
  LOCAL_INCLUDES += [
      "/security/sandbox/linux",
 diff --git a/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp b/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp
-index 99269fb32824e8a32929aab960baeeb46bdcbfcf..5411306632a2363c810cb992c38337606beb9324 100644
+index 6f23aa9c5f4ca82672d7f0e78e201c9c6758a221..7c69326d424bec0b05dc23fcc776157c82d56c25 100644
 --- a/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp
 +++ b/security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp
-@@ -51,6 +51,8 @@
+@@ -54,6 +54,8 @@
  #include "sandbox/win/src/sandbox.h"
  #include "sandbox/win/src/security_level.h"
  
@@ -166,7 +166,7 @@ index 99269fb32824e8a32929aab960baeeb46bdcbfcf..5411306632a2363c810cb992c3833760
  #define SANDBOX_SUCCEED_OR_CRASH(x)                                   \
    do {                                                                \
      sandbox::ResultCode result = (x);                                 \
-@@ -1194,6 +1196,7 @@ void SandboxBroker::SetSecurityLevelForContentProcess(int32_t aSandboxLevel,
+@@ -1205,6 +1207,7 @@ void SandboxBroker::SetSecurityLevelForContentProcess(int32_t aSandboxLevel,
      // Add rule to allow read access to the chrome directory within profile.
      AddCachedDirRule(config, sandbox::FileSemantics::kAllowReadonly,
                       sProfileDir, u"\\chrome\\*"_ns);

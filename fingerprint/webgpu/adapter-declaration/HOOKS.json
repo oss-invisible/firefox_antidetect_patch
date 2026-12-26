@@ -77,21 +77,11 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"mozilla/webgpu/StealthWebGPUDeclaration.h\"  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
-  "test": "gtest:StealthWebGPUAdapter.NoCompositorDeviceLeavesNoUninitialisedLuid"
- },
- {
-  "file": "dom/webgpu/ipc/WebGPUParent.cpp",
-  "function": "extern void wgpu_parent_get_compositor_device_luid(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthWebGPUZeroLuid(aOutLuid);  // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
-  "test": "gtest:StealthWebGPUAdapter.NoCompositorDeviceLeavesNoUninitialisedLuid",
-  "anchor": "extern void wgpu_parent_get_compositor_device_luid(struct WGPUFfiLUID* aOutLuid) { (inside #ifdef XP_WIN)",
-  "why": "it is the first statement of the function body (the design's `notice`); the tool reads it as mid-function because the extern signature is on two lines inside the #ifdef"
+  "test": "gtest:StealthWebGPUAdapter.NoCompositorAdapterIsTheSoftwareOne"
  },
  {
   "file": "dom/webgpu/moz.build",
-  "function": "h_and_cpp = [",
+  "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
   "line": "EXPORTS.mozilla.webgpu += [\"StealthWebGPUDeclaration.h\"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",
@@ -99,7 +89,7 @@
  },
  {
   "file": "dom/webgpu/moz.build",
-  "function": "h_and_cpp = [",
+  "function": "UNIFIED_SOURCES += [",
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"StealthWebGPUDeclaration.cpp\"]  # STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)",

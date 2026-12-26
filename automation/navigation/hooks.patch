@@ -1,5 +1,5 @@
 diff --git a/docshell/base/CanonicalBrowsingContext.cpp b/docshell/base/CanonicalBrowsingContext.cpp
-index 86b2939a83873627e79ec19b87d13008e2e2109d..3866748fb1c6af6b010b14af09c4eaa5ccbbe691 100644
+index c77d9fe4923c63495316c51c18cf4e57254c4c00..47f54ae84d3f27458e5f10149db0a2e54cf4b231 100644
 --- a/docshell/base/CanonicalBrowsingContext.cpp
 +++ b/docshell/base/CanonicalBrowsingContext.cpp
 @@ -75,6 +75,8 @@
@@ -11,7 +11,7 @@ index 86b2939a83873627e79ec19b87d13008e2e2109d..3866748fb1c6af6b010b14af09c4eaa5
  using namespace mozilla::ipc;
  
  extern mozilla::LazyLogModule gAutoplayPermissionLog;
-@@ -2200,6 +2202,7 @@ void CanonicalBrowsingContext::LoadURI(nsIURI* aURI,
+@@ -2217,6 +2219,7 @@ void CanonicalBrowsingContext::LoadURI(nsIURI* aURI,
      (void)SetIsCaptivePortalTab(true);
    }
  
@@ -20,10 +20,10 @@ index 86b2939a83873627e79ec19b87d13008e2e2109d..3866748fb1c6af6b010b14af09c4eaa5
  }
  
 diff --git a/docshell/base/moz.build b/docshell/base/moz.build
-index 20bb1e1a0a5022fa28b753c9c7d6ef6d0354e700..ad4e0ce200ecc5cf0407de06c5fbf63e2830477e 100644
+index f566407ff6db6c457548890fd61c475de92fd339..1fb72a1357104d82b65c5f4d0660f58db7e1f07b 100644
 --- a/docshell/base/moz.build
 +++ b/docshell/base/moz.build
-@@ -100,6 +100,7 @@ UNIFIED_SOURCES += [
+@@ -98,6 +98,7 @@ UNIFIED_SOURCES += [
      "WindowContext.cpp",
  ]
  UNIFIED_SOURCES += ["StealthDocShellAttrs.cpp"]  # STEALTH-HOOK(automation/docshell-attrs)
@@ -32,10 +32,10 @@ index 20bb1e1a0a5022fa28b753c9c7d6ef6d0354e700..ad4e0ce200ecc5cf0407de06c5fbf63e
  TEST_DIRS += ["test/gtest"]
  
 diff --git a/docshell/base/nsDocShell.cpp b/docshell/base/nsDocShell.cpp
-index 9890b717e687329386006642e8c536f4dd094bd9..2a3414510ed9f4fef8f18657c6b9ad33fa955fac 100644
+index 403f0cab0374de54fa58d50824a2aa69b5b8a18e..221ce0e4933df7c84053c47d96d513880ee7957a 100644
 --- a/docshell/base/nsDocShell.cpp
 +++ b/docshell/base/nsDocShell.cpp
-@@ -262,6 +262,8 @@
+@@ -263,6 +263,8 @@
  #include "nsIDocumentViewerPrint.h"
  #include "nsIWebBrowserPrint.h"
  
@@ -44,7 +44,7 @@ index 9890b717e687329386006642e8c536f4dd094bd9..2a3414510ed9f4fef8f18657c6b9ad33
  using namespace mozilla;
  using namespace mozilla::dom;
  using namespace mozilla::net;
-@@ -8999,6 +9001,7 @@ nsresult nsDocShell::InternalLoad(nsDocShellLoadState* aLoadState,
+@@ -9333,6 +9335,7 @@ nsresult nsDocShell::InternalLoad(nsDocShellLoadState* aLoadState,
    attrs.SetFirstPartyDomain(isTopLevelDoc, aLoadState->URI());
  
    nsCOMPtr<nsIRequest> req;
@@ -52,7 +52,7 @@ index 9890b717e687329386006642e8c536f4dd094bd9..2a3414510ed9f4fef8f18657c6b9ad33
    rv = DoURILoad(aLoadState, aCacheKey, getter_AddRefs(req));
  
    if (NS_SUCCEEDED(rv)) {
-@@ -9008,6 +9011,7 @@ nsresult nsDocShell::InternalLoad(nsDocShellLoadState* aLoadState,
+@@ -9342,6 +9345,7 @@ nsresult nsDocShell::InternalLoad(nsDocShellLoadState* aLoadState,
    }
  
    if (NS_FAILED(rv)) {
@@ -60,7 +60,7 @@ index 9890b717e687329386006642e8c536f4dd094bd9..2a3414510ed9f4fef8f18657c6b9ad33
      nsCOMPtr<nsIChannel> chan(do_QueryInterface(req));
      UnblockEmbedderLoadEventForFailure();
  
-@@ -12116,6 +12120,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
+@@ -12434,6 +12438,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
        mHandler->OnLinkClickSync(mContent, mLoadState, mNoOpenerImplied,
                                  mTriggeringPrincipal);
      }
@@ -68,7 +68,7 @@ index 9890b717e687329386006642e8c536f4dd094bd9..2a3414510ed9f4fef8f18657c6b9ad33
      return NS_OK;
    }
  
-@@ -12133,6 +12138,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
+@@ -12451,6 +12456,7 @@ class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {
    RefPtr<nsDocShellLoadState> mLoadState;
    nsCOMPtr<nsIPrincipal> mTriggeringPrincipal;
    bool mNoOpenerImplied;
@@ -88,10 +88,10 @@ index aedd997bccbb025c0cb24e201c307058b7935a6d..8614ee3d2989b30617b4bc71eda82cb6
  
  FINAL_LIBRARY = "xul-gtest"
 diff --git a/netwerk/ipc/DocumentLoadListener.cpp b/netwerk/ipc/DocumentLoadListener.cpp
-index 10b16322a4a55f7c5d4459489a70347ee1debc4f..eb17439f19bfb219daafacc4f317ca3b578c7965 100644
+index a8eaa2cf814075a6c1e0b7af2276fd7eb43e897a..56a0f9909be6f663cdc67aa68dee9e457a1c9deb 100644
 --- a/netwerk/ipc/DocumentLoadListener.cpp
 +++ b/netwerk/ipc/DocumentLoadListener.cpp
-@@ -88,6 +88,8 @@
+@@ -91,6 +91,8 @@
  #  include "mozilla/widget/nsWindow.h"
  #endif /* ANDROID */
  
@@ -100,7 +100,7 @@ index 10b16322a4a55f7c5d4459489a70347ee1debc4f..eb17439f19bfb219daafacc4f317ca3b
  mozilla::LazyLogModule gDocumentChannelLog("DocumentChannel");
  #define LOG(fmt) MOZ_LOG(gDocumentChannelLog, mozilla::LogLevel::Verbose, fmt)
  
-@@ -965,6 +967,7 @@ auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,
+@@ -1046,6 +1048,7 @@ auto DocumentLoadListener::Open(nsDocShellLoadState* aLoadState,
      mParentChannelListener = nullptr;
      return nullptr;
    }
@@ -108,7 +108,7 @@ index 10b16322a4a55f7c5d4459489a70347ee1debc4f..eb17439f19bfb219daafacc4f317ca3b
  
    if (nsCOMPtr<nsIHttpChannel> httpChannel = do_QueryInterface(mChannel)) {
      // We need to set the partitioned principal to the load state so that we can
-@@ -2375,6 +2378,7 @@ bool DocumentLoadListener::MaybeTriggerProcessSwitch(
+@@ -2472,6 +2475,7 @@ bool DocumentLoadListener::MaybeTriggerProcessSwitch(
  void DocumentLoadListener::TriggerProcessSwitch(
      CanonicalBrowsingContext* aContext,
      const NavigationIsolationOptions& aOptions, bool aIsNewTab) {
@@ -116,7 +116,7 @@ index 10b16322a4a55f7c5d4459489a70347ee1debc4f..eb17439f19bfb219daafacc4f317ca3b
    MOZ_DIAGNOSTIC_ASSERT(aIsNewTab || aContext->IsOwnedByProcess(
                                           GetContentProcessId(mContentParent)),
                          "not owned by creator process anymore?");
-@@ -2937,6 +2941,7 @@ bool DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup(nsresult aStatus) {
+@@ -3021,6 +3025,7 @@ bool DocumentLoadListener::MaybeHandleLoadErrorWithURIFixup(nsresult aStatus) {
  
    if (isHTTPSFirstFixup) {
      nsHTTPSOnlyUtils::UpdateLoadStateAfterHTTPSFirstDowngrade(this, loadState);

@@ -1,8 +1,8 @@
 diff --git a/toolkit/components/nimbus/ExperimentAPI.sys.mjs b/toolkit/components/nimbus/ExperimentAPI.sys.mjs
-index 282c342eccd21c9e91737656e5edd6636b40f540..e79ebef70d091fcce03b4e7688b1924d0cc9042d 100644
+index 0e0324b86bedabd693546f20ec85c24aea6f5aef..859d909fc082fd6eff1fbb4d3f54d169aa56e18d 100644
 --- a/toolkit/components/nimbus/ExperimentAPI.sys.mjs
 +++ b/toolkit/components/nimbus/ExperimentAPI.sys.mjs
-@@ -316,6 +316,7 @@ export const ExperimentAPI = new (class {
+@@ -319,6 +319,7 @@ export const ExperimentAPI = new (class {
      } catch (e) {
        lazy.log.error("Failed to initialize ExperimentManager:", e);
      }

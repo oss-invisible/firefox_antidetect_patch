@@ -21,10 +21,10 @@ chroma plane coordinates.
  2 files changed, 41 insertions(+), 5 deletions(-)
 
 diff --git a/naga/src/back/spv/image.rs b/naga/src/back/spv/image.rs
-index 82861c75e..bdf3a2092 100644
+index 07ef00e53..858c63c4d 100644
 --- a/naga/src/back/spv/image.rs
 +++ b/naga/src/back/spv/image.rs
-@@ -1845,10 +1845,12 @@ impl super::Writer {
+@@ -1880,10 +1880,12 @@ impl super::Writer {
              load_transform_in_id,
          ));
  
@@ -38,7 +38,7 @@ index 82861c75e..bdf3a2092 100644
              vec2f_type_id,
              plane0_coord_float_id,
              &[load_transform_out_id],
-@@ -1862,6 +1864,16 @@ impl super::Writer {
+@@ -1897,6 +1899,16 @@ impl super::Writer {
              plane0_coord_float_id,
          ));
  
@@ -55,7 +55,7 @@ index 82861c75e..bdf3a2092 100644
          // Load `params.num_planes`.
          let num_planes_id = self.id_gen.next();
          block.body.push(Instruction::composite_extract(
-@@ -1917,7 +1929,7 @@ impl super::Writer {
+@@ -1952,7 +1964,7 @@ impl super::Writer {
                  spirv::Op::FMul,
                  vec2f_type_id,
                  coord_mul_id,
@@ -64,7 +64,7 @@ index 82861c75e..bdf3a2092 100644
                  plane1_size_float_id,
              ));
  
-@@ -1933,7 +1945,7 @@ impl super::Writer {
+@@ -1968,7 +1980,7 @@ impl super::Writer {
              let plane1_coord_float_id = writer.id_gen.next();
              block.body.push(Instruction::ext_inst_gl_op(
                  writer.gl450_ext_inst_id,
@@ -73,7 +73,7 @@ index 82861c75e..bdf3a2092 100644
                  vec2f_type_id,
                  plane1_coord_float_id,
                  &[coord_div_id],
-@@ -2003,7 +2015,7 @@ impl super::Writer {
+@@ -2038,7 +2050,7 @@ impl super::Writer {
                  spirv::Op::FMul,
                  vec2f_type_id,
                  coord_mul_id,
@@ -82,7 +82,7 @@ index 82861c75e..bdf3a2092 100644
                  plane2_size_float_id,
              ));
  
-@@ -2019,7 +2031,7 @@ impl super::Writer {
+@@ -2054,7 +2066,7 @@ impl super::Writer {
              let plane2_coord_float_id = self.id_gen.next();
              block.body.push(Instruction::ext_inst_gl_op(
                  self.gl450_ext_inst_id,

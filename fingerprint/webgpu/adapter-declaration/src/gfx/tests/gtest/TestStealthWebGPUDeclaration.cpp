@@ -270,44 +270,30 @@ constexpr char kSeedPref[] = "zoom.stealth.fpp.hw_seed";
 // requestAdapter() resolved null where retail on the declared GPU has one.
 // Results: 0 null, 1 an adapter of device type Cpu (WARP), 2 another
 // adapter, 4 the found adapter left alone.
-extern "C" uint32_t stealth_wgpu_adapter_after_search(bool aFound);
+extern "C" uint32_t stealth_wgpu_adapter_after_search(bool aSearched,
+                                                      bool aFound);
 
 TEST(StealthWebGPUAdapter, NoCompositorAdapterIsTheSoftwareOne)
 {
   auto restore = MakeScopeExit([] { Preferences::ClearUser(kSeedPref); });
   Preferences::SetInt(kSeedPref, 7);
-  EXPECT_EQ(stealth_wgpu_adapter_after_search(false), 1u);
-}
-
-// The server asks the GPU process for the compositor's adapter LUID
-// (wgpu_parent_get_compositor_device_luid, dom/webgpu/ipc/WebGPUParent.cpp) into
-// memory it has not initialised. Without a compositor device Firefox's code
-// writes nothing, so what the server reads is whatever was there: the same
-// call must give the same LUID whatever the memory held before. Without the
-// zeroing a prefilled LUID stays prefilled where there is no compositor device
-// (the CI runner has none), and the two calls differ.
-TEST(StealthWebGPUAdapter, NoCompositorDeviceLeavesNoUninitialisedLuid)
-{
-  gfxPlatform::GetPlatform();
-  ffi::WGPUFfiLUID fromZero = {};
-  ffi::WGPUFfiLUID fromGarbage;
-  memset(&fromGarbage, 0xA5, sizeof(fromGarbage));
-  ffi::wgpu_parent_get_compositor_device_luid(&fromZero);
-  ffi::wgpu_parent_get_compositor_device_luid(&fromGarbage);
-  EXPECT_EQ(memcmp(&fromZero, &fromGarbage, sizeof(fromZero)), 0);
+  EXPECT_EQ(stealth_wgpu_adapter_after_search(true, false), 1u);
+  // Without a compositor device the server does not search at all.
+  EXPECT_EQ(stealth_wgpu_adapter_after_search(false, false), 1u);
 }
 
 TEST(StealthWebGPUAdapter, EngineOffKeepsMozillasNull)
 {
   Preferences::ClearUser(kSeedPref);
-  EXPECT_EQ(stealth_wgpu_adapter_after_search(false), 0u);
+  EXPECT_EQ(stealth_wgpu_adapter_after_search(true, false), 0u);
+  EXPECT_EQ(stealth_wgpu_adapter_after_search(false, false), 0u);
 }
 
 TEST(StealthWebGPUAdapter, AFoundCompositorAdapterIsLeftAlone)
 {
   auto restore = MakeScopeExit([] { Preferences::ClearUser(kSeedPref); });
   Preferences::SetInt(kSeedPref, 7);
-  EXPECT_EQ(stealth_wgpu_adapter_after_search(true), 4u);
+  EXPECT_EQ(stealth_wgpu_adapter_after_search(true, true), 4u);
 }
 
 #endif  // XP_WIN

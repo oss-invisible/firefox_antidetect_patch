@@ -1,5 +1,5 @@
 diff --git a/dom/media/MediaManager.cpp b/dom/media/MediaManager.cpp
-index a3d6a13aa50e48125243e7e15c0322e5e97f5937..bcd981243facf35c9e9bcb62a227a21ed3609e0e 100644
+index 297083c31a4e29fd66527f65a0bdf2b673ba8544..aad3ecfd6ee889fc9b9d8137a8e48e54f5e73928 100644
 --- a/dom/media/MediaManager.cpp
 +++ b/dom/media/MediaManager.cpp
 @@ -76,6 +76,8 @@
@@ -11,7 +11,7 @@ index a3d6a13aa50e48125243e7e15c0322e5e97f5937..bcd981243facf35c9e9bcb62a227a21e
  // A specialization of nsMainThreadPtrHolder for
  // mozilla::dom::CallbackObjectHolder.  See documentation for
  // nsMainThreadPtrHolder in nsProxyRelease.h.  This specialization lets us avoid
-@@ -2472,6 +2474,7 @@ RefPtr<ConstDeviceSetPromise> MediaManager::GetPhysicalDevices() {
+@@ -2477,6 +2479,7 @@ RefPtr<ConstDeviceSetPromise> MediaManager::GetPhysicalDevices() {
                                EnumerationFlag::EnumerateAudioOutputs))
        ->Then(
            GetCurrentSerialEventTarget(), __func__,
@@ -19,7 +19,7 @@ index a3d6a13aa50e48125243e7e15c0322e5e97f5937..bcd981243facf35c9e9bcb62a227a21e
            [self = RefPtr(this), this, promises = mPendingDevicesPromises](
                RefPtr<MediaDeviceSetRefCnt> aDevices) mutable {
              for (auto& promiseHolder : *promises) {
-@@ -2482,7 +2485,7 @@ RefPtr<ConstDeviceSetPromise> MediaManager::GetPhysicalDevices() {
+@@ -2487,7 +2490,7 @@ RefPtr<ConstDeviceSetPromise> MediaManager::GetPhysicalDevices() {
                mPendingDevicesPromises = nullptr;
                mPhysicalDevices = std::move(aDevices);
              }
@@ -29,30 +29,30 @@ index a3d6a13aa50e48125243e7e15c0322e5e97f5937..bcd981243facf35c9e9bcb62a227a21e
              MOZ_ASSERT_UNREACHABLE(
                  "MaybeRequestPermissionAndEnumerateRawDevices does not reject");
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 3c6bacb696914982e6ed508bed1a24fd456b0a77..33ea9f52e5a4930140aa10317bbc228193b7ff2c 100644
+index 5f29ae8d9ee02ae4b862de262b091702311e9181..c00ab2b474e2782712690c0b00b18046f9a34491 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -105,6 +105,7 @@ SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/media/bu
- SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
- SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+@@ -239,6 +239,7 @@ TEST_DIRS += [
+ include("/ipc/chromium/chromium-config.mozbuild")
+ SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
  SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
 +SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
  SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
- 
- if CONFIG["MOZ_WEBRTC"]:
+ SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
 diff --git a/dom/media/webrtc/MediaEngineWebRTC.cpp b/dom/media/webrtc/MediaEngineWebRTC.cpp
-index d915abb45daf277e7c4cfc368a67ceebdfc5c018..f6368284183a6637f5107912775b1dabb77ff00a 100644
+index 60131f62ad33d1b08a093dbfdd7c91672f39a8ae..92e729eded2ab35b9016861d3fd88179bc683d95 100644
 --- a/dom/media/webrtc/MediaEngineWebRTC.cpp
 +++ b/dom/media/webrtc/MediaEngineWebRTC.cpp
-@@ -10,6 +10,7 @@
- #include "MediaManager.h"
+@@ -11,6 +11,7 @@
  #include "mozilla/Logging.h"
+ #include "mozilla/StaticPrefs_media.h"
  
 +#include "StealthMediaEnumeration.h"  // STEALTH-HOOK(fingerprint/media/enumeration)
  // Pipewire detection support
  #if defined(WEBRTC_USE_PIPEWIRE)
  #  include "modules/desktop_capture/desktop_capturer.h"
-@@ -40,6 +41,7 @@ already_AddRefed<CubebDeviceEnumerator> GetEnumerator() {
+@@ -39,6 +40,7 @@ already_AddRefed<CubebDeviceEnumerator> GetEnumerator() {
  
  MediaEngineWebRTC::MediaEngineWebRTC() {
    AssertIsOnOwningThread();
@@ -60,7 +60,7 @@ index d915abb45daf277e7c4cfc368a67ceebdfc5c018..f6368284183a6637f5107912775b1dab
  
    GetChildAndCall(
        &CamerasChild::ConnectDeviceListChangeListener<MediaEngineWebRTC>,
-@@ -208,6 +210,7 @@ void MediaEngineWebRTC::EnumerateMicrophoneDevices(
+@@ -207,6 +209,7 @@ void MediaEngineWebRTC::EnumerateMicrophoneDevices(
  void MediaEngineWebRTC::EnumerateSpeakerDevices(
      nsTArray<RefPtr<MediaDevice>>* aDevices) {
    AssertIsOnOwningThread();

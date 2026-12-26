@@ -78,10 +78,10 @@ index b61b645d4..47250a10a 100644
              (Some(index), false) => {
                  // At the Naga type level, the runtime-sized array appears as the
 diff --git a/naga/src/back/spv/mod.rs b/naga/src/back/spv/mod.rs
-index 64e1bb1d5..2f38fb1af 100644
+index 9727cde9d..7c16feb3e 100644
 --- a/naga/src/back/spv/mod.rs
 +++ b/naga/src/back/spv/mod.rs
-@@ -386,7 +386,15 @@ impl LocalImageType {
+@@ -385,7 +385,15 @@ impl LocalImageType {
                  flags: make_flags(false, ImageTypeFlags::empty()),
                  image_format: format.into(),
              },
@@ -99,7 +99,7 @@ index 64e1bb1d5..2f38fb1af 100644
      }
  }
 @@ -544,6 +552,18 @@ enum LocalType {
-     RayQuery,
+     HitObject,
  }
  
 +impl LocalType {
@@ -117,7 +117,7 @@ index 64e1bb1d5..2f38fb1af 100644
  /// A type encountered during SPIR-V generation.
  ///
  /// In the process of writing SPIR-V, we need to synthesize various types for
-@@ -780,6 +800,16 @@ impl GlobalVariable {
+@@ -788,6 +808,16 @@ impl GlobalVariable {
      }
  }
  
@@ -134,7 +134,7 @@ index 64e1bb1d5..2f38fb1af 100644
  struct FunctionArgument {
      /// Actual instruction of the argument.
      instruction: Instruction,
-@@ -960,6 +990,7 @@ pub struct Writer {
+@@ -968,6 +998,7 @@ pub struct Writer {
      constant_ids: HandleVec<crate::Expression, Word>,
      cached_constants: crate::FastHashMap<CachedConstant, Word>,
      global_variables: HandleVec<crate::GlobalVariable, GlobalVariable>,
@@ -143,7 +143,7 @@ index 64e1bb1d5..2f38fb1af 100644
      fake_missing_bindings: bool,
      binding_map: BindingMap,
 diff --git a/naga/src/back/spv/writer.rs b/naga/src/back/spv/writer.rs
-index 43f067056..3892bf57e 100644
+index 32caa77ce..889e84302 100644
 --- a/naga/src/back/spv/writer.rs
 +++ b/naga/src/back/spv/writer.rs
 @@ -17,7 +17,7 @@ use crate::{
@@ -163,7 +163,7 @@ index 43f067056..3892bf57e 100644
              std140_compat_uniform_types: crate::FastHashMap::default(),
              fake_missing_bindings: options.fake_missing_bindings,
              binding_map: options.binding_map.clone(),
-@@ -205,6 +206,7 @@ impl Writer {
+@@ -206,6 +207,7 @@ impl Writer {
              constant_ids: take(&mut self.constant_ids).reclaim(),
              cached_constants: take(&mut self.cached_constants).reclaim(),
              global_variables: take(&mut self.global_variables).reclaim(),
@@ -171,7 +171,7 @@ index 43f067056..3892bf57e 100644
              std140_compat_uniform_types: take(&mut self.std140_compat_uniform_types).reclaim(),
              saved_cached: take(&mut self.saved_cached).reclaim(),
              temp_list: take(&mut self.temp_list).reclaim(),
-@@ -1492,7 +1494,8 @@ impl Writer {
+@@ -1567,7 +1569,8 @@ impl Writer {
                              .push(Instruction::load(var_type_id, id, gv.var_id, None));
                          gv.access_id = gv.var_id;
                          gv.handle_id = id;
@@ -181,7 +181,7 @@ index 43f067056..3892bf57e 100644
                          let class = map_storage_class(var.space);
                          let pointer_type_id = match self.std140_compat_uniform_types.get(&var.ty) {
                              Some(std140_type_info) if var.space == crate::AddressSpace::Uniform => {
-@@ -1951,7 +1954,7 @@ impl Writer {
+@@ -2046,7 +2049,7 @@ impl Writer {
                          self.request_image_format_capabilities(format.into())?;
                          false
                      }
@@ -190,7 +190,7 @@ index 43f067056..3892bf57e 100644
                  };
  
                  match dim {
-@@ -3386,50 +3389,73 @@ impl Writer {
+@@ -3486,50 +3489,73 @@ impl Writer {
          }
      }
  
@@ -282,7 +282,7 @@ index 43f067056..3892bf57e 100644
                  _ => None,
              },
          };
-@@ -3446,14 +3472,13 @@ impl Writer {
+@@ -3546,14 +3572,13 @@ impl Writer {
          // but there is still code that tries to register the pre-substituted type,
          // and it is failing on 0.
          let mut substitute_inner_type_lookup = None;
@@ -300,7 +300,7 @@ index 43f067056..3892bf57e 100644
                  {
                      let binding_array_type_id =
                          self.get_type_id(LookupType::Local(LocalType::BindingArray {
-@@ -3468,21 +3493,22 @@ impl Writer {
+@@ -3568,21 +3593,22 @@ impl Writer {
              }
          };
  
@@ -332,7 +332,7 @@ index 43f067056..3892bf57e 100644
                      self.annotations.push(Instruction::member_decorate(
                          wrapper_type_id,
                          0,
-@@ -3495,7 +3521,7 @@ impl Writer {
+@@ -3595,7 +3621,7 @@ impl Writer {
                  _ => {
                      let member = crate::StructMember {
                          name: None,
@@ -341,7 +341,7 @@ index 43f067056..3892bf57e 100644
                          binding: None,
                          offset: 0,
                      };
-@@ -3517,9 +3543,9 @@ impl Writer {
+@@ -3617,9 +3643,9 @@ impl Writer {
              // a runtime-sized or binding array.
              // Runtime-sized arrays were decorated when iterating through struct content.
              // Now binding arrays require Block decorating.
@@ -354,7 +354,7 @@ index 43f067056..3892bf57e 100644
                          let ty = &ir_module.types[base];
                          let mut should_decorate = true;
                          // Check if the type has a runtime array.
-@@ -3548,11 +3574,14 @@ impl Writer {
+@@ -3648,11 +3674,14 @@ impl Writer {
              if substitute_inner_type_lookup.is_some() {
                  inner_type_id
              } else {
@@ -371,7 +371,7 @@ index 43f067056..3892bf57e 100644
              (crate::AddressSpace::Private, _)
              | (crate::AddressSpace::WorkGroup, super::ZeroInitializeWorkgroupMemoryMode::Native) => {
                  init_word.or_else(|| Some(self.get_constant_null(inner_type_id)))
-@@ -3565,6 +3594,67 @@ impl Writer {
+@@ -3665,6 +3694,67 @@ impl Writer {
          Ok(id)
      }
  
@@ -439,7 +439,7 @@ index 43f067056..3892bf57e 100644
      /// Write the necessary decorations for a struct member.
      ///
      /// Emit decorations for the `index`'th member of the struct type
-@@ -3784,16 +3874,41 @@ impl Writer {
+@@ -3892,16 +3982,41 @@ impl Writer {
              // If a single entry point was specified, only write `OpVariable` instructions
              // for the globals it actually uses. Emit dummies for the others,
              // to preserve the indices in `global_variables`.

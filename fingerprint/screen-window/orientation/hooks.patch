@@ -71,10 +71,10 @@ index 50a8f8456e160a51279f4f6a65e4b1faf92773c0..480590172735748cb06d0973d8334ad5
    // restriction to parallel the Win10 getter's (presumed) restriction.
    MOZ_DIAGNOSTIC_ASSERT(NS_IsMainThread());
 diff --git a/widget/windows/tests/gtest/moz.build b/widget/windows/tests/gtest/moz.build
-index 2b69e0580c811abc910fff782d6690780797ba18..9a3222d602b1310d5f906aab37bd67c0418885af 100644
+index 19ac0d4dd5d87ff7272c7b848e58c98501bea937..277f7563b29357096b1a41ea83908e85b256ad9c 100644
 --- a/widget/windows/tests/gtest/moz.build
 +++ b/widget/windows/tests/gtest/moz.build
-@@ -20,6 +20,9 @@ LOCAL_INCLUDES += [
+@@ -22,6 +22,9 @@ LOCAL_INCLUDES += [
      "/widget/windows",
  ]
  

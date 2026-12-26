@@ -15,10 +15,10 @@ coordinates. Query plane 0's actual size for the scaling.
  2 files changed, 55 insertions(+), 2 deletions(-)
 
 diff --git a/naga/src/back/spv/image.rs b/naga/src/back/spv/image.rs
-index bdf3a2092..d11506c02 100644
+index 858c63c4d..85c0f5722 100644
 --- a/naga/src/back/spv/image.rs
 +++ b/naga/src/back/spv/image.rs
-@@ -1760,7 +1760,8 @@ impl super::Writer {
+@@ -1795,7 +1795,8 @@ impl super::Writer {
              ]
          ));
  
@@ -28,7 +28,7 @@ index bdf3a2092..d11506c02 100644
          let plane0_size_id = self.id_gen.next();
          block.body.push(Instruction::function_call(
              vec2u_type_id,
-@@ -1769,12 +1770,24 @@ impl super::Writer {
+@@ -1804,12 +1805,24 @@ impl super::Writer {
              &[plane0_id, params_id],
          ));
  

@@ -1,5 +1,5 @@
 diff --git a/gfx/moz.build b/gfx/moz.build
-index 55c3763d982c05c3a92c3769b19bbe6e59ca4b53..31322425c191773f156492981658cc8beb53db11 100644
+index 4eb206169e793368acddb46118408a4c99ee3041..23557493093025376734f8c0ca028df3f0ac5af3 100644
 --- a/gfx/moz.build
 +++ b/gfx/moz.build
 @@ -43,6 +43,8 @@ if CONFIG["MOZ_FONTATIONS"]:
@@ -12,10 +12,10 @@ index 55c3763d982c05c3a92c3769b19bbe6e59ca4b53..31322425c191773f156492981658cc8b
  
  if CONFIG["FUZZING_INTERFACES"]:
 diff --git a/modules/libpref/Preferences.cpp b/modules/libpref/Preferences.cpp
-index e2ee91daa8a5c5a3468115a377e6e0f4cbd78859..17f989b59cb2f4d56873f0ee6bc8fd0696ae8cb6 100644
+index 577aa090f1be5398500e496301b05ae42b051637..369e7cb0dae3268bb80a5514877850daad7552b3 100644
 --- a/modules/libpref/Preferences.cpp
 +++ b/modules/libpref/Preferences.cpp
-@@ -119,6 +119,7 @@
+@@ -120,6 +120,7 @@
  #  include "ChannelPrefsUtil.h"
  #endif
  
@@ -23,7 +23,7 @@ index e2ee91daa8a5c5a3468115a377e6e0f4cbd78859..17f989b59cb2f4d56873f0ee6bc8fd06
  #include "StealthPrefSanitize.h"  // STEALTH-HOOK(platform/prefs)
  
  using namespace mozilla;
-@@ -4662,6 +4663,7 @@ already_AddRefed<Preferences> Preferences::GetInstanceForService() {
+@@ -4707,6 +4708,7 @@ already_AddRefed<Preferences> Preferences::GetInstanceForService() {
        Preferences::SetPreference(gChangedDomPrefs->ElementAt(i));
      }
      gChangedDomPrefs = nullptr;
@@ -31,7 +31,7 @@ index e2ee91daa8a5c5a3468115a377e6e0f4cbd78859..17f989b59cb2f4d56873f0ee6bc8fd06
    } else {
      // Check if there is a deployment configuration file. If so, set up the
      // pref config machinery, which will actually read the file.
-@@ -5029,6 +5031,7 @@ void Preferences::InitializeUserPrefs() {
+@@ -5074,6 +5076,7 @@ void Preferences::InitializeUserPrefs() {
  
    // Don't set mCurrentFile until we're done so that dirty flags work properly.
    sPImpl->mCurrentFile = std::move(prefsFile);
@@ -40,10 +40,10 @@ index e2ee91daa8a5c5a3468115a377e6e0f4cbd78859..17f989b59cb2f4d56873f0ee6bc8fd06
  
  /* static */
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
-index 8ba60ae52a84acfa009e4059f10e3c742f8ce3c5..fcc11de2376e60b9f5c629e6705f948acfc04664 100644
+index 179b91dff73a82f204bf101910473fc9dc97195d..6af313f8eadebcfac776761723e69d170034130d 100644
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -10389,7 +10389,7 @@
+@@ -10656,7 +10656,7 @@
  #if defined(XP_WIN)
    value: false
  #else

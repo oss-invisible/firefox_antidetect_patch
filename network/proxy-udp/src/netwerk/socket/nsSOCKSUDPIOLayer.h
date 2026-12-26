@@ -30,8 +30,7 @@
 #ifndef nsSOCKSUDPIOLayer_h__
 #define nsSOCKSUDPIOLayer_h__
 
-#include <functional>
-
+#include "mozilla/Maybe.h"
 #include "nsIProxyInfo.h"
 #include "nsString.h"
 #include "nscore.h"
@@ -101,31 +100,6 @@ uint32_t nsSOCKSUDPIOLayerPoolReady();
 void nsSOCKSUDPIOLayerShutDownPoolForTests(bool aShutDown);
 
 /*
- * Parent process, main thread: whether the socket process aProcessId has to be told about this proxy: true the first time for a proxy
- * and a process (and again for a new process id: a socket process that was restarted), false otherwise. The message is an advance, said
- * once: the pool of the socket process replaces what it hands out and what the proxy closes by itself. The parent tells the socket
- * process by PSocketProcess::StealthWarmSocksUdp, because the sockets of the PeerConnections are made there.
- */
-bool nsSOCKSUDPIOLayerFirstWarmForProcess(uint64_t aProcessId, const nsACString& aHost, int32_t aPort, const nsACString& aUser,
-                                          const nsACString& aPass);
-
-/*
- * Parent process, main thread: tell the socket process about this proxy, ONCE, and count it told only if the message was delivered.
- * nsSOCKSUDPIOLayerFirstWarmForProcess decides (true the first time for a proxy and a process); aSend is then called, and is the
- * sending itself (it returns whether the message went out). When it fails the proxy is taken off the list again, so that the next SOCKS5
- * connection to that proxy tells the process once more: a message that did not go out must not leave the pool of the socket process cold
- * for good. True when the message was delivered, false when it was not needed (already told) or not delivered.
- */
-bool nsSOCKSUDPIOLayerWarmTheSocketProcess(uint64_t aProcessId, const nsACString& aHost, int32_t aPort, const nsACString& aUser,
-                                           const nsACString& aPass, const std::function<bool()>& aSend);
-
-/*
- * Parent process, main thread: whether the sockets of the PeerConnections are made in the socket process (so the parent has to tell it
- * about the proxies), which is the case by default: the socket process exists and WebRTC uses it.
- */
-bool nsSOCKSUDPIOLayerSocketProcessMakesTheIceSockets();
-
-/*
  * The layer for the SOCKS5 proxy of a connection (an HTTP/3 connection through a proxy): aProxyInfo is the nsIProxyInfo the
  * connection was made with, so the proxy of its context, credentials included. NS_OK and no layer for a proxy that is not
  * SOCKS5; the same layer, and the same associations, as for the ICE sockets. The layer is pushed on the unborn socket: the caller
@@ -138,8 +112,10 @@ nsresult StealthPutSocksUdpLayer(PRFileDesc* aFd, nsIProxyInfo* aProxyInfo);
  * owns the socket learned, nsUDPSocket::SetSocksProxy). Each takes the field of the socket, so Mozilla's statements stay as they are.
  *
  * StealthSocksUdpLayerFailed: the layer for aSocksProxy is put on the socket NSPR just opened, before the options and the bind. No
- * proxy: nothing is done. True when the layer cannot be pushed: the socket must not be used (a plain one would send direct), and
- * InitWithAddress closes it.
+ * proxy: nothing is done. A socket of a PeerConnection made for the content process (aPcContext is set: the userContextId, or a
+ * negative value when the content never said it) gets the layer of the declared address and the road of its context instead,
+ * StealthPcSocketLayersFailed. True when a layer cannot be pushed: the socket must not be used (a plain one would send direct),
+ * and InitWithAddress closes it.
  *
  * StealthSocksUdpBorn: after a bind that worked the socket takes its association (nsSOCKSUDPIOLayerSocketBorn); a refused bind never
  * gets here, so it takes nothing from the pool.
@@ -147,7 +123,7 @@ nsresult StealthPutSocksUdpLayer(PRFileDesc* aFd, nsIProxyInfo* aProxyInfo);
  * StealthSocksUdpHasNoHandle: nsUDPSocket::GetFileDescriptor of a socket with the layer gives no OS handle: what writes on it
  * (neqo's own I/O) would go direct.
  */
-bool StealthSocksUdpLayerFailed(PRFileDesc* aFd, nsIProxyInfo* aSocksProxy);
+bool StealthSocksUdpLayerFailed(PRFileDesc* aFd, nsIProxyInfo* aSocksProxy, const Maybe<int64_t>& aPcContext = Nothing());
 void StealthSocksUdpBorn(PRFileDesc* aFd);
 bool StealthSocksUdpHasNoHandle(PRFileDesc* aFd);
 

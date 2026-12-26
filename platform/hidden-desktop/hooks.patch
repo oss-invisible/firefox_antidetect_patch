@@ -1,5 +1,5 @@
 diff --git a/dom/media/webrtc/moz.build b/dom/media/webrtc/moz.build
-index 21b2626541d051ab49983b39bea61e45f2d03091..5be45314e18209a59fb8f38a71d1beefd9996cb7 100644
+index dc450de8e11cd3ae7ede71a6c5733533cf2ea00b..ae6076d7dcce6e045efe828be1c521963e66ed3f 100644
 --- a/dom/media/webrtc/moz.build
 +++ b/dom/media/webrtc/moz.build
 @@ -43,6 +43,7 @@ SOURCES += [

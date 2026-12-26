@@ -1,8 +1,8 @@
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 8c9e4d5ea658bf564fe3412c3a410a0308591ae8..b73e9333896bf1983655626a4a9130876a0d409c 100644
+index 85d822e9230b852199fbcf4db27f1bb4a77d6b17..87e5fce5dcb9507346b96be2b44bc04c5c13bee2 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
+@@ -15,6 +15,7 @@ UNIFIED_SOURCES += [
      "TestXPathGenerator.cpp",
  ]
  UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
@@ -11,7 +11,7 @@ index 8c9e4d5ea658bf564fe3412c3a410a0308591ae8..b73e9333896bf1983655626a4a913087
  UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)
  UNIFIED_SOURCES += ["TestStealthInputEventBirth.cpp"]  # STEALTH-HOOK(fingerprint/input/event-birth)
 diff --git a/dom/serviceworkers/ServiceWorkerPrivate.cpp b/dom/serviceworkers/ServiceWorkerPrivate.cpp
-index cc6ab40b50f278f95aebf38d5b35ac2cc7d40aa3..5d74fdd0f4adb50af34553a8e7547aa262012145 100644
+index 7e0d178a55beff62005693638e05548ec413b808..d228b2f67be343ccff18b4cf1973bbe257ec8ed7 100644
 --- a/dom/serviceworkers/ServiceWorkerPrivate.cpp
 +++ b/dom/serviceworkers/ServiceWorkerPrivate.cpp
 @@ -94,6 +94,8 @@
@@ -23,7 +23,7 @@ index cc6ab40b50f278f95aebf38d5b35ac2cc7d40aa3..5d74fdd0f4adb50af34553a8e7547aa2
  extern mozilla::LazyLogModule sWorkerTelemetryLog;
  
  #ifdef LOG
-@@ -1989,6 +1991,7 @@ void ServiceWorkerPrivate::RefreshRemoteWorkerData(
+@@ -1984,6 +1986,7 @@ void ServiceWorkerPrivate::RefreshRemoteWorkerData(
    serviceWorkerData.descriptor() = mInfo->Descriptor().ToIPC();
    serviceWorkerData.registrationDescriptor() =
        aRegistration->Descriptor().ToIPC();
@@ -32,7 +32,7 @@ index cc6ab40b50f278f95aebf38d5b35ac2cc7d40aa3..5d74fdd0f4adb50af34553a8e7547aa2
  
  RefPtr<FetchServicePromises> ServiceWorkerPrivate::SetupNavigationPreload(
 diff --git a/dom/serviceworkers/moz.build b/dom/serviceworkers/moz.build
-index ced898d0af8b48a5bbd188681a9fdac9b3689310..983106654cf6e2f92ba2c4e736405b37e432a539 100644
+index 519f454db69802ccbc2bbd9690ce9c855546a060..0a278470553a89d8e2e1ed25487c1899411cbe55 100644
 --- a/dom/serviceworkers/moz.build
 +++ b/dom/serviceworkers/moz.build
 @@ -83,6 +83,7 @@ UNIFIED_SOURCES += [
@@ -44,10 +44,10 @@ index ced898d0af8b48a5bbd188681a9fdac9b3689310..983106654cf6e2f92ba2c4e736405b37
  IPDL_SOURCES += [
      "IPCNavigationPreloadState.ipdlh",
 diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
-index 8ba829cd4d3eb571b93f0716d4710aade2290d11..bf5d2d366f3bac65605dffa01a63742976299ee1 100644
+index 7a236de39978d96ab982b69a59d2f0c1a1c08931..e445e96464bf24b877a5533ff217d1d644156d9c 100644
 --- a/dom/workers/RuntimeService.cpp
 +++ b/dom/workers/RuntimeService.cpp
-@@ -88,6 +88,7 @@
+@@ -89,6 +89,7 @@
  #  include "nsICookieJarSettings.h"
  #endif
  
@@ -55,7 +55,7 @@ index 8ba829cd4d3eb571b93f0716d4710aade2290d11..bf5d2d366f3bac65605dffa01a637429
  #include "StealthHardwareConcurrency.h"  // STEALTH-HOOK(fingerprint/hardware/concurrency)
  
  #define WORKERS_SHUTDOWN_TOPIC "web-workers-shutdown"
-@@ -1539,6 +1540,7 @@ bool RuntimeService::ScheduleWorker(WorkerPrivate& aWorkerPrivate) {
+@@ -1540,6 +1541,7 @@ bool RuntimeService::ScheduleWorker(WorkerPrivate& aWorkerPrivate) {
  }
  
  nsresult RuntimeService::Init() {
@@ -63,7 +63,7 @@ index 8ba829cd4d3eb571b93f0716d4710aade2290d11..bf5d2d366f3bac65605dffa01a637429
    AssertIsOnMainThread();
  
    nsLayoutStatics::AddRef();
-@@ -1792,6 +1794,7 @@ Maybe<nsCString> RuntimeService::GetHangingWorkersInfo() {
+@@ -1793,6 +1795,7 @@ Maybe<nsCString> RuntimeService::GetHangingWorkersInfo() {
  // This spins the event loop until all workers are finished and their threads
  // have been joined.
  void RuntimeService::Cleanup() {
@@ -85,7 +85,7 @@ index f4c9fc969b977f32b16eaadc4fcef71c32c02d7a..3dd20cf14b30db36da931de1f3f274cf
    void BroadcastAllWorkers(const Func& aFunc);
  };
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
-index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686a5916028 100644
+index 2e9a51d2b1a1094bc0f7274757572cd3a410c811..37d9d5ebd658e6df9768b6e1cedd37a5a3fe2450 100644
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
 @@ -122,6 +122,7 @@
@@ -96,7 +96,7 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686
  #ifdef XP_WIN
  #  undef PostMessage
  #endif
-@@ -2982,6 +2983,7 @@ WorkerPrivate::WorkerPrivate(
+@@ -2959,6 +2960,7 @@ WorkerPrivate::WorkerPrivate(
    } else {
      AssertIsOnMainThread();
  
@@ -104,7 +104,7 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686
      RuntimeService::GetDefaultJSSettings(mJSSettings);
  
      {
-@@ -6341,6 +6343,7 @@ void WorkerPrivate::UpdateContextOptionsInternal(
+@@ -6333,6 +6335,7 @@ void WorkerPrivate::UpdateContextOptionsInternal(
  void WorkerPrivate::UpdateLanguageOverrideInternal(
      const nsCString& aLanguageOverride,
      const nsTArray<nsString>& aResolvedLanguages) {
@@ -112,7 +112,7 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686
    mLoadInfo.mLanguageOverrideLocale = aLanguageOverride;
    if (aLanguageOverride.IsEmpty()) {
      mLoadInfo.mLanguageOverride.Clear();
-@@ -6357,7 +6360,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
+@@ -6349,7 +6352,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
          if (aLanguageOverride.IsEmpty()) {
            JS::SetRealmLocaleOverride(realm, nullptr);
          } else {
@@ -121,7 +121,7 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686
          }
        }
      }
-@@ -6403,6 +6406,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
+@@ -6395,6 +6398,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
  
  void WorkerPrivate::UpdateLanguagesInternal(
      const nsTArray<nsString>& aLanguages) {
@@ -130,7 +130,7 @@ index dc8cf215235fa3866072ffcf62404bb31c304956..a56fc5a2de13a0592114b3a989bd9686
    RefPtr<WorkerNavigator> nav = globalScope->GetExistingNavigator();
    if (nav) {
 diff --git a/dom/workers/moz.build b/dom/workers/moz.build
-index f5ec1301a77bbe9b71ddf2a80dc52cd766c4172e..6f84bc1529f92263ce8931a4f2e215d4b0d5f8a8 100644
+index cfa7b84392e2f298340ff94098f99788b17f4c18..69ad7cea0eadbba188cad0572a6d06de4104a216 100644
 --- a/dom/workers/moz.build
 +++ b/dom/workers/moz.build
 @@ -74,6 +74,7 @@ UNIFIED_SOURCES += [
@@ -163,7 +163,7 @@ index 10c6b713cc1e0f626b47c6b9488d193515ed2384..164f23440a5d7adc8bd92e672b612179
    // The SharedArrayBuffer global constructor property should not be present in
    // a fresh global object when shared memory objects aren't allowed (because
 diff --git a/dom/worklet/WorkletImpl.cpp b/dom/worklet/WorkletImpl.cpp
-index 1d3fc2a703a55e3c5390e79e93eb1ebc34217500..2747dde99936930a84e25e9a918997515911746b 100644
+index 9454dc567c0e1f35ab067bf0faed9c74aff119a0..1474c79c45637f08baee0c0a4a4b5ad502cbf0dc 100644
 --- a/dom/worklet/WorkletImpl.cpp
 +++ b/dom/worklet/WorkletImpl.cpp
 @@ -18,6 +18,8 @@

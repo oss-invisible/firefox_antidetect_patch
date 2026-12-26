@@ -14,10 +14,6 @@
   "form": "wrap-expression",
   "line": "  return *aIsPopupRequested ? mozilla::JugglerPopupChromeFlags(aFeatures, nsIWebBrowserChrome::CHROME_MINIMAL_POPUP)  // STEALTH-HOOK(automation/window-size)",
   "removed": "  return *aIsPopupRequested ? nsIWebBrowserChrome::CHROME_MINIMAL_POPUP",
-  "test": "wrapper:tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py::test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "The value is born on this line: the hook rewrites Mozilla's return expression, so there is no other place where it can change what the function returns."
-  }
+  "test": "wrapper:tests/test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport_e2e.py::test_a_popup_with_a_size_keeps_it_under_a_chosen_viewport"
  }
 ]

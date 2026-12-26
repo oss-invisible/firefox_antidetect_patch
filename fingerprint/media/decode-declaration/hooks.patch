@@ -1,20 +1,20 @@
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index f32f080ffb0a866d7a02ad37a6ae83cbe2a5f4c9..3c6bacb696914982e6ed508bed1a24fd456b0a77 100644
+index 9c1ef7c7beb93bfd43e7ee0b2e63747557cb177e..5f29ae8d9ee02ae4b862de262b091702311e9181 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -104,6 +104,7 @@ UNIFIED_SOURCES += [
+@@ -238,6 +238,7 @@ TEST_DIRS += [
+ 
+ include("/ipc/chromium/chromium-config.mozbuild")
  SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/media/bundled-h264-aac)
- SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
- SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
 +SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
  SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
- 
- if CONFIG["MOZ_WEBRTC"]:
+ SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
 diff --git a/dom/media/mediacapabilities/MediaCapabilities.cpp b/dom/media/mediacapabilities/MediaCapabilities.cpp
-index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8824a10b2 100644
+index 23ad4b5fbcac12ae6a6db1c9d4545e89d120f22d..ce0f3592ba0867d3d7cf56546fd29389faa56418 100644
 --- a/dom/media/mediacapabilities/MediaCapabilities.cpp
 +++ b/dom/media/mediacapabilities/MediaCapabilities.cpp
-@@ -39,6 +39,8 @@
+@@ -43,6 +43,8 @@
  #include "nsContentUtils.h"
  #include "nsIPrincipal.h"
  
@@ -23,7 +23,7 @@ index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8
  namespace mozilla::dom {
  enum class CodecSupport : uint8_t { Supported, Unsupported, Unknown };
  static const char* EnumValueToString(const CodecSupport& aEnum) {
-@@ -527,6 +529,7 @@ static uint32_t Vp8EncoderThreads(const uint32_t aPixels,
+@@ -588,6 +590,7 @@ static uint32_t Vp8EncoderThreads(const uint32_t aPixels,
  }
  static bool IsSWEncodeSmooth(const CodecType aCodec,
                               const VideoConfiguration& aConfig) {
@@ -31,7 +31,7 @@ index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8
    // ratio = clip_duration / wall_time at 60fps: >1.0 means faster than
    // real-time. threads = libwebrtc thread count used during measurement. For
    // non-standard resolutions: rounds up to nearest standard bucket
-@@ -1124,6 +1127,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
+@@ -1264,6 +1267,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
                          } else {
                            drmInfo.mPowerEfficient = false;
                          }
@@ -39,7 +39,7 @@ index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8
                          LOG("Software DRM decoder check: {} -> {}",
                              aConfiguration, drmInfo);
                          promise->MaybeResolve(std::move(drmInfo));
-@@ -1213,6 +1217,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
+@@ -1353,6 +1357,7 @@ void MediaCapabilities::CreateNonWebRTCDecodingInfo(
                 holder->Complete();
                 nsIGlobalObject* global = holder->GetParentObject();
                 NS_ENSURE_TRUE_VOID(global);
@@ -48,10 +48,10 @@ index b25c2e748f7f8f02a14bfb5d476cdc52cbaf3e01..b8ffccf111461a8eed207439551143a8
                   MediaCapabilitiesDecodingInfo info;
                   info.mSupported = false;
 diff --git a/dom/media/moz.build b/dom/media/moz.build
-index 253eff1c5ce5a38cbf9f3f1aae5782651f71af8d..b16f687be27375d3981dd4435f3f7bae9bb74a7c 100644
+index 659c668ff7557d2c7dd5c38fe0859bbee52a35a3..f91d4565f2ef30b3fc1ea19edea8622414eee4c7 100644
 --- a/dom/media/moz.build
 +++ b/dom/media/moz.build
-@@ -223,6 +223,7 @@ EXPORTS += [
+@@ -224,6 +224,7 @@ EXPORTS += [
      "WavDumper.h",
      "XiphExtradata.h",
  ]
@@ -59,7 +59,7 @@ index 253eff1c5ce5a38cbf9f3f1aae5782651f71af8d..b16f687be27375d3981dd4435f3f7bae
  
  EXPORTS.mozilla += [
      "MediaFragmentURIParser.h",
-@@ -345,6 +346,7 @@ UNIFIED_SOURCES += [
+@@ -344,6 +345,7 @@ UNIFIED_SOURCES += [
      "VideoUtils.cpp",
      "XiphExtradata.cpp",
  ]
@@ -68,10 +68,10 @@ index 253eff1c5ce5a38cbf9f3f1aae5782651f71af8d..b16f687be27375d3981dd4435f3f7bae
  
  if CONFIG["OS_TARGET"] == "Linux":
 diff --git a/dom/media/platforms/PDMFactory.cpp b/dom/media/platforms/PDMFactory.cpp
-index a886e9fe820e8a554f2492163a268bd36b668cac..ae5ca09472f516995a2a4853519540f12effd2c3 100644
+index 105d4780072521e1679976d7b6c8f43eaf22926e..ac59807b9dc04aa95c3deb643a63d6181f7f555d 100644
 --- a/dom/media/platforms/PDMFactory.cpp
 +++ b/dom/media/platforms/PDMFactory.cpp
-@@ -58,6 +58,8 @@
+@@ -59,6 +59,8 @@
  
  #include "FFVPXRuntimeLinker.h"
  
@@ -80,7 +80,7 @@ index a886e9fe820e8a554f2492163a268bd36b668cac..ae5ca09472f516995a2a4853519540f1
  using DecodeSupport = mozilla::media::DecodeSupport;
  using DecodeSupportSet = mozilla::media::DecodeSupportSet;
  using MediaCodec = mozilla::media::MediaCodec;
-@@ -470,6 +472,7 @@ DecodeSupportSet PDMFactory::SupportsMimeType(
+@@ -502,6 +504,7 @@ DecodeSupportSet PDMFactory::SupportsMimeType(
  DecodeSupportSet PDMFactory::Supports(
      const SupportDecoderParams& aParams,
      DecoderDoctorDiagnostics* aDiagnostics) const {
@@ -88,7 +88,7 @@ index a886e9fe820e8a554f2492163a268bd36b668cac..ae5ca09472f516995a2a4853519540f1
    if (mEMEPDM) {
      return mEMEPDM->Supports(aParams, aDiagnostics);
    }
-@@ -487,6 +490,7 @@ DecodeSupportSet PDMFactory::Supports(
+@@ -519,6 +522,7 @@ DecodeSupportSet PDMFactory::Supports(
  
  RefPtr<PDMSupportsDecoderPromise> PDMFactory::SupportsAsync(
      const SupportDecoderParams& aParams) const {

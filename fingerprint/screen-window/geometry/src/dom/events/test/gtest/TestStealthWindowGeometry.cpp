@@ -1463,19 +1463,6 @@ TEST(StealthWindowGeometry, ResizeByZeroLeavesTheDeclaredOuterAndTheRealWindow)
                                             Some(900)};
   EXPECT_EQ(gfx::StealthRequestedOuterSize(heightOnly, declared),
             LayoutDeviceIntSize(1026, 900));
-
-  // An inner request (the inner size is the same on both sides): the declared
-  // outer grows by what the inner size grows by.
-  const gfx::StealthOuterRequest inner{Nothing(), Nothing(), Some(1100),
-                                       Some(900)};
-  EXPECT_EQ(gfx::StealthOuterSizeAfterInnerRequest(
-                inner, declared, LayoutDeviceIntSize(1000, 800)),
-            LayoutDeviceIntSize(1126, 1052));
-  const gfx::StealthOuterRequest same{Nothing(), Nothing(), Some(1000),
-                                      Some(800)};
-  EXPECT_EQ(gfx::StealthOuterSizeAfterInnerRequest(
-                same, declared, LayoutDeviceIntSize(1000, 800)),
-            declared);
 }
 
 // ---------------------------------------------------------------------------

@@ -12,7 +12,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "7584-7607",
+  "lines_at_tag": "7726-7749",
   "sha": "925d0a9c704f"
  },
  {
@@ -28,7 +28,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "7610-7635",
+  "lines_at_tag": "7752-7777",
   "sha": "911dc6b3ceef"
  },
  {
@@ -47,7 +47,7 @@
    "from": "case WM_LBUTTONDOWN:",
    "to": "case WM_POINTERDOWN:"
   },
-  "lines_at_tag": "7711-7733",
+  "lines_at_tag": "7853-7875",
   "sha": "2457b6e7c808"
  },
  {
@@ -63,7 +63,7 @@
    "from": "case WM_MOUSEWHEEL:",
    "to": "case WM_ACTIVATEAPP:"
   },
-  "lines_at_tag": "7761-7774",
+  "lines_at_tag": "7903-7916",
   "sha": "b37959f83f54"
  },
  {
@@ -79,7 +79,7 @@
    "from": "NS_ASSERTION(!nsAutoRollup::GetLastRollup(), \"last rollup is null\");",
    "to": null
   },
-  "lines_at_tag": "7851-7896",
+  "lines_at_tag": "7993-8038",
   "sha": "6f76ef72b182"
  },
  {
@@ -95,7 +95,7 @@
    "from": "nsAutoRollup autoRollup;",
    "to": "LRESULT retValue;"
   },
-  "lines_at_tag": "4711-4716",
+  "lines_at_tag": "4798-4803",
   "sha": "e4e05160ea74"
  },
  {
@@ -111,7 +111,7 @@
    "from": "#if defined(XP_WIN)",
    "to": "} return ConsumeOutsideClicks_True;"
   },
-  "lines_at_tag": "1951-1962",
+  "lines_at_tag": "1950-1961",
   "sha": "0823ecd41cc9"
  },
  {
@@ -143,7 +143,7 @@
    "from": "bool httpsRRAllowed =",
    "to": "if (!httpsRRAllowed) {"
   },
-  "lines_at_tag": "8335-8342",
+  "lines_at_tag": "8352-8359",
   "sha": "61f1ac019186"
  },
  {
@@ -159,7 +159,7 @@
    "from": "bool fetchHTTPSRR = EchConfigEnabled();",
    "to": null
   },
-  "lines_at_tag": "2595-2606",
+  "lines_at_tag": "2553-2564",
   "sha": "854e26f154d6"
  },
  {
@@ -175,7 +175,7 @@
    "from": "if ((status != 101) && (status / 100 == 1)) {",
    "to": "if (!mConnection->IsProxyConnectInProgress()) {"
   },
-  "lines_at_tag": "2406-2413",
+  "lines_at_tag": "2440-2447",
   "sha": "30c7ef5fa226"
  },
  {
@@ -209,7 +209,7 @@
    "to": null,
    "to_close": true
   },
-  "lines_at_tag": "1971-1976",
+  "lines_at_tag": "1972-1977",
   "sha": "29f845f932f1"
  },
  {
@@ -225,8 +225,8 @@
    "from": "static POINT sLastMousePoint",
    "to": "#ifdef NS_DEBUG_XX"
   },
-  "lines_at_tag": "4281-4351",
-  "sha": "fbb727c740c3"
+  "lines_at_tag": "4347-4423",
+  "sha": "c25388037599"
  },
  {
   "id": "dragtarget-effect",
@@ -333,11 +333,11 @@
   },
   "mozilla": {
    "file": "gfx/thebes/gfxDWriteFonts.cpp",
-   "function": "void gfxDWriteFont::ComputeMetrics",
+   "function": "bool gfxDWriteFont::InitMetricsFromPlatform(",
    "from": "mMetrics.maxAscent = round(fontMetrics.ascent",
    "to": "UINT32 ucs = L' ';"
   },
-  "lines_at_tag": "399-424",
+  "lines_at_tag": "368-393",
   "sha": "a8b61fdd4677"
  },
  {
@@ -353,7 +353,7 @@
    "from": "if (PrefersColor(aPresentation)) {",
    "to": "switch (aRunScript) {"
   },
-  "lines_at_tag": "524-527",
+  "lines_at_tag": "631-634",
   "sha": "e448e3ad012e"
  },
  {
@@ -369,7 +369,7 @@
    "from": "aFontList.AppendElement(\"Arial\");",
    "to": "aFontList.AppendElement(\"Arial Unicode MS\");"
   },
-  "lines_at_tag": "1000-1015",
+  "lines_at_tag": "1107-1122",
   "sha": "6902163affdb"
  },
  {
@@ -385,8 +385,8 @@
    "from": "gfxRect bounds(m.leftSideBearing",
    "to": "*aBounds = bounds;"
   },
-  "lines_at_tag": "763-771",
-  "sha": "1ce4b5eb0f09"
+  "lines_at_tag": "738-741",
+  "sha": "73607c34f2d4"
  },
  {
   "id": "glyph-advance-design",
@@ -401,7 +401,7 @@
    "from": "int32_t advance;",
    "to": "return advance * mFUnitsConvFactor;"
   },
-  "lines_at_tag": "708-711",
+  "lines_at_tag": "688-691",
   "sha": "317399d8d426"
  },
  {
@@ -420,7 +420,7 @@
    "from": "CheckedInt<int32_t> leftPlusWinWidth",
    "to": "if (top != oldTop || left != oldLeft)"
   },
-  "lines_at_tag": "2430-2448",
+  "lines_at_tag": "2427-2445",
   "sha": "138b6bf57c0b"
  },
  {
@@ -434,26 +434,10 @@
    "file": "gfx/thebes/gfxDWriteFonts.cpp",
    "function": "gfxDWriteFont::gfxDWriteFont(",
    "from": "if (aFontStyle->NeedsSyntheticBold(aFontEntry)) {",
-   "to": "ComputeMetrics(anAAOption);"
+   "to": null
   },
-  "lines_at_tag": "92-108",
-  "sha": "8f2642c9120e"
- },
- {
-  "id": "synthetic-bold-metrics",
-  "folder": "fingerprint/fonts/synthetic-bold",
-  "ours": {
-   "file": "gfx/thebes/StealthSyntheticBold.cpp",
-   "marker": "STEALTH-MIRROR(synthetic-bold-metrics)"
-  },
-  "mozilla": {
-   "file": "gfx/thebes/gfxDWriteFonts.cpp",
-   "function": "void gfxDWriteFont::ComputeMetrics(",
-   "from": "if (ApplySyntheticBold()) {",
-   "to": "#if 0"
-  },
-  "lines_at_tag": "475-486",
-  "sha": "ca6fd6ac41e9"
+  "lines_at_tag": "92-109",
+  "sha": "bab4c48d30e7"
  },
  {
   "id": "scriptcache-initcache",
@@ -469,7 +453,7 @@
    "to": null
   },
   "lines_at_tag": "592-685",
-  "sha": "03efa5961cda"
+  "sha": "9784538948a3"
  },
  {
   "id": "widget-css-to-device-scale",
@@ -500,8 +484,8 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "2403-2467",
-  "sha": "28bec5eb9775"
+  "lines_at_tag": "2256-2325",
+  "sha": "b80873fbc2cc"
  },
  {
   "id": "sizeopenedwindow-size",
@@ -519,8 +503,8 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "2259-2498",
-  "sha": "ab826958be55"
+  "lines_at_tag": "2258-2490",
+  "sha": "85db92556e27"
  },
  {
   "id": "appwindow-stagger-position",
@@ -538,7 +522,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "1345-1467",
+  "lines_at_tag": "1285-1407",
   "sha": "d7366a1b85de"
  },
  {
@@ -554,7 +538,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "2316-2380",
+  "lines_at_tag": "2369-2433",
   "sha": "e253ada72ab4"
  },
  {
@@ -570,7 +554,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "1722-1753",
+  "lines_at_tag": "2102-2133",
   "sha": "d7bd0067f352"
  },
  {
@@ -586,7 +570,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "1897-1962",
+  "lines_at_tag": "1773-1838",
   "sha": "000cd6f35875"
  },
  {
@@ -602,8 +586,8 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "1245-1276",
-  "sha": "5fb41bad8dfe"
+  "lines_at_tag": "1192-1216",
+  "sha": "f99b72b34db2"
  },
  {
   "id": "filepicker-done",
@@ -618,7 +602,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "450-614",
+  "lines_at_tag": "452-616",
   "sha": "5a7db992abfb"
  },
  {
@@ -634,7 +618,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "1953-2009",
+  "lines_at_tag": "1962-2018",
   "sha": "05abcd5677f1"
  },
  {
@@ -666,7 +650,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "243-644",
+  "lines_at_tag": "244-645",
   "sha": "5cdf83f12041"
  },
  {
@@ -682,7 +666,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "1920-1953",
+  "lines_at_tag": "1947-1980",
   "sha": "08aad1c3ceff"
  },
  {
@@ -698,7 +682,7 @@
    "from": "nsCOMPtr<nsILoadContext> loadContext = do_GetInterface(aCallbacks); OriginAttributes originAttributes;",
    "to": "nsAutoCString scheme;"
   },
-  "lines_at_tag": "2494-2523",
+  "lines_at_tag": "2452-2481",
   "sha": "c98371d7b045"
  },
  {
@@ -714,7 +698,7 @@
    "from": "nsAutoCString host;",
    "to": "if (mDebugObservations) {"
   },
-  "lines_at_tag": "2542-2570",
+  "lines_at_tag": "2500-2528",
   "sha": "e5799db3ce07"
  },
  {
@@ -730,7 +714,7 @@
    "from": "bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);",
    "to": "if (!(mLoadFlags & LOAD_ANONYMOUS) && !mPrivateBrowsing) {"
   },
-  "lines_at_tag": "8251-8269",
+  "lines_at_tag": "8268-8286",
   "sha": "a19518ce4d12"
  },
  {
@@ -746,7 +730,7 @@
    "from": "TabId id = browserChild->GetTabId();",
    "to": null
   },
-  "lines_at_tag": "4911-4926",
+  "lines_at_tag": "5042-5057",
   "sha": "ec228d4179c3"
  },
  {
@@ -762,7 +746,7 @@
    "from": "MOZ_ASSERT(!mSaver,",
    "to": null
   },
-  "lines_at_tag": "1572-1594",
+  "lines_at_tag": "1579-1601",
   "sha": "bbb33b208cc7"
  },
  {
@@ -778,7 +762,7 @@
    "from": "nsCOMPtr<nsIHttpChannelInternal> httpInternal = do_QueryInterface(aChannel);",
    "to": "bool alwaysAsk = true;"
   },
-  "lines_at_tag": "1789-1800",
+  "lines_at_tag": "1796-1807",
   "sha": "4ebcd894951e"
  },
  {
@@ -827,7 +811,7 @@
    "to": "dwFontFace->ReleaseFontTable(context);"
   },
   "why": "lines_at_tag e sha li scrive tools/mirrors.py --accept",
-  "lines_at_tag": "1611-1643",
+  "lines_at_tag": "1608-1640",
   "sha": "21349393d30a"
  },
  {
@@ -839,12 +823,12 @@
   },
   "mozilla": {
    "file": "gfx/thebes/gfxDWriteFonts.cpp",
-   "function": "void gfxDWriteFont::ComputeMetrics",
-   "from": "if ((anAAOption == gfxFont::kAntialiasDefault && UsingClearType() &&",
+   "function": "bool gfxDWriteFont::InitMetricsFromPlatform(",
+   "from": "if ((mAntialiasOption == gfxFont::kAntialiasDefault && UsingClearType() &&",
    "to": "gfxDWriteFontEntry* fe = static_cast<gfxDWriteFontEntry*>(mFontEntry.get());"
   },
-  "lines_at_tag": "374-382",
-  "sha": "4bd8fb77ace6",
+  "lines_at_tag": "343-351",
+  "sha": "c83e381f1bf2",
   "why": "sha calcolato con tools/mirrors.py di e78-gruppo-3"
  },
  {
@@ -856,11 +840,11 @@
   },
   "mozilla": {
    "file": "gfx/thebes/gfxDWriteFonts.cpp",
-   "function": "void gfxDWriteFont::ComputeMetrics",
+   "function": "bool gfxDWriteFont::InitMetricsFromPlatform(",
    "from": "if (mUseSubpixelPositions) {",
    "to": "mMetrics.zeroWidth = GetCharAdvance('0');"
   },
-  "lines_at_tag": "437-460",
+  "lines_at_tag": "406-429",
   "sha": "f501615cbd1c",
   "why": "sha calcolato con tools/mirrors.py di e78-gruppo-3"
  },
@@ -877,7 +861,7 @@
    "from": "if (!debuggees.put(global))",
    "to": "if (trackingAllocationSites) { Debugger::addAllocationsTracking(cx, global);"
   },
-  "lines_at_tag": "5108-5125",
+  "lines_at_tag": "5065-5082",
   "sha": "c392c9b0519e"
  },
  {
@@ -909,7 +893,7 @@
    "from": "rv = ipc::LoadInfoArgsToLoadInfo(",
    "to": "nsIContentPolicy::TYPE_PROXIED_WEBRTC_MEDIA"
   },
-  "lines_at_tag": "409-431",
+  "lines_at_tag": "405-427",
   "sha": "72a0feba5eb2"
  },
  {
@@ -958,7 +942,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "721-829",
+  "lines_at_tag": "732-840",
   "sha": "f16efa52613a"
  },
  {
@@ -1006,7 +990,7 @@
    "from": "fontlist::FontList* list = SharedFontList();",
    "to": "MOZ_SEH_TRY"
   },
-  "lines_at_tag": "1578-1581",
+  "lines_at_tag": "1575-1578",
   "sha": "42fc1032f7c2"
  },
  {
@@ -1074,7 +1058,7 @@
     "font.minimum-size."
    ]
   },
-  "lines_at_tag": "1573-1721,1906-2194",
+  "lines_at_tag": "1559-1707,1892-2180",
   "sha": "5602c3d15f0c"
  },
  {
@@ -1090,7 +1074,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "1437-1482",
+  "lines_at_tag": "1453-1498",
   "sha": "035630059d7d"
  },
  {
@@ -1106,7 +1090,7 @@
    "from": null,
    "to": null
   },
-  "lines_at_tag": "436-456",
+  "lines_at_tag": "442-462",
   "sha": "596385b7a80b"
  }
 ]

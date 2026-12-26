@@ -295,14 +295,6 @@
   "test": "wrapper:tests/test_dualstack_matrix_e2e.py::test_every_cell_reads_what_retail_reads_or_its_difference_is_declared"
  },
  {
-  "file": "netwerk/ipc/PSocketProcess.ipdl",
-  "function": "parent:",
-  "kind": "add",
-  "form": "registration",
-  "line": "  async StealthProxyLookupOrigin(OriginAttributes? aOriginAttributes);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.EachConstructorTakesTheMessageSentRightBeforeIt"
- },
- {
   "file": "netwerk/ipc/ProxyConfigLookup.cpp",
   "function": "",
   "kind": "add",
@@ -327,48 +319,6 @@
   "test": "gtest:TestStealthTRRContext.TheStandInChannelTakesTheActiveContextOfTheLookup",
   "anchor": "the check of Mozilla's `rv = NS_NewChannel(getter_AddRefs(channel), mURI, ...)`: `if (NS_FAILED(rv)) { return rv; }`, after the line of the swap",
   "why": "applies the DoH context to the channel and returns its failure; `channel` and `rv` are Mozilla's locals, so the line can only follow Mozilla's own check of the channel creation, and Mozilla's NS_NewChannel call stays whole"
- },
- {
-  "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.EachConstructorTakesTheMessageSentRightBeforeIt"
- },
- {
-  "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
-  "function": "bool ProxyConfigLookupChild::Create(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthSendTRRLookupContext(socketChild);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user[network.http.network_access_on_socket_process.enabled]",
-  "anchor": "the construction of Mozilla's `RefPtr<ProxyConfigLookupChild> child = new ProxyConfigLookupChild(std::move(aCallback));`, right before `return socketChild->SendPProxyConfigLookupConstructor(`",
-  "why": "the message is sent on the one path that sends the constructor, in the posting order the receiver relies on, so it sits on the line before the constructor and after Mozilla's check of `socketChild`, a local of Mozilla's function; a guard at the head would send it on the paths that return before the constructor"
- },
- {
-  "file": "netwerk/ipc/SocketProcessParent.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.WithoutItsMessageAConstructorHasNoContext"
- },
- {
-  "file": "netwerk/ipc/SocketProcessParent.cpp",
-  "function": "mozilla::ipc::IPCResult SocketProcessParent::RecvPProxyConfigLookupConstructor(",
-  "kind": "add",
-  "form": "notice",
-  "line": "  StealthTakeParkedTRRLookupContext(this);  // STEALTH-HOOK(network/doh)",
-  "test": "wrapper:tests/test_context_proxy_only_resolves_by_doh_e2e.py::test_a_context_keeps_the_doh_of_its_proxy_with_a_pref_of_the_user[network.http.network_access_on_socket_process.enabled]"
- },
- {
-  "file": "netwerk/ipc/SocketProcessParent.h",
-  "function": "class SocketProcessParent final",
-  "kind": "add",
-  "form": "member",
-  "line": "  mozilla::ipc::IPCResult RecvStealthProxyLookupOrigin(const Maybe<OriginAttributes>& aOriginAttributes);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.EachConstructorTakesTheMessageSentRightBeforeIt"
  },
  {
   "file": "netwerk/ipc/moz.build",
@@ -541,11 +491,7 @@
   "form": "wrap-expression",
   "line": "             StealthPreferIPv4ForTheExit(mConnInfo, ShouldPreferIPv4DueToNoIPv6Connectivity())) {  // STEALTH-HOOK(network/doh)",
   "removed": "             ShouldPreferIPv4DueToNoIPv6Connectivity()) {",
-  "test": "wrapper:tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py::test_a_probe_of_a_context_leaves_only_through_its_proxy[fetch-name-socks5-he]",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "The value is born on this line: `ShouldPreferIPv4DueToNoIPv6Connectivity()` is Mozilla's decision of the IPv4 preference from the connectivity of this host, and the hook wraps that expression with the connection info, so that behind the SOCKS5 proxy of the session the family of the exit of the context decides and any other connection keeps Mozilla's value. The churn is from releases 152, 153 and 154, when Mozilla wrote this function (the IPv6Disabled branch, the protocol versions, and this call in 154); nothing near the line changed in 155 to 159. The quieter places cannot serve: the function `ShouldPreferIPv4DueToNoIPv6Connectivity` (called only here) takes no connection info and reads the NetworkConnectivityService of the whole process, so a hook there cannot tell which context asks, and nsHostResolver and nsHttpChannel read the same service; a line that assigns `ipPref` above the chain is overwritten by the chain, and one below it, or at the three `HappyEyeballs::Init` calls, replaces the value of the host after Mozilla chose it and has to repeat the order of Mozilla's chain (`GetIPv6Disabled()`, `PreferenceKnown()`)."
-  }
+  "test": "wrapper:tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py::test_a_probe_of_a_context_leaves_only_through_its_proxy[fetch-name-socks5-he]"
  },
  {
   "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
@@ -554,12 +500,8 @@
   "form": "anchor",
   "line": "  const StealthTunnelCostScope stealthCost(mConnInfo);  // STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations",
-  "anchor": "the block that fills altSvcArray, right before `return HappyEyeballs::Init(` in HappyEyeballsConnectionAttempt::CreateHappyEyeballs",
-  "why": "The machine reads the delay while HappyEyeballs::Init creates it, on this thread: the scope has to be alive exactly around that call, and mConnInfo is the connection info of this attempt. The call spans two lines of Mozilla's, so no wrap-expression of one line declares the value for its whole run. The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main (from the merge of this release's wrapper into its main); run red without the hook: https://github.com/oss-invisible/playwright/actions/runs/51510814629. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook.",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "HappyEyeballs::Init reads the delay when it creates the machine and CreateHappyEyeballs is its only caller: a scope opened anywhere earlier (Init of the attempt, the dispatch of the transaction) would cover other code and need a second way to the connection info, and there is no statement of this function that Mozilla changes less and still comes after mConnInfo and before the call."
-  }
+  "anchor": "the top of HappyEyeballsConnectionAttempt::CreateHappyEyeballs, right after its LOG of ipPref and before the first `HappyEyeballs::Init(`",
+  "why": "The machine reads the delay while HappyEyeballs::Init creates it, on this thread: the scope has to be alive around every HappyEyeballs::Init of this function (the two proxy branches, Mozilla 162's alt-svc validation branch that returns early, and the plain road), so it sits above all of them, and mConnInfo is the connection info of this attempt. Rule 10 of build/stealth_check_sources.py keeps it above the first one. The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main (from the merge of this release's wrapper into its main); run red without the hook: https://github.com/oss-invisible/playwright/actions/runs/51510814629. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook."
  },
  {
   "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
@@ -588,33 +530,12 @@
   "test": "gtest:StealthConnectTarget.TheHttp2AuthorityOfATunnelOfTheSessionIsTheRecordsAndEveryOtherTunnelKeepsTheOrigin"
  },
  {
-  "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.ATlsOverATunnelTakesTheContextOfItsTransport"
- },
- {
-  "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
-  "function": "bool TLSTransportLayer::Init(const char* aTLSHost, int32_t aTLSPort) {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "      PR_AF_INET, aTLSHost, aTLSPort, nullptr, StealthTransportContext(this, OriginAttributes()), 0, 0, mFD,  // STEALTH-HOOK(network/doh)",
-  "removed": "      PR_AF_INET, aTLSHost, aTLSPort, nullptr, OriginAttributes(), 0, 0, mFD,",
-  "test": "gtest:TestStealthTRRContext.TheTlsLayerOfATunnelIsBornInTheContextOfItsTransport"
- },
- {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.AFailedLookupOfAServiceChannelEndsItAndGivesOkToItsCaller",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "An include of ours sits in a block of its own after Mozilla's include block. The only file-scope place after that block is the blank line before `namespace mozilla::net {`; every quieter place is inside Mozilla's include block (C8) or inside the namespace, where our header's declarations would land in the wrong scope."
-  }
+  "test": "gtest:TestStealthTRRContext.AFailedLookupOfAServiceChannelEndsItAndGivesOkToItsCaller"
  },
  {
   "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
@@ -703,11 +624,7 @@
   "form": "rewire",
   "line": "    let connection_attempt_delay_ms = stealth_tunnel::stealth_add(connection_attempt_delay_ms);  // STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthTunnelCost.TheCostOfAProxyIsTheLargestOfItsLastEightDurations",
-  "why": "The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main (from the merge of this release's wrapper into its main); run red without the hook: https://github.com/oss-invisible/playwright/actions/runs/51510814629. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook.",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "The delay is born in happy_eyeballs_create, in Rust, from the pref, and goes into NetworkConfig a few lines below: the line after the one where the value is born is the only place where it can be changed without touching Mozilla's lines, and no C++ caller passes it."
-  }
+  "why": "The red proof of this hook is the wrapper e2e tests/test_f94_tunnel_cost_e2e.py::test_a_proxy_30_ms_away_adds_no_connection_the_retail_browser_does_not_make, run by the job e2e-f94-linux of the wrapper's .github/workflows/e2e.yml on every pull request to main and every push to main (from the merge of this release's wrapper into its main); run red without the hook: https://github.com/oss-invisible/playwright/actions/runs/51510814629. The candidate reads the gtest named in `test`, which covers the record of the cost and stays green without this hook."
  },
  {
   "file": "netwerk/protocol/http/moz.build",
@@ -772,8 +689,8 @@
   "function": "nsresult nsHttpChannel::BeginConnect() {",
   "kind": "rewrite",
   "form": "wrap-expression",
-  "line": "    if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo)) {  // STEALTH-HOOK(network/doh)",
-  "removed": "    if (mProxyInfo) {",
+  "line": "    if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo) &&  // STEALTH-HOOK(network/doh)",
+  "removed": "    if (mProxyInfo &&",
   "test": "wrapper:tests/test_nothing_of_a_context_leaves_but_through_its_proxy_e2e.py::test_a_probe_of_a_context_leaves_only_through_its_proxy[fetch-name-socks5-he]"
  },
  {
@@ -868,11 +785,7 @@
   "line": "  StealthConnectCarryLiteral(this, clone);  // STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthConnectTarget.ACloneKeepsTheLiteralOfAFinishedLookupOnly",
   "anchor": "clone->SetHappyEyeballsEnabled(GetHappyEyeballsEnabled());  (the last of Mozilla's copies of a flag into the clone, in nsHttpConnectionInfo::Clone)",
-  "why": "the call takes the local `clone`, which Mozilla builds in one of two branches and fills field by field only up to this line; at the head of Clone there is no clone yet, and a guard or a wrap would have to rewrite Mozilla's `return clone.forget();`. After the last copy and before MOZ_ASSERT(clone->Equals(this)) every clone path (Mutate()...Finalize(), DisableSpdy) carries the literal of a finished lookup",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "The hook carries the literal into the clone that nsHttpConnectionInfo::Clone builds in a local of its own (`clone`): the local exists only after Mozilla made it and set its fields, and the function returns it right after, so the only place is between the last field Mozilla copies and the return; the copies above it are the lines Mozilla changes (releases 154 and 157)."
-  }
+  "why": "the call takes the local `clone`, which Mozilla builds in one of two branches and fills field by field only up to this line; at the head of Clone there is no clone yet, and a guard or a wrap would have to rewrite Mozilla's `return clone.forget();`. After the last copy and before MOZ_ASSERT(clone->Equals(this)) every clone path (Mutate()...Finalize(), DisableSpdy) carries the literal of a finished lookup"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionInfo.cpp",
@@ -896,16 +809,16 @@
   "function": "class nsHttpConnectionInfo final : public ARefBase {",
   "kind": "add",
   "form": "member",
-  "line": "  StealthConnectLiteral& StealthConnectLiteralOf() { return mStealthConnectLiteral; }  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.TheHostOfAConnectIsTheOriginUnlessALiteralIsSettled"
+  "line": "  StealthConnectLiteral mStealthConnectLiteral;  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.ACloneKeepsTheLiteralOfAFinishedLookupOnly"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
   "function": "class nsHttpConnectionInfo final : public ARefBase {",
   "kind": "add",
   "form": "member",
-  "line": "  StealthConnectLiteral mStealthConnectLiteral;  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthConnectTarget.ACloneKeepsTheLiteralOfAFinishedLookupOnly"
+  "line": "  StealthConnectLiteral& StealthConnectLiteralOf() { return mStealthConnectLiteral; }  // STEALTH-HOOK(network/doh)",
+  "test": "gtest:StealthConnectTarget.TheHostOfAConnectIsTheOriginUnlessALiteralIsSettled"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
@@ -1004,11 +917,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"mozilla/net/StealthTRRContext.h\"  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:TestStealthTRRContext.TheOcspRequestKeepsTheContextOfThePage",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "An include of ours sits in a block of its own after Mozilla's include block. The quieter places (churn 0) all come after `using namespace mozilla::psm;`; there our header, and what it pulls in that this file has not parsed yet, would be read under a using-directive, which can change name lookup, so the same result is not shown, and before that line the places are inside the include block (C8)."
-  }
+  "test": "gtest:TestStealthTRRContext.TheOcspRequestKeepsTheContextOfThePage"
  },
  {
   "file": "security/manager/ssl/nsNSSCallbacks.cpp",

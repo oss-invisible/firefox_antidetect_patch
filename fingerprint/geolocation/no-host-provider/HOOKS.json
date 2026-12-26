@@ -50,7 +50,7 @@
  },
  {
   "file": "toolkit/components/geolocation/GeolocationService.cpp",
-  "function": "nsresult GeolocationService::Init() {",
+  "function": "nsresult GeolocationService::Init(bool aIsOverride) {",
   "kind": "add",
   "form": "anchor",
   "line": "  if (StealthSelectGeolocationProvider(mProvider)) return NS_OK;  // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)",

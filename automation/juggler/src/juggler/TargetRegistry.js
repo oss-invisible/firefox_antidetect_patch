@@ -95,15 +95,15 @@ function warmTheDoHOfTheFirstPage(registry, browserContext, isFirstPage) {
 const UDP_LOOKUP_HOST = 'stun.invalid';
 
 // The type of the road of the UDP of a PeerConnection (direct, a SOCKS5 proxy, or none because the proxy carries no UDP), born here, where
-// Juggler decides the road, and handed to the process that makes the ICE sockets: a PeerConnection finds it there when it is born, and
-// its gather needs no lookup of its own to know it (netwerk/socket/StealthPcUdpRoad.h, which holds the rules).
+// Juggler decides the road, and kept by the engine: the socket of a PeerConnection finds it there when it is born, with no lookup of its
+// own (netwerk/socket/StealthPcUdpRoad.h, which holds the rules).
 //   `road` is the record that governs the road: the proxy of the browser for the launch (`userContextId` undefined), the proxy of a
 //   context for a context (null: the context has none of its own and takes the road of the launch).
 // The answer is the one the lookup gave: the record that applies to `stun.invalid` (its bypass list included) as an nsIProxyInfo, the
 // same object the filter gives a channel, or null when no record applies. What null means is the engine's to say, where the kind is
 // made: no proxy when the proxy type of the session is the engine's own, else a proxy that does not come as a record (the system's, a
 // PAC, the manual or the WPAD of the preferences), which is not declared: the PeerConnection asks for it, as it did.
-// The promise settles when the process that makes the sockets has the answer, and never rejects.
+// The promise settles when the engine has the answer, and never rejects.
 function declareUdpRoad(road, userContextId) {
   const service = exitReflexService();
   if (!service)

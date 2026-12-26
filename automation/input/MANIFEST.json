@@ -39,7 +39,7 @@
   "widget/StealthMouseEventIPC.h": "100644"
  },
  "sha256": {
-  "dom/base/StealthClickCount.h": "b31acba20dfea915f0b66a0092994cfd50af7ab302c8eeab8af6dcd6536ad5ce",
+  "dom/base/StealthClickCount.h": "995bb2fe23f2eb34d285b43c816364dc101672f863cb4891ce47e1f4e1cfdd44",
   "dom/base/StealthJugglerEventId.h": "29da196cf36ef97678ad6fe3e102efd4ca553679f9d8e7b4d21c9d5a7aaf05cb",
   "dom/base/StealthJugglerInput.h": "b13297f1acfd3738bc31fe12577f6c7ef7848054cad8f18e2a5b2e3d3c5bc0ea",
   "dom/base/StealthJugglerPoint.h": "28b391b4a98093094bb30dd33cc2ac3add83900773847ca27e74e27de7b750f0",

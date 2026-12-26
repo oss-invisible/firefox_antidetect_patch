@@ -25,6 +25,16 @@ export function StealthScreenRectToReal(aBrowsingContext, aRect) {
     : aRect;
 }
 
+// The data of an input picker, with its anchor rect in real coordinates. One
+// whole-object assignment, so that the hook only adds a line in
+// InputPickerParentCommon.
+export function StealthPickerScreenToReal(aBrowsingContext, aData) {
+  return {
+    ...aData,
+    rect: StealthScreenRectToReal(aBrowsingContext, aData.rect),
+  };
+}
+
 export function StealthScreenXDevPxToReal(aBrowsingContext, aXDevPx) {
   return aBrowsingContext
     ? aBrowsingContext.stealthScreenXDevPxToReal(aXDevPx)
@@ -39,7 +49,9 @@ export function StealthScreenYDevPxToReal(aBrowsingContext, aYDevPx) {
 
 // A context menu message carries the screen position of the click in device px
 // (screenXDevPx, screenYDevPx); the menu and the translations panel both read
-// it from the context. Maps it once, in place, and returns the context.
+// it from the context. A selection message carries the same pair and may carry
+// the top of the selection (selectionTopDevPx). Maps them once, in place, and
+// returns the context.
 export function StealthContextScreenToReal(aBrowsingContext, aContext) {
   aContext.screenXDevPx = StealthScreenXDevPxToReal(
     aBrowsingContext,
@@ -49,5 +61,11 @@ export function StealthContextScreenToReal(aBrowsingContext, aContext) {
     aBrowsingContext,
     aContext.screenYDevPx
   );
+  if (aContext.selectionTopDevPx != null) {
+    aContext.selectionTopDevPx = StealthScreenYDevPxToReal(
+      aBrowsingContext,
+      aContext.selectionTopDevPx
+    );
+  }
   return aContext;
 }

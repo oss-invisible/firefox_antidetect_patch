@@ -89,8 +89,8 @@ const JS_SITES = [
   },
   {
     file: 'browser/components/genai/GenAI.sys.mjs',
-    what: 'the selection shortcuts panel: the selection position of the message',
-    uses: /\bdata\.screen[XY]DevPx\b/,
+    what: 'the selection shortcuts panel: the selection position of the message and the top of the selection',
+    uses: /\bdata\.(?:screen[XY]|selectionTop)DevPx\b/,
     map: /^\s*data = StealthContextScreenToReal\(browser\.browsingContext, data\);/,
     kind: 'before',
   },

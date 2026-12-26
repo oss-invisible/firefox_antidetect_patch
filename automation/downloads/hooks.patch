@@ -1,5 +1,5 @@
 diff --git a/uriloader/exthandler/moz.build b/uriloader/exthandler/moz.build
-index a88b18c4d436b598d63522526534a0ea7297a7d4..81587a331a44d33387db633f8cfeb3585e06a51f 100644
+index 9a40d201387551d4f1ab171399fbb308f56df12b..65750f5ffdf468bb3a03edb92df321d9ee38111a 100644
 --- a/uriloader/exthandler/moz.build
 +++ b/uriloader/exthandler/moz.build
 @@ -18,6 +18,7 @@ XPIDL_SOURCES += [
@@ -19,7 +19,7 @@ index a88b18c4d436b598d63522526534a0ea7297a7d4..81587a331a44d33387db633f8cfeb358
  if CONFIG["MOZ_BUILD_APP"] == "browser":
      DEFINES["MOZ_BUILD_APP_IS_BROWSER"] = True
 diff --git a/uriloader/exthandler/nsExternalHelperAppService.cpp b/uriloader/exthandler/nsExternalHelperAppService.cpp
-index ccebdcc8fee746d1c869f0de5308bf830fba1a04..a495c10cc35947c24e12ac4699c71c308008ec0e 100644
+index bef88472986925e74b39afbc573fa0768e253e55..0bb56b42b82bc7ab6aefeaf7bcb73e132e7d7fea 100644
 --- a/uriloader/exthandler/nsExternalHelperAppService.cpp
 +++ b/uriloader/exthandler/nsExternalHelperAppService.cpp
 @@ -119,6 +119,8 @@
@@ -31,7 +31,7 @@ index ccebdcc8fee746d1c869f0de5308bf830fba1a04..a495c10cc35947c24e12ac4699c71c30
  using namespace mozilla;
  using namespace mozilla::ipc;
  using namespace mozilla::dom;
-@@ -1753,6 +1755,8 @@ NS_IMETHODIMP nsExternalAppHandler::OnStartRequest(nsIRequest* request) {
+@@ -1760,6 +1762,8 @@ NS_IMETHODIMP nsExternalAppHandler::OnStartRequest(nsIRequest* request) {
      return NS_OK;
    }
  
@@ -40,7 +40,7 @@ index ccebdcc8fee746d1c869f0de5308bf830fba1a04..a495c10cc35947c24e12ac4699c71c30
    rv = SetUpTempFile(aChannel);
    if (NS_FAILED(rv)) {
      nsresult transferError = rv;
-@@ -2341,6 +2345,7 @@ nsExternalAppHandler::OnSaveComplete(nsIBackgroundFileSaver* aSaver,
+@@ -2348,6 +2352,7 @@ nsExternalAppHandler::OnSaveComplete(nsIBackgroundFileSaver* aSaver,
      NotifyTransfer(aStatus);
    }
  
@@ -48,7 +48,7 @@ index ccebdcc8fee746d1c869f0de5308bf830fba1a04..a495c10cc35947c24e12ac4699c71c30
    return NS_OK;
  }
  
-@@ -2837,6 +2842,7 @@ NS_IMETHODIMP nsExternalAppHandler::Cancel(nsresult aReason) {
+@@ -2843,6 +2848,7 @@ NS_IMETHODIMP nsExternalAppHandler::Cancel(nsresult aReason) {
    // observer of the listener).
    mDialogProgressListener = nullptr;
  
@@ -57,10 +57,10 @@ index ccebdcc8fee746d1c869f0de5308bf830fba1a04..a495c10cc35947c24e12ac4699c71c30
  }
  
 diff --git a/uriloader/exthandler/nsExternalHelperAppService.h b/uriloader/exthandler/nsExternalHelperAppService.h
-index 477afd0a414b35af6b4acc13fa0321d826ae7d65..5173ec166a97e00564a31fa4abc0c93491b922e4 100644
+index 4da2bc3a1164bdd91c7ab78aca5fc09fe9b70b8a..2a2cca88df15d3b5cbcc85f11361ba00545e6fcb 100644
 --- a/uriloader/exthandler/nsExternalHelperAppService.h
 +++ b/uriloader/exthandler/nsExternalHelperAppService.h
-@@ -591,8 +591,10 @@ class nsExternalAppHandler final : public nsIStreamListener,
+@@ -598,8 +598,10 @@ class nsExternalAppHandler final : public nsIStreamListener,
     * has been canceled or completes.
     */
    nsCOMPtr<nsITransfer> mTransfer;

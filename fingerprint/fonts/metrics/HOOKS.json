@@ -35,7 +35,7 @@
  },
  {
   "file": "gfx/tests/gtest/moz.build",
-  "function": "if CONFIG[\"OS_TARGET\"] != \"Android\":",
+  "function": "if CONFIG[\"OS_TARGET\"] == \"WINNT\":",
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthFontMetricsTests.mozbuild\")  # STEALTH-HOOK(fingerprint/fonts/metrics)",
@@ -101,7 +101,11 @@
   "line": "  StealthDWriteVerticalMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)",
   "test": "gtest:StealthDWriteVerticalRule.WinPairUnlessTheFontAsksForTypoMetrics",
   "anchor": "SanitizeMetrics(false);",
-  "why": "it replaces the vertical metrics FreeType computed and must run before SanitizeMetrics adjusts them"
+  "why": "it replaces the vertical metrics FreeType computed and must run before SanitizeMetrics adjusts them",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "The call goes after the last line of InitExtraMetrics that derives a vertical metric (emAscent and emDescent) and before SanitizeMetrics adjusts them. Every earlier line comes before those derivations, which would then overwrite the DirectWrite values, and the call in the caller, after InitExtraMetrics, has a higher churn."
+  }
  },
  {
   "file": "gfx/thebes/gfxFT2FontBase.cpp",
@@ -155,7 +159,11 @@
   "line": "  StealthImposeBundleVMetrics(mFontEntry, GetAdjustedSize(), &mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)",
   "test": "wrapper:tests/test_canvas_measure_text_metrics_e2e.py::test_measure_text_vertical_metrics_are_whole_and_retail",
   "anchor": "if (...) { memset(&mMetrics, 0, sizeof(mMetrics)); return; } (the zero-size early return of gfxFont::SanitizeMetrics)",
-  "why": "at the top of the function it is not equivalent (G10/G18): the memset of mMetrics in the early return changes exactly what the hook imposes, and the lines below (ascent/descent/lineGap overrides, clamps) read mMetrics, so a guard or a wrap cannot stand before them"
+  "why": "at the top of the function it is not equivalent (G10/G18): the memset of mMetrics in the early return changes exactly what the hook imposes, and the lines below (ascent/descent/lineGap overrides, clamps) read mMetrics, so a guard or a wrap cannot stand before them",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "The only place that keeps the behaviour is between the zero-size early return and the overrides of SanitizeMetrics: at the top of the function the memset of the early return wipes what the hook imposes, and further down the ascent, descent and line gap overrides and the clamps have already read mMetrics."
+  }
  },
  {
   "file": "gfx/thebes/gfxHarfBuzzShaper.h",
@@ -163,11 +171,7 @@
   "kind": "add",
   "form": "registration",
   "line": "#include \"StealthDesignFontAccess.h\"  // STEALTH-HOOK(fingerprint/fonts/metrics)",
-  "test": "gtest:StealthDesignFont.DeletingTheShaperDestroysItsDesignFont",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "The member `mutable StealthDesignFont mDesignFont;` needs its type complete where the class is declared, so the include of our header must come before `class gfxHarfBuzzShaper` in this header; the only lines above the class are Mozilla's include block, which releases 152 and 154 edited. A forward declaration cannot serve a by-value member."
-  }
+  "test": "gtest:StealthDesignFont.DeletingTheShaperDestroysItsDesignFont"
  },
  {
   "file": "gfx/thebes/gfxHarfBuzzShaper.h",

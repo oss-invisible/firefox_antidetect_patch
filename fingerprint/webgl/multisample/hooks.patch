@@ -1,8 +1,8 @@
 diff --git a/dom/canvas/WebGLContextState.cpp b/dom/canvas/WebGLContextState.cpp
-index d5af369bb0115c32b0b1c9d39d8066e2a088b405..16420b3d708f41d54a0a959032b28ebece2737b9 100644
+index bc61e58c1b0a069acb2fdce2bd67dd70522412d7..8eca1309f134da1a407bc883659faa62f62ec985 100644
 --- a/dom/canvas/WebGLContextState.cpp
 +++ b/dom/canvas/WebGLContextState.cpp
-@@ -19,6 +19,7 @@
+@@ -18,6 +18,7 @@
  #include "mozilla/Preferences.h"
  #include "nsString.h"
  
@@ -10,7 +10,7 @@ index d5af369bb0115c32b0b1c9d39d8066e2a088b405..16420b3d708f41d54a0a959032b28ebe
  namespace mozilla {
  
  void WebGLContext::SetEnabled(const GLenum cap, const Maybe<GLuint> i,
-@@ -274,7 +275,7 @@ Maybe<double> WebGLContext::GetParameter(const GLenum pname) {
+@@ -273,7 +274,7 @@ Maybe<double> WebGLContext::GetParameter(const GLenum pname) {
          if (!fb->IsCheckFramebufferStatusComplete()) return Some(0);
  
          DoBindFB(fb, LOCAL_GL_FRAMEBUFFER);
@@ -68,10 +68,10 @@ index 3f7d3e9ef874998cd64e3a2d1f748766c633375e..ef0ed60a6168d57508f2cf0d2f1e74f2
  
    switch (pname.get()) {
 diff --git a/gfx/gl/GLContext.cpp b/gfx/gl/GLContext.cpp
-index d6c5caf5691f63252ce75c69a091c18351a330a9..409baef97215452f88aeecdfe2a712d295cebe0d 100644
+index b8286d2fc8d4311a1ed3389e7036406fc57be128..125523b9a8b31919394d9fb6f17a839528289f0a 100644
 --- a/gfx/gl/GLContext.cpp
 +++ b/gfx/gl/GLContext.cpp
-@@ -55,6 +55,8 @@
+@@ -56,6 +56,8 @@
  #  include "mozilla/jni/Utils.h"
  #endif
  
@@ -89,7 +89,7 @@ index d6c5caf5691f63252ce75c69a091c18351a330a9..409baef97215452f88aeecdfe2a712d2
    if (IsExtensionSupported(GLContext::ARB_pixel_buffer_object)) {
      MOZ_ASSERT(
 diff --git a/gfx/gl/GLContext.h b/gfx/gl/GLContext.h
-index ce29f324407ed76ca985662acf85e015b87bc688..fa3e0b3aeec6635484a077896d78b005f9967343 100644
+index 8cc2a0369607fdc0097598944c0cf4b2a96cbebf..f56f7051f432b18024fb9c2f0ec34b9a12c927db 100644
 --- a/gfx/gl/GLContext.h
 +++ b/gfx/gl/GLContext.h
 @@ -43,6 +43,7 @@
@@ -100,7 +100,7 @@ index ce29f324407ed76ca985662acf85e015b87bc688..fa3e0b3aeec6635484a077896d78b005
  template <class ElemT, class... More>
  constexpr inline std::array<ElemT, 1 + sizeof...(More)> make_array(
      ElemT&& arg1, More&&... more) {
-@@ -2793,6 +2794,7 @@ class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {
+@@ -2792,6 +2793,7 @@ class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {
   public:
    void fGetInternalformativ(GLenum target, GLenum internalformat, GLenum pname,
                              GLsizei bufSize, GLint* params) {
@@ -121,7 +121,7 @@ index 83897f8de699bd4e1d547e21f6b2f94da98ac202..a878b357e6e425a4492198d3aba15179
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
      UNIFIED_SOURCES += [
 diff --git a/gfx/gl/moz.build b/gfx/gl/moz.build
-index c041b023b749ba6e9ed4c7b30597a03f9d371382..2e7669a421791df68e404d9791857704e552c828 100644
+index d3da2796aaefd862cc5c9dc47b9d3ad2a97032e6..63e245863841755bc415a45922bfcf4cd7a06cad 100644
 --- a/gfx/gl/moz.build
 +++ b/gfx/gl/moz.build
 @@ -48,6 +48,7 @@ EXPORTS += [
@@ -132,7 +132,7 @@ index c041b023b749ba6e9ed4c7b30597a03f9d371382..2e7669a421791df68e404d9791857704
  
  # Win32 is a special snowflake, for ANGLE
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
-@@ -136,6 +137,7 @@ UNIFIED_SOURCES += [
+@@ -138,6 +139,7 @@ UNIFIED_SOURCES += [
  SOURCES += [
      "GLScreenBuffer.cpp",
  ]

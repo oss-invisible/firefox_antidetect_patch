@@ -41,7 +41,7 @@
  },
  {
   "file": "gfx/tests/gtest/moz.build",
-  "function": "if CONFIG[\"OS_TARGET\"] != \"Android\":",
+  "function": "if CONFIG[\"OS_TARGET\"] == \"WINNT\":",
   "kind": "add",
   "form": "registration",
   "line": "include(\"StealthBundleTests.mozbuild\")  # STEALTH-HOOK(fingerprint/fonts/bundle)",

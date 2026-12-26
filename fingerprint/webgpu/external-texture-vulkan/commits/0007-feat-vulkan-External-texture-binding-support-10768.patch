@@ -8,9 +8,9 @@ Subject: [PATCH] feat(vulkan): External texture binding support (#10768)
  naga-types/src/spv.rs         |   2 +
  naga/src/back/spv/writer.rs   |   1 +
  wgpu-hal/src/vulkan/conv.rs   |   2 +-
- wgpu-hal/src/vulkan/device.rs | 184 ++++++++++++++++++++++++++--------
+ wgpu-hal/src/vulkan/device.rs | 182 ++++++++++++++++++++++++++--------
  wgpu-hal/src/vulkan/mod.rs    |   1 +
- 5 files changed, 146 insertions(+), 44 deletions(-)
+ 5 files changed, 146 insertions(+), 42 deletions(-)
 
 diff --git a/naga-types/src/spv.rs b/naga-types/src/spv.rs
 index f5a9c7299..e178a327c 100644
@@ -26,7 +26,7 @@ index f5a9c7299..e178a327c 100644
  
  // Using `BTreeMap` instead of `HashMap` so that we can hash itself.
 diff --git a/naga/src/back/spv/writer.rs b/naga/src/back/spv/writer.rs
-index 6981f8d89..43f067056 100644
+index 6b253c9ff..0ebeaa21f 100644
 --- a/naga/src/back/spv/writer.rs
 +++ b/naga/src/back/spv/writer.rs
 @@ -534,6 +534,7 @@ impl Writer {
@@ -38,10 +38,10 @@ index 6981f8d89..43f067056 100644
              None => Err(Error::MissingBinding(*res_binding)),
          }
 diff --git a/wgpu-hal/src/vulkan/conv.rs b/wgpu-hal/src/vulkan/conv.rs
-index e8396a62d..b178077da 100644
+index 6ac494294..fa682a38f 100644
 --- a/wgpu-hal/src/vulkan/conv.rs
 +++ b/wgpu-hal/src/vulkan/conv.rs
-@@ -873,7 +873,7 @@ pub fn map_binding_type(ty: wgt::BindingType) -> vk::DescriptorType {
+@@ -894,7 +894,7 @@ pub fn map_binding_type(ty: wgt::BindingType) -> vk::DescriptorType {
          wgt::BindingType::AccelerationStructure { .. } => {
              vk::DescriptorType::ACCELERATION_STRUCTURE_KHR
          }
@@ -51,10 +51,10 @@ index e8396a62d..b178077da 100644
  }
  
 diff --git a/wgpu-hal/src/vulkan/device.rs b/wgpu-hal/src/vulkan/device.rs
-index f0b3d95fc..54f63503c 100644
+index e80574429..3426b484f 100644
 --- a/wgpu-hal/src/vulkan/device.rs
 +++ b/wgpu-hal/src/vulkan/device.rs
-@@ -1471,7 +1471,40 @@ impl crate::Device for super::Device {
+@@ -1496,7 +1496,40 @@ impl crate::Device for super::Device {
  
              let count = entry.count.map_or(1, |c| c.get());
              match entry.ty {
@@ -96,7 +96,7 @@ index f0b3d95fc..54f63503c 100644
                  _ => {
                      vk_bindings.push(vk::DescriptorSetLayoutBinding {
                          binding: next_binding,
-@@ -1487,6 +1520,7 @@ impl crate::Device for super::Device {
+@@ -1512,6 +1545,7 @@ impl crate::Device for super::Device {
                          super::BindingInfo {
                              binding: next_binding,
                              binding_array_size: entry.count,
@@ -104,7 +104,7 @@ index f0b3d95fc..54f63503c 100644
                          },
                      ));
                      next_binding += 1;
-@@ -1526,7 +1560,10 @@ impl crate::Device for super::Device {
+@@ -1551,7 +1585,10 @@ impl crate::Device for super::Device {
                  wgt::BindingType::AccelerationStructure { .. } => {
                      desc_count.acceleration_structure += count;
                  }
@@ -116,7 +116,7 @@ index f0b3d95fc..54f63503c 100644
              }
          }
  
-@@ -1660,6 +1697,7 @@ impl crate::Device for super::Device {
+@@ -1685,6 +1722,7 @@ impl crate::Device for super::Device {
                          descriptor_set: group as u32,
                          binding: binding_info.binding,
                          binding_array_size: binding_info.binding_array_size.map(NonZeroU32::get),
@@ -124,7 +124,7 @@ index f0b3d95fc..54f63503c 100644
                      },
                  );
              }
-@@ -1747,9 +1785,12 @@ impl crate::Device for super::Device {
+@@ -1772,9 +1810,12 @@ impl crate::Device for super::Device {
          }
  
          let mut writes = Vec::with_capacity(desc.entries.len());
@@ -139,7 +139,7 @@ index f0b3d95fc..54f63503c 100644
          let mut image_infos = ExtendStack::from_vec_capacity(&mut image_infos);
          // TODO: This length could be reduced to just the number of top-level acceleration
          // structure bindings, where multiple consecutive TLAS bindings that are set via
-@@ -1775,7 +1816,59 @@ impl crate::Device for super::Device {
+@@ -1800,7 +1841,59 @@ impl crate::Device for super::Device {
          });
          let mut next_binding = 0;
          for (layout, entry) in layout_and_entry_iter {
@@ -177,7 +177,7 @@ index f0b3d95fc..54f63503c 100644
 +                writes: &mut Vec<vk::WriteDescriptorSet<'a>>,
 +                dst_set: vk::DescriptorSet,
 +                next_binding: &mut u32,
-+                add_infos: &'a [crate::BufferBinding<'a, super::Buffer>],
++                add_infos: &'a [crate::BufferBinding<super::Buffer, wgt::BufferSize>],
 +                add_ty: vk::DescriptorType,
 +            ) -> ExtendStack<'a, vk::DescriptorBufferInfo> {
 +                let local_buffer_infos;
@@ -185,7 +185,7 @@ index f0b3d95fc..54f63503c 100644
 +                    vk::DescriptorBufferInfo::default()
 +                        .buffer(binding.buffer.raw)
 +                        .offset(binding.offset)
-+                        .range(binding.size.map_or(vk::WHOLE_SIZE, wgt::BufferSize::get))
++                        .range(binding.size.get())
 +                }));
 +                writes.push(
 +                    vk::WriteDescriptorSet::default()
@@ -200,7 +200,7 @@ index f0b3d95fc..54f63503c 100644
  
              match layout.ty {
                  wgt::BindingType::Sampler(_) => {
-@@ -1787,7 +1880,8 @@ impl crate::Device for super::Device {
+@@ -1812,7 +1905,8 @@ impl crate::Device for super::Device {
                              |sampler| vk::DescriptorImageInfo::default().sampler(sampler.raw),
                          ));
                      writes.push(
@@ -210,7 +210,7 @@ index f0b3d95fc..54f63503c 100644
                              .dst_binding(next_binding)
                              .descriptor_type(conv::map_binding_type(layout.ty))
                              .image_info(local_image_infos),
-@@ -1797,47 +1891,26 @@ impl crate::Device for super::Device {
+@@ -1822,45 +1916,26 @@ impl crate::Device for super::Device {
                  wgt::BindingType::Texture { .. } | wgt::BindingType::StorageTexture { .. } => {
                      let start = entry.resource_index;
                      let end = start + entry.count;
@@ -250,9 +250,7 @@ index f0b3d95fc..54f63503c 100644
 -                                vk::DescriptorBufferInfo::default()
 -                                    .buffer(binding.buffer.raw)
 -                                    .offset(binding.offset)
--                                    .range(
--                                        binding.size.map_or(vk::WHOLE_SIZE, wgt::BufferSize::get),
--                                    )
+-                                    .range(binding.size.get())
 -                            },
 -                        ));
 -                    writes.push(
@@ -272,7 +270,7 @@ index f0b3d95fc..54f63503c 100644
                  }
                  wgt::BindingType::AccelerationStructure { .. } => {
                      let start = entry.resource_index;
-@@ -1863,7 +1936,8 @@ impl crate::Device for super::Device {
+@@ -1886,7 +1961,8 @@ impl crate::Device for super::Device {
                      );
  
                      writes.push(
@@ -282,7 +280,7 @@ index f0b3d95fc..54f63503c 100644
                              .dst_binding(next_binding)
                              .descriptor_type(conv::map_binding_type(layout.ty))
                              .descriptor_count(entry.count)
-@@ -1871,7 +1945,31 @@ impl crate::Device for super::Device {
+@@ -1894,7 +1970,31 @@ impl crate::Device for super::Device {
                      );
                      next_binding += 1;
                  }
@@ -316,10 +314,10 @@ index f0b3d95fc..54f63503c 100644
          }
  
 diff --git a/wgpu-hal/src/vulkan/mod.rs b/wgpu-hal/src/vulkan/mod.rs
-index 64ccaf9e4..5519214d2 100644
+index e78ebccc9..0133b1089 100644
 --- a/wgpu-hal/src/vulkan/mod.rs
 +++ b/wgpu-hal/src/vulkan/mod.rs
-@@ -1022,6 +1022,7 @@ impl crate::DynSampler for Sampler {}
+@@ -1026,6 +1026,7 @@ impl crate::DynSampler for Sampler {}
  struct BindingInfo {
      binding: u32,
      binding_array_size: Option<NonZeroU32>,

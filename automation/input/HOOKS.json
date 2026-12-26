@@ -136,11 +136,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthDragGesture.cpp\", \"TestStealthJugglerCoalesce.cpp\", \"TestStealthLastMouseMove.cpp\", \"TestStealthMouseEventIPC.cpp\"]  # STEALTH-HOOK(automation/input)",
-  "test": "gtest:StealthDragGesture.ThePressOfJugglerDecidesWhichMovesContinueTheGesture",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A moz.build registration goes directly after the closing `]` of the UNIFIED_SOURCES list it registers in, and that list is the churning one: Mozilla edits that list and the lines around it in releases 152 and 157. The other places (after an unrelated list, or at the end of the file) are not the list the line registers in."
-  }
+  "test": "gtest:StealthDragGesture.ThePressOfJugglerDecidesWhichMovesContinueTheGesture"
  },
  {
   "file": "dom/ipc/gtest/moz.build",
@@ -148,11 +144,7 @@
   "kind": "add",
   "form": "registration",
   "line": "UNIFIED_SOURCES += [\"TestStealthClickCount.cpp\", \"TestStealthJugglerPoint.cpp\", \"TestStealthJugglerRollup.cpp\"]  # STEALTH-HOOK(automation/input)",
-  "test": "gtest:StealthJugglerRollup.ALeftPressOutsideRollsUpWithItsPointAndTheConsumeIsHonoured",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "A moz.build registration goes directly after the closing `]` of the UNIFIED_SOURCES list it registers in, and that list is the churning one (Mozilla adds and removes gtests there between releases); every other place in the file is outside the list the line registers in."
-  }
+  "test": "gtest:StealthJugglerRollup.ALeftPressOutsideRollsUpWithItsPointAndTheConsumeIsHonoured"
  },
  {
   "file": "dom/ipc/gtest/moz.build",

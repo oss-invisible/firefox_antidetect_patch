@@ -12,6 +12,7 @@
 #include "mozilla/Atomics.h"
 #include "mozilla/Logging.h"
 #include "mozilla/RandomNum.h"
+#include "mozilla/StaticMutex.h"
 #include "nsError.h"
 #include "prerror.h"
 #include "prio.h"
@@ -350,6 +351,25 @@ int nr_stealth_own_peer_from_kernel(const nr_transport_addr* aSelf, const mozill
 
 mozilla::StealthHostPorts::StealthHostPorts() : StealthHostPorts(RandomUint64OrDie()) {}
 
+namespace {
+mozilla::StaticMutex sOwnPortsMutex;  // every set of our ports, per process or per socket
+}  // namespace
+
+void mozilla::StealthOwnPorts::Add(int aIpVersion, uint16_t aPort) {
+  mozilla::StaticMutexAutoLock lock(sOwnPortsMutex);
+  mPorts.insert(Key(aIpVersion, aPort));
+}
+
+void mozilla::StealthOwnPorts::Remove(int aIpVersion, uint16_t aPort) {
+  mozilla::StaticMutexAutoLock lock(sOwnPortsMutex);
+  mPorts.erase(Key(aIpVersion, aPort));
+}
+
+bool mozilla::StealthOwnPorts::Has(int aIpVersion, uint16_t aPort) const {
+  mozilla::StaticMutexAutoLock lock(sOwnPortsMutex);
+  return mPorts.count(Key(aIpVersion, aPort)) != 0;
+}
+
 /* The wrapper of Mozilla's nr_socket_local_create (the body, nr_socket_local_create_Mozilla, is in nricectx.cpp): see
  * nr_stealth_network.h. A host UDP socket of a declared address takes the next port of its connection (R3); a busy one
  * is skipped (R_ALREADY from NrSocket::create), as the kernel skips it. */
@@ -369,6 +389,13 @@ int nr_socket_local_create(void* obj, nr_transport_addr* addr, nr_socket** sockp
     r = nr_socket_local_create_Mozilla(obj, &chosen, sockp);
     return r != R_ALREADY;
   });
+  // The socket may hold a later port than the one asked for (the parent takes the next one while another socket holds it):
+  // the connection goes on after the one it got, so that its ports stay consecutive.
+  nr_transport_addr actual;
+  uint16_t port = 0;
+  if (!internalError && !r && !nr_socket_getaddr(*sockp, &actual) && !nr_transport_addr_get_port(&actual, &port) && port) {
+    static_cast<mozilla::NrIceCtx*>(obj)->StealthPorts().ContinueAfter(port);
+  }
   return internalError ? R_INTERNAL : r;
 }
 

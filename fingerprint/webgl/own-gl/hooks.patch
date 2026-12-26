@@ -20,7 +20,7 @@ index 87bfa48d504268ce4e728c9ade75ae7a63a60736..80a63a082507565f8692b3c3e0442bef
        bool(desc.flags & CreateContextFlags::FORBID_HARDWARE)) {
      // We request EGL if software is required, because we don't know
 diff --git a/gfx/gl/GLLibraryEGL.cpp b/gfx/gl/GLLibraryEGL.cpp
-index 470d9645a892f271545504ec906ddddd2fcd86af..3aff3b2f73eace1a598cfdc8670d2386cca31828 100644
+index 16fa9e71a6f060858b9391bba97a0da695ec59b5..7f497b48504ab2c47e078bce0104b1e80c91d883 100644
 --- a/gfx/gl/GLLibraryEGL.cpp
 +++ b/gfx/gl/GLLibraryEGL.cpp
 @@ -46,6 +46,8 @@
@@ -32,15 +32,15 @@ index 470d9645a892f271545504ec906ddddd2fcd86af..3aff3b2f73eace1a598cfdc8670d2386
  namespace mozilla {
  namespace gl {
  
-@@ -521,6 +523,7 @@ bool GLLibraryEGL::Init(nsACString* const out_failureId) {
+@@ -618,6 +620,7 @@ bool GLLibraryEGL::Init(LibraryType type, nsACString* const out_failureId) {
    MOZ_RELEASE_ASSERT(!mSymbols.fTerminate);
  
    mozilla::ScopedGfxFeatureReporter reporter("EGL");
 +  if (StealthOwnGLRefused(&mEGLLibrary, &mGLLibrary, out_failureId)) return false;  // STEALTH-HOOK(fingerprint/webgl/own-gl)
  
- #ifdef XP_WIN
-   if (!mEGLLibrary) {
-@@ -962,6 +965,7 @@ std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplay(
+ #ifndef MOZ_WIDGET_ANDROID
+   // The explicit native entry point is currently implemented only for Android.
+@@ -1092,6 +1095,7 @@ std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplay(
  std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplayLocked(
      const EGLCreateDisplayFlags& aFlags, nsACString* const out_failureId,
      const StaticMutexAutoLock& aProofOfLock) {

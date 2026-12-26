@@ -1,18 +1,6 @@
 {
- "base": "FIREFOX_159_0_RELEASE",
+ "base": "FIREFOX_162_0_2_RELEASE",
  "releases": [
-  {
-   "tag": "FIREFOX_151_0_RELEASE",
-   "commit": "79eeaf756b8cee11ca4c173a7b86b04b22db707b"
-  },
-  {
-   "tag": "FIREFOX_152_0_RELEASE",
-   "commit": "9891f60a72cbb3db7561e314df546795c0945cc7"
-  },
-  {
-   "tag": "FIREFOX_153_0_RELEASE",
-   "commit": "f1b6c0f86b96b7e0688c26f65803576f27cdaf88"
-  },
   {
    "tag": "FIREFOX_154_0_RELEASE",
    "commit": "032a9fc1ac0cc3209f7c142744ba2e40847c8086"
@@ -36,6 +24,18 @@
   {
    "tag": "FIREFOX_159_0_RELEASE",
    "commit": "9a2dc53c369c7ae5172018b35988e1d2ffeff402"
+  },
+  {
+   "tag": "FIREFOX_160_0_RELEASE",
+   "commit": "2887d9de1f69c0e9776413da80e7ba0d1225dd9b"
+  },
+  {
+   "tag": "FIREFOX_161_0_RELEASE",
+   "commit": "9c70d5d48c866afc2e581d6b7ff6de98a1371d99"
+  },
+  {
+   "tag": "FIREFOX_162_0_2_RELEASE",
+   "commit": "240969af5975604545e2a230c17bcb3868808f45"
   }
  ],
  "band": 2,
@@ -45,10 +45,8 @@
    "folder": "automation/docshell-attrs",
    "file": "docshell/base/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/docshell-attrs|docshell/base/nsDocShell.h|class nsDocShell final : public nsDocLoader,|5a10400f3f98",
@@ -151,10 +149,8 @@
    "folder": "automation/first-page-after-nimbus",
    "file": "toolkit/components/nimbus/ExperimentAPI.sys.mjs",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/first-page-after-nimbus|toolkit/modules/FirstStartup.sys.mjs|export var FirstStartup = {|0af8482ab530",
@@ -243,10 +239,8 @@
    "folder": "automation/hybrid-xrays",
    "file": "js/xpconnect/wrappers/WrapperFactory.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/hybrid-xrays|js/xpconnect/wrappers/WrapperFactory.cpp|static void DEBUG_CheckUnwrapSafety(HandleObject obj,|030f3c7755f4",
@@ -317,10 +311,8 @@
    "folder": "automation/ignore-https-errors",
    "file": "security/manager/ssl/nsCertOverrideService.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/ignore-https-errors|security/manager/ssl/nsCertOverrideService.cpp|void nsCertOverrideService::CountPermanentOverrideTelemetry(|7704fc763d2e",
@@ -351,10 +343,8 @@
    "folder": "automation/input",
    "file": "dom/base/nsContentUtils.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/input|dom/base/nsDOMWindowUtils.cpp||6ff718dee4a6",
@@ -377,20 +367,16 @@
    "folder": "automation/input",
    "file": "dom/events/EventStateManager.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/input|dom/events/EventStateManager.cpp|void EventStateManager::GenerateDragGesture(|79614032280a",
    "folder": "automation/input",
    "file": "dom/events/EventStateManager.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/input|dom/events/EventStateManager.h|class EventStateManager : public nsSupportsWeakReference, public nsIObserver {|9d76cb879136",
@@ -399,7 +385,7 @@
    "hunk": 1,
    "churn": 1,
    "which": [
-    "154"
+    "162.0.2"
    ]
   },
   {
@@ -423,29 +409,24 @@
    "folder": "automation/input",
    "file": "dom/ipc/CoalescedMouseData.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/input|dom/ipc/CoalescedMouseData.cpp|void CoalescedMouseData::Coalesce(const WidgetMouseEvent& aMouseOrPointerEvent,|bb2b84c090a7",
    "folder": "automation/input",
    "file": "dom/ipc/CoalescedMouseData.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/input|dom/ipc/gtest/moz.build|UNIFIED_SOURCES += [|864256b0f871",
    "folder": "automation/input",
    "file": "dom/ipc/gtest/moz.build",
    "hunk": 1,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "152",
     "157"
    ]
   },
@@ -518,10 +499,8 @@
    "folder": "automation/input",
    "file": "toolkit/actors/SelectParent.sys.mjs",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/input|toolkit/modules/moz.build|EXTRA_JS_MODULES += [|6873e23d1302",
@@ -562,20 +541,16 @@
    "folder": "automation/input",
    "file": "widget/nsGUIEventIPC.h",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/input|widget/nsGUIEventIPC.h|struct ParamTraits<mozilla::WidgetMouseEventBase> {|a69bad896a8a",
    "folder": "automation/input",
    "file": "widget/nsGUIEventIPC.h",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/input|widget/nsGUIEventIPC.h|struct ParamTraits<mozilla::WidgetMouseEventBase> {|0642ad7873de",
@@ -614,10 +589,8 @@
    "folder": "automation/navigation",
    "file": "docshell/base/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/navigation|docshell/base/nsDocShell.cpp||4e5fcf98cd2b",
@@ -650,30 +623,24 @@
    "folder": "automation/navigation",
    "file": "docshell/base/nsDocShell.cpp",
    "hunk": 4,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/navigation|docshell/base/nsDocShell.cpp|class OnLinkClickEvent : public CancelableRunnable, public SupportsWeakPtr {|1a25fdb5bf0d",
    "folder": "automation/navigation",
    "file": "docshell/base/nsDocShell.cpp",
    "hunk": 5,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/navigation|docshell/base/test/gtest/moz.build||2898bc103f7c",
    "folder": "automation/navigation",
    "file": "docshell/base/test/gtest/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/navigation|netwerk/ipc/DocumentLoadListener.cpp||a2be47f47455",
@@ -744,10 +711,8 @@
    "folder": "automation/network-interception",
    "file": "netwerk/protocol/http/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|automation/pipe|browser/app/winlauncher/LauncherProcessWin.cpp||89335dbca6d8",
@@ -794,9 +759,8 @@
    "folder": "automation/window-size",
    "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",
    "hunk": 2,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "153",
     "155"
    ]
   },
@@ -831,18 +795,16 @@
    "hunk": 2,
    "churn": 1,
    "which": [
-    "154"
+    "162.0.2"
    ]
   },
   {
-   "key": "H|fingerprint/audio/context-values|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|327a5647bc07",
+   "key": "H|fingerprint/audio/context-values|dom/media/gtest/moz.build|TEST_DIRS += [|327a5647bc07",
    "folder": "fingerprint/audio/context-values",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/audio/silent-output|dom/media/CubebUtils.cpp||496e4c2b7ed5",
@@ -861,7 +823,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/audio/silent-output|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|670b97368dba",
+   "key": "H|fingerprint/audio/silent-output|dom/media/gtest/moz.build|TEST_DIRS += [|670b97368dba",
    "folder": "fingerprint/audio/silent-output",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -891,19 +853,17 @@
    "folder": "fingerprint/canvas/color-profile",
    "file": "gfx/thebes/gfxPlatform.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatform.cpp|DeviceColor gfxPlatform::TransformPixel(const sRGBColor& in,|1ca2802f9ddf",
+   "key": "H|fingerprint/canvas/color-profile|gfx/thebes/gfxPlatform.cpp|static nsTArray<uint8_t> ReadCMSProfileFile(const nsCString& aPath) {|1ca2802f9ddf",
    "folder": "fingerprint/canvas/color-profile",
    "file": "gfx/thebes/gfxPlatform.cpp",
    "hunk": 2,
    "churn": 1,
    "which": [
-    "156"
+    "161"
    ]
   },
   {
@@ -927,8 +887,10 @@
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/2d/ScaledFontDWrite.cpp",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
    "key": "H|fingerprint/fonts/bundle|gfx/2d/UnscaledFontDWrite.h||82df242a2954",
@@ -959,22 +921,22 @@
    ]
   },
   {
-   "key": "H|fingerprint/fonts/bundle|gfx/tests/gtest/moz.build|if CONFIG[\"OS_TARGET\"] != \"Android\":|c8c8162dedc1",
+   "key": "H|fingerprint/fonts/bundle|gfx/tests/gtest/moz.build|if CONFIG[\"OS_TARGET\"] == \"WINNT\":|c8c8162dedc1",
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/tests/gtest/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxDWriteFontList.h||82df242a2954",
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/gfxDWriteFontList.h",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxDWriteFontList.h|class gfxDWriteFontEntry final : public gfxFontEntry {|13cd76d29e7b",
@@ -997,10 +959,8 @@
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/gfxFontUtils.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxFontUtils.cpp|static int DirEntryCmp(const void* aKey, const void* aItem) {|90a78cacc526",
@@ -1015,10 +975,8 @@
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/thebes/gfxPlatformGtk.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/bundle|gfx/thebes/gfxPlatformGtk.cpp|static const char kFontNotoSansSymbols2[] = \"Noto Sans Symbols2\";|26c0411e96c9",
@@ -1077,22 +1035,22 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/tests/gtest/moz.build|if CONFIG[\"OS_TARGET\"] != \"Android\":|4b4c7127e3ae",
+   "key": "H|fingerprint/fonts/font-list|gfx/tests/gtest/moz.build|if CONFIG[\"OS_TARGET\"] == \"WINNT\":|4b4c7127e3ae",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/tests/gtest/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxDWriteFontList.cpp||adf8c48f64f9",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxDWriteFontList.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxDWriteFontList.cpp|nsresult gfxDWriteFontEntry::ReadCMAP(FontInfoData* aFontInfoData) {|82be56b1bb04",
@@ -1125,10 +1083,8 @@
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxDWriteFontList.cpp",
    "hunk": 5,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxDWriteFontList.cpp|void gfxDWriteFontList::AppendFamiliesFromCollection(|056a4b704308",
@@ -1275,9 +1231,8 @@
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 8,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "153",
     "156"
    ]
   },
@@ -1336,11 +1291,8 @@
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxPlatformFontList.cpp",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|gfxPlatformFontList::MemoryReporter::CollectReports(|7c97a4e228c6",
@@ -1451,10 +1403,8 @@
    "folder": "fingerprint/fonts/font-list",
    "file": "widget/nsXPLookAndFeel.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/font-list|widget/nsXPLookAndFeel.cpp|bool LookAndFeel::GetFont(FontID aID, nsString& aName, gfxFontStyle& aStyle) {|3fdbbee7c2bd",
@@ -1495,10 +1445,8 @@
    "folder": "fingerprint/fonts/idwr",
    "file": "modules/libpref/Preferences.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/idwr|modules/libpref/init/StaticPrefList.yaml||d2cf6af5a676",
@@ -1541,22 +1489,22 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/tests/gtest/moz.build|if CONFIG[\"OS_TARGET\"] != \"Android\":|6a588539bbd9",
+   "key": "H|fingerprint/fonts/metrics|gfx/tests/gtest/moz.build|if CONFIG[\"OS_TARGET\"] == \"WINNT\":|6a588539bbd9",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/tests/gtest/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxDWriteFonts.cpp||b7090bc4783a",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxDWriteFonts.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxDWriteFonts.cpp|using namespace mozilla::gfx;|ec4d57b5ecc0",
@@ -1603,9 +1551,10 @@
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxFT2FontBase.cpp",
    "hunk": 3,
-   "churn": 1,
+   "churn": 2,
    "which": [
-    "158"
+    "158",
+    "161"
    ]
   },
   {
@@ -1637,29 +1586,26 @@
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxFont.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFont.cpp|gfxFontCache::Observer::Observe(nsISupports* aSubject, const char* aTopic,|032820bf9486",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxFont.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFont.cpp|void gfxFont::SanitizeMetrics(bool aIsBadUnderlineFont) {|3449f0da1667",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxFont.cpp",
    "hunk": 3,
-   "churn": 1,
+   "churn": 2,
    "which": [
-    "158"
+    "158",
+    "161"
    ]
   },
   {
@@ -1667,11 +1613,8 @@
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxHarfBuzzShaper.h",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h|class gfxHarfBuzzShaper : public gfxFontShaper {|d1c2ff190861",
@@ -1702,10 +1645,8 @@
    "folder": "fingerprint/fonts/synthetic-bold",
    "file": "gfx/2d/ScaledFontFontconfig.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)|d99fe276e927",
@@ -1722,24 +1663,6 @@
    "hunk": 3,
    "churn": 0,
    "which": []
-  },
-  {
-   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFT2FontBase.cpp||d5d253060117",
-   "folder": "fingerprint/fonts/synthetic-bold",
-   "file": "gfx/thebes/gfxFT2FontBase.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFT2FontBase.cpp|void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,|c89654148ef9",
-   "folder": "fingerprint/fonts/synthetic-bold",
-   "file": "gfx/thebes/gfxFT2FontBase.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "158"
-   ]
   },
   {
    "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp||c7c78308b9e6",
@@ -1794,10 +1717,8 @@
    "folder": "fingerprint/geolocation/no-host-provider",
    "file": "dom/permission/PermissionObserver.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/geolocation/no-host-provider|dom/permission/PermissionObserver.cpp|void PermissionObserver::RemoveSink(PermissionStatusSink* aSink) {|28dd06f94e5b",
@@ -1812,50 +1733,40 @@
    "folder": "fingerprint/geolocation/no-host-provider",
    "file": "modules/libpref/init/all.js",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/geolocation/no-host-provider|toolkit/components/geolocation/GeolocationService.cpp||8061e551bf2f",
    "folder": "fingerprint/geolocation/no-host-provider",
    "file": "toolkit/components/geolocation/GeolocationService.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/geolocation/no-host-provider|toolkit/components/geolocation/GeolocationService.cpp|nsresult GeolocationService::Init() {|ae739ffb7ad9",
+   "key": "H|fingerprint/geolocation/no-host-provider|toolkit/components/geolocation/GeolocationService.cpp|nsresult GeolocationService::Init(bool aIsOverride) {|ae739ffb7ad9",
    "folder": "fingerprint/geolocation/no-host-provider",
    "file": "toolkit/components/geolocation/GeolocationService.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/geolocation/no-host-provider|toolkit/components/geolocation/moz.build|with Files(\"**\"):|be090c51546f",
    "folder": "fingerprint/geolocation/no-host-provider",
    "file": "toolkit/components/geolocation/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/geolocation/no-host-provider|toolkit/components/geolocation/moz.build|XPCOM_MANIFESTS += [|8caafffb99f3",
    "folder": "fingerprint/geolocation/no-host-provider",
    "file": "toolkit/components/geolocation/moz.build",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/hardware/concurrency|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [|8a4439af702d",
@@ -1910,8 +1821,10 @@
    "folder": "fingerprint/hardware/storage-quota",
    "file": "dom/quota/QuotaManager.h",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|fingerprint/hardware/storage-quota|dom/quota/test/gtest/moz.build|UNIFIED_SOURCES = [|5bb2e494c4fe",
@@ -1944,7 +1857,7 @@
    "hunk": 1,
    "churn": 1,
    "which": [
-    "154"
+    "162.0.2"
    ]
   },
   {
@@ -2148,16 +2061,20 @@
    "folder": "fingerprint/js-surface/branding",
    "file": "chrome/nsChromeRegistryContent.cpp",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|fingerprint/js-surface/branding|chrome/nsChromeRegistryContent.cpp|void nsChromeRegistryContent::RegisterPackage(const ChromePackage& aPackage) {|5db6327eba80",
    "folder": "fingerprint/js-surface/branding",
    "file": "chrome/nsChromeRegistryContent.cpp",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|fingerprint/js-surface/branding|chrome/test/moz.build|XPCSHELL_TESTS_MANIFESTS += [|989ce1f98fc7",
@@ -2206,7 +2123,7 @@
    "hunk": 1,
    "churn": 1,
    "which": [
-    "154"
+    "160"
    ]
   },
   {
@@ -2230,10 +2147,8 @@
    "folder": "fingerprint/js-surface/branding",
    "file": "security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/js-surface/branding|security/sandbox/win/src/sandboxbroker/sandboxBroker.cpp|void SandboxBroker::SetSecurityLevelForContentProcess(int32_t aSandboxLevel,|bff18d8fb8ba",
@@ -2256,32 +2171,24 @@
    "folder": "fingerprint/js-surface/clipboard-html",
    "file": "widget/gtk/nsClipboard.cpp",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|mozilla::Result<nsCOMPtr<nsISupports>, nsresult>|f1013e93face",
    "folder": "fingerprint/js-surface/clipboard-html",
    "file": "widget/gtk/nsClipboard.cpp",
    "hunk": 2,
-   "churn": 2,
-   "which": [
-    "153",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|void nsClipboard::ClearTransferable(int32_t aWhichClipboard) {|ae41cf47a4d7",
    "folder": "fingerprint/js-surface/clipboard-html",
    "file": "widget/gtk/nsClipboard.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsClipboard.cpp|void nsClipboard::SelectionGetEvent(GtkClipboard* aClipboard,|5a0997292478",
@@ -2296,20 +2203,16 @@
    "folder": "fingerprint/js-surface/clipboard-html",
    "file": "widget/gtk/nsGtkHtmlUtils.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/js-surface/clipboard-html|widget/gtk/nsGtkHtmlUtils.cpp|bool DecodeHTMLData(Span<const char> aData, nsString& aOutDecoded) {|8cb00f94034d",
    "folder": "fingerprint/js-surface/clipboard-html",
    "file": "widget/gtk/nsGtkHtmlUtils.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/js-surface/clipboard-html|widget/tests/gtest/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"gtk\":|75795227ac41",
@@ -2318,7 +2221,7 @@
    "hunk": 1,
    "churn": 1,
    "which": [
-    "152"
+    "161"
    ]
   },
   {
@@ -2334,18 +2237,18 @@
    "folder": "fingerprint/js-surface/debugger",
    "file": "devtools/shared/heapsnapshot/tests/gtest/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
    "key": "H|fingerprint/js-surface/debugger|js/src/debugger/Debugger.cpp||2fc664820382",
    "folder": "fingerprint/js-surface/debugger",
    "file": "js/src/debugger/Debugger.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/js-surface/debugger|js/src/debugger/Debugger.cpp|bool Debugger::addDebuggeeGlobal(JSContext* cx, Handle<GlobalObject*> global) {|dd439e3566d1",
@@ -2364,12 +2267,14 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/js-surface/gzip-os-code|modules/zlib/src/moz.build|AllowCompilerWarnings()|6953caf17253",
+   "key": "H|fingerprint/js-surface/gzip-os-code|modules/zlib/src/moz.build|SOURCE_HEADERS += [|6953caf17253",
    "folder": "fingerprint/js-surface/gzip-os-code",
    "file": "modules/zlib/src/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
    "key": "H|fingerprint/js-surface/gzip-os-code|third_party/rust/zlib-rs/src/c_api.rs|impl gz_header {|b9da54206f97",
@@ -2456,10 +2361,8 @@
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/FrameIter.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/FrameIter.cpp|bool FrameIter::principalsSubsumeFrame() const {|e5254f31eff5",
@@ -2474,10 +2377,8 @@
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/JSFunction.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/JSFunction.cpp|static bool CallerGetterImpl(JSContext* cx, const CallArgs& args) {|3a8ac7e94a6b",
@@ -2500,8 +2401,10 @@
    "folder": "fingerprint/js-surface/stack-frames",
    "file": "js/src/vm/Realm.h",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/js-surface/stack-frames|js/src/vm/SavedStacks.cpp||f9ade265b739",
@@ -2580,11 +2483,8 @@
    "folder": "fingerprint/locale-time/accept-language",
    "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp|nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,|d7afbcc5b12c",
@@ -2595,13 +2495,24 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|488c667929e4",
+   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_AnimationsPlayBackRateMultiplier>,|c5cc26d4528b",
    "folder": "fingerprint/locale-time/language",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 1,
+   "churn": 2,
+   "which": [
+    "161",
+    "162.0.2"
+   ]
+  },
+  {
+   "key": "H|fingerprint/locale-time/language|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,|6d89f4b65512",
+   "folder": "fingerprint/locale-time/language",
+   "file": "docshell/base/BrowsingContext.cpp",
+   "hunk": 2,
    "churn": 1,
    "which": [
-    "153"
+    "162.0.2"
    ]
   },
   {
@@ -2735,10 +2646,8 @@
    "folder": "fingerprint/locale-time/session-declaration",
    "file": "intl/locale/moz.build",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/locale-time/session-declaration|intl/locale/tests/gtest/moz.build|UNIFIED_SOURCES += [|1c096f5d732d",
@@ -2765,33 +2674,29 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|3aa3e344f42b",
+   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,|3aa3e344f42b",
    "folder": "fingerprint/locale-time/timezone",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|3bd11baafec7",
+   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,|3bd11baafec7",
    "folder": "fingerprint/locale-time/timezone",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 4,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_TimezoneOverride>,|48c1d81e7f55",
+   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::SetGeolocationServiceOverride(|30cb942a57e0",
    "folder": "fingerprint/locale-time/timezone",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 5,
    "churn": 1,
    "which": [
-    "153"
+    "161"
    ]
   },
   {
@@ -2801,7 +2706,7 @@
    "hunk": 6,
    "churn": 1,
    "which": [
-    "153"
+    "161"
    ]
   },
   {
@@ -2857,10 +2762,8 @@
    "folder": "fingerprint/locale-time/timezone",
    "file": "dom/base/Document.h",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/locale-time/timezone|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthDocumentLanguage.cpp\"] # STEALTH-HOOK(fingerpri|ded2daf362d5",
@@ -3011,20 +2914,16 @@
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateLanguageOverrideInternal(|854dfdb6959e",
    "folder": "fingerprint/locale-time/workers",
    "file": "dom/workers/WorkerPrivate.cpp",
    "hunk": 4,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/locale-time/workers|dom/workers/WorkerPrivate.cpp|void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,|4fc1641bec86",
@@ -3099,14 +2998,12 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|8495b4c3f84c",
+   "key": "H|fingerprint/media/bundled-h264-aac|dom/media/gtest/moz.build|TEST_DIRS += [|8495b4c3f84c",
    "folder": "fingerprint/media/bundled-h264-aac",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/bundled-h264-aac|dom/media/platforms/ffmpeg/FFmpegDecoderModule.h||50864ddaaaaf",
@@ -3121,8 +3018,10 @@
    "folder": "fingerprint/media/bundled-h264-aac",
    "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
    "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/config_override.h||392557f130c4",
@@ -3145,8 +3044,10 @@
    "folder": "fingerprint/media/bundled-h264-aac",
    "file": "media/ffvpx/libavcodec/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
    "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavcodec/parser_list.c|static const FFCodecParser * const parser_list[] = {|8ac644fa9b96",
@@ -3161,8 +3062,10 @@
    "folder": "fingerprint/media/bundled-h264-aac",
    "file": "media/ffvpx/libavcodec/x86/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
    "key": "H|fingerprint/media/bundled-h264-aac|media/ffvpx/libavutil/moz.build|if CONFIG[\"MOZ_WIDGET_TOOLKIT\"] == \"android\":|9292d70ee4c5",
@@ -3177,11 +3080,13 @@
    "folder": "fingerprint/media/bundled-h264-aac",
    "file": "media/ffvpx/libavutil/moz.build",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
-   "key": "H|fingerprint/media/decode-declaration|dom/media/gtest/moz.build|UNIFIED_SOURCES += [|d4dfa56e23d6",
+   "key": "H|fingerprint/media/decode-declaration|dom/media/gtest/moz.build|TEST_DIRS += [|d4dfa56e23d6",
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -3193,20 +3098,16 @@
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/decode-declaration|dom/media/mediacapabilities/MediaCapabilities.cpp|static uint32_t Vp8EncoderThreads(const uint32_t aPixels,|854833e1fda2",
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",
    "hunk": 2,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "152",
     "158"
    ]
   },
@@ -3215,20 +3116,16 @@
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/decode-declaration|dom/media/mediacapabilities/MediaCapabilities.cpp|void MediaCapabilities::CreateNonWebRTCDecodingInfo(|86ec052d5a25",
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/mediacapabilities/MediaCapabilities.cpp",
    "hunk": 4,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/decode-declaration|dom/media/moz.build|EXPORTS += [|6eac8eb1b973",
@@ -3303,19 +3200,16 @@
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/webrtc/libwebrtcglue/WebrtcVideoCodecFactory.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/decode-declaration|dom/media/webrtc/libwebrtcglue/WebrtcVideoCodecFactory.cpp|PlatformEncodeSupportOrNone(const EncoderConfig& aConfig) {|703281c91149",
    "folder": "fingerprint/media/decode-declaration",
    "file": "dom/media/webrtc/libwebrtcglue/WebrtcVideoCodecFactory.cpp",
    "hunk": 2,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "152",
     "158"
    ]
   },
@@ -3344,7 +3238,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/enumeration|dom/media/gtest/moz.build|SOURCES += [\"TestStealthBundledCodecs.cpp\"] # STEALTH-HOOK(fingerprint/media/bu|c8bc577f3944",
+   "key": "H|fingerprint/media/enumeration|dom/media/gtest/moz.build|TEST_DIRS += [|c8bc577f3944",
    "folder": "fingerprint/media/enumeration",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -3356,8 +3250,10 @@
    "folder": "fingerprint/media/enumeration",
    "file": "dom/media/webrtc/MediaEngineWebRTC.cpp",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/media/enumeration|dom/media/webrtc/MediaEngineWebRTC.cpp|already_AddRefed<CubebDeviceEnumerator> GetEnumerator() {|2350574fe752",
@@ -3372,20 +3268,16 @@
    "folder": "fingerprint/media/enumeration",
    "file": "dom/media/webrtc/MediaEngineWebRTC.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccess.cpp||60a807c3eb1c",
+   "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccess.cpp||fe6c4a4b522e",
    "folder": "fingerprint/media/key-systems",
    "file": "dom/media/eme/MediaKeySystemAccess.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "159"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccess.cpp|static MediaKeySystemStatus EnsureCDMInstalled(const nsAString& aKeySystem,|df7fff906e8c",
@@ -3412,7 +3304,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/key-systems|dom/media/gtest/moz.build|SOURCES += [\"TestStealthAudioOutputLatency.cpp\"] # STEALTH-HOOK(fingerprint/aud|b2e1c60be61c",
+   "key": "H|fingerprint/media/key-systems|dom/media/gtest/moz.build|SOURCES += [\"TestStealthBundledCodecs.cpp\"] # STEALTH-HOOK(fingerprint/media/bu|b2e1c60be61c",
    "folder": "fingerprint/media/key-systems",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -3420,7 +3312,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/media/presentation-times|dom/media/gtest/moz.build|SOURCES += [\"TestStealthAudioContextValues.cpp\"] # STEALTH-HOOK(fingerprint/aud|0a9d6f7c4fb3",
+   "key": "H|fingerprint/media/presentation-times|dom/media/gtest/moz.build|include(\"/ipc/chromium/chromium-config.mozbuild\")|0a9d6f7c4fb3",
    "folder": "fingerprint/media/presentation-times",
    "file": "dom/media/gtest/moz.build",
    "hunk": 1,
@@ -3448,9 +3340,10 @@
    "folder": "fingerprint/media/presentation-times",
    "file": "dom/media/platforms/ffmpeg/FFmpegDecoderModule.h",
    "hunk": 1,
-   "churn": 1,
+   "churn": 2,
    "which": [
-    "154"
+    "160",
+    "162.0.2"
    ]
   },
   {
@@ -3482,8 +3375,10 @@
    "folder": "fingerprint/media/presentation-times",
    "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp",
    "hunk": 4,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/media/presentation-times|dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp|FFmpegVideoDecoder<LIBAV_VER>::ProcessFlush() {|494f54c1e521",
@@ -3498,19 +3393,18 @@
    "folder": "fingerprint/media/presentation-times",
    "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/presentation-times|dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h|class FFmpegVideoDecoder<LIBAV_VER>|faad584ca5c9",
    "folder": "fingerprint/media/presentation-times",
    "file": "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.h",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/media/speech-voices|dom/base/test/gtest/moz.build|UNIFIED_SOURCES += [\"TestStealthContainerTimezone.cpp\"] # STEALTH-HOOK(fingerpr|1607b2330401",
@@ -3543,10 +3437,8 @@
    "folder": "fingerprint/media/speech-voices",
    "file": "dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/speech-voices|dom/media/webspeech/synth/nsSynthVoiceRegistry.cpp|nsSynthVoiceRegistry::RemoveVoice(nsISpeechService* aService,|2566998bc6be",
@@ -3593,20 +3485,16 @@
    "folder": "fingerprint/screen-window/focus",
    "file": "widget/gtk/nsWindow.h",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/focus|widget/windows/nsWindow.cpp||aee30298af14",
    "folder": "fingerprint/screen-window/focus",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/focus|widget/windows/nsWindow.cpp|void nsWindow::Show(bool aState) {|b40ebd529ffd",
@@ -3695,9 +3583,8 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "docshell/base/CanonicalBrowsingContext.h",
    "hunk": 1,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "154",
     "158"
    ]
   },
@@ -3706,10 +3593,8 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "docshell/base/CanonicalBrowsingContext.h",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|dom/chrome-webidl/BrowsingContext.webidl|interface CanonicalBrowsingContext : BrowsingContext {|51fe3073f8d0",
@@ -3736,22 +3621,22 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|mozilla::ipc::IPCResult BrowserParent::RecvSetDimensions(|f612da8e99d4",
+   "key": "H|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|mozilla::ipc::IPCResult BrowserParent::RecvSetDimensions(|1a5c0bb62295",
    "folder": "fingerprint/screen-window/geometry",
    "file": "dom/ipc/BrowserParent.cpp",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|void BrowserParent::UpdateDimensions(const LayoutDeviceIntRect& rect,|ed04d124f1ef",
    "folder": "fingerprint/screen-window/geometry",
    "file": "dom/ipc/BrowserParent.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|void BrowserParent::SetChildToParentConversionMatrix(|d032a2474b49",
@@ -3774,10 +3659,8 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "dom/ipc/BrowserParent.h",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|dom/ipc/gtest/moz.build|UNIFIED_SOURCES += [|d5085cc9cb91",
@@ -3842,13 +3725,11 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "toolkit/actors/AutoScrollParent.sys.mjs",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|toolkit/actors/InputPickerParentCommon.sys.mjs||5722045ff8d9",
+   "key": "H|fingerprint/screen-window/geometry|toolkit/actors/InputPickerParentCommon.sys.mjs||613b0a3d41c3",
    "folder": "fingerprint/screen-window/geometry",
    "file": "toolkit/actors/InputPickerParentCommon.sys.mjs",
    "hunk": 1,
@@ -3856,12 +3737,14 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|toolkit/actors/InputPickerParentCommon.sys.mjs|export class InputPickerParentCommon extends JSWindowActorParent {|5986cbbc50e1",
+   "key": "H|fingerprint/screen-window/geometry|toolkit/actors/InputPickerParentCommon.sys.mjs|export class InputPickerParentCommon extends JSWindowActorParent {|2880f9560d66",
    "folder": "fingerprint/screen-window/geometry",
    "file": "toolkit/actors/InputPickerParentCommon.sys.mjs",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/screen-window/geometry|toolkit/actors/SelectParent.sys.mjs||7b25ee8c129d",
@@ -3892,10 +3775,8 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "toolkit/components/pictureinpicture/PictureInPicture.sys.mjs",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|toolkit/modules/moz.build|EXTRA_JS_MODULES += [|610cc09fd48e",
@@ -3928,10 +3809,8 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|void nsWindow::Show(bool aState) {|077ed67fad0f",
@@ -3966,23 +3845,27 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|1eda3e910501",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|fca71022124b",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 7,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {|d4d1ad6781c2",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntSize nsWindow::GetRoundedClientSize() {|b7a335418e9d",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 8,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {|ab437bca79f9",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {|d4d1ad6781c2",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 9,
@@ -3990,7 +3873,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|static bool IsFullscreenSupported(GtkWidget* aShell) {|5cde4092e83b",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {|ab437bca79f9",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 10,
@@ -3998,43 +3881,48 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|bool nsWindow::IsFullscreenSupported() {|5cde4092e83b",
+   "folder": "fingerprint/screen-window/geometry",
+   "file": "widget/gtk/nsWindow.cpp",
+   "hunk": 11,
+   "churn": 1,
+   "which": [
+    "160"
+   ]
+  },
+  {
    "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h||7a034438fc4c",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.h",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "153",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|3ceb12b63a90",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.h",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.h|class nsWindow : public nsIWidget {|a4fa25b30932",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.h",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp||4eeb741af30e",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/headless/HeadlessWidget.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/headless/HeadlessWidget.cpp|void HeadlessWidget::Resize(const DesktopSize& aSize, bool aRepaint) {|bcc27cf28d53",
@@ -4059,10 +3947,8 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/nsBaseDragService.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/nsBaseDragService.cpp|nsresult nsBaseDragSession::EndDragSessionImpl(bool aDoneDrag,|9d0f3159d744",
@@ -4093,10 +3979,8 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/nsIWidget.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/nsIWidget.cpp|void nsIWidget::InfallibleMakeFullScreen(bool aFullScreen) {|2124d7025cb0",
@@ -4127,20 +4011,16 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::SetSizeConstraints(const SizeConstraints& aConstraints) {|661483bef805",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::HasCaption() const {|a36fd3329f52",
@@ -4181,20 +4061,16 @@
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 7,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|bool nsWindow::ProcessMessageInternal(UINT msg, WPARAM& wParam, LPARAM& lParam,|0bc35718b9e8",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/windows/nsWindow.cpp",
    "hunk": 8,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/geometry|widget/windows/nsWindow.cpp|void nsWindow::OnWindowPosChanging(WINDOWPOS* info) {|8d8843d3b6bd",
@@ -4249,10 +4125,8 @@
    "folder": "fingerprint/screen-window/orientation",
    "file": "dom/base/ScreenOrientation.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/orientation|dom/base/ScreenOrientation.cpp|already_AddRefed<Promise> ScreenOrientation::LockInternal(|8983902f822b",
@@ -4283,10 +4157,8 @@
    "folder": "fingerprint/screen-window/orientation",
    "file": "widget/windows/WindowsUIUtils.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/orientation|widget/windows/WindowsUIUtils.cpp|bool WindowsUIUtils::ComputeTransparencyEffects() {|14483499f00e",
@@ -4375,10 +4247,8 @@
    "folder": "fingerprint/screen-window/screen",
    "file": "widget/ScreenManager.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/screen-window/screen|widget/ScreenManager.cpp|void ScreenManager::Refresh(nsTArray<RefPtr<Screen>>&& aScreens) {|bf6229b3b290",
@@ -4409,10 +4279,8 @@
    "folder": "fingerprint/webgl/graphics-status",
    "file": "widget/GfxInfoBase.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/graphics-status|widget/GfxInfoBase.cpp|GfxInfoBase::GetFeatureStatus(int32_t aFeature, nsACString& aFailureId,|47ad5a99632f",
@@ -4443,11 +4311,8 @@
    "folder": "fingerprint/webgl/graphics-status",
    "file": "widget/gtk/GfxInfo.cpp",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "153",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/graphics-status|widget/gtk/GfxInfo.cpp|void GfxInfo::GetData() {|62246e6b00a8",
@@ -4520,19 +4385,16 @@
    "folder": "fingerprint/webgl/interpolator-noise",
    "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/interpolator-noise|third_party/angle/src/compiler/translator/Compiler.cpp|bool TCompiler::checkAndSimplifyAST(TIntermBlock *root,|75a0189d33a0",
    "folder": "fingerprint/webgl/interpolator-noise",
    "file": "third_party/angle/src/compiler/translator/Compiler.cpp",
    "hunk": 2,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "154",
     "156"
    ]
   },
@@ -4541,10 +4403,8 @@
    "folder": "fingerprint/webgl/interpolator-noise",
    "file": "third_party/angle/translator_gn/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/multisample|dom/canvas/WebGLContextState.cpp||23f8de60f2c2",
@@ -4623,10 +4483,8 @@
    "folder": "fingerprint/webgl/multisample",
    "file": "gfx/gl/GLContext.h",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/multisample|gfx/gl/GLContext.h|class GLContext : public GenericAtomicRefCounted, public SupportsWeakPtr {|923d6664e9de",
@@ -4667,10 +4525,8 @@
    "folder": "fingerprint/webgl/own-gl",
    "file": "gfx/gl/GLContextProviderLinux.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/own-gl|gfx/gl/GLContextProviderLinux.cpp|already_AddRefed<GLContext> GLContextProviderLinux::CreateForCompositorWidget(|c3d813c36844",
@@ -4689,22 +4545,22 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgl/own-gl|gfx/gl/GLLibraryEGL.cpp|bool GLLibraryEGL::Init(nsACString* const out_failureId) {|2facb06d816c",
+   "key": "H|fingerprint/webgl/own-gl|gfx/gl/GLLibraryEGL.cpp|bool GLLibraryEGL::Init(LibraryType type, nsACString* const out_failureId) {|2facb06d816c",
    "folder": "fingerprint/webgl/own-gl",
    "file": "gfx/gl/GLLibraryEGL.cpp",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|fingerprint/webgl/own-gl|gfx/gl/GLLibraryEGL.cpp|std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplay(|30efdee855d7",
    "folder": "fingerprint/webgl/own-gl",
    "file": "gfx/gl/GLLibraryEGL.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/parameters|dom/canvas/ClientWebGLContext.cpp||7ffb4558cba1",
@@ -4745,10 +4601,8 @@
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/ClientWebGLContext.cpp",
    "hunk": 5,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContext.cpp||a9b908498fb9",
@@ -4763,18 +4617,18 @@
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/WebGLContext.cpp",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContext.h|class WebGLContext : public VRefCounted, public SupportsWeakPtr {|288a683b99cc",
    "folder": "fingerprint/webgl/parameters",
    "file": "dom/canvas/WebGLContext.h",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgl/parameters|dom/canvas/WebGLContext.h|class WebGLContext : public VRefCounted, public SupportsWeakPtr {|08a909860a83",
@@ -5039,8 +4893,10 @@
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "dom/webgpu/Adapter.cpp",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
    "key": "H|fingerprint/webgpu/adapter-declaration|dom/webgpu/Adapter.cpp|uint32_t AdapterInfo::SubgroupMaxSize() const {|65c0666bd614",
@@ -5099,22 +4955,12 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgpu/adapter-declaration|dom/webgpu/ipc/WebGPUParent.cpp|extern void wgpu_parent_swap_chain_drop(|d4115430b8ac",
-   "folder": "fingerprint/webgpu/adapter-declaration",
-   "file": "dom/webgpu/ipc/WebGPUParent.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/adapter-declaration|dom/webgpu/moz.build|h_and_cpp = [|a67bb0cea582",
+   "key": "H|fingerprint/webgpu/adapter-declaration|dom/webgpu/moz.build|UNIFIED_SOURCES += [|a67bb0cea582",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "dom/webgpu/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "157"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/adapter-declaration|gfx/tests/gtest/moz.build|UNIFIED_SOURCES += [|23687b354327",
@@ -5131,10 +4977,8 @@
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "gfx/thebes/gfxPlatform.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/adapter-declaration|gfx/thebes/gfxPlatform.cpp|void gfxPlatform::InitWebGPUConfig() {|d1858ae7150e",
@@ -5149,20 +4993,16 @@
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "gfx/wgpu_bindings/src/server.rs",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {|89ad98534a87",
    "folder": "fingerprint/webgpu/adapter-declaration",
    "file": "gfx/wgpu_bindings/src/server.rs",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|unsafe fn process_message(|8528163898ed",
@@ -5207,19 +5047,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|Cargo.lock|name = \"naga-types\"|20b2fdd0825f",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "Cargo.lock",
-   "hunk": 1,
-   "churn": 4,
-   "which": [
-    "154",
-    "155",
-    "157",
-    "158"
-   ]
-  },
-  {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|gfx/tests/gtest/moz.build|UNIFIED_SOURCES += [|3ae36dce1e54",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "gfx/tests/gtest/moz.build",
@@ -5230,7 +5057,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|gfx/wgpu_bindings/src/lib.rs|use nsstring::nsACString;|2ab8fe185bf4",
+   "key": "H|fingerprint/webgpu/external-texture-vulkan|gfx/wgpu_bindings/src/lib.rs|use nsstring::{nsACString, nsCString};|2ab8fe185bf4",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "gfx/wgpu_bindings/src/lib.rs",
    "hunk": 1,
@@ -5240,116 +5067,18 @@
    ]
   },
   {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga-types/.cargo-checksum.json||d4059659f7b8",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga-types/.cargo-checksum.json",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga-types/Cargo.toml|version = \"1.4.2\"|1ef932c46685",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga-types/Cargo.toml",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga-types/src/lib.rs|pub struct TaskDispatchLimits {|1deabb414214",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga-types/src/lib.rs",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga-types/src/spv.rs|pub struct BindingInfo {|920d4c63b8f7",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga-types/src/spv.rs",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/.cargo-checksum.json||55de759e2151",
+   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/.cargo-checksum.json||f22e1ecc1e25",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/.cargo-checksum.json",
    "hunk": 1,
    "churn": 6,
    "which": [
-    "152",
-    "153",
-    "154",
     "155",
     "157",
-    "158"
-   ]
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/hlsl/writer.rs|impl<'a, W: fmt::Write> super::Writer<'a, W> {|332efb5e4829",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/back/hlsl/writer.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/hlsl/writer.rs|impl<'a, W: fmt::Write> super::Writer<'a, W> {|159d81a357f7",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/back/hlsl/writer.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/hlsl/writer.rs|impl<'a, W: fmt::Write> super::Writer<'a, W> {|6c215b0d9b10",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/back/hlsl/writer.rs",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/hlsl/writer.rs|impl<'a, W: fmt::Write> super::Writer<'a, W> {|6c215b0d9b10#2",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/back/hlsl/writer.rs",
-   "hunk": 4,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/msl/writer.rs|impl<W: Write> Writer<W> {|acb73e42b52d",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/back/msl/writer.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/msl/writer.rs|impl<W: Write> Writer<W> {|acb73e42b52d#2",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/back/msl/writer.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/msl/writer.rs|template <typename A>|246fc7719933",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/back/msl/writer.rs",
-   "hunk": 3,
-   "churn": 1,
-   "which": [
-    "154"
+    "158",
+    "160",
+    "161",
+    "162.0.2"
    ]
   },
   {
@@ -5445,8 +5174,10 @@
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/image.rs",
    "hunk": 6,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/image.rs|impl BlockContext<'_> {|cee31f7901f0",
@@ -5525,8 +5256,10 @@
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/mod.rs",
    "hunk": 5,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/mod.rs|enum WrappedFunction {|3805e92a5d4d",
@@ -5565,9 +5298,57 @@
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/mod.rs",
    "hunk": 10,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/ray/hit_object.rs|impl Writer {|6de49efc2bb5",
+   "folder": "fingerprint/webgpu/external-texture-vulkan",
+   "file": "third_party/rust/naga/src/back/spv/ray/hit_object.rs",
+   "hunk": 1,
    "churn": 1,
    "which": [
-    "152"
+    "162.0.2"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/ray/hit_object.rs|impl Writer {|41bed192963d",
+   "folder": "fingerprint/webgpu/external-texture-vulkan",
+   "file": "third_party/rust/naga/src/back/spv/ray/hit_object.rs",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/ray/hit_object.rs|impl Writer {|7a8489d90a0b",
+   "folder": "fingerprint/webgpu/external-texture-vulkan",
+   "file": "third_party/rust/naga/src/back/spv/ray/hit_object.rs",
+   "hunk": 3,
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/ray/hit_object.rs|impl Writer {|b248e7cc79ee",
+   "folder": "fingerprint/webgpu/external-texture-vulkan",
+   "file": "third_party/rust/naga/src/back/spv/ray/hit_object.rs",
+   "hunk": 4,
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
+  },
+  {
+   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/ray/hit_object.rs|impl Writer {|bf1149d47cc1",
+   "folder": "fingerprint/webgpu/external-texture-vulkan",
+   "file": "third_party/rust/naga/src/back/spv/ray/hit_object.rs",
+   "hunk": 5,
+   "churn": 1,
+   "which": [
+    "162.0.2"
    ]
   },
   {
@@ -5575,30 +5356,24 @@
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/ray/mod.rs",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/ray/mod.rs|impl Writer {|4b9013f4d51e",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/ray/mod.rs",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/ray/pipeline.rs|impl Writer {|8701f4d327b4",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/ray/pipeline.rs",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/ray/query.rs|impl Writer {|6c863939f8ba",
@@ -5613,10 +5388,8 @@
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/ray/query.rs",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/ray/query.rs|impl Writer {|957d6a32c7f3",
@@ -5691,18 +5464,10 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|473680dfd56a",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 5,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|364386df33a0",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 6,
+   "hunk": 5,
    "churn": 0,
    "which": []
   },
@@ -5710,7 +5475,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|30379bd136ef",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 7,
+   "hunk": 6,
    "churn": 0,
    "which": []
   },
@@ -5718,7 +5483,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|fc429bcea319",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 8,
+   "hunk": 7,
    "churn": 0,
    "which": []
   },
@@ -5726,17 +5491,15 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|15daa13b7493",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 9,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "hunk": 8,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|cbecbc549dd7",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 10,
+   "hunk": 9,
    "churn": 0,
    "which": []
   },
@@ -5744,7 +5507,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|592289287730",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 11,
+   "hunk": 10,
    "churn": 0,
    "which": []
   },
@@ -5752,7 +5515,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|c64c5b6f5c3f",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 12,
+   "hunk": 11,
    "churn": 0,
    "which": []
   },
@@ -5760,7 +5523,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|c1738103da48",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 13,
+   "hunk": 12,
    "churn": 0,
    "which": []
   },
@@ -5768,7 +5531,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|95bd78e4e614",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 14,
+   "hunk": 13,
    "churn": 0,
    "which": []
   },
@@ -5776,7 +5539,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|b0d6e0aa4976",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 15,
+   "hunk": 14,
    "churn": 0,
    "which": []
   },
@@ -5784,17 +5547,15 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|470c46376329",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 16,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "hunk": 15,
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|c4427941a3a0",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 17,
+   "hunk": 16,
    "churn": 0,
    "which": []
   },
@@ -5802,7 +5563,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|7b9b8dc6ba5a",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 18,
+   "hunk": 17,
    "churn": 0,
    "which": []
   },
@@ -5810,7 +5571,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|bdcc5567eb52",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 19,
+   "hunk": 18,
    "churn": 0,
    "which": []
   },
@@ -5818,7 +5579,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|15bde94fc387",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 20,
+   "hunk": 19,
    "churn": 0,
    "which": []
   },
@@ -5826,7 +5587,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|1b163e18cb8e",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 21,
+   "hunk": 20,
    "churn": 0,
    "which": []
   },
@@ -5834,7 +5595,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|6e1f2058a9b3",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 22,
+   "hunk": 21,
    "churn": 0,
    "which": []
   },
@@ -5842,7 +5603,7 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|94d6bf7dface",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 23,
+   "hunk": 22,
    "churn": 0,
    "which": []
   },
@@ -5850,170 +5611,23 @@
    "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/back/spv/writer.rs|impl Writer {|32380bfde9e3",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/naga/src/back/spv/writer.rs",
-   "hunk": 24,
+   "hunk": 23,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/common/mod.rs||e0852dd2ae35",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/common/mod.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/front/type_gen.rs||6979db628f74",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/front/type_gen.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/front/type_gen.rs|impl crate::Module {|e42772811b57",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/front/type_gen.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/front/type_gen.rs|impl crate::Module {|bfd2f0995a9f",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/front/type_gen.rs",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/proc/namer.rs|impl Namer {|a59a41f9a187",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/proc/namer.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/proc/namer.rs|impl Namer {|795801b63be6",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/proc/namer.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/proc/type_methods.rs|impl crate::TypeInner {|95400d561041",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/proc/type_methods.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/naga/src/valid/type.rs|impl super::Validator {|3a2400f5085e",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/naga/src/valid/type.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-core/.cargo-checksum.json||0a1f6f3874d8",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-core/.cargo-checksum.json",
-   "hunk": 1,
-   "churn": 6,
-   "which": [
-    "152",
-    "153",
-    "154",
-    "155",
-    "157",
-    "158"
-   ]
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-core/src/device/resource.rs|pub(crate) struct CommandIndices {|c6c85f9acbc8",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-core/src/device/resource.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-core/src/device/resource.rs|impl Device {|73f80afca042",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-core/src/device/resource.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-core/src/device/resource.rs|impl Device {|c4cc37c65c14",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-core/src/device/resource.rs",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-core/src/device/resource.rs|impl Device {|494cef1a2a0c",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-core/src/device/resource.rs",
-   "hunk": 4,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-core/src/device/resource.rs|impl Device {|c4cc37c65c14#2",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-core/src/device/resource.rs",
-   "hunk": 5,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-core/src/device/resource.rs|impl Device {|fc7c8a859e58",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-core/src/device/resource.rs",
-   "hunk": 6,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-core/src/device/resource.rs|impl Device {|ce216a8c6afd",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-core/src/device/resource.rs",
-   "hunk": 7,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-core/src/device/resource.rs|impl Device {|ce216a8c6afd#2",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-core/src/device/resource.rs",
-   "hunk": 8,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/.cargo-checksum.json||fc88ab86b725",
+   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/.cargo-checksum.json||80b9d7523cb3",
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/wgpu-hal/.cargo-checksum.json",
    "hunk": 1,
    "churn": 6,
    "which": [
-    "152",
-    "153",
-    "154",
     "155",
     "157",
-    "158"
+    "158",
+    "160",
+    "161",
+    "162.0.2"
    ]
   },
   {
@@ -6021,140 +5635,13 @@
    "folder": "fingerprint/webgpu/external-texture-vulkan",
    "file": "third_party/rust/wgpu-hal/src/vulkan/adapter.rs",
    "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/conv.rs|pub fn map_binding_type(ty: wgt::BindingType) -> vk::DescriptorType {|1b491a5d10be",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/conv.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|e2222974574b",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|473680dfd56a",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|5d0655e91565",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|577eb02b2831",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 4,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|2d8199bebbad",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 5,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|9137a6965c3f",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 6,
    "churn": 1,
    "which": [
-    "152"
+    "160"
    ]
   },
   {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|076175d7ed94",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 7,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|d15e6351505c",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 8,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|076175d7ed94#2",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 9,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/device.rs|impl crate::Device for super::Device {|eb1db662dd82",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/device.rs",
-   "hunk": 10,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-hal/src/vulkan/mod.rs|impl crate::DynSampler for Sampler {}|28afb365678f",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-hal/src/vulkan/mod.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-types/.cargo-checksum.json||26f56963ba99",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-types/.cargo-checksum.json",
-   "hunk": 1,
-   "churn": 6,
-   "which": [
-    "152",
-    "153",
-    "154",
-    "155",
-    "157",
-    "158"
-   ]
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-types/src/texture/external_texture.rs|use serde::{Deserialize, Serialize};|f8d7d33329ad",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-types/src/texture/external_texture.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webgpu/external-texture-vulkan|third_party/rust/wgpu-types/src/texture/external_texture.rs|pub enum ExternalTextureFormat {|581a21d4bac1",
-   "folder": "fingerprint/webgpu/external-texture-vulkan",
-   "file": "third_party/rust/wgpu-types/src/texture/external_texture.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/build/moz.build|EXPORTS.transport += [|f4c62dde28b8",
+   "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/build/moz.build|EXPORTS.transport += [|8ad20fb03576",
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/build/moz.build",
    "hunk": 1,
@@ -6182,20 +5669,16 @@
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/ipc/StunAddrsRequestParent.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/ipc/StunAddrsRequestParent.cpp|StaticRefPtr<StunAddrsRequestParent::MDNSServiceWrapper>|065009d3937f",
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/ipc/StunAddrsRequestParent.cpp",
    "hunk": 3,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp|void WebrtcTCPSocket::OpenWithoutHttpProxy(nsIProxyInfo* aSocksProxyInfo) {|b5384e096d82",
@@ -6304,8 +5787,10 @@
    "folder": "fingerprint/webrtc/declared-network",
    "file": "dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|fingerprint/webrtc/declared-network|dom/media/webrtc/transport/third_party/nICEr/src/ice/ice_ctx.cpp|static int nr_ice_get_default_local_address(nr_ice_ctx *ctx, int ip_version, nr_|06cdf2aed7f2",
@@ -6404,10 +5889,8 @@
    "folder": "network/doh",
    "file": "netwerk/base/TRRLoadInfo.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/base/TRRLoadInfo.cpp|TRRLoadInfo::TRRLoadInfo(nsIURI* aResultPrincipalURI,|00f2cda5fce8",
@@ -6438,10 +5921,8 @@
    "folder": "network/doh",
    "file": "netwerk/base/nsIOService.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/base/nsIOService.cpp|NS_IMETHODIMP|b45fd0e3c10a",
@@ -6464,10 +5945,8 @@
    "folder": "network/doh",
    "file": "netwerk/dns/TRR.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/dns/TRR.cpp|bool TRR::MaybeBlockRequest() {|9e3ae1919cb3",
@@ -6498,10 +5977,8 @@
    "folder": "network/doh",
    "file": "netwerk/dns/TRRService.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/dns/TRRService.cpp|nsresult TRRService::GetCredentials(nsCString& result) {|e2217d1bc183",
@@ -6524,34 +6001,38 @@
    "folder": "network/doh",
    "file": "netwerk/dns/TRRService.h",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/doh|netwerk/dns/moz.build|EXPORTS.mozilla.net += [|86ba2e02adb2",
    "folder": "network/doh",
    "file": "netwerk/dns/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/doh|netwerk/dns/moz.build|UNIFIED_SOURCES += [|1f125ed89981",
    "folder": "network/doh",
    "file": "netwerk/dns/moz.build",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/doh|netwerk/dns/nsDNSService2.cpp||93b1ffdf3ae9",
    "folder": "network/doh",
    "file": "netwerk/dns/nsDNSService2.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/dns/nsDNSService2.cpp|nsDNSService::GetCurrentTrrURI(nsACString& aURI) {|b7872cbeea6c",
@@ -6566,10 +6047,8 @@
    "folder": "network/doh",
    "file": "netwerk/dns/nsHostResolver.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/dns/nsHostResolver.cpp|void nsHostResolver::FireCallbacks(const CallbackArray& aCallbacks,|5388badf6e9f",
@@ -6614,24 +6093,12 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/ipc/PSocketProcess.ipdl|parent:|69a0141a902b",
-   "folder": "network/doh",
-   "file": "netwerk/ipc/PSocketProcess.ipdl",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
    "key": "H|network/doh|netwerk/ipc/ProxyConfigLookup.cpp||ae72e56074d0",
    "folder": "network/doh",
    "file": "netwerk/ipc/ProxyConfigLookup.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/ipc/ProxyConfigLookup.cpp|nsresult ProxyConfigLookup::Create(|ac916f170542",
@@ -6654,66 +6121,24 @@
    ]
   },
   {
-   "key": "H|network/doh|netwerk/ipc/ProxyConfigLookupChild.cpp||ae72e56074d0",
-   "folder": "network/doh",
-   "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/doh|netwerk/ipc/ProxyConfigLookupChild.cpp|bool ProxyConfigLookupChild::Create(|264a3037e99a",
-   "folder": "network/doh",
-   "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
-   "key": "H|network/doh|netwerk/ipc/SocketProcessParent.cpp||ae72e56074d0",
-   "folder": "network/doh",
-   "file": "netwerk/ipc/SocketProcessParent.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/doh|netwerk/ipc/SocketProcessParent.cpp|SocketProcessParent::AllocPProxyConfigLookupParent(|5f79a6854287",
-   "folder": "network/doh",
-   "file": "netwerk/ipc/SocketProcessParent.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
-   "key": "H|network/doh|netwerk/ipc/SocketProcessParent.h|class SocketProcessParent final|03894b29b7aa",
-   "folder": "network/doh",
-   "file": "netwerk/ipc/SocketProcessParent.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
    "key": "H|network/doh|netwerk/ipc/moz.build|EXPORTS.mozilla.net += [|0e3929c839dd",
    "folder": "network/doh",
    "file": "netwerk/ipc/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/doh|netwerk/ipc/moz.build|UNIFIED_SOURCES += [|51ddab2e7d91",
    "folder": "network/doh",
    "file": "netwerk/ipc/moz.build",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/AlternateServices.cpp|void AltSvcMapping::GetConnectionInfo(|27d3a095a437",
@@ -6732,10 +6157,10 @@
    "hunk": 2,
    "churn": 4,
    "which": [
-    "154",
     "155",
     "157",
-    "159"
+    "159",
+    "161"
    ]
   },
   {
@@ -6753,30 +6178,24 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/ConnectionEntry.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/ConnectionEntry.cpp|bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,|d5ba49aab118",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/ConnectionEntry.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/ConnectionEstablisher.cpp||562776001d20",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/ConnectionEstablisher.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/ConnectionEstablisher.cpp|void ConnectionEstablisher::FinishInternal(nsresult aResult) {|f3e68829ae9c",
@@ -6791,10 +6210,8 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/DnsAndConnectSocket.cpp|nsresult DnsAndConnectSocket::SetupDnsFlags(ConnectionEntry* ent) {|82307842c2f8",
@@ -6851,10 +6268,8 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/HTTPSRecordResolver.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/HTTPSRecordResolver.cpp|nsresult HTTPSRecordResolver::FetchHTTPSRRInternal(|b281572d4de3",
@@ -6869,23 +6284,17 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
    "hunk": 1,
-   "churn": 3,
-   "which": [
-    "152",
-    "153",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp|nsresult HappyEyeballsConnectionAttempt::CreateHappyEyeballs(|8c52a91956be",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp",
    "hunk": 2,
-   "churn": 3,
+   "churn": 1,
    "which": [
-    "152",
-    "153",
-    "154"
+    "161"
    ]
   },
   {
@@ -6893,10 +6302,8 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/Http2StreamTunnel.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/Http2StreamTunnel.cpp|nsresult Http2StreamTunnel::CallToWriteData(uint32_t count,|485ff71a46c6",
@@ -6907,31 +6314,12 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/TLSTransportLayer.cpp||ae72e56074d0",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/doh|netwerk/protocol/http/TLSTransportLayer.cpp|bool TLSTransportLayer::Init(const char* aTLSHost, int32_t aTLSPort) {|fbf1b637e4c2",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "157"
-   ]
-  },
-  {
    "key": "H|network/doh|netwerk/protocol/http/TRRServiceChannel.cpp||c396fc4694e6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
    "hunk": 1,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "154",
     "156"
    ]
   },
@@ -6948,8 +6336,10 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
    "hunk": 3,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/TRRServiceChannel.cpp|TRRServiceChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,|edde707d6466",
@@ -6964,8 +6354,10 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
    "hunk": 5,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/TRRServiceChannel.cpp|nsresult TRRServiceChannel::BeginConnect() {|326fabf3e6bf",
@@ -6988,10 +6380,8 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/TlsHandshaker.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/TlsHandshaker.cpp|void TlsHandshaker::Check0RttEnabled(nsITLSSocketControl* ssl) {|1198570ddaee",
@@ -7006,31 +6396,24 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs|pub unsafe extern \"C\" fn happy_eyeballs_create(|3e1147ee5128",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/happy_eyeballs_glue/src/lib.rs",
    "hunk": 2,
-   "churn": 2,
-   "which": [
-    "153",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|86e659addd7c",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp||ae72e56074d0",
@@ -7061,10 +6444,8 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
    "hunk": 4,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsHttpChannel::GetProxyDNSStrategy(|79df24c05dd6",
@@ -7079,19 +6460,17 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
    "hunk": 6,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|12cb61b9cab5",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|17655a529094",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
    "hunk": 7,
    "churn": 1,
    "which": [
-    "154"
+    "161"
    ]
   },
   {
@@ -7123,10 +6502,8 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnection.cpp",
    "hunk": 2,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnection.cpp|nsresult nsHttpConnection::MakeConnectString(nsAHttpTransaction* trans,|cd996fc009d0",
@@ -7157,9 +6534,8 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionInfo.cpp",
    "hunk": 1,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "154",
     "157"
    ]
   },
@@ -7176,23 +6552,19 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
-  },
-  {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.h|class nsHttpConnectionInfo final : public ARefBase {|76dec5923737",
-   "folder": "network/doh",
-   "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "155"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.h|class nsHttpConnectionInfo final : public ARefBase {|16f41cd98f87",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionInfo.h|class nsHttpConnectionInfo final : public ARefBase {|76dec5923737",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionInfo.h",
    "hunk": 3,
@@ -7248,7 +6620,7 @@
    "hunk": 5,
    "churn": 1,
    "which": [
-    "152"
+    "161"
    ]
   },
   {
@@ -7264,20 +6636,16 @@
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 7,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.h|class nsHttpConnectionMgr final : public HttpConnectionMgrShell,|07d0465bfa0b",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.h",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|netwerk/test/moz.build|XPCSHELL_TESTS_MANIFESTS += [|44d46030d734",
@@ -7292,11 +6660,8 @@
    "folder": "network/doh",
    "file": "security/manager/ssl/nsNSSCallbacks.cpp",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "152",
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/doh|security/manager/ssl/nsNSSCallbacks.cpp|OCSPRequest::Run() {|e6be0338da0d",
@@ -7311,8 +6676,10 @@
    "folder": "network/doh",
    "file": "toolkit/components/parentalcontrols/nsParentalControlsServiceWin.cpp",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/doh|toolkit/components/parentalcontrols/nsParentalControlsServiceWin.cpp|static nsAutoString GetUserSid() {|48cb725feb24",
@@ -7351,8 +6718,10 @@
    "folder": "network/doh",
    "file": "toolkit/components/url-classifier/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|network/doh|toolkit/components/url-classifier/nsIUrlClassifierHashCompleter.idl|interface nsIUrlClassifierHashCompleterCallback : nsISupports|c1d9615373e5",
@@ -7399,16 +6768,20 @@
    "folder": "network/doh",
    "file": "toolkit/profile/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
    "key": "H|network/file-drive-url|netwerk/base/moz.build|UNIFIED_SOURCES += [|c4734f690cef",
    "folder": "network/file-drive-url",
    "file": "netwerk/base/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|network/file-drive-url|netwerk/base/nsURLParsers.cpp|void nsNoAuthURLParser::ParseAfterScheme(const char* spec, int32_t specLen,|7cb1a123458e",
@@ -7441,8 +6814,10 @@
    "folder": "network/ipv6-literal",
    "file": "netwerk/base/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "162.0.2"
+   ]
   },
   {
    "key": "H|network/ipv6-literal|netwerk/base/nsSocketTransport2.cpp||1c6a890ae564",
@@ -7475,9 +6850,8 @@
    "folder": "network/ipv6-literal",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 1,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "154",
     "156"
    ]
   },
@@ -7610,12 +6984,14 @@
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocketBase::CreateSocket(|088748432d5f",
+   "key": "H|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocketBase::CreateSocket(|94f3492b2364",
    "folder": "network/proxy-udp",
    "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
    "hunk": 4,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.h|class NrSocket : public NrSocketBase, public nsASocketHandler {|beb34abb941f",
@@ -7626,17 +7002,59 @@
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|dom/media/webrtc/transport/nricectx.cpp|OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.|f61773e71fa4",
+   "key": "H|network/proxy-udp|dom/network/PUDPSocket.ipdl|protocol PUDPSocket|7ebe4477b668",
    "folder": "network/proxy-udp",
-   "file": "dom/media/webrtc/transport/nricectx.cpp",
+   "file": "dom/network/PUDPSocket.ipdl",
    "hunk": 1,
    "churn": 0,
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|dom/media/webrtc/transport/nricectx.cpp|void NrIceCtx::SetCtxFlags(bool default_route_only) {|831fd73b98be",
+   "key": "H|network/proxy-udp|dom/network/UDPSocketChild.cpp||4932c7fb09dc",
    "folder": "network/proxy-udp",
-   "file": "dom/media/webrtc/transport/nricectx.cpp",
+   "file": "dom/network/UDPSocketChild.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/proxy-udp|dom/network/UDPSocketChild.cpp|nsresult UDPSocketChild::Bind(nsIUDPSocketInternal* aSocket,|0231d410c50b",
+   "folder": "network/proxy-udp",
+   "file": "dom/network/UDPSocketChild.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/proxy-udp|dom/network/UDPSocketParent.cpp||4932c7fb09dc",
+   "folder": "network/proxy-udp",
+   "file": "dom/network/UDPSocketParent.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "161"
+   ]
+  },
+  {
+   "key": "H|network/proxy-udp|dom/network/UDPSocketParent.cpp|nsresult UDPSocketParent::BindInternal(const nsCString& aHost,|c091b72fdc64",
+   "folder": "network/proxy-udp",
+   "file": "dom/network/UDPSocketParent.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/proxy-udp|dom/network/UDPSocketParent.h|class UDPSocketParent : public mozilla::net::PUDPSocketParent,|eb0319241ec3",
+   "folder": "network/proxy-udp",
+   "file": "dom/network/UDPSocketParent.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/proxy-udp|dom/network/UDPSocketParent.h|class UDPSocketParent : public mozilla::net::PUDPSocketParent,|db1a2a643af5",
+   "folder": "network/proxy-udp",
+   "file": "dom/network/UDPSocketParent.h",
    "hunk": 2,
    "churn": 0,
    "which": []
@@ -7654,13 +7072,11 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/base/nsIUDPSocket.idl",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|network/proxy-udp|netwerk/base/nsIUDPSocket.idl|interface nsIUDPSocket : nsISupports|7f654b54e115",
+   "key": "H|network/proxy-udp|netwerk/base/nsIUDPSocket.idl|interface nsIUDPSocket : nsISupports|d144c887825c",
    "folder": "network/proxy-udp",
    "file": "netwerk/base/nsIUDPSocket.idl",
    "hunk": 2,
@@ -7672,13 +7088,11 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/base/nsUDPSocket.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|network/proxy-udp|netwerk/base/nsUDPSocket.cpp|nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,|0252685446b5",
+   "key": "H|network/proxy-udp|netwerk/base/nsUDPSocket.cpp|nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,|9a235fa2d035",
    "folder": "network/proxy-udp",
    "file": "netwerk/base/nsUDPSocket.cpp",
    "hunk": 2,
@@ -7698,13 +7112,11 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/base/nsUDPSocket.cpp",
    "hunk": 4,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
-   "key": "H|network/proxy-udp|netwerk/base/nsUDPSocket.h|class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {|d5d0c08d6d7a",
+   "key": "H|network/proxy-udp|netwerk/base/nsUDPSocket.h|class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {|ff883a78027e",
    "folder": "network/proxy-udp",
    "file": "netwerk/base/nsUDPSocket.h",
    "hunk": 1,
@@ -7716,10 +7128,8 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/dns/TRRServiceBase.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/proxy-udp|netwerk/dns/TRRServiceBase.cpp|already_AddRefed<nsHttpConnectionInfo> TRRServiceBase::CreateConnInfoHelper(|a9420ffc8635",
@@ -7730,32 +7140,12 @@
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|netwerk/ipc/PSocketProcess.ipdl|parent:|13c5eb80c718",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/ipc/PSocketProcess.ipdl",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
-   "key": "H|network/proxy-udp|netwerk/ipc/PSocketProcess.ipdl|child:|75e1c50ea554",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/ipc/PSocketProcess.ipdl",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
    "key": "H|network/proxy-udp|netwerk/ipc/ProxyConfigLookup.cpp||8127f7307ede",
    "folder": "network/proxy-udp",
    "file": "netwerk/ipc/ProxyConfigLookup.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/proxy-udp|netwerk/ipc/ProxyConfigLookup.cpp|nsresult ProxyConfigLookup::Create(|1b1e4b3f440c",
@@ -7778,74 +7168,24 @@
    ]
   },
   {
-   "key": "H|network/proxy-udp|netwerk/ipc/ProxyConfigLookupChild.cpp||8127f7307ede",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/proxy-udp|netwerk/ipc/ProxyConfigLookupChild.cpp|bool ProxyConfigLookupChild::Create(|5b405c68a860",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
-   "key": "H|network/proxy-udp|netwerk/ipc/SocketProcessChild.h|class SocketProcessChild final : public PSocketProcessChild {|dca241156c68",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/ipc/SocketProcessChild.h",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/proxy-udp|netwerk/ipc/SocketProcessParent.cpp||8127f7307ede",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/ipc/SocketProcessParent.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/proxy-udp|netwerk/ipc/SocketProcessParent.cpp|SocketProcessParent::AllocPProxyConfigLookupParent(|26c7e63ca0ad",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/ipc/SocketProcessParent.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
-   "key": "H|network/proxy-udp|netwerk/ipc/SocketProcessParent.h|class SocketProcessParent final|e078a02711de",
-   "folder": "network/proxy-udp",
-   "file": "netwerk/ipc/SocketProcessParent.h",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "156"
-   ]
-  },
-  {
    "key": "H|network/proxy-udp|netwerk/ipc/moz.build|EXPORTS.mozilla.net += [|1a2279063c77",
    "folder": "network/proxy-udp",
    "file": "netwerk/ipc/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/proxy-udp|netwerk/ipc/moz.build|UNIFIED_SOURCES += [|54d59f3fa2be",
    "folder": "network/proxy-udp",
    "file": "netwerk/ipc/moz.build",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/proxy-udp|netwerk/protocol/http/AlternateServices.cpp||d9f74c5eac5f",
@@ -7854,7 +7194,7 @@
    "hunk": 1,
    "churn": 1,
    "which": [
-    "152"
+    "161"
    ]
   },
   {
@@ -7870,10 +7210,8 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/DnsAndConnectSocket.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/proxy-udp|netwerk/protocol/http/DnsAndConnectSocket.cpp|DnsAndConnectSocket::DnsAndConnectSocket(nsHttpConnectionInfo* ci,|f7980581dd8b",
@@ -7896,10 +7234,8 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/Http3Session.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/proxy-udp|netwerk/protocol/http/Http3Session.cpp|nsresult Http3Session::Init(nsHttpConnectionInfo* aConnInfo,|56c882190b79",
@@ -7920,21 +7256,22 @@
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp|void HttpBaseChannel::DoDiagnosticAssertWhenOnStopNotCalledOnDestroy() {}|b4e78a268c86",
+   "key": "H|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp|bool HttpBaseChannel::Http3Allowed() const {|561c9e15c1cb",
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
    "hunk": 2,
-   "churn": 0,
-   "which": []
+   "churn": 1,
+   "which": [
+    "161"
+   ]
   },
   {
    "key": "H|network/proxy-udp|netwerk/protocol/http/HttpConnectionUDP.cpp||ab5301840334",
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 1,
-   "churn": 2,
+   "churn": 1,
    "which": [
-    "154",
     "156"
    ]
   },
@@ -7951,10 +7288,8 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/TRRServiceChannel.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/proxy-udp|netwerk/protocol/http/TRRServiceChannel.cpp|nsresult TRRServiceChannel::SetupTransaction() {|3b1d017179c9",
@@ -7969,10 +7304,8 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/protocol/http/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/proxy-udp|netwerk/socket/moz.build|include(\"/ipc/chromium/chromium-config.mozbuild\")|bd4494a4ea20",
@@ -7995,10 +7328,8 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/socket/nsSOCKSIOLayer.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|network/proxy-udp|netwerk/socket/nsSOCKSIOLayer.cpp|nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,|724e04471384",
@@ -8013,215 +7344,29 @@
    "folder": "network/proxy-udp",
    "file": "netwerk/test/gtest/moz.build",
    "hunk": 1,
-   "churn": 3,
+   "churn": 2,
    "which": [
-    "153",
-    "154",
-    "157"
+    "160",
+    "162.0.2"
    ]
-  },
-  {
-   "key": "H|network/proxy-udp|toolkit/xre/moz.build|UNIFIED_SOURCES += [|b5b26f62f584",
-   "folder": "network/proxy-udp",
-   "file": "toolkit/xre/moz.build",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/proxy-udp|toolkit/xre/nsAppRunner.cpp|constinit std::unique_ptr<WaylandProxy> gWaylandProxy;|c68b1d320286",
-   "folder": "network/proxy-udp",
-   "file": "toolkit/xre/nsAppRunner.cpp",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|network/proxy-udp|toolkit/xre/nsAppRunner.cpp|nsresult XREMain::XRE_mainRun() {|b08809347b1b",
-   "folder": "network/proxy-udp",
-   "file": "toolkit/xre/nsAppRunner.cpp",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
   },
   {
    "key": "H|network/route|netwerk/base/moz.build|UNIFIED_SOURCES += [|50c74d9fc81b",
    "folder": "network/route",
    "file": "netwerk/base/moz.build",
    "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/fontconfig-face-index|gfx/2d/ScaledFontFontconfig.cpp|already_AddRefed<UnscaledFont> UnscaledFontFontconfig::CreateFromFontDescriptor(|3f380a376d92",
-   "folder": "platform/backports/fontconfig-face-index",
-   "file": "gfx/2d/ScaledFontFontconfig.cpp",
-   "hunk": 1,
    "churn": 1,
    "which": [
-    "153"
+    "162.0.2"
    ]
-  },
-  {
-   "key": "H|platform/backports/fontconfig-face-index|gfx/2d/ScaledFontFontconfig.cpp|already_AddRefed<UnscaledFont> UnscaledFontFontconfig::CreateFromFontDescriptor(|63f51096a16b",
-   "folder": "platform/backports/fontconfig-face-index",
-   "file": "gfx/2d/ScaledFontFontconfig.cpp",
-   "hunk": 2,
-   "churn": 1,
-   "which": [
-    "153"
-   ]
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/.cargo-checksum.json||e4344c051ea9",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/.cargo-checksum.json",
-   "hunk": 1,
-   "churn": 4,
-   "which": [
-    "152",
-    "154",
-    "158",
-    "159"
-   ]
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/global.rs|pub fn block_on_queue_timeout(timeout: Duration) -> Result<(), RecvTimeoutError>|94ae33f1d64c",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/global.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/global.rs|mod test {|fa9f852dcd90",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/global.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/global.rs|mod test {|fa9f852dcd90#2",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/global.rs",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs||5365fbb2a84f",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|impl DispatchGuard {|7d1b1c152e7b",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|impl DispatchGuard {|16814d5f3785",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 3,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|impl DispatchGuard {|351514bfc6c7",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 4,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|mod test {|4e2333ae1706",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 5,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|mod test {|4e2333ae1706#2",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 6,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|mod test {|a77b991a6f7c",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 7,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|mod test {|a77b991a6f7c#2",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 8,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|mod test {|a77b991a6f7c#3",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 9,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|mod test {|e68809cac3ad",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 10,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/dispatcher/mod.rs|mod test {|a77b991a6f7c#4",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/dispatcher/mod.rs",
-   "hunk": 11,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/lib.rs|fn initialize_inner(|e916c5541e05",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/lib.rs",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/backports/glean-init-shutdown-race|third_party/rust/glean-core/src/lib.rs|fn collect_directory_info(path: &Path) -> Option<serde_json::Value> {|1797df2ee3bf",
-   "folder": "platform/backports/glean-init-shutdown-race",
-   "file": "third_party/rust/glean-core/src/lib.rs",
-   "hunk": 2,
-   "churn": 0,
-   "which": []
   },
   {
    "key": "H|platform/backports/tls-handshake-done-priority|netwerk/protocol/http/TlsHandshaker.cpp||4789ca654c67",
    "folder": "platform/backports/tls-handshake-done-priority",
    "file": "netwerk/protocol/http/TlsHandshaker.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|platform/backports/tls-handshake-done-priority|netwerk/protocol/http/TlsHandshaker.cpp|TlsHandshaker::HandshakeDone() {|1a60b9fc05a0",
@@ -8262,22 +7407,6 @@
    "folder": "platform/build-tools",
    "file": "python/mozbuild/mozbuild/frontend/data.py",
    "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/build-tools|python/mozbuild/mozbuild/jar.py|from mozbuild.action.buildlist import addEntriesToListFile|178fd79846fa",
-   "folder": "platform/build-tools",
-   "file": "python/mozbuild/mozbuild/jar.py",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|platform/build-tools|python/mozbuild/mozbuild/jar.py|class JarMaker:|9a76626a4a7c",
-   "folder": "platform/build-tools",
-   "file": "python/mozbuild/mozbuild/jar.py",
-   "hunk": 2,
    "churn": 0,
    "which": []
   },
@@ -8366,10 +7495,8 @@
    "folder": "platform/launch-counter",
    "file": "browser/components/tests/unit/xpcshell.toml",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|platform/prefs|browser/app/profile/firefox.js|pref(\"media.contextmenu.video-overlay-detection\", true);|ce726998c7e5",
@@ -8426,10 +7553,8 @@
    "folder": "platform/prefs",
    "file": "modules/libpref/test/gtest/moz.build",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|platform/repo|CLAUDE.md||e5fdf1d3ffd5",
@@ -8518,17 +7643,6 @@
    "hunk": 1,
    "churn": 0,
    "which": []
-  },
-  {
-   "key": "H|platform/startup-cache|startupcache/StartupCache.h|class StartupCache : public nsIMemoryReporter {|c84511718d51",
-   "folder": "platform/startup-cache",
-   "file": "startupcache/StartupCache.h",
-   "hunk": 1,
-   "churn": 2,
-   "which": [
-    "153",
-    "155"
-   ]
   },
   {
    "key": "H|platform/untrusted-modules|toolkit/xre/dllservices/UntrustedModulesData.cpp||083b94d2df76",
@@ -8779,10 +7893,8 @@
    "folder": "platform/windows-version",
    "file": "toolkit/xre/nsAppRunner.cpp",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "152"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|platform/windows-version|toolkit/xre/nsWindowsWMain.cpp||e872e5186dc9",
@@ -8977,10 +8089,8 @@
    "folder": "stillborn/updater",
    "file": "toolkit/mozapps/update/UpdateService.sys.mjs",
    "hunk": 1,
-   "churn": 1,
-   "which": [
-    "154"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|stillborn/updater|toolkit/mozapps/update/UpdateService.sys.mjs|export class UpdateService {|5b38b4e2cd6a",

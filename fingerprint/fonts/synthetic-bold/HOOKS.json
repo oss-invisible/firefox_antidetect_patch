@@ -26,24 +26,6 @@
   "why": "the WebRender options are built flag by flag in the middle of the function: a line at its top is overwritten by options.flags = 0"
  },
  {
-  "file": "gfx/thebes/gfxFT2FontBase.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthSyntheticBold.h\"  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
- },
- {
-  "file": "gfx/thebes/gfxFT2FontBase.cpp",
-  "function": "void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  StealthSyntheticBoldMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows",
-  "anchor": "SanitizeMetrics(false);",
-  "why": "it widens the finished metrics, after SanitizeMetrics, as gfxDWriteFont::ComputeMetrics does; earlier they are not yet computed"
- },
- {
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
   "function": "",
   "kind": "add",

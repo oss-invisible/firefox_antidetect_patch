@@ -47,10 +47,10 @@ index 5d7c034fe533d3177779e55f78e01541af706b01..d36214b1d6638f4f4969972e51462435
    GetSingleton().RefreshInternal(std::move(aScreens));
  }
 diff --git a/widget/moz.build b/widget/moz.build
-index 41d6fba602e3ffe8a5e0c253c7a5bbe28efb76c0..a752b7cf205f1be053515fc4d9249b93206b51da 100644
+index 71c8e2b7beeeebd56d982365e70f7ae0b3ce28f2..f791050fd63a9d960dbcdb966d60260a9b356026 100644
 --- a/widget/moz.build
 +++ b/widget/moz.build
-@@ -321,6 +321,8 @@ SOURCES += [
+@@ -332,6 +332,8 @@ SOURCES += [
      "ScreenManager.cpp",
  ]
  include("StealthWindowGeometry.mozbuild")  # STEALTH-HOOK(fingerprint/screen-window/geometry)
@@ -60,10 +60,10 @@ index 41d6fba602e3ffe8a5e0c253c7a5bbe28efb76c0..a752b7cf205f1be053515fc4d9249b93
  EXPORTS.ipc = [
      "nsGUIEventIPC.h",
 diff --git a/widget/tests/gtest/moz.build b/widget/tests/gtest/moz.build
-index f1f1485274e88c8b6d6d4ff3053798c7c49837db..3573466b7b0f58fd42f1b9bbd97430a72c99225a 100644
+index 808b4a5790f765997265ba9140595f1c2879d1f4..fc710d94a8e22f0aa8f9355440ffad68fdfaaee0 100644
 --- a/widget/tests/gtest/moz.build
 +++ b/widget/tests/gtest/moz.build
-@@ -39,6 +39,7 @@ FINAL_LIBRARY = "xul-gtest"
+@@ -50,6 +50,7 @@ FINAL_LIBRARY = "xul-gtest"
  
  include("/ipc/chromium/chromium-config.mozbuild")
  include("StealthWindowGeometryGtests.mozbuild")  # STEALTH-HOOK(fingerprint/screen-window/geometry)

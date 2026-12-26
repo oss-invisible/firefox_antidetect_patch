@@ -26,7 +26,7 @@
  },
  {
   "file": "dom/media/gtest/moz.build",
-  "function": "SOURCES += [\"TestStealthBundledCodecs.cpp\"]  # STEALTH-HOOK(fingerprint/media/bu",
+  "function": "TEST_DIRS += [",
   "kind": "add",
   "form": "registration",
   "line": "SOURCES += [\"TestStealthMediaEnumeration.cpp\"]  # STEALTH-HOOK(fingerprint/media/enumeration)",

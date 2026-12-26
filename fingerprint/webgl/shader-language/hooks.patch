@@ -1,8 +1,8 @@
 diff --git a/dom/canvas/WebGLContext.cpp b/dom/canvas/WebGLContext.cpp
-index 5dae4fdc9ec9f882b88306777d2d2c3d3cc3eddb..1fb1f28ffade83f9636093fbea1cd9f7d60938a9 100644
+index ed45cdf50240bc9ed6dc7388f0b6a93b2027ffb5..c019f0caffdbc8c8976d2437116c54322f557621 100644
 --- a/dom/canvas/WebGLContext.cpp
 +++ b/dom/canvas/WebGLContext.cpp
-@@ -2766,7 +2766,7 @@ webgl::CompileResult WebGLContext::GetCompileResult(
+@@ -2778,7 +2778,7 @@ webgl::CompileResult WebGLContext::GetCompileResult(
        return;
      }
      // TODO: These could be large and should be made fallible.
@@ -12,10 +12,10 @@ index 5dae4fdc9ec9f882b88306777d2d2c3d3cc3eddb..1fb1f28ffade83f9636093fbea1cd9f7
      if (!shader.IsCompiled()) return;
      ret.success = true;
 diff --git a/dom/canvas/WebGLContext.h b/dom/canvas/WebGLContext.h
-index 00fa0ad9e4f2416c990ab376465926563b85a51a..37208292f03d4e035909482e1dfb5d6d62be1bb8 100644
+index f2419b0bfd322bb72ad4d2d45b70ffa7a0f92b55..d57a5d9aaba4e1a9d5a883978ef9558b672b2efd 100644
 --- a/dom/canvas/WebGLContext.h
 +++ b/dom/canvas/WebGLContext.h
-@@ -954,6 +954,7 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {
+@@ -906,6 +906,7 @@ class WebGLContext : public VRefCounted, public SupportsWeakPtr {
    GLenum mDefaultFB_ReadBuffer = LOCAL_GL_BACK;
  
    mutable GLenum mWebGLError = 0;
@@ -97,10 +97,10 @@ index 1f16b1042ebf1759056be5cecc1aae85faca9546..6a8603a857835daa932ab012791cd9dc
  
  class ShaderValidatorResults final {
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
-index 5d244ada47a92806cc7443adf629c025ee8aab16..009031fa4a53f80fff613a3099a8dacc91aa625b 100644
+index 47875895d80d4d926d40f2509e8797e2199af02d..632ab1a4efc5080092989f05831a6486edb805a9 100644
 --- a/dom/canvas/moz.build
 +++ b/dom/canvas/moz.build
-@@ -166,6 +166,7 @@ UNIFIED_SOURCES += [
+@@ -167,6 +167,7 @@ UNIFIED_SOURCES += [
  ]
  SOURCES += ["StealthInterpolatorNoiseSeed.cpp"]  # STEALTH-HOOK(fingerprint/webgl/interpolator-noise)
  UNIFIED_SOURCES += ["StealthWebGLParams.cpp"]  # STEALTH-HOOK(fingerprint/webgl/parameters)

@@ -602,13 +602,6 @@
   "text": "StealthAddMultistrikeBold(mInstanceData.mFlags, wr::FontInstanceFlags::SYNTHETIC_BOLD, &options.flags); // STEALTH-HOOK("
  },
  {
-  "key": "C22|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFT2FontBase.cpp|void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,|a234c2294457",
-  "rule": "C22",
-  "folder": "fingerprint/fonts/synthetic-bold",
-  "file": "gfx/thebes/gfxFT2FontBase.cpp",
-  "text": "StealthSyntheticBoldMetrics(*this, mMetrics); // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)"
- },
- {
   "key": "C22|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFont* gfxFontconfigFontEntry::CreateFontInstance(|727806355803",
   "rule": "C22",
   "folder": "fingerprint/fonts/synthetic-bold",
@@ -644,7 +637,7 @@
   "text": "pref(\"geo.provider.network.url\", \"\"); // STEALTH-HOOK(fingerprint/geolocation/no-host-provider)"
  },
  {
-  "key": "C22|fingerprint/geolocation/no-host-provider|toolkit/components/geolocation/GeolocationService.cpp|nsresult GeolocationService::Init() {|b2cd25619b66",
+  "key": "C22|fingerprint/geolocation/no-host-provider|toolkit/components/geolocation/GeolocationService.cpp|nsresult GeolocationService::Init(bool aIsOverride) {|b2cd25619b66",
   "rule": "C22",
   "folder": "fingerprint/geolocation/no-host-provider",
   "file": "toolkit/components/geolocation/GeolocationService.cpp",
@@ -910,14 +903,14 @@
   "text": "SeedDeclaredTimezoneAndLanguage(this); // STEALTH-HOOK(fingerprint/locale-time/timezone)"
  },
  {
-  "key": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|aba914e1d99d",
+  "key": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,|aba914e1d99d",
   "rule": "C22",
   "folder": "fingerprint/locale-time/timezone",
   "file": "docshell/base/BrowsingContext.cpp",
   "text": "const nsCString& languageOverride = StealthLanguageOrSession(GetLanguageOverride()); // STEALTH-HOOK(fingerprint/locale-"
  },
  {
-  "key": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|e32bbae67cdc",
+  "key": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,|e32bbae67cdc",
   "rule": "C22",
   "folder": "fingerprint/locale-time/timezone",
   "file": "docshell/base/BrowsingContext.cpp",
@@ -1197,11 +1190,11 @@
   "text": "data = StealthContextScreenToReal(browser.browsingContext, data); // STEALTH-HOOK(fingerprint/screen-window/geometry)"
  },
  {
-  "key": "C22|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|mozilla::ipc::IPCResult BrowserParent::RecvSetDimensions(|ac45affe687c",
+  "key": "C22|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|mozilla::ipc::IPCResult BrowserParent::RecvSetDimensions(|cb4107c0237d",
   "rule": "C22",
   "folder": "fingerprint/screen-window/geometry",
   "file": "dom/ipc/BrowserParent.cpp",
-  "text": "webBrowserChrome->SetDimensions(StealthRealDimensionRequest(this, std::move(aRequest))); // STEALTH-HOOK(fingerprint/scr"
+  "text": "treeOwnerAsWin->SetDimensions(StealthRealDimensionRequest(this, std::move(aRequest))); // STEALTH-HOOK(fingerprint/scree"
  },
  {
   "key": "C22|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|void BrowserParent::SetChildToParentConversionMatrix(|2cad96a6bde1",
@@ -1246,11 +1239,11 @@
   "text": "...StealthContextScreenToReal(this.browsingContext, data), // STEALTH-HOOK(fingerprint/screen-window/geometry)"
  },
  {
-  "key": "C22|fingerprint/screen-window/geometry|toolkit/actors/InputPickerParentCommon.sys.mjs|export class InputPickerParentCommon extends JSWindowActorParent {|a40ab987dd69",
+  "key": "C22|fingerprint/screen-window/geometry|toolkit/actors/InputPickerParentCommon.sys.mjs|export class InputPickerParentCommon extends JSWindowActorParent {|33ed2aa2f856",
   "rule": "C22",
   "folder": "fingerprint/screen-window/geometry",
   "file": "toolkit/actors/InputPickerParentCommon.sys.mjs",
-  "text": "let rect = StealthScreenRectToReal(this.browsingContext, aData.rect); // STEALTH-HOOK(fingerprint/screen-window/geometry"
+  "text": "aData = StealthPickerScreenToReal(this.browsingContext, aData); // STEALTH-HOOK(fingerprint/screen-window/geometry)"
  },
  {
   "key": "C22|fingerprint/screen-window/geometry|toolkit/actors/SelectParent.sys.mjs|export class SelectParent extends JSWindowActorParent {|5cd3867cdf70",
@@ -1498,7 +1491,7 @@
   "text": "if (StealthOwnGLRequired()) return StealthOwnGLCreateHeadless(desc, out_failureId); // STEALTH-HOOK(fingerprint/webgl/ow"
  },
  {
-  "key": "C22|fingerprint/webgl/own-gl|gfx/gl/GLLibraryEGL.cpp|bool GLLibraryEGL::Init(nsACString* const out_failureId) {|e8ac82b278e8",
+  "key": "C22|fingerprint/webgl/own-gl|gfx/gl/GLLibraryEGL.cpp|bool GLLibraryEGL::Init(LibraryType type, nsACString* const out_failureId) {|e8ac82b278e8",
   "rule": "C22",
   "folder": "fingerprint/webgl/own-gl",
   "file": "gfx/gl/GLLibraryEGL.cpp",
@@ -1666,13 +1659,6 @@
   "text": "StealthWebGPUNoteRequest(this, adapter_id, aOptions.mForceFallbackAdapter); // STEALTH-HOOK(fingerprint/webgpu/adapter-d"
  },
  {
-  "key": "C22|fingerprint/webgpu/adapter-declaration|dom/webgpu/ipc/WebGPUParent.cpp|extern void wgpu_parent_get_compositor_device_luid(|af8574e251f5",
-  "rule": "C22",
-  "folder": "fingerprint/webgpu/adapter-declaration",
-  "file": "dom/webgpu/ipc/WebGPUParent.cpp",
-  "text": "StealthWebGPUZeroLuid(aOutLuid); // STEALTH-HOOK(fingerprint/webgpu/adapter-declaration)"
- },
- {
   "key": "C22|fingerprint/webgpu/adapter-declaration|gfx/wgpu_bindings/src/server.rs|pub extern \"C\" fn wgpu_server_new(owner: WebGPUParentPtr) -> *mut Global {|23ad3ed7bb0a",
   "rule": "C22",
   "folder": "fingerprint/webgpu/adapter-declaration",
@@ -1827,13 +1813,6 @@
   "text": "if (StealthApplyTRRLookupContext(channel, &rv)) return rv; // STEALTH-HOOK(network/doh)"
  },
  {
-  "key": "C22|network/doh|netwerk/ipc/ProxyConfigLookupChild.cpp|bool ProxyConfigLookupChild::Create(|798b0ae58031",
-  "rule": "C22",
-  "folder": "network/doh",
-  "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
-  "text": "StealthSendTRRLookupContext(socketChild); // STEALTH-HOOK(network/doh)"
- },
- {
   "key": "C22|network/doh|netwerk/protocol/http/AlternateServices.cpp|void AltSvcCache::UpdateAltServiceMapping(|794cd57a2fa5",
   "rule": "C22",
   "folder": "network/doh",
@@ -1939,13 +1918,6 @@
   "text": "authorityHeader = StealthConnectHost(this, mConnectionInfo->GetOrigin()); // STEALTH-HOOK(network/doh)"
  },
  {
-  "key": "C22|network/doh|netwerk/protocol/http/TLSTransportLayer.cpp|bool TLSTransportLayer::Init(const char* aTLSHost, int32_t aTLSPort) {|68bd81dc6ce0",
-  "rule": "C22",
-  "folder": "network/doh",
-  "file": "netwerk/protocol/http/TLSTransportLayer.cpp",
-  "text": "PR_AF_INET, aTLSHost, aTLSPort, nullptr, StealthTransportContext(this, OriginAttributes()), 0, 0, mFD, // STEALTH-HOOK(n"
- },
- {
   "key": "C22|network/doh|netwerk/protocol/http/TRRServiceChannel.cpp|TRRServiceChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,|9337413b50f2",
   "rule": "C22",
   "folder": "network/doh",
@@ -2023,11 +1995,11 @@
   "text": "StealthChannelAsksForTheRecordInATunnel(this, mConnectionInfo, !mConnectionInfo->UsingConnect()) && canUseHTTPSRRonNetwo"
  },
  {
-  "key": "C22|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|db79f7b4c28a",
+  "key": "C22|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|d6cf5592f993",
   "rule": "C22",
   "folder": "network/doh",
   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
-  "text": "if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo)) { // STEALTH-HOOK(network/doh)"
+  "text": "if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo) && // STEALTH-HOOK(network/doh)"
  },
  {
   "key": "C22|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|dc2b596c8284",
@@ -2205,32 +2177,11 @@
   "text": "status = StealthPRBind(fd_, &naddr); // STEALTH-HOOK(network/proxy-udp)"
  },
  {
-  "key": "C22|network/proxy-udp|dom/media/webrtc/transport/nr_socket_prsock.cpp|int NrSocketBase::CreateSocket(|7338babcd03a",
-  "rule": "C22",
-  "folder": "network/proxy-udp",
-  "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
-  "text": "if (config) ABORT(R_REJECTED); // STEALTH-HOOK(network/proxy-udp)"
- },
- {
-  "key": "C22|network/proxy-udp|dom/media/webrtc/transport/nricectx.cpp|nsresult NrIceCtx::StartGathering(bool default_route_only,|9956e9963bdc",
-  "rule": "C22",
-  "folder": "network/proxy-udp",
-  "file": "dom/media/webrtc/transport/nricectx.cpp",
-  "text": "if (StealthIceGatherWaitsForProxy(this, default_route_only, obfuscate_host_addresses)) return NS_OK; // STEALTH-HOOK(net"
- },
- {
   "key": "C22|network/proxy-udp|netwerk/base/nsUDPSocket.cpp|int64_t nsUDPSocket::GetFileDescriptor() {|a7b0b894a492",
   "rule": "C22",
   "folder": "network/proxy-udp",
   "file": "netwerk/base/nsUDPSocket.cpp",
   "text": "if (StealthSocksUdpHasNoHandle(mFD)) return -1; // STEALTH-HOOK(network/proxy-udp)"
- },
- {
-  "key": "C22|network/proxy-udp|netwerk/base/nsUDPSocket.cpp|nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,|c5055fb682c8",
-  "rule": "C22",
-  "folder": "network/proxy-udp",
-  "file": "netwerk/base/nsUDPSocket.cpp",
-  "text": "if (StealthSocksUdpLayerFailed(mFD, mSocksProxy)) goto fail; // STEALTH-HOOK(network/proxy-udp)"
  },
  {
   "key": "C22|network/proxy-udp|netwerk/base/nsUDPSocket.cpp|nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,|d1702cc433af",
@@ -2252,13 +2203,6 @@
   "folder": "network/proxy-udp",
   "file": "netwerk/ipc/ProxyConfigLookup.cpp",
   "text": "if (StealthSwapLookupChannel(mURI, mProxyResolveFlags, channel, &rv)) return rv; // STEALTH-HOOK(network/proxy-udp)"
- },
- {
-  "key": "C22|network/proxy-udp|netwerk/ipc/ProxyConfigLookupChild.cpp|bool ProxyConfigLookupChild::Create(|b78fed7a3452",
-  "rule": "C22",
-  "folder": "network/proxy-udp",
-  "file": "netwerk/ipc/ProxyConfigLookupChild.cpp",
-  "text": "StealthSendLookupLoadInfo(socketChild); // STEALTH-HOOK(network/proxy-udp)"
  },
  {
   "key": "C22|network/proxy-udp|netwerk/protocol/http/AlternateServices.cpp|void AltSvcCache::UpdateAltServiceMapping(|a2f927389b34",
@@ -2289,13 +2233,6 @@
   "text": "StealthUseNsprForSocksUdp(aConnInfo, StaticPrefs::network_http_http3_use_nspr_for_io() || aIsTunnel); // STEALTH-HOOK(ne"
  },
  {
-  "key": "C22|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp|bool HttpBaseChannel::Http3Allowed() const {|035f6b7de472",
-  "rule": "C22",
-  "folder": "network/proxy-udp",
-  "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
-  "text": "StealthSocksProxyIsHttp3Capable(mProxyInfo.get(), static_cast<nsProxyInfo*>(mProxyInfo.get())->IsHttp3Proxy())) // STEAL"
- },
- {
   "key": "C22|network/proxy-udp|netwerk/protocol/http/TRRServiceChannel.cpp|nsresult TRRServiceChannel::SetupTransaction() {|42a3210dda04",
   "rule": "C22",
   "folder": "network/proxy-udp",
@@ -2310,13 +2247,6 @@
   "text": "mozilla::net::nsSOCKSUDPIOLayerWarm(proxy, socksVersion); // STEALTH-HOOK(network/proxy-udp)"
  },
  {
-  "key": "C22|network/proxy-udp|toolkit/xre/nsAppRunner.cpp|nsresult XREMain::XRE_mainRun() {|58ea98f2542b",
-  "rule": "C22",
-  "folder": "network/proxy-udp",
-  "file": "toolkit/xre/nsAppRunner.cpp",
-  "text": "StealthLockIcePrefs(); // STEALTH-HOOK(network/proxy-udp)"
- },
- {
   "key": "C22|network/proxy|modules/libpref/init/StaticPrefList.yaml||e719a2ed461d",
   "rule": "C22",
   "folder": "network/proxy",
@@ -2329,13 +2259,6 @@
   "folder": "platform/build-tools",
   "file": "python/mozbuild/mozbuild/backend/recursivemake.py",
   "text": "objs_ref = \" \\\\\\n \".join(stealth_absolute_object_path(o, os.path.relpath(o, obj.objdir)) for o in objs) # STEALTH-HOOK(p"
- },
- {
-  "key": "C22|platform/build-tools|python/mozbuild/mozbuild/jar.py|class JarMaker:|2146ab58a487",
-  "rule": "C22",
-  "folder": "platform/build-tools",
-  "file": "python/mozbuild/mozbuild/jar.py",
-  "text": "out = stealth_long_path(out) # STEALTH-HOOK(platform/build-tools)"
  },
  {
   "key": "C22|platform/build-tools|third_party/python/vsdownload/vsdownload.py|def _downloadPayload(payload, destname, fileid, allowHashMismatch):|91c1f8dc583d",

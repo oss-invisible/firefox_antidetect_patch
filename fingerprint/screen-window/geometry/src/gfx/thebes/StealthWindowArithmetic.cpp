@@ -146,20 +146,6 @@ LayoutDeviceIntSize StealthRequestedOuterSize(
                              aRequest.mHeight.valueOr(aDeclaredOuter.height));
 }
 
-LayoutDeviceIntSize StealthOuterSizeAfterInnerRequest(
-    const StealthOuterRequest& aInnerRequest,
-    const LayoutDeviceIntSize& aDeclaredOuter,
-    const LayoutDeviceIntSize& aTopInner) {
-  // The inner size is the same on both sides, so the declared window grows by
-  // what the inner size grows by and keeps its declared frame.
-  return LayoutDeviceIntSize(
-      aDeclaredOuter.width +
-          (aInnerRequest.mWidth ? *aInnerRequest.mWidth - aTopInner.width : 0),
-      aDeclaredOuter.height +
-          (aInnerRequest.mHeight ? *aInnerRequest.mHeight - aTopInner.height
-                                 : 0));
-}
-
 // browser.js gUIDensity makes a window compact when
 // AUTO_COMPACT_REFERENCE_TABSTRIP_HEIGHT / innerHeight exceeds
 // browser.compactmode.auto.threshold (firefox.js): 36 / H > 0.05, so H = 720

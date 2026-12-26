@@ -1,0 +1,42 @@
+[
+ {
+  "old": "C22|fingerprint/geolocation/no-host-provider|toolkit/components/geolocation/GeolocationService.cpp|nsresult GeolocationService::Init() {|b2cd25619b66",
+  "new": "C22|fingerprint/geolocation/no-host-provider|toolkit/components/geolocation/GeolocationService.cpp|nsresult GeolocationService::Init(bool aIsOverride) {|b2cd25619b66",
+  "why": "The hook line is the same: Mozilla 162 changed the signature of the function it is in (GeolocationService::Init takes bool aIsOverride)."
+ },
+ {
+  "old": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|aba914e1d99d",
+  "new": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,|aba914e1d99d",
+  "why": "The hook line is the same: Mozilla 162 changed the signature of the function it is in (DidSet is of IDX_LanguageOverrideInternal, not IDX_LanguageOverride)."
+ },
+ {
+  "old": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,|e32bbae67cdc",
+  "new": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,|e32bbae67cdc",
+  "why": "The hook line is the same: Mozilla 162 changed the signature of the function it is in (DidSet is of IDX_LanguageOverrideInternal, not IDX_LanguageOverride)."
+ },
+ {
+  "old": "C22|fingerprint/webgl/own-gl|gfx/gl/GLLibraryEGL.cpp|bool GLLibraryEGL::Init(nsACString* const out_failureId) {|e8ac82b278e8",
+  "new": "C22|fingerprint/webgl/own-gl|gfx/gl/GLLibraryEGL.cpp|bool GLLibraryEGL::Init(LibraryType type, nsACString* const out_failureId) {|e8ac82b278e8",
+  "why": "The hook line is the same: Mozilla 162 changed the signature of the function it is in (GLLibraryEGL::Init takes LibraryType type)."
+ },
+ {
+  "old": "C22|fingerprint/webgpu/adapter-declaration|dom/webgpu/ipc/WebGPUParent.cpp|extern void wgpu_parent_get_compositor_device_luid(|af8574e251f5",
+  "new": "C22|fingerprint/webgpu/adapter-declaration|dom/webgpu/ipc/WebGPUParent.cpp|extern bool wgpu_parent_get_compositor_device_luid(|af8574e251f5",
+  "why": "The hook line is the same: Mozilla 162 changed the signature of the function it is in (wgpu_parent_get_compositor_device_luid returns bool, was void)."
+ },
+ {
+  "old": "C22|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|mozilla::ipc::IPCResult BrowserParent::RecvSetDimensions(|ac45affe687c",
+  "new": "C22|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|mozilla::ipc::IPCResult BrowserParent::RecvSetDimensions(|cb4107c0237d",
+  "why": "Mozilla 162 renamed the object the wrapped call is made on (webBrowserChrome to treeOwnerAsWin): the same hook on the same expression."
+ },
+ {
+  "old": "C22|fingerprint/screen-window/geometry|toolkit/actors/InputPickerParentCommon.sys.mjs|export class InputPickerParentCommon extends JSWindowActorParent {|a40ab987dd69",
+  "new": "C22|fingerprint/screen-window/geometry|toolkit/actors/InputPickerParentCommon.sys.mjs|export class InputPickerParentCommon extends JSWindowActorParent {|33ed2aa2f856",
+  "why": "Changed hook, not only renamed: Mozilla 162 hands the picker its whole data, so the hook now turns that data (StealthPickerScreenToReal) instead of the rectangle alone (StealthScreenRectToReal)."
+ },
+ {
+  "old": "C22|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|db79f7b4c28a",
+  "new": "C22|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|d6cf5592f993",
+  "why": "Changed hook, not only renamed: Mozilla 162 has its own pref for Happy Eyeballs behind a proxy (network.http.happy_eyeballs.proxy_enabled), so our condition takes it in AND: with that pref on, Firefox decides as retail does and ours turns nothing off."
+ }
+]

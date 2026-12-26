@@ -16,7 +16,7 @@
 namespace mozilla {
 namespace gfx {
 
-// STEALTH-MIRROR(synthetic-bold-rule) gfxDWriteFont::gfxDWriteFont, gfxDWriteFonts.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(synthetic-bold-rule) gfxDWriteFont::gfxDWriteFont, gfxDWriteFonts.cpp at FIREFOX_162_0_2_RELEASE
 bool StealthMultistrikeBoldRule(bool aEngineOn, bool aNeedsSyntheticBold,
                                 bool aIsWebfont, bool aHasColr) {
   // gfx.font_rendering.directwrite.bold_simulation == 1, the retail default:
@@ -53,23 +53,6 @@ void StealthDeclareSyntheticBold(FcPattern* aPattern, gfxFontEntry* aFontEntry,
                                  const gfxFontStyle* aStyle) {
   StealthDeclareMultistrikeBold(
       aPattern, StealthLinuxApplySyntheticBold(aFontEntry, aStyle));
-}
-
-// STEALTH-MIRROR(synthetic-bold-metrics) gfxDWriteFont::ComputeMetrics, gfxDWriteFonts.cpp at FIREFOX_159_0_RELEASE
-void StealthSyntheticBoldMetrics(gfxFont& aFont, gfxFont::Metrics& aMetrics) {
-  if (!aFont.ApplySyntheticBold()) {
-    return;
-  }
-  const gfxFloat delta = aFont.GetSyntheticBoldOffset();
-  aMetrics.spaceWidth += delta;
-  aMetrics.aveCharWidth += delta;
-  aMetrics.maxAdvance += delta;
-  if (aMetrics.zeroWidth > 0) {
-    aMetrics.zeroWidth += delta;
-  }
-  if (aMetrics.ideographicWidth > 0) {
-    aMetrics.ideographicWidth += delta;
-  }
 }
 
 }  // namespace gfx

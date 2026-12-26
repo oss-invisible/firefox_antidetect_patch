@@ -56,8 +56,9 @@ namespace gfx {
  * Why. FreeType scales the design advance by an INTEGER ppem.
  * FT_Request_Metrics computes x_ppem = (scaled + 32) >> 6 and then derives
  * x_scale from that already-rounded value, so linearHoriAdvance carries the
- * rounding even though ComputeMetrics prefers x_scale precisely because
- * "x_ppem does not have subpixel accuracy". DirectWrite scales by the size it
+ * rounding even though gfxFT2FontBase::InitMetricsFromPlatform prefers x_scale
+ * precisely because "x_ppem does not have subpixel accuracy". DirectWrite scales
+ * by the size it
  * was handed. Whole sizes therefore agree by construction and fractional ones
  * cannot, which is the entire divergence measured on 2026-08-09: 112 of 3120
  * (family, size, string) combinations, every one of them at a fractional size.
@@ -155,10 +156,7 @@ inline void StealthDesignAdvanceWrite(const StealthDesignAdvance& aDesign,
  *
  * The arithmetic mirrors gfxDWriteFont::GetGlyphBounds deliberately, including the
  * float (not double) conversion factor, so Windows keeps the numbers it already
- * had and Linux is brought TO them. DWrite's Inflate(1.0, 0.0) is NOT mirrored:
- * it is guarded by !aBounds->IsEmpty() on the uninitialised out-parameter,
- * which gfxFont::SetupGlyphExtents default-constructs to an empty rect, so on
- * Windows that branch never runs.
+ * had and Linux is brought TO them.
  *
  * The declared path is total in practice, and that is the point (engine
  * rule 7). This used to read the glyf table directly and return false for a
@@ -184,7 +182,7 @@ inline void StealthDesignAdvanceWrite(const StealthDesignAdvance& aDesign,
  * negative in a y-up system (hb-common.h says so), which is why both are
  * negated here to reach gfxRect's y-down box.
  *
- * STEALTH-MIRROR(glyph-bounds-design) gfxDWriteFont::GetGlyphBounds, gfxDWriteFonts.cpp at FIREFOX_159_0_RELEASE
+ * STEALTH-MIRROR(glyph-bounds-design) gfxDWriteFont::GetGlyphBounds, gfxDWriteFonts.cpp at FIREFOX_162_0_2_RELEASE
  */
 inline bool StealthDesignGlyphBounds(gfxFT2FontBase& aFont, uint16_t aGID,
                                      gfxRect* aBounds) {
@@ -207,11 +205,11 @@ inline bool StealthDesignGlyphBounds(gfxFT2FontBase& aFont, uint16_t aGID,
 }
 
 /**
- * Would gfxDWriteFont::ComputeMetrics measure this font in design space
+ * Would gfxDWriteFont::InitMetricsFromPlatform measure this font in design space
  * (mUseSubpixelPositions)? Read from the same declaration Windows reads, never
  * a second one.
  *
- * Windows: (anAAOption == kAntialiasDefault && UsingClearType() &&
+ * Windows: (mAntialiasOption == kAntialiasDefault && UsingClearType() &&
  * GetMeasuringMode() == DWRITE_MEASURING_MODE_NATURAL). A FreeType font is
  * always built with kAntialiasDefault (gfxFT2FontBase's constructor).
  * - UsingClearType() is gfxVars::SystemTextQuality() == CLEARTYPE_QUALITY (5),
@@ -229,7 +227,7 @@ inline bool StealthDesignGlyphBounds(gfxFT2FontBase& aFont, uint16_t aGID,
  *   which Firefox ships empty ("We no longer force GDI Classic mode on any
  *   fonts by default", all.js), and never while a rendering mode is declared.
  *
- * STEALTH-MIRROR(designmetrics-subpixel) gfxDWriteFont::ComputeMetrics,
+ * STEALTH-MIRROR(designmetrics-subpixel) gfxDWriteFont::InitMetricsFromPlatform,
  * gfxDWriteFonts.cpp: the choice of mUseSubpixelPositions.
  */
 inline bool StealthDWriteSubpixelPositions() {
@@ -319,7 +317,8 @@ inline void StealthDWriteXAndCapUnits(gfxFT2FontBase& aFont, uint16_t aUpem,
 }
 
 /**
- * The average character width the way gfxDWriteFont::ComputeMetrics sets it.
+ * The average character width the way gfxDWriteFont::InitMetricsFromPlatform
+ * sets it.
  *
  * Called from gfxFT2FontBase::InitExtraMetrics after Mozilla's own value is
  * final and before maxAdvance is taken from it. With the engine on it replaces
@@ -334,7 +333,8 @@ inline void StealthDWriteXAndCapUnits(gfxFT2FontBase& aFont, uint16_t aUpem,
  * the default textarea at 143px on Windows and 146.667px on Linux, which is
  * an average of 10.7212 against 11.
  *
- * The steps, in DirectWrite's order (gfxDWriteFonts.cpp, ComputeMetrics):
+ * The steps, in DirectWrite's order (gfxDWriteFonts.cpp,
+ * InitMetricsFromPlatform):
  * 1. In design space (StealthDWriteSubpixelPositions), int16(xAvgCharWidth)
  *    times the float factor float(size / upem): one IEEE float multiply, so
  *    x86-64 and arm64 give the same bits.
@@ -346,7 +346,7 @@ inline void StealthDWriteXAndCapUnits(gfxFT2FontBase& aFont, uint16_t aUpem,
  * Not mirrored: the CJK bitmap-strike case, where Windows rounds the size and
  * leaves design space (gfxDWriteFontEntry::HasBitmapStrikeForSize).
  *
- * STEALTH-MIRROR(designmetrics-avecharwidth) gfxDWriteFont::ComputeMetrics,
+ * STEALTH-MIRROR(designmetrics-avecharwidth) gfxDWriteFont::InitMetricsFromPlatform,
  * gfxDWriteFonts.cpp: aveCharWidth.
  */
 inline void StealthDWriteAveCharWidth(gfxFT2FontBase& aFont,
@@ -420,11 +420,12 @@ inline bool StealthDWriteVerticalUnits(const TT_OS2& aOS2,
 
 /**
  * The vertical metrics of a font, and its widest advance, the way
- * gfxDWriteFont::ComputeMetrics sets them: x-height and cap-height
+ * gfxDWriteFont::InitMetricsFromPlatform sets them: x-height and cap-height
  * (StealthDWriteXAndCapUnits), ascent, descent, em box and leading.
  *
- * Called from gfxFT2FontBase::InitExtraMetrics when Mozilla's own values are
- * final, before SanitizeMetrics. With the engine on it replaces them; with the
+ * Called at the end of gfxFT2FontBase::InitExtraMetrics, when Mozilla's own
+ * values are final; gfxFont::InitMetrics then derives and sanitizes them, as it
+ * does on Windows. With the engine on it replaces them; with the
  * engine off it does nothing, and for a face with no OS/2 table it sets the
  * x-height and cap-height only.
  *

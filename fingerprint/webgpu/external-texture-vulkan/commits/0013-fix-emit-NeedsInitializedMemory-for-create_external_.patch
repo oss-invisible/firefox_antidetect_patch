@@ -6,30 +6,60 @@ Subject: [PATCH] fix: emit `NeedsInitializedMemory` for
 
 (cherry picked from commit 5086e107a210a1a45c677c16bf55b2665a20ec5f)
 ---
- tests/tests/wgpu-gpu/external_texture/mod.rs | 46 ++++++++++++++++++++
- wgpu-core/src/device/resource.rs             | 14 ++++++
- 2 files changed, 60 insertions(+)
+ CHANGELOG.md                                 |  1 +
+ tests/tests/wgpu-gpu/external_texture/mod.rs | 71 ++++++++++++++++++++
+ wgpu-core/src/device/resource.rs             | 14 ++++
+ 3 files changed, 86 insertions(+)
 
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 3d55a3447..7f2a6deaa 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -180,6 +180,7 @@ By @sagudev in [#10109](https://github.com/gfx-rs/wgpu/pull/10109).
+ - Fixed some cases of passing object labels to platform APIs despite `InstanceFlags::DISCARD_HAL_LABELS` being set. By @andyleiserson in [#10121](https://github.com/gfx-rs/wgpu/pull/10121) and [#10123](https://github.com/gfx-rs/wgpu/pull/10123).
+ - Clean up resources properly when `Device::new` fails, to avoid a leak or panic. By @andyleiserson in [#10160](https://github.com/gfx-rs/wgpu/pull/10160).
+ - Fix pending buffer mappings incorrectly succeeding when the device is lost before they are processed. By @jinleili in [#10301](https://github.com/gfx-rs/wgpu/pull/10301).
++- Fix initialization tracking for `TextureView`s bound to `external_texture` binding points. By @ErichDonGubler in [#10276](https://github.com/gfx-rs/wgpu/pull/10276).
+ 
+ #### naga
+ 
 diff --git a/tests/tests/wgpu-gpu/external_texture/mod.rs b/tests/tests/wgpu-gpu/external_texture/mod.rs
-index b87758c9a..cfa343634 100644
+index 3019f7906..c49f9aec4 100644
 --- a/tests/tests/wgpu-gpu/external_texture/mod.rs
 +++ b/tests/tests/wgpu-gpu/external_texture/mod.rs
-@@ -1134,6 +1134,11 @@ static EXTERNAL_TEXTURE_SAMPLE_TRANSFORM: GpuTestConfiguration = GpuTestConfigur
- /// This path must register the same `NeedsInitializedMemory` init action as the
- /// ordinary sampled-texture path. Without it, nothing clears the texture before the
- /// shader samples plane 0, and the load returns whatever the allocation held.
+@@ -13,6 +13,7 @@ pub fn all_tests(vec: &mut Vec<GpuTestInitializer>) {
+         EXTERNAL_TEXTURE_SAMPLE,
+         EXTERNAL_TEXTURE_SAMPLE_YUV,
+         EXTERNAL_TEXTURE_SAMPLE_TRANSFORM,
++        EXTERNAL_TEXTURE_FROM_VIEW_ZERO_INIT_AFTER_DISCARD,
+     ]);
+ }
+ 
+@@ -1125,3 +1126,73 @@ static EXTERNAL_TEXTURE_SAMPLE_TRANSFORM: GpuTestConfiguration = GpuTestConfigur
+         );
+         assert_eq!(&samples, &[RED_F32, GREEN_F32, BLUE_F32, YELLOW_F32]);
+     });
++
++/// Tests that a `TextureView` bound to an `external_texture` binding point reads as
++/// zero when the underlying texture is uninitialized.
++///
++/// This path must register the same `NeedsInitializedMemory` init action as the
++/// ordinary sampled-texture path. Without it, nothing clears the texture before the
++/// shader samples plane 0, and the load returns whatever the allocation held.
 +///
 +/// The texture is cleared to a non-zero sentinel and then discarded, rather than
 +/// merely left freshly allocated: discarding returns it to the uninitialized state
 +/// while leaving the sentinel in memory, so a missing init action is observable
 +/// without relying on the allocator to hand back dirty pages.
- #[apply(gpu_test!)]
- static EXTERNAL_TEXTURE_FROM_VIEW_ZERO_INIT_AFTER_DISCARD: GpuTestConfiguration =
-     GpuTestConfiguration::new()
-@@ -1144,6 +1149,47 @@ static EXTERNAL_TEXTURE_FROM_VIEW_ZERO_INIT_AFTER_DISCARD: GpuTestConfiguration
-         )
-         .run_async(|ctx| async move {
-             let view = create_discarded_texture_and_view(&ctx);
++#[apply(gpu_test!)]
++static EXTERNAL_TEXTURE_FROM_VIEW_ZERO_INIT_AFTER_DISCARD: GpuTestConfiguration =
++    GpuTestConfiguration::new()
++        .parameters(
++            TestParameters::default()
++                .test_features_limits()
++                .features(wgpu::Features::EXTERNAL_TEXTURE),
++        )
++        .run_async(|ctx| async move {
 +            let texture = ctx.device.create_texture(&wgpu::TextureDescriptor {
 +                label: None,
 +                size: wgpu::Extent3d {
@@ -71,14 +101,19 @@ index b87758c9a..cfa343634 100644
 +                });
 +            }
 +            ctx.queue.submit(Some(encoder.finish()));
- 
-             let loads = get_loads(
-                 &ctx,
++
++            let loads = get_loads(
++                &ctx,
++                &[[0, 0], [1, 0], [0, 1], [1, 1]],
++                wgpu::BindingResource::TextureView(&view),
++            );
++            assert_eq!(&loads, &[TRANSPARENT_BLACK_F32; 4]);
++        });
 diff --git a/wgpu-core/src/device/resource.rs b/wgpu-core/src/device/resource.rs
-index e815c163f..0293711cf 100644
+index 9e24d8bf8..5408703e7 100644
 --- a/wgpu-core/src/device/resource.rs
 +++ b/wgpu-core/src/device/resource.rs
-@@ -3599,6 +3599,7 @@ impl Device {
+@@ -3617,6 +3617,7 @@ impl Device {
          binding: u32,
          decl: &wgt::BindGroupLayoutEntry,
          view: &'a Arc<TextureView>,
@@ -86,8 +121,8 @@ index e815c163f..0293711cf 100644
          used: &mut BindGroupStates,
          snatch_guard: &'a SnatchGuard,
      ) -> Result<
-@@ -3645,6 +3646,18 @@ impl Device {
-             None,
+@@ -3663,6 +3664,18 @@ impl Device {
+             NonZeroU64::new(size_of::<ExternalTextureParams>() as u64).unwrap(),
          );
  
 +        texture_init_actions.push(TextureInitTrackerAction {
@@ -105,7 +140,7 @@ index e815c163f..0293711cf 100644
          Ok(hal::ExternalTextureBinding { planes, params })
      }
  
-@@ -3792,6 +3805,7 @@ impl Device {
+@@ -3810,6 +3823,7 @@ impl Device {
                              binding,
                              decl,
                              view,

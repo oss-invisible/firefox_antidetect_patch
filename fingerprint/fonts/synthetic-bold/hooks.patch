@@ -1,5 +1,5 @@
 diff --git a/gfx/2d/ScaledFontFontconfig.cpp b/gfx/2d/ScaledFontFontconfig.cpp
-index 207ce25f97401bcb87e256c3350aedc03f468938..0e2123ee4258aee130f714dcb3973079c8b382a5 100644
+index 4be131b94a6d73232a321e0969925365943e92b8..7404356c6ff4a9f8e1a722b036cd23fd7ccfe94b 100644
 --- a/gfx/2d/ScaledFontFontconfig.cpp
 +++ b/gfx/2d/ScaledFontFontconfig.cpp
 @@ -16,6 +16,8 @@
@@ -19,7 +19,7 @@ index 207ce25f97401bcb87e256c3350aedc03f468938..0e2123ee4258aee130f714dcb3973079
  
    // For printer fonts, Cairo hint metrics and hinting will be disabled.
    // For other fonts, allow hint metrics and hinting.
-@@ -406,6 +409,7 @@ bool ScaledFontFontconfig::GetWRFontInstanceOptions(
+@@ -405,6 +408,7 @@ bool ScaledFontFontconfig::GetWRFontInstanceOptions(
    if (mInstanceData.mFlags & InstanceData::EMBOLDEN) {
      options.flags |= wr::FontInstanceFlags::SYNTHETIC_BOLD;
    }
@@ -27,31 +27,11 @@ index 207ce25f97401bcb87e256c3350aedc03f468938..0e2123ee4258aee130f714dcb3973079
    if (mInstanceData.mFlags & InstanceData::EMBEDDED_BITMAP) {
      options.flags |= wr::FontInstanceFlags::EMBEDDED_BITMAPS;
    }
-diff --git a/gfx/thebes/gfxFT2FontBase.cpp b/gfx/thebes/gfxFT2FontBase.cpp
-index 0d5efdf76a81a5b9eeaa1cb5da72314679aad48f..2cb8509719a2bd6ee478d51e057ae6528bd9e469 100644
---- a/gfx/thebes/gfxFT2FontBase.cpp
-+++ b/gfx/thebes/gfxFT2FontBase.cpp
-@@ -23,6 +23,7 @@
- #include FT_MULTIPLE_MASTERS_H
- 
- #include "StealthDesignMetrics.h"  // STEALTH-HOOK(fingerprint/fonts/metrics)
-+#include "StealthSyntheticBold.h"  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)
- #ifndef FT_LOAD_COLOR
- #  define FT_LOAD_COLOR (1L << 20)
- #endif
-@@ -593,6 +594,7 @@ void gfxFT2FontBase::InitExtraMetrics(gfxFloat aEmHeight,
- 
-   StealthDWriteVerticalMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)
-   SanitizeMetrics(false);
-+  StealthSyntheticBoldMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)
- 
- #if 0
-     //    printf("font name: %s %f\n", NS_ConvertUTF16toUTF8(GetName()).get(), GetStyle()->size);
 diff --git a/gfx/thebes/gfxFcPlatformFontList.cpp b/gfx/thebes/gfxFcPlatformFontList.cpp
-index b452ac2ee8f5023631efa8022324443e9e63fdc9..25315067e12d4b05123c9a1e0ea108beda8f8860 100644
+index a30bd3b47f65346ae75f942b2b5dac93c845e34c..6ed1229075702a2b5e71e88fd88766d6dd83ba83 100644
 --- a/gfx/thebes/gfxFcPlatformFontList.cpp
 +++ b/gfx/thebes/gfxFcPlatformFontList.cpp
-@@ -60,6 +60,8 @@
+@@ -61,6 +61,8 @@
  #include FT_MULTIPLE_MASTERS_H
  
  #include "StealthFcFontList.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
@@ -60,7 +40,7 @@ index b452ac2ee8f5023631efa8022324443e9e63fdc9..25315067e12d4b05123c9a1e0ea108be
  using namespace mozilla;
  using namespace mozilla::gfx;
  using namespace mozilla::intl;
-@@ -1054,6 +1056,7 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
+@@ -1065,6 +1067,7 @@ gfxFont* gfxFontconfigFontEntry::CreateFontInstance(
    if (aFontStyle->NeedsSyntheticBold(this)) {
      FcPatternAddBool(renderPattern, FC_EMBOLDEN, FcTrue);
    }
@@ -68,7 +48,7 @@ index b452ac2ee8f5023631efa8022324443e9e63fdc9..25315067e12d4b05123c9a1e0ea108be
  
    // will synthetic oblique be applied using a transform?
    if (IsUpright() && !aFontStyle->style.IsNormal() &&
-@@ -1506,6 +1509,7 @@ gfxFontconfigFont::gfxFontconfigFont(
+@@ -1514,6 +1517,7 @@ gfxFontconfigFont::gfxFontconfigFont(
                       aLoadFlags, aEmbolden),
        mPattern(aPattern) {
    mAdjustedSize = aAdjustedSize;
@@ -77,10 +57,10 @@ index b452ac2ee8f5023631efa8022324443e9e63fdc9..25315067e12d4b05123c9a1e0ea108be
  }
  
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
-index 8eb910fb3454901cbb6aae6cc47930eb462d0961..77b3edeb04b43574199d5691cc2677e1830c6a90 100644
+index 0c508df748289687aacf18244627088d8e65d611..3ff717b86ddc4c5d27d71930700ce6ec3700ea60 100644
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
-@@ -248,6 +248,7 @@ include("StealthBundleFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bund
+@@ -263,6 +263,7 @@ include("StealthBundleFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bund
  include("StealthFcFontList.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)
  include("StealthDesignMetrics.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/metrics)
  include("StealthColorProfile.mozbuild")  # STEALTH-HOOK(fingerprint/canvas/color-profile)

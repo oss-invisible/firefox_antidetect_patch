@@ -13,10 +13,10 @@ The HLSL load helper converts the rounded plane 0 coordinates with
  2 files changed, 45 insertions(+), 1 deletion(-)
 
 diff --git a/naga/src/back/spv/image.rs b/naga/src/back/spv/image.rs
-index 19b2b16ad..a68b29f7e 100644
+index e9b96eab1..b14835c98 100644
 --- a/naga/src/back/spv/image.rs
 +++ b/naga/src/back/spv/image.rs
-@@ -1869,12 +1869,23 @@ impl super::Writer {
+@@ -1904,12 +1904,23 @@ impl super::Writer {
              &[load_transform_out_id],
          ));
  

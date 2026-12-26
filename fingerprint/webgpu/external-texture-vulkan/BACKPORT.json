@@ -1,6 +1,6 @@
 {
  "upstream": "https://github.com/gfx-rs/wgpu",
- "vendored": "4f4dc63098fae64a0e6d1d3dc6f4f328da8fd5c8",
+ "vendored": "4fe54b0207a2ec7e0d65af900b1218b3c1529699",
  "workspace_dependencies": {
   "bytemuck": {
    "version": "1.22",
@@ -16,21 +16,21 @@
    "sha256": "05cbe5a69f4bf48391ba42ec397cb2001fef9240c3349e6592adb073d53827bf",
    "kind": "upstream",
    "upstream_sha": "0ce78c5d0c18487691e68ed41225634f19558fd2",
-   "contained_in": null
+   "contained_in": "4fe54b0207a2ec7e0d65af900b1218b3c1529699"
   },
   {
    "file": "commits/0002-refactor-naga-Expose-indices-of-ExternalTextureParam.patch",
    "sha256": "bd66b1d2408d4fc4c529b4594d937f730d9c9c18499a16f7057669ddad2941b7",
    "kind": "upstream",
    "upstream_sha": "eb4678dd0823d0f2679c76ccb6c4d13dd775aa6f",
-   "contained_in": null
+   "contained_in": "4fe54b0207a2ec7e0d65af900b1218b3c1529699"
   },
   {
    "file": "commits/0003-refactor-types-Move-ExternalTextureTransferFunction-.patch",
    "sha256": "90e029c0ccd01b0c12b422235d59ab69c158c52b6b305f1c681ce646c711a36e",
    "kind": "upstream",
    "upstream_sha": "66e992c3a130a7fb0ea24897eaa312892ffbf9a5",
-   "contained_in": null
+   "contained_in": "4fe54b0207a2ec7e0d65af900b1218b3c1529699"
   },
   {
    "file": "commits/0004-refactor-naga-spv-out-Add-wrapped-function-preamble-.patch",
@@ -54,15 +54,22 @@
    "contained_in": null
   },
   {
-   "file": "commits/0007-feat-vulkan-External-texture-binding-support-10768.patch",
-   "sha256": "81d5f12115b6415ca7cd198b7d7c1289caa2268a36731210f537f7efdaba54ab",
+   "file": "commits/0006a-refactor-naga-spv-out-Add-wrapped-function-preamble-.patch",
+   "sha256": "cd941c60e8b9e73cd4bc8f987c76b8db7c4118e9399ef171f3144e304d9bf52a",
    "kind": "upstream",
-   "upstream_sha": "49325ca0a13bdc0787b1601138096cce743dd29e",
+   "upstream_sha": "f872ef51a4c01cdb0a2de7e9240d917ee9d5d2cb",
    "contained_in": null
   },
   {
+   "file": "commits/0007-feat-vulkan-External-texture-binding-support-10768.patch",
+   "sha256": "1e199512eb580ceaf2a027d3d78c8e4cc1c412d2482ebbb982f9e5b2c3dc403f",
+   "kind": "upstream",
+   "upstream_sha": "49325ca0a13bdc0787b1601138096cce743dd29e",
+   "contained_in": "4fe54b0207a2ec7e0d65af900b1218b3c1529699"
+  },
+  {
    "file": "commits/0008-feat-naga-spv-out-External-texture-globals.patch",
-   "sha256": "f5edd73cdc6550dedcb4af708fc4127a0885b1c63063a1be8462583eb7c72515",
+   "sha256": "78ebc42376df451be66161df6c00a7697426d17243799573bee555ab45ccd047",
    "kind": "upstream",
    "upstream_sha": "63bc1bb381e1dcc6eaa805eaa09c581d20444df7",
    "contained_in": null
@@ -76,14 +83,14 @@
   },
   {
    "file": "commits/0010-feat-naga-spv-out-External-texture-helper-functions.patch",
-   "sha256": "4f9969ff95cf82cad674b73bba1b37e7f5edcf0c80f1c37b938662b1b970f0be",
+   "sha256": "97522aaab3490dd740160f808536f6c99446280392640ac006dd4f011328d4e6",
    "kind": "upstream",
    "upstream_sha": "826569e8e1097a411a1a23c5397abfa1417d59c9",
    "contained_in": null
   },
   {
    "file": "commits/0011-feat-hal-vulkan-Unconditionally-expose-Features-EXTE.patch",
-   "sha256": "1bd0ab82ea5cb334520cfd2e890baa69e6f3080a7b17b2c1aa095eae3c2f2797",
+   "sha256": "c171884d16fac424cdbdd1f3d1e27c2a65790ef7ca2fc451826a6607ef680674",
    "kind": "upstream",
    "upstream_sha": "fbf9484e6d8b0806cbc81034347bc511ea9ed3bf",
    "contained_in": null
@@ -93,21 +100,21 @@
    "sha256": "4cc649ed1a48851892c644c9369b258c280e9559f8f9774298ceeadbb049413e",
    "kind": "upstream",
    "upstream_sha": "81e38d86f498888dee0b9ffdd29766ba72396609",
-   "contained_in": null
+   "contained_in": "4fe54b0207a2ec7e0d65af900b1218b3c1529699"
   },
   {
    "file": "commits/0013-fix-emit-NeedsInitializedMemory-for-create_external_.patch",
-   "sha256": "80988ab7add48f526e4db53655b10f6a5127417756a161be27b7d8c61aa9eff4",
+   "sha256": "ddbf75e35e0be3ccb064cd8694bf25e2a1ff1cd5aa43540ce151545605d7ef1c",
    "kind": "upstream",
    "upstream_sha": "5086e107a210a1a45c677c16bf55b2665a20ec5f",
-   "contained_in": null
+   "contained_in": "4fe54b0207a2ec7e0d65af900b1218b3c1529699"
   },
   {
    "file": "commits/0014-fix-core-Check-same-device-for-external-texture-plan.patch",
    "sha256": "e2bbb15258e66ad4c18adce28eee7ccf7a13e072ce99893e44c773c4174d415a",
    "kind": "upstream",
    "upstream_sha": "0342e2fba5b2d4992f569a019b73a4e1e8270858",
-   "contained_in": null
+   "contained_in": "4fe54b0207a2ec7e0d65af900b1218b3c1529699"
   },
   {
    "file": "commits/0015-test-external-texture-zero-init-tests-as-upstream-at.patch",
@@ -129,7 +136,7 @@
   },
   {
    "file": "commits/0018-fix-naga-spv-out-Use-external-texture-function-param.patch",
-   "sha256": "5c4eebb24e9da05df1b200cbe8cee1ead9a023929d3dc8acf547c27b937d98e4",
+   "sha256": "d2aaaff84bc7bc8cad82890025bf4ed247d76a90a3f2a152968e3e04f467fc1f",
    "kind": "ours",
    "contained_in": null
   },
@@ -141,31 +148,31 @@
   },
   {
    "file": "commits/0020-fix-naga-spv-out-Splat-the-condition-of-the-external.patch",
-   "sha256": "af0b7f5054833e7fb9e221a44b83de597669b5464cd4baf391fc83de9bce1ca2",
+   "sha256": "3a48f735407ffdb44d02003270a4cb7f34c3defc43a62f10ceae9de762e4f512",
    "kind": "ours",
    "contained_in": null
   },
   {
    "file": "commits/0021-fix-naga-spv-out-Fetch-external-texture-planes-with-.patch",
-   "sha256": "0d7f8bd4e6b93cbbde1caf7efff8bd9205ac9efdd70ffbab04b614a9fe9200ed",
+   "sha256": "241718ef8b03d2bd26872149229e44cb6dee1ee6ce1835575da014d74d026e70",
    "kind": "ours",
    "contained_in": null
   },
   {
    "file": "commits/0022-fix-naga-spv-out-Round-external-texture-load-coordin.patch",
-   "sha256": "b2637baaf05cfd6c0e14f4606278c22ee46479796c4fbd046c7543142b67e641",
+   "sha256": "5a7915a84528d92fcfb942188ded3efa8a51bb269bc487a375d09a04c0131d92",
    "kind": "ours",
    "contained_in": null
   },
   {
    "file": "commits/0023-fix-naga-spv-out-Scale-external-texture-chroma-coord.patch",
-   "sha256": "b8c9af3a8db9f4416b4203b3535e3e227b963ec5761c96b9d1a9857f3b9840cb",
+   "sha256": "6a2035a6339f0134614623de789a1c576c049ad34449b03093d5e2c3d6fb9655",
    "kind": "ours",
    "contained_in": null
   },
   {
    "file": "commits/0024-fix-naga-spv-out-Clamp-and-branch-on-plane-count-lik.patch",
-   "sha256": "82c55d98d12de1d9fb127c7a738e9a92fc42b4e3d44a54aa58dd26e0ef49a860",
+   "sha256": "301fae97a2067db118c7c14fd34ce366194dcfd8a3ebdd7345578d876f4ac930",
    "kind": "ours",
    "contained_in": null
   },
@@ -183,13 +190,13 @@
   },
   {
    "file": "commits/0027-fix-naga-spv-out-Compute-external-texture-sample-bou.patch",
-   "sha256": "3d8fae0a939aebdadc7061ed8fec50203d99073568519919789b6f422f9f8374",
+   "sha256": "a57da970cd36e04817ec9258b97730230ceb260877e1bef0f293f6e6da3d1559",
    "kind": "ours",
    "contained_in": null
   },
   {
    "file": "commits/0028-fix-naga-spv-out-Saturate-external-texture-load-coor.patch",
-   "sha256": "8920cb75f79832e32e539bb91c99d21ed856c7e5a33581986b5ee3f90983389c",
+   "sha256": "1bc6e8785f852cb9af12f6adb5c2e024301501ede7fa03665fcf2f1b1cee64a0",
    "kind": "ours",
    "contained_in": null
   },
@@ -207,7 +214,7 @@
   },
   {
    "file": "commits/0031-fix-naga-spv-out-Reset-external-texture-ids-per-func.patch",
-   "sha256": "773079cc23f4b8529efd406b3cee703465c15d16936e905028abfc90663a233f",
+   "sha256": "16a9bea80c835742750c5ad924b341b42ca8e97b60d5d0a35881ff0ffbef4c88",
    "kind": "ours",
    "contained_in": null
   },

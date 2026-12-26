@@ -1,8 +1,8 @@
 diff --git a/dom/base/moz.build b/dom/base/moz.build
-index 222e26b30adee294e42d6bcabff2268bba20234b..415491a012f54cb6d19398f801ecc841ce9e93d2 100644
+index 4f3ca82cccdf404a0038324b3d66694fe34d7c89..39f3f5c7141f415238f9c6dd33a41392e057d130 100644
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -301,6 +301,7 @@ EXPORTS.mozilla.dom += [
+@@ -303,6 +303,7 @@ EXPORTS.mozilla.dom += [
      "WindowFeatures.h",
      "WindowProxyHolder.h",
  ]
@@ -10,7 +10,7 @@ index 222e26b30adee294e42d6bcabff2268bba20234b..415491a012f54cb6d19398f801ecc841
  
  if CONFIG["FUZZING"]:
      EXPORTS.mozilla.dom += [
-@@ -521,6 +522,7 @@ UNIFIED_SOURCES += [
+@@ -525,6 +526,7 @@ UNIFIED_SOURCES += [
      "WindowNamedPropertiesHandler.cpp",
      "XPathGenerator.cpp",
  ]
@@ -19,10 +19,10 @@ index 222e26b30adee294e42d6bcabff2268bba20234b..415491a012f54cb6d19398f801ecc841
  
  if CONFIG["FUZZING"]:
 diff --git a/dom/base/nsGlobalWindowOuter.cpp b/dom/base/nsGlobalWindowOuter.cpp
-index 59a1a4671078a3fc3491a5200c30d908fd87cbf1..16d1dcdf246d5ba38992bd380724852f656e186f 100644
+index 39045ba4302fc132cae622042eb3e5a13f47d89f..2a6dc998fa4b494dd4beb06accd4195c76483383 100644
 --- a/dom/base/nsGlobalWindowOuter.cpp
 +++ b/dom/base/nsGlobalWindowOuter.cpp
-@@ -235,6 +235,8 @@
+@@ -230,6 +230,8 @@
  #include "prrng.h"
  #include "xpcprivate.h"
  
@@ -31,7 +31,7 @@ index 59a1a4671078a3fc3491a5200c30d908fd87cbf1..16d1dcdf246d5ba38992bd380724852f
  #ifdef MOZ_WEBSPEECH
  #  include "mozilla/dom/SpeechSynthesis.h"
  #endif
-@@ -2095,8 +2097,7 @@ static nsresult CreateNativeGlobalForInner(
+@@ -2089,8 +2091,7 @@ static nsresult CreateNativeGlobalForInner(
        aDocument->ShouldResistFingerprinting(RFPTarget::JSDateTimeUTC),
        aDocument->ShouldResistFingerprinting(RFPTarget::JSMathFdlibm),
        aDocument->ShouldResistFingerprinting(RFPTarget::JSLocale),
@@ -42,10 +42,10 @@ index 59a1a4671078a3fc3491a5200c30d908fd87cbf1..16d1dcdf246d5ba38992bd380724852f
    if (principal->IsSystemPrincipal()) {
      creationOptions.setFreezeBuiltins(true);
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index 63914adb00c8f52a91ee0a7e07d64a7ea86701da..784cb675a30d1552276f5f2f7a9aae0cd2cc36b3 100644
+index aece4155b5a7304fd891ff66a4f7a44ac68ed4f4..25090bec6aa41de67b2e0c0f7da6be8e74f6a076 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -14,6 +14,7 @@ UNIFIED_SOURCES += [
+@@ -15,6 +15,7 @@ UNIFIED_SOURCES += [
      "TestXPathGenerator.cpp",
  ]
  UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)

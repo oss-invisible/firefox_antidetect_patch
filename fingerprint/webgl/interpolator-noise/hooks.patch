@@ -44,10 +44,10 @@ index e1fd0c7e9f8d4e9d0f7b8e6c430ce5b8a4679e5a..2f92033ccbbb6d82deae86ed7f7a72a2
  include("/ipc/chromium/chromium-config.mozbuild")
  
 diff --git a/dom/canvas/moz.build b/dom/canvas/moz.build
-index b5809a1fca1bed238396bfdac6dec054a7a72a4d..e150e406ad74bbe3dc02563b96344e8095ba6b7e 100644
+index c08709b48f5aad0b22d3acf8436d54d42e61e0d5..6cfee3863055974d2d0f5aa9c6a5ee91f3d6f2e4 100644
 --- a/dom/canvas/moz.build
 +++ b/dom/canvas/moz.build
-@@ -164,6 +164,7 @@ UNIFIED_SOURCES += [
+@@ -165,6 +165,7 @@ UNIFIED_SOURCES += [
      "WebGLVertexArrayFake.cpp",
      "WebGLVertexArrayGL.cpp",
  ]
@@ -56,10 +56,10 @@ index b5809a1fca1bed238396bfdac6dec054a7a72a4d..e150e406ad74bbe3dc02563b96344e80
  SOURCES += [
      "MurmurHash3.cpp",
 diff --git a/third_party/angle/src/compiler/translator/Compiler.cpp b/third_party/angle/src/compiler/translator/Compiler.cpp
-index e0627ab6cc25dd3b403a1344d03f995cd22f63c8..7afe2726b81e7575d060b16a1e60d7a55574827b 100644
+index dbbb4ebcf90f9921b9b21ea1ad081a9fffd75999..7d557211b59bf9b6591622982112db0126dcd91a 100644
 --- a/third_party/angle/src/compiler/translator/Compiler.cpp
 +++ b/third_party/angle/src/compiler/translator/Compiler.cpp
-@@ -58,6 +58,7 @@
+@@ -60,6 +60,7 @@
  #include "compiler/translator/tree_util/ReplaceVariable.h"
  #include "compiler/translator/util.h"
  
@@ -67,7 +67,7 @@ index e0627ab6cc25dd3b403a1344d03f995cd22f63c8..7afe2726b81e7575d060b16a1e60d7a5
  // #define ANGLE_FUZZER_CORPUS_OUTPUT_DIR "corpus/"
  
  #if defined(ANGLE_FUZZER_CORPUS_OUTPUT_DIR)
-@@ -1197,6 +1198,7 @@ bool TCompiler::checkAndSimplifyAST(TIntermBlock *root,
+@@ -1235,6 +1236,7 @@ bool TCompiler::checkAndSimplifyAST(TIntermBlock *root,
              return false;
          }
      }
@@ -76,10 +76,10 @@ index e0627ab6cc25dd3b403a1344d03f995cd22f63c8..7afe2726b81e7575d060b16a1e60d7a5
      if (compileOptions.rewriteRepeatedAssignToSwizzled)
      {
 diff --git a/third_party/angle/translator_gn/moz.build b/third_party/angle/translator_gn/moz.build
-index d93d96f668589a8022d7ab599d4bdfd2a0f20a75..91b1a39e1eba4228437d3d11cc851505ad019679 100644
+index 6ddab15405966cce5ac6b935505117bea4078dd6..d34579af6a82936a10f1642955e852c46847defe 100644
 --- a/third_party/angle/translator_gn/moz.build
 +++ b/third_party/angle/translator_gn/moz.build
-@@ -143,6 +143,7 @@ UNIFIED_SOURCES += [
+@@ -145,6 +145,7 @@ UNIFIED_SOURCES += [
      "/third_party/angle/src/compiler/translator/ValidateGlobalInitializer.cpp",
      "/third_party/angle/src/compiler/translator/ValidateVaryingLocations.cpp"
  ]

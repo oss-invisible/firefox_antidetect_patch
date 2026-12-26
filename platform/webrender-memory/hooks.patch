@@ -1,8 +1,8 @@
 diff --git a/gfx/wr/webrender/src/render_backend.rs b/gfx/wr/webrender/src/render_backend.rs
-index a056988c9f85bba60153ee5ce3846bd4941300a1..d44fa4fae0dc7e1b50f393fc0945154be1903571 100644
+index a703f49cf68b8b5a611895641afec1c0743e615d..9652fa016ddd85ca5ff9363f3207e333186c46b5 100644
 --- a/gfx/wr/webrender/src/render_backend.rs
 +++ b/gfx/wr/webrender/src/render_backend.rs
-@@ -85,6 +85,8 @@ use crate::util::{MaxRect, Recycler, VecHelper, drain_filter};
+@@ -83,6 +83,8 @@ use crate::util::{MaxRect, Recycler, VecHelper, drain_filter};
  #[cfg(feature = "debugger")]
  use crate::debugger::DebugQueryKind;
  
@@ -11,7 +11,7 @@ index a056988c9f85bba60153ee5ce3846bd4941300a1..d44fa4fae0dc7e1b50f393fc0945154b
  #[cfg_attr(feature = "capture", derive(Serialize))]
  #[cfg_attr(feature = "replay", derive(Deserialize))]
  #[derive(Copy, Clone)]
-@@ -979,6 +981,7 @@ pub struct RenderBackend {
+@@ -989,6 +991,7 @@ pub struct RenderBackend {
  
      /// Reverse lookup from a document to the window that owns it.
      document_to_window: FastHashMap<DocumentId, RenderBackendId>,
@@ -19,7 +19,7 @@ index a056988c9f85bba60153ee5ce3846bd4941300a1..d44fa4fae0dc7e1b50f393fc0945154b
  
      /// The most recently touched window. Used to spread the per-message
      /// `chunk_pool.purge_chunks` work across windows: each api-message
-@@ -1064,6 +1067,7 @@ impl RenderBackend {
+@@ -1074,6 +1077,7 @@ impl RenderBackend {
          RenderBackend {
              api_rx,
              scene_tx,
@@ -27,7 +27,7 @@ index a056988c9f85bba60153ee5ce3846bd4941300a1..d44fa4fae0dc7e1b50f393fc0945154b
              documents: FastHashMap::default(),
              windows: FastHashMap::default(),
              document_to_window: FastHashMap::default(),
-@@ -1082,6 +1086,7 @@ impl RenderBackend {
+@@ -1092,6 +1096,7 @@ impl RenderBackend {
      /// the thread that ultimately owns them. The caller ships only
      /// [`ResourceCacheInit`] params across the api channel.
      pub fn register_window(&mut self, reg: Box<WindowRegistration>) {
@@ -35,7 +35,7 @@ index a056988c9f85bba60153ee5ce3846bd4941300a1..d44fa4fae0dc7e1b50f393fc0945154b
          let WindowRegistration {
              id,
              result_tx,
-@@ -1862,6 +1867,7 @@ impl RenderBackend {
+@@ -1879,6 +1884,7 @@ impl RenderBackend {
          msg: SceneBuilderResult,
          frame_counter: &mut u32,
      ) -> RenderBackendStatus {

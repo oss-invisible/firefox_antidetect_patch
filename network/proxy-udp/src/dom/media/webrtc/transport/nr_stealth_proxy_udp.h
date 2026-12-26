@@ -43,6 +43,12 @@ inline bool StealthUdpProxyAttachRefused(PRFileDesc* aFd,
   return StealthUdpProxyAttachRefused(aFd, proxy);
 }
 
+/* NrSocketBase::CreateSocket in a content process: the socket is born in the parent, which needs the browser context of the
+ * PeerConnection for the road of its UDP. It is noted here and sent before the bind (StealthPcSocketContextSend). */
+inline void StealthNotePcSocketContext(const std::shared_ptr<NrSocketProxyConfig>& aConfig) {
+  net::StealthPcSocketContextNote(aConfig ? &aConfig->GetConfig() : nullptr);
+}
+
 bool StealthBind(struct PRFileDesc* aFd, const union PRNetAddr* aAddr);  // nr_stealth_network.h
 
 /* NrSocket::create: the bind of a new socket (StealthBind), and its birth. Only a socket whose bind worked takes the road of its

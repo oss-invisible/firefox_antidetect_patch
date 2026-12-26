@@ -5,7 +5,6 @@
 #include "StealthTRRContext.h"
 
 #include "TRRLoadInfo.h"
-#include "mozilla/net/SocketProcessParent.h"
 #include "nsCOMPtr.h"
 #include "nsDebug.h"
 #include "nsIChannel.h"
@@ -88,8 +87,6 @@ namespace {
 struct TRRLookupContextState {
   Maybe<OriginAttributes> mPending;
   Maybe<OriginAttributes> mActive;
-  const void* mParkedOwner = nullptr;
-  Maybe<OriginAttributes> mParked;
 };
 
 TRRLookupContextState* TRRLookupState() {
@@ -132,31 +129,6 @@ bool StealthApplyTRRLookupContext(nsIChannel* aChannel, nsresult* aRv) {
     return true;
   }
   return false;
-}
-
-void StealthParkTRRLookupContext(const void* aOwner,
-                                 const Maybe<OriginAttributes>& aContext) {
-  if (TRRLookupContextState* state = TRRLookupState()) {
-    state->mParkedOwner = aOwner;
-    state->mParked = aContext;
-  }
-}
-
-void StealthTakeParkedTRRLookupContext(const void* aOwner) {
-  if (TRRLookupContextState* state = TRRLookupState()) {
-    state->mPending.reset();
-    if (state->mParkedOwner == aOwner) {
-      state->mPending = std::move(state->mParked);
-    }
-    state->mParked.reset();
-    state->mParkedOwner = nullptr;
-  }
-}
-
-mozilla::ipc::IPCResult SocketProcessParent::RecvStealthProxyLookupOrigin(
-    const Maybe<OriginAttributes>& aOriginAttributes) {
-  StealthParkTRRLookupContext(this, aOriginAttributes);
-  return IPC_OK();
 }
 
 void StealthKeepRequestContext(const OriginAttributes& aPage,

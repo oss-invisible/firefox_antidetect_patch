@@ -170,6 +170,7 @@ UPSTREAM = ROOT / export_paths.UPSTREAM
 BUDGET = ROOT / export_paths.BUDGET
 REMOVED_BUDGET = ROOT / export_paths.REMOVED_BUDGET
 HOOK_DEBT = ROOT / "tools" / "hook-debt.json"
+HOOK_REKEYS = ROOT / "tools" / "hook-debt-rekeys.json"
 # Declared raises of a hook budget above main's (a hook that is a wanted growth, decided by the pm):
 # the register only grows, and a branch raises a budget only with the row it adds (budget_raise_problems).
 RAISES = ROOT / "tools" / "hook-budget-raises.json"
@@ -1593,8 +1594,11 @@ def backport_problems(folder: str, upstream_code: set, patch: Path) -> list:
                                      "add the missing fields: upstream, vendored, commits, drop_when", R_BACKPORT)]
         # A crate vendored as a release (`vendored_crate`) has its revision in the crate's own .cargo_vcs_info.json, which the
         # hooks.patch does not touch: there `check --against <tag>` compares it with the tag's (backport_replay.folder_problems).
+        # The same holds for a patch that names no revision of the upstream (the lines that do are not among the ones it changes or
+        # quotes): the replay compares `vendored` with the tag's, on GitHub and in `check --against`.
+        text = patch.read_text(encoding="utf-8", errors="replace")
         if (not backport_replay.crate_spec(data)
-                and data["vendored"] not in patch.read_text(encoding="utf-8", errors="replace")):
+                and data["upstream"] + "?rev=" in text and data["vendored"] not in text):
             found.append(fail(
                 "%s/%s" % (folder, BACKPORT), "it says the vendored revision is %s, which its hooks.patch does not patch: Mozilla vendors another one now"
                 % data["vendored"], "drop what upstream has and pick the rest again on the new revision (`%s` replays the commits)"
@@ -2055,6 +2059,12 @@ def load_main_debt() -> list | None:
     return json.loads(text) if text is not None else None
 
 
+def main_mozilla_tag() -> str:
+    """The Mozilla tag of main's UPSTREAM.json (the compare ref's)."""
+    ensure_main_ref()
+    return json.loads(git(ROOT, "show", "%s:UPSTREAM.json" % compare_ref()).decode("utf-8"))["mozilla_tag"]
+
+
 RAISE_FIELDS = ("file", "from", "to", "folder", "reason", "decided_by", "date", "test")
 RAISE_BUDGETS = ("hook", "removed")              # what a row raises: our lines (the default) or the removed lines of Mozilla's
 RAISE_TEXT_FIELDS = ("reason", "decided_by")      # free text: may be reworded; every other field of a row is fixed
@@ -2218,8 +2228,13 @@ def contract_problems(against_main: bool = False, base=None) -> tuple[list, int,
     if not HOOK_DEBT.is_file():
         return [fail("tools/hook-debt.json", "it is missing", "write it once from every violation of now: `%s`" % command("hook-debt", "--init"),
                          R_BUDGET)], len(hooks), len(violations)
-    return (hook_contract.debt_problems(violations, hook_contract.load_debt(HOOK_DEBT),
-                                        load_main_debt() if against_main else None),
+    main_debt = load_main_debt() if against_main else None
+    rekeys = hook_contract.load_rekeys(HOOK_REKEYS) if main_debt is not None else []
+    ported = on_main = False
+    if rekeys:
+        ported = json.loads((ROOT / "UPSTREAM.json").read_text(encoding="utf-8"))["mozilla_tag"] != main_mozilla_tag()
+        on_main = compare_ref_resolves("HEAD") == compare_ref_resolves(compare_ref())
+    return (hook_contract.debt_problems(violations, hook_contract.load_debt(HOOK_DEBT), main_debt, rekeys, ported, on_main),
             len(hooks), len(violations))
 
 
@@ -2324,6 +2339,13 @@ def hook_debt(init: bool = False, summary: bool = False) -> int:
                                    "write it once from every violation of now: `%s`" % command("hook-debt", "--init"), R_BUDGET),
                               command("hook-debt", "--init")))
     kept = hook_contract.update_debt(debt, violations, init)
+    rekeys = hook_contract.load_rekeys(HOOK_REKEYS)
+    main_debt = load_main_debt() if rekeys and not init else None
+    if main_debt is not None:        # hook-03: the keys a port replaced, and the rows main has already taken
+        kept, left = hook_contract.apply_rekeys(rekeys, kept, violations, main_debt)
+        if left != rekeys:
+            hook_contract.write_rekeys(HOOK_REKEYS, left)
+            print("tools/hook-debt-rekeys.json: %d rows (%d before)" % (len(left), len(rekeys)))
     hook_contract.write_debt(HOOK_DEBT, kept)
     print("tools/hook-debt.json: %d entries (%d before), %d violations now"
           % (len(kept), len(debt), len(violations)))

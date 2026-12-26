@@ -1,5 +1,5 @@
 diff --git a/gfx/2d/moz.build b/gfx/2d/moz.build
-index 2abc9c45814d6931ad1edcb9daacab750909d597..e18eafe72a563367de6081df7b032ffa15067db2 100644
+index 058076fbf82f5f11c6ea21499e29593cf531ae6e..7f11aa01e542c159cad320221c95d9f79cda68df 100644
 --- a/gfx/2d/moz.build
 +++ b/gfx/2d/moz.build
 @@ -60,6 +60,7 @@ EXPORTS.mozilla.gfx += [
@@ -11,10 +11,10 @@ index 2abc9c45814d6931ad1edcb9daacab750909d597..e18eafe72a563367de6081df7b032ffa
  if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("cocoa", "uikit"):
      EXPORTS.mozilla.gfx += [
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
-index ab172d9588a03526bb904289ee451ab652dbfdaa..0637b85b23dc5ec650ebccc1afa237f334f9f0a0 100644
+index 0ac665d6cae352f5fbec3cd3fe57db7a53988aee..569a3ae5c77f25d33e86a84acfbb49c6bb3089b7 100644
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
-@@ -243,6 +243,7 @@ USE_LIBS += [
+@@ -258,6 +258,7 @@ USE_LIBS += [
  ]
  
  include("/ipc/chromium/chromium-config.mozbuild")
@@ -23,10 +23,10 @@ index ab172d9588a03526bb904289ee451ab652dbfdaa..0637b85b23dc5ec650ebccc1afa237f3
  FINAL_LIBRARY = "xul"
  
 diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 003fc8545a7a8940dad6c34c3e15f8eb26928f68..7662b1d4babd89a66dff0e19e7cf3cfc4a6b0163 100644
+index 6c033f07fcb7d587ef087c5a0edbb99cd0ea58cc..488e6a2c41107d0938d523901ac79d52652289ce 100644
 --- a/toolkit/xre/nsAppRunner.cpp
 +++ b/toolkit/xre/nsAppRunner.cpp
-@@ -359,6 +359,8 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
+@@ -379,6 +379,8 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
  
  #include "BinaryPath.h"
  
@@ -35,7 +35,7 @@ index 003fc8545a7a8940dad6c34c3e15f8eb26928f68..7662b1d4babd89a66dff0e19e7cf3cfc
  #ifdef FUZZING
  #  include "FuzzerRunner.h"
  
-@@ -6203,6 +6205,7 @@ nsresult XREMain::XRE_mainRun() {
+@@ -6456,6 +6458,7 @@ nsresult XREMain::XRE_mainRun() {
      // ready in time for early consumers, such as the component loader.
      mDirProvider.InitializeUserPrefs();
  

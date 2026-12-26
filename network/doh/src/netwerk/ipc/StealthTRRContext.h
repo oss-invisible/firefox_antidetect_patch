@@ -123,13 +123,7 @@ bool StealthTRRWarmConnect(nsIChannel* aChannel, nsHttpConnectionInfo* aConnInfo
  *  - The first statement of Create takes it (StealthEnterTRRLookupContext): pending becomes "active" and pending is
  *    empty again; a Create nobody set a context for makes the active one empty. A context never reaches a lookup it was
  *    not set for.
- *  - Where Create builds the stand-in channel (parent process) the active context is given to it
- *    (StealthApplyTRRLookupContext). In the socket process ProxyConfigLookupChild::Create sends it in a message of
- *    PSocketProcess (always, empty when empty) right before the constructor of PProxyConfigLookup; the parent keeps it
- *    in the slot of the socket process actor (StealthParkTRRLookupContext, from
- *    SocketProcessParent::RecvStealthProxyLookupOrigin) and the constructor takes it
- *    (StealthTakeParkedTRRLookupContext, first statement of RecvPProxyConfigLookupConstructor). The messages of one
- *    protocol arrive in the order they were sent; the take empties the slot and the next message overwrites it.
+ *  - Where Create builds the stand-in channel the active context is given to it (StealthApplyTRRLookupContext).
  */
 void StealthSetTRRLookupContext(const Maybe<OriginAttributes>& aContext);
 void StealthSetTRRLookupContext(nsIChannel* aChannel);
@@ -138,15 +132,6 @@ Maybe<OriginAttributes> StealthActiveTRRLookupContext();
 // True: the context could not be given, *aRv is the error and the caller returns it (a lookup never goes on with a stand-in
 // channel of the wrong context: it would leave by the wrong proxy).
 bool StealthApplyTRRLookupContext(nsIChannel* aChannel, nsresult* aRv);
-void StealthParkTRRLookupContext(const void* aOwner,
-                                 const Maybe<OriginAttributes>& aContext);
-void StealthTakeParkedTRRLookupContext(const void* aOwner);
-
-// ProxyConfigLookupChild::Create (socket process), as StealthSendLookupLoadInfo. aActor is the SocketProcessChild.
-template <typename ActorT>
-void StealthSendTRRLookupContext(ActorT* aActor) {
-  (void)aActor->SendStealthProxyLookupOrigin(StealthActiveTRRLookupContext());
-}
 
 /**
  * Fail closed. When the proxy of a DoH request could not be learned, upstream
@@ -159,8 +144,8 @@ void StealthSendTRRLookupContext(ActorT* aActor) {
 nsresult StealthTRRProxyFailure(nsresult aProxyStatus);
 
 /**
- * The same rule for the nsHttpChannel of a DoH request. DNS runs in the parent
- * when there is no socket process, and after a proxy 401/407 the request is
+ * The same rule for the nsHttpChannel of a DoH request. DNS runs in the parent,
+ * and after a proxy 401/407 the request is
  * sent from the main thread, where DNSUtils::CreateChannelHelper makes a real
  * nsHttpChannel whose own OnProxyAvailable fails over to DIRECT. True when the
  * channel is a TRR service channel (TRR.cpp marks it) whose proxy lookup failed

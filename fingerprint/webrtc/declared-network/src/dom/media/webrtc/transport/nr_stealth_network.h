@@ -138,6 +138,9 @@ class StealthHostPorts final {
     return static_cast<uint16_t>(port);
   }
 
+  /* The socket took `aPort` (the one asked for, or a later one when another socket held it): the next one is after it. */
+  void ContinueAfter(uint16_t aPort) { mNext = aPort == kLast ? kFirst : static_cast<uint32_t>(aPort) + 1; }
+
   /* The first port from here on for which `aTry(port)` is true (the bind worked, or any other reason to keep it), or 0 when
    * none of the 16384 is. The kernel hands out only ports it can bind: Windows keeps ranges of the dynamic range
    * (Hyper-V, WSL, Docker: about one port in ten on a developer PC) for the system, and a bind to one fails with
@@ -163,9 +166,10 @@ class StealthHostPorts final {
  * Nothing else is touched: a server on localhost (a page's STUN server on 127.0.0.1) keeps its address. */
 class StealthOwnPorts final {
  public:
-  void Add(int aIpVersion, uint16_t aPort) { mPorts.insert(Key(aIpVersion, aPort)); }
-  void Remove(int aIpVersion, uint16_t aPort) { mPorts.erase(Key(aIpVersion, aPort)); }
-  bool Has(int aIpVersion, uint16_t aPort) const { return mPorts.count(Key(aIpVersion, aPort)) != 0; }
+  /* Under one lock of the file (nr_stealth_network.cpp): a socket is bound on one thread and reads on another. */
+  void Add(int aIpVersion, uint16_t aPort);
+  void Remove(int aIpVersion, uint16_t aPort);
+  bool Has(int aIpVersion, uint16_t aPort) const;
 
  private:
   static uint32_t Key(int aIpVersion, uint16_t aPort) {
@@ -184,7 +188,7 @@ class StealthOwnPorts final {
 bool StealthTcpBindAddress(const char* aDeclaredAddress, uint16_t aNicerPort, union PRNetAddr* aOut);
 
 /* The declared host sockets of this process: the ports their datagrams to our own declared address must reach on the
- * loopback. Every NrSocket lives on the socket transport thread, so no lock. A function-local static, as it was inline. */
+ * loopback. A function-local static, as it was inline. */
 StealthOwnPorts& StealthOwnPortsOfThisProcess();
 
 namespace net {

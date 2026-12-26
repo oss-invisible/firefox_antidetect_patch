@@ -1,8 +1,8 @@
 diff --git a/docshell/base/moz.build b/docshell/base/moz.build
-index 72a86ad9f248aa366dee072569d35c8509944b84..20bb1e1a0a5022fa28b753c9c7d6ef6d0354e700 100644
+index 7115b63f3335d6d7892211fa0d76f1e7bc30d7bb..f566407ff6db6c457548890fd61c475de92fd339 100644
 --- a/docshell/base/moz.build
 +++ b/docshell/base/moz.build
-@@ -99,6 +99,7 @@ UNIFIED_SOURCES += [
+@@ -97,6 +97,7 @@ UNIFIED_SOURCES += [
      "SerializedLoadContext.cpp",
      "WindowContext.cpp",
  ]
@@ -11,10 +11,10 @@ index 72a86ad9f248aa366dee072569d35c8509944b84..20bb1e1a0a5022fa28b753c9c7d6ef6d
  TEST_DIRS += ["test/gtest"]
  
 diff --git a/docshell/base/nsDocShell.h b/docshell/base/nsDocShell.h
-index 27d9e920d135d8f94971cf303ef7ba3bfe4d512e..d19e6875de382f0daae223f94d1877cb8458ef7d 100644
+index 8c980eefabd908b26094a12021d88a674da88cfc..a0821a5e20c57fa72b50529bee4926dadcb63f7a 100644
 --- a/docshell/base/nsDocShell.h
 +++ b/docshell/base/nsDocShell.h
-@@ -1358,6 +1358,7 @@ class nsDocShell final : public nsDocLoader,
+@@ -1398,6 +1398,7 @@ class nsDocShell final : public nsDocLoader,
    bool mIsBeingDestroyed : 1;
  
    bool mIsExecutingOnLoadHandler : 1;

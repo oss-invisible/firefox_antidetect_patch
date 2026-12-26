@@ -1,5 +1,5 @@
 diff --git a/dom/media/CubebUtils.cpp b/dom/media/CubebUtils.cpp
-index 72551b795af37c5a0a89fff1a579efe2a519e1e6..989b4ebf9e17cb532b2e6003782a5dc9a6c87045 100644
+index 3f517a5a9838b191e4694e652ff5a3cc5747a05d..d328c5d991a018322838952c90a8b16477beff82 100644
 --- a/dom/media/CubebUtils.cpp
 +++ b/dom/media/CubebUtils.cpp
 @@ -52,6 +52,7 @@
@@ -10,7 +10,7 @@ index 72551b795af37c5a0a89fff1a579efe2a519e1e6..989b4ebf9e17cb532b2e6003782a5dc9
  #define AUDIOIPC_STACK_SIZE_DEFAULT (64 * 4096)
  
  #define PREF_VOLUME_SCALE "media.volume_scale"
-@@ -915,6 +916,7 @@ already_AddRefed<SharedThreadPool> GetCubebOperationThread() {
+@@ -895,6 +896,7 @@ already_AddRefed<SharedThreadPool> GetCubebOperationThread() {
  }
  
  uint32_t MaxNumberOfChannels() {
@@ -19,10 +19,10 @@ index 72551b795af37c5a0a89fff1a579efe2a519e1e6..989b4ebf9e17cb532b2e6003782a5dc9
    uint32_t maxNumberOfChannels;
    if (handle && cubeb_get_max_channel_count(handle->Context(),
 diff --git a/dom/media/GraphDriver.cpp b/dom/media/GraphDriver.cpp
-index c482001bcfd01857f5170e4f7f88fc0bc00a7d44..201fed622e4dad72562c9c23c85f78dc0444c92a 100644
+index 1f8c65fdc209ae10a9bd6336629bcdbd1acad32a..18a3d6e158e58961df570264a17eb2fe9546eac1 100644
 --- a/dom/media/GraphDriver.cpp
 +++ b/dom/media/GraphDriver.cpp
-@@ -29,6 +29,8 @@
+@@ -31,6 +31,8 @@
  #  include "nsCocoaFeatures.h"
  #endif
  
@@ -31,24 +31,24 @@ index c482001bcfd01857f5170e4f7f88fc0bc00a7d44..201fed622e4dad72562c9c23c85f78dc
  extern mozilla::LazyLogModule gMediaTrackGraphLog;
  #ifdef LOG
  #  undef LOG
-@@ -1263,6 +1265,7 @@ TimeDuration AudioCallbackDriver::AudioOutputLatency() {
+@@ -1292,6 +1294,7 @@ TimeDuration AudioCallbackDriver::AudioOutputLatency() {
    uint32_t latencyFrames;
    auto streamLocked = mAudioStream.Lock();
    int rv = cubeb_stream_get_latency(streamLocked.ref(), &latencyFrames);
 +  if (TimeDuration stealth; StealthAudioOutputLatency(IsStarted(), rv, mAudioStreamState, mFallbackDriverState, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)
    if (rv || mSampleRate == 0) {
-     return TimeDuration::FromSeconds(0.0);
+     return TimeDuration::Zero();
    }
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 392fef3d32dd2835fc68c1411910feeec77e2ab5..156f7a5b161eb1fae0cb2564cfcb1d10b2eb657b 100644
+index f839cef03120e5dfb113ddd62df50f68e8a89f44..6b5b95557911321a3b73188f4b60219f269fe1ec 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -101,6 +101,8 @@ UNIFIED_SOURCES += [
-     "TestYUVBufferGenerator.cpp",
-     "YUVBufferGenerator.cpp",
+@@ -237,6 +237,8 @@ TEST_DIRS += [
  ]
+ 
+ include("/ipc/chromium/chromium-config.mozbuild")
 +SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
 +SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
  
- if CONFIG["MOZ_WEBRTC"]:
-     LOCAL_INCLUDES += [
+ LOCAL_INCLUDES += [
+     "/dom/media",

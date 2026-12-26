@@ -423,6 +423,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthPcSocketOfTheParent",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthPcUdpProxyKinds",
   "windows_only": false,
   "linux_only": false

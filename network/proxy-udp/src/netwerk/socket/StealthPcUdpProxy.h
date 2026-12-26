@@ -12,7 +12,14 @@
 #include "nsString.h"
 #include "nsTArray.h"
 
+class nsIPrincipal;
 class nsIProxyInfo;
+class nsIUDPSocket;
+struct PRFileDesc;
+
+namespace mozilla::dom {
+class UDPSocketChild;
+}
 
 namespace mozilla::net {
 
@@ -70,6 +77,11 @@ class PcUdpProxy final {
   // Any thread: start the lookup for the document of aLoadInfo (it is made on the main thread).
   static already_AddRefed<PcUdpProxy> Lookup(const LoadInfoArgs& aLoadInfo);
 
+  // Any thread: the lookup for the browser context aUserContextId, for a socket the parent makes for a content process: there is no
+  // document here, so the question is asked on the main thread with a null principal of that context. A question that cannot be put
+  // is Blocked.
+  static already_AddRefed<PcUdpProxy> LookupForContext(uint32_t aUserContextId);
+
   // An answer that is already known (the proxy of a test, a PeerConnection that has none).
   static already_AddRefed<PcUdpProxy> Known(Kind aKind, const PcUdpSocks5Info& aInfo = PcUdpSocks5Info());
 
@@ -99,9 +111,9 @@ class PcUdpProxy final {
 
 /**
  * NrSocketProxyConfig::NrSocketProxyConfig: the proxy the UDP of this PeerConnection leaves by (what Firefox answers for its
- * document), asked when the config is made, before the ICE gather asks for the first socket. The sockets of the gather are made in
- * the socket process (or in the parent), so only there is a lookup started; in a content process no UDP socket of the PeerConnection
- * is made (NrSocketBase::CreateSocket refuses it), and aProxy stays null. Read back by NrSocketProxyConfig::UdpProxy.
+ * document), asked when the config is made, before the ICE gather asks for the first socket. Only the parent has a proxy of its own
+ * here (a PeerConnection of its chrome): the sockets of a content PeerConnection are born in the parent, for the context the content
+ * named (UDPSocketParent), and the content config keeps aProxy null. Read back by NrSocketProxyConfig::UdpProxy.
  * The road Juggler declared for the browser context of the document (StealthPcUdpRoad.h) is the answer, known at once; with none declared
  * the lookup is started and the kind is Resolving until it answers (WhenKnown).
  */
@@ -116,6 +128,31 @@ PrivateT* StealthPcUdpProxyOf(const WebrtcProxyConfig& aConfig, PrivateT* aPriva
   StealthPcUdpProxyLookup(aPrivate->mStealthUdpProxy, aConfig);
   return aPrivate;
 }
+
+/**
+ * The content side of a socket of a PeerConnection, which the parent makes (UDPSocketChild). Note (NrSocketBase::CreateSocket, socket
+ * thread) keeps the userContextId of the PeerConnection, or nothing when there is no proxy config. Send (UDPSocketChild::Bind, on the
+ * IO thread while the socket thread waits for it in NrUdpSocketIpc::create) takes it and gives it to the parent before the Bind, on a
+ * socket with the STUN filter only. With nothing to give the parent has no road for the socket, and nothing leaves by it.
+ */
+void StealthPcSocketContextNote(const WebrtcProxyConfig* aConfig);
+void StealthPcSocketContextSend(dom::UDPSocketChild* aChild, const nsACString& aFilterName);
+
+/**
+ * A socket the parent makes for a PeerConnection of a content process (UDPSocketParent): on the socket NSPR just opened, before the
+ * options and the bind, the layer of the declared address (nr_stealth_address_layer.h) and, under it, the SOCKS5 UDP layer with the
+ * road of the context. aContext is the userContextId the content named; negative when it named none, and then nothing leaves. The
+ * road is the one Juggler declared for the context (StealthPcUdpRoad.h), else the lookup for the context; the socket holds its
+ * datagrams until the road is known. True when a layer cannot be pushed: the socket must not be used.
+ */
+bool StealthPcSocketLayersFailed(PRFileDesc* aFd, int64_t aContext);
+
+/**
+ * UDPSocketParent::BindInternal, before InitWithAddress: aSocket is a socket of a PeerConnection when its principal is null (the
+ * PBackground channel takes none other with a null principal). It gets the context the content named, -1 when it named none, and
+ * InitWithAddress gives it the two layers above.
+ */
+void StealthUdpSocketOfContent(nsIUDPSocket* aSocket, nsIPrincipal* aPrincipal, int64_t aContext);
 
 }  // namespace mozilla::net
 

@@ -5,19 +5,33 @@
 #include "StealthPcUdpProxy.h"
 
 #include "StealthPcUdpRoad.h"
+#include "mozilla/Atomics.h"
+#include "mozilla/LoadInfo.h"
+#include "mozilla/Maybe.h"
+#include "mozilla/NullPrincipal.h"
+#include "mozilla/OriginAttributes.h"
+#include "mozilla/dom/network/UDPSocketChild.h"
+#include "mozilla/dom/network/UDPSocketParent.h"
+#include "mozilla/ipc/BackgroundUtils.h"
+#include "mozilla/net/NeckoChannelParams.h"
 #include "mozilla/net/ProxyConfigLookup.h"
 #include "mozilla/net/StealthDocumentChannel.h"
 #include "mozilla/net/WebrtcProxyConfig.h"
-#include "mozilla/Maybe.h"
-#include "mozilla/net/NeckoChannelParams.h"
+#include "nsIContentPolicy.h"
+#include "nsILoadInfo.h"
 #include "nsIProtocolProxyService.h"
 #include "nsIProxyInfo.h"
+#include "nsISocketFilter.h"
 #include "nsIURI.h"
 #include "nsNetUtil.h"
 #include "nsProxyInfo.h"
+#include "nsSOCKSUDPIOLayer.h"
 #include "nsThreadUtils.h"
 #include "nsUDPSocket.h"
 #include "nsXULAppAPI.h"
+#ifdef MOZ_WEBRTC
+#  include "transport/nr_stealth_address_layer.h"
+#endif
 
 namespace mozilla::net {
 
@@ -39,6 +53,28 @@ already_AddRefed<PcUdpProxy> PcUdpProxy::Lookup(const LoadInfoArgs& aLoadInfo) {
   // The lookup is made on the main thread; the arguments are copied into the runnable.
   (void)NS_DispatchToMainThread(NS_NewRunnableFunction(
       "PcUdpProxy::Lookup", [proxy, args = aLoadInfo]() { proxy->DoLookup(args); }));
+  return proxy.forget();
+}
+
+// static
+already_AddRefed<PcUdpProxy> PcUdpProxy::LookupForContext(uint32_t aUserContextId) {
+  RefPtr<PcUdpProxy> proxy = new PcUdpProxy();
+  // A principal and a load info are made on the main thread. The proxy filters are asked as for a document of the context: what they
+  // read of it is the context (OriginAttributes), and there is no document here.
+  (void)NS_DispatchToMainThread(NS_NewRunnableFunction("PcUdpProxy::LookupForContext", [proxy, aUserContextId]() {
+    OriginAttributes attrs;
+    attrs.mUserContextId = aUserContextId;
+    nsCOMPtr<nsIPrincipal> principal = NullPrincipal::Create(attrs);
+    Result<RefPtr<LoadInfo>, nsresult> loadInfo =
+        LoadInfo::Create(principal, principal, nullptr, nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
+                         nsIContentPolicy::TYPE_PROXIED_WEBRTC_MEDIA);
+    LoadInfoArgs args;
+    if (loadInfo.isErr() || NS_FAILED(mozilla::ipc::LoadInfoToLoadInfoArgs(loadInfo.unwrap(), &args))) {
+      proxy->Resolved(Kind::Blocked, Socks5Info());
+      return;
+    }
+    proxy->DoLookup(args);
+  }));
   return proxy.forget();
 }
 
@@ -134,15 +170,70 @@ void PcUdpProxy::WhenKnown(std::function<void()>&& aCallback) {
 }
 
 void StealthPcUdpProxyLookup(RefPtr<PcUdpProxy>& aProxy, const WebrtcProxyConfig& aConfig) {
-  if (XRE_IsSocketProcess() || XRE_IsParentProcess()) {
+  if (XRE_IsParentProcess()) {
     // The road Juggler declared for the browser context of the document (StealthPcUdpRoad.h): the kind is known when the PeerConnection is
-    // born. A road that was not declared (a proxy that does not come as a record, a socket process born after the declaration) is asked
-    // as before, and the gather waits for the answer (StealthIceGatherWait.h).
+    // born. A road that was not declared (a proxy that does not come as a record) is asked, and the socket holds its datagrams until
+    // the answer (nsSOCKSUDPIOLayer).
     aProxy = StealthPcUdpRoadOf(aConfig.loadInfoArgs().originAttributes().mUserContextId);
     if (!aProxy) {
       aProxy = PcUdpProxy::Lookup(aConfig.loadInfoArgs());
     }
   }
+}
+
+// The context of the PeerConnection of the socket the content process is asking for, -1 when none. One at a time: the socket thread
+// writes it and then waits for the IO thread to read it (NrUdpSocketIpc::create), so no other socket is noted in between.
+static Atomic<int64_t> sStealthPcSocketContext(-1);
+
+void StealthPcSocketContextNote(const WebrtcProxyConfig* aConfig) {
+  sStealthPcSocketContext =
+      aConfig ? int64_t(aConfig->loadInfoArgs().originAttributes().mUserContextId) : int64_t(-1);
+}
+
+void StealthPcSocketContextSend(dom::UDPSocketChild* aChild, const nsACString& aFilterName) {
+  if (!aFilterName.EqualsLiteral(NS_NETWORK_SOCKET_FILTER_HANDLER_STUN_SUFFIX)) {
+    return;
+  }
+  const int64_t context = sStealthPcSocketContext.exchange(-1);
+  if (context >= 0) {
+    (void)aChild->SendStealthContext(static_cast<uint32_t>(context));
+  }
+}
+
+bool StealthPcSocketLayersFailed(PRFileDesc* aFd, int64_t aContext) {
+#ifdef MOZ_WEBRTC
+  if (!StealthPushAddressLayer(aFd, aContext)) {
+    return true;
+  }
+  RefPtr<PcUdpProxy> road;
+  if (aContext < 0) {
+    // The content never said the context of the socket: there is no road for it.
+    road = PcUdpProxy::Known(PcUdpProxy::Kind::Blocked);
+  } else {
+    const uint32_t context = static_cast<uint32_t>(aContext);
+    road = StealthPcUdpRoadOf(context);
+    if (!road) {
+      road = PcUdpProxy::LookupForContext(context);
+    }
+  }
+  return NS_FAILED(nsSOCKSUDPIOLayerPushOnUnbornSocket(aFd, road));
+#else
+  return true;  // no WebRTC, no PeerConnection: such a socket does not exist
+#endif
+}
+
+void StealthUdpSocketOfContent(nsIUDPSocket* aSocket, nsIPrincipal* aPrincipal, int64_t aContext) {
+  if (!aPrincipal) {
+    // It fails only on a socket already bound, and this one is not.
+    (void)aSocket->SetStealthPcContext(aContext);
+  }
+}
+
+// Call before InitWithAddress (UDPSocketParent): the socket is a PeerConnection's, of the context aContext (-1: none named).
+NS_IMETHODIMP nsUDPSocket::SetStealthPcContext(int64_t aContext) {
+  NS_ENSURE_TRUE(mFD == nullptr, NS_ERROR_ALREADY_INITIALIZED);
+  mStealthPcContext = Some(aContext);
+  return NS_OK;
 }
 
 // A SOCKS5 proxy: "socks" is SOCKS5 in Firefox's PAC and proxy-service strings, "socks5" is the same said out loud. Whether it carries
@@ -161,3 +252,13 @@ NS_IMETHODIMP nsUDPSocket::SetSocksProxy(nsIProxyInfo* aProxyInfo) {
 }
 
 }  // namespace mozilla::net
+
+namespace mozilla::dom {
+
+// The content process names the browser context of the PeerConnection socket it is about to bind (UDPSocketChild::Bind).
+mozilla::ipc::IPCResult UDPSocketParent::RecvStealthContext(const uint32_t& aContext) {
+  mStealthContext = aContext;
+  return IPC_OK();
+}
+
+}  // namespace mozilla::dom

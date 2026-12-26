@@ -11,7 +11,7 @@ index 41c8ef1419811b6556fdbb69f445f81435488b99..1dc0a93a917505d713e8ca8b01a472c9
  LOCAL_INCLUDES += ["/dom/events"]
  
 diff --git a/toolkit/components/windowwatcher/moz.build b/toolkit/components/windowwatcher/moz.build
-index 4d1326dbbb1367a7f721cb6e36fec5c34442a223..eb9e2445c4d0b1ac410111e555ab765911cb1ee3 100644
+index ce62b666458e53f37d0355963f67b6c28114297e..1e49e2974f63d597f839ef9691416a9214e1b181 100644
 --- a/toolkit/components/windowwatcher/moz.build
 +++ b/toolkit/components/windowwatcher/moz.build
 @@ -30,6 +30,7 @@ UNIFIED_SOURCES += [
@@ -23,10 +23,10 @@ index 4d1326dbbb1367a7f721cb6e36fec5c34442a223..eb9e2445c4d0b1ac410111e555ab7659
  FINAL_LIBRARY = "xul"
  # For nsJSUtils
 diff --git a/toolkit/components/windowwatcher/nsWindowWatcher.cpp b/toolkit/components/windowwatcher/nsWindowWatcher.cpp
-index 4de5c2290a01997a5fe0784b15525055d56f6893..43fc6c5eda56a5b348a5142509502406800787fb 100644
+index 73f672072b96a1a8925b70fa5179fab31e00a32e..bec20ad3f3adf764e97273f619d07396ddd92519 100644
 --- a/toolkit/components/windowwatcher/nsWindowWatcher.cpp
 +++ b/toolkit/components/windowwatcher/nsWindowWatcher.cpp
-@@ -78,6 +78,8 @@
+@@ -77,6 +77,8 @@
  #include "ReferrerInfo.h"
  
  #include "JugglerWindowSize.h"  // STEALTH-HOOK(automation/window-size)
@@ -35,7 +35,7 @@ index 4de5c2290a01997a5fe0784b15525055d56f6893..43fc6c5eda56a5b348a5142509502406
  using namespace mozilla;
  using namespace mozilla::dom;
  
-@@ -2340,6 +2342,7 @@ static void SizeOpenedWindow(nsIDocShellTreeOwner* aTreeOwner,
+@@ -2337,6 +2339,7 @@ static void SizeOpenedWindow(nsIDocShellTreeOwner* aTreeOwner,
    }
  
    bool positionSpecified = aSizeSpec.PositionSpecified();

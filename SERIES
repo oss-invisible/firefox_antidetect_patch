@@ -1,5 +1,3 @@
-platform/backports/fontconfig-face-index
-platform/backports/glean-init-shutdown-race
 platform/backports/tls-handshake-done-priority
 platform/breach-list
 platform/build-config
@@ -12,7 +10,6 @@ platform/prefs
 platform/release
 platform/repo
 platform/script-cache
-platform/startup-cache
 platform/untrusted-modules
 platform/webrender-memory
 platform/windows-version

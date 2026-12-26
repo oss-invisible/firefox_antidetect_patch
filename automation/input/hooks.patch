@@ -1,8 +1,8 @@
 diff --git a/dom/base/nsContentUtils.cpp b/dom/base/nsContentUtils.cpp
-index 7929fcdeb59c47dbd2bee9e8d8bfd7ef2e8db87b..76da0a77241f8e1257b6d6d8dabaf0caf55a548f 100644
+index a1f3b1b7e84472d02a7426b4b5fc85b183c1908f..0eba91be5b7d8724b561cdca062445de2499bb54 100644
 --- a/dom/base/nsContentUtils.cpp
 +++ b/dom/base/nsContentUtils.cpp
-@@ -425,6 +425,8 @@
+@@ -427,6 +427,8 @@
  #include "xpcprivate.h"
  #include "xpcpublic.h"
  
@@ -11,7 +11,7 @@ index 7929fcdeb59c47dbd2bee9e8d8bfd7ef2e8db87b..76da0a77241f8e1257b6d6d8dabaf0ca
  #if defined(XP_WIN)
  // Undefine LoadImage to prevent naming conflict with Windows.
  #  undef LoadImage
-@@ -10508,6 +10510,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
+@@ -10566,6 +10568,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
    mouseOrPointerEvent.mModifiers =
        GetWidgetModifiers(aMouseEventData.mModifiers);
    mouseOrPointerEvent.mButton = aMouseEventData.mButton;
@@ -19,7 +19,7 @@ index 7929fcdeb59c47dbd2bee9e8d8bfd7ef2e8db87b..76da0a77241f8e1257b6d6d8dabaf0ca
    mouseOrPointerEvent.mButtons =
        aMouseEventData.mButtons.WasPassed()
            ? aMouseEventData.mButtons.Value()
-@@ -10555,6 +10558,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
+@@ -10627,6 +10630,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
      // targeted directly at a window and async dispatching is requested.
      mouseOrPointerEvent.mFlags.mIsAsyncSynthesizedForTests =
          aOptions.mIsDOMEventSynthesized;
@@ -28,10 +28,10 @@ index 7929fcdeb59c47dbd2bee9e8d8bfd7ef2e8db87b..76da0a77241f8e1257b6d6d8dabaf0ca
    } else {
      status = aWidget->DispatchEvent(&mouseOrPointerEvent);
 diff --git a/dom/base/nsDOMWindowUtils.cpp b/dom/base/nsDOMWindowUtils.cpp
-index b39212b1c9710b3530502c8a39932f0523f46875..d58f8b12906fa67390dce28178e8dc50c1f2f5f8 100644
+index 89beeb1b4e32b916177bd63a56e1ffba171c84bf..87130d83db51448a881b614758a8e86c1d6ffdd3 100644
 --- a/dom/base/nsDOMWindowUtils.cpp
 +++ b/dom/base/nsDOMWindowUtils.cpp
-@@ -145,6 +145,8 @@
+@@ -149,6 +149,8 @@
  #  undef GetClassName
  #endif
  
@@ -41,10 +41,10 @@ index b39212b1c9710b3530502c8a39932f0523f46875..d58f8b12906fa67390dce28178e8dc50
  using namespace mozilla::dom;
  using namespace mozilla::ipc;
 diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
-index 294b486e9666fce45bcb2bc13231441ede997784..bde71517f79693408dcf86d76c89cf5d564d8fbb 100644
+index 7e615de4d447b02e3d0d5358e49423fb96c517d9..1e7fb9f03f48f1305d089d76af4a8e07a7104ab4 100644
 --- a/dom/events/EventStateManager.cpp
 +++ b/dom/events/EventStateManager.cpp
-@@ -131,6 +131,8 @@
+@@ -132,6 +132,8 @@
  #  import <ApplicationServices/ApplicationServices.h>
  #endif
  
@@ -53,7 +53,7 @@ index 294b486e9666fce45bcb2bc13231441ede997784..bde71517f79693408dcf86d76c89cf5d
  namespace mozilla {
  
  using namespace dom;
-@@ -2672,6 +2674,7 @@ void EventStateManager::BeginTrackingDragGesture(
+@@ -2685,6 +2687,7 @@ void EventStateManager::BeginTrackingDragGesture(
    mGestureModifiers = aMouseDownOrTouchDragEvent.mModifiers;
    mGestureDownButtons = aMouseDownOrTouchDragEvent.mButtons;
    mGestureDownButton = aMouseDownOrTouchDragEvent.mButton;
@@ -61,7 +61,7 @@ index 294b486e9666fce45bcb2bc13231441ede997784..bde71517f79693408dcf86d76c89cf5d
  
    if (aMouseDownOrTouchDragEvent.mMessage != eMouseTouchDrag &&
        StaticPrefs::ui_click_hold_context_menus()) {
-@@ -2825,6 +2828,7 @@ void EventStateManager::GenerateDragGesture(
+@@ -2838,6 +2841,7 @@ void EventStateManager::GenerateDragGesture(
    if (!IsTrackingDragGesture()) {
      return;
    }
@@ -70,19 +70,19 @@ index 294b486e9666fce45bcb2bc13231441ede997784..bde71517f79693408dcf86d76c89cf5d
    AutoWeakFrame targetFrameBefore = mCurrentTarget;
    auto autoRestore = MakeScopeExit([&] { mCurrentTarget = targetFrameBefore; });
 diff --git a/dom/events/EventStateManager.h b/dom/events/EventStateManager.h
-index 24bd0f5c5a37d74c6199fea58c0d6f537813d90e..e25176704061718872a14a4ddc7f709760ee5824 100644
+index fbebbb0eb663fd5978532ed14050cb1a7924c820..c3d19bb15f54b6b389fa59aadca5a043288cc542 100644
 --- a/dom/events/EventStateManager.h
 +++ b/dom/events/EventStateManager.h
-@@ -1469,6 +1469,7 @@ class EventStateManager : public nsSupportsWeakReference, public nsIObserver {
+@@ -1473,6 +1473,7 @@ class EventStateManager : public nsSupportsWeakReference, public nsIObserver {
    Modifiers mGestureModifiers;
    uint16_t mGestureDownButtons;
    int16_t mGestureDownButton;
 +  bool mGestureDownFromJuggler = false;  // STEALTH-HOOK(automation/input)
  
-   LastMouseButtonPressInfo mLastPrimaryButtonPressInfo;
-   LastMouseButtonPressInfo mLastMiddleButtonPressInfo;
+   AutoTArray<LastMouseButtonPressInfo, 5> mLastButtonPressInfo = {
+       {}, {}, {}, {}, {}};
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..4e8677bfebed1e2477c020b7415bc108277a7ac9 100644
+index 719734ad53b5ceba201709ddadb1e68d7f8d015c..408abbc205ba2cd51de30a0ff533a5909f188033 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
 @@ -119,6 +119,9 @@ interface nsIDOMWindowUtils : nsISupports {
@@ -110,7 +110,7 @@ index 400fb84ffc63b2a328d75a0e49779bd5f1194a01..4e8677bfebed1e2477c020b7415bc108
    /**
     * The values for sendNativeMouseScrollEvent's aAdditionalFlags.
 diff --git a/dom/ipc/CoalescedMouseData.cpp b/dom/ipc/CoalescedMouseData.cpp
-index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..f884d73917e038cfb86123f1c2e1907a910b38c4 100644
+index e7dfadcec3ed84f127e948a456b981b1aa8f028f..578ed842ec2900b7baa609f7c3346f61045eaaec 100644
 --- a/dom/ipc/CoalescedMouseData.cpp
 +++ b/dom/ipc/CoalescedMouseData.cpp
 @@ -9,6 +9,8 @@
@@ -122,7 +122,7 @@ index ac5a2b05026352ad1d6a4cb7c80c6e65e88e7b45..f884d73917e038cfb86123f1c2e1907a
  using namespace mozilla;
  using namespace mozilla::dom;
  
-@@ -47,6 +49,7 @@ void CoalescedMouseData::Coalesce(const WidgetMouseEvent& aMouseOrPointerEvent,
+@@ -48,6 +50,7 @@ void CoalescedMouseData::Coalesce(const WidgetMouseEvent& aMouseOrPointerEvent,
      mCoalescedInputEvent->mTimeStamp = aMouseOrPointerEvent.mTimeStamp;
      mCoalescedInputEvent->mRefPoint = aMouseOrPointerEvent.mRefPoint;
      mCoalescedInputEvent->mPressure = aMouseOrPointerEvent.mPressure;
@@ -150,10 +150,10 @@ index da147bc747b8672d8af11e8b5881f24e798eb819..b84b8964afcb4dc7e228f5cc462b2f79
 +LOCAL_INCLUDES += ["/dom/events"]  # STEALTH-HOOK(automation/input)
 +LOCAL_INCLUDES += ["/dom/base"]  # STEALTH-HOOK(automation/input)
 diff --git a/layout/base/PresShell.cpp b/layout/base/PresShell.cpp
-index ca58605fd207e17050ead0f37bd63aa3f7edb7e7..3f6314fab50536cc78fcdd688fb3814bba9969a2 100644
+index e43aa8d11a477835de10bd031bdaae7ea5402c1a..9e8abbc5a740d78340a85c536381ebeb6b8ff2e3 100644
 --- a/layout/base/PresShell.cpp
 +++ b/layout/base/PresShell.cpp
-@@ -228,6 +228,8 @@
+@@ -230,6 +230,8 @@
  // relative to the max screen height/width
  #define RELATIVE_SCALEFACTOR 0.0925f
  
@@ -162,7 +162,7 @@ index ca58605fd207e17050ead0f37bd63aa3f7edb7e7..3f6314fab50536cc78fcdd688fb3814b
  using namespace mozilla;
  using namespace mozilla::css;
  using namespace mozilla::dom;
-@@ -7369,6 +7371,7 @@ nsresult PresShell::HandleEvent(nsIFrame* aFrameForPresShell,
+@@ -7406,6 +7408,7 @@ nsresult PresShell::HandleEvent(nsIFrame* aFrameForPresShell,
                                  WidgetGUIEvent* aGUIEvent,
                                  bool aDontRetargetEvents,
                                  nsEventStatus* aEventStatus) {
@@ -183,7 +183,7 @@ index 9e7558fe897f28502c58901995b39609067d20ef..44f6c56d852b2d71f49830627837f750
  # THE MOCK_METHOD2 macro from gtest triggers this clang warning and it's hard
  # to work around, so we just ignore it.
 diff --git a/layout/xul/nsMenuPopupFrame.cpp b/layout/xul/nsMenuPopupFrame.cpp
-index 338110ca939da8dd7801c5c817680857b4cdc3f3..9d3f84edb4d6cfe2e213123f52cfaa577a485f19 100644
+index 48257a264ee0a5e42bcbbe2f37c26d6ec91aa32d..4b7b516acba673bd022fbbf7ba2a70447b37aeab 100644
 --- a/layout/xul/nsMenuPopupFrame.cpp
 +++ b/layout/xul/nsMenuPopupFrame.cpp
 @@ -65,6 +65,8 @@
@@ -195,7 +195,7 @@ index 338110ca939da8dd7801c5c817680857b4cdc3f3..9d3f84edb4d6cfe2e213123f52cfaa57
  using namespace mozilla;
  using namespace mozilla::widget;
  using mozilla::dom::Document;
-@@ -1948,6 +1950,7 @@ ConsumeOutsideClicksResult nsMenuPopupFrame::ConsumeOutsideClicks() {
+@@ -1947,6 +1949,7 @@ ConsumeOutsideClicksResult nsMenuPopupFrame::ConsumeOutsideClicks() {
        return ConsumeOutsideClicks_True;  // Consume outside clicks for combo
                                           // boxes on all platforms
      }
@@ -234,10 +234,10 @@ index 62ba121232c9b5c9feee94ff7aad0c0dd5ac4b81..f3186a869e2c19a62352d9fd608e0972
      let container =
        document.getElementById("mainPopupSet") ||
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
-index abdcf62c0b12f2d6f9970dce21c62a997fd8e605..4885051721e2f64d548f0946d37a16ffc46bfb75 100644
+index 4e1594043fcf3afddbd42736f4fa16a512e4c757..e213c27e38da781739b420d62afcca3c95f2c4ad 100644
 --- a/toolkit/modules/moz.build
 +++ b/toolkit/modules/moz.build
-@@ -217,6 +217,7 @@ EXTRA_JS_MODULES += [
+@@ -218,6 +218,7 @@ EXTRA_JS_MODULES += [
      "UrlUtils.sys.mjs",
      "WebChannel.sys.mjs",
  ]
@@ -246,7 +246,7 @@ index abdcf62c0b12f2d6f9970dce21c62a997fd8e605..4885051721e2f64d548f0946d37a16ff
  
  MOZ_SRC_FILES += [
 diff --git a/widget/MouseEvents.h b/widget/MouseEvents.h
-index e0e3b70f718140d313bb5d54fdc9679a42804df6..6f046cc3615773e1aa5c02d11f1823f02812d303 100644
+index 7eb31b72fb79b334ed70960e04e33b6f4b14c0aa..a5c721be675cd73bedfa6c9fa42c6928aaaa6de6 100644
 --- a/widget/MouseEvents.h
 +++ b/widget/MouseEvents.h
 @@ -238,6 +238,7 @@ class WidgetMouseEventBase : public WidgetInputEvent {
@@ -266,10 +266,10 @@ index e0e3b70f718140d313bb5d54fdc9679a42804df6..6f046cc3615773e1aa5c02d11f1823f0
  
      mButton = aEvent.mButton;
 diff --git a/widget/moz.build b/widget/moz.build
-index 67a8082de98eb985cfa40c9af158b0518ec577de..4810b64741bcdb1267ccba4dd3f5414934f8e13e 100644
+index 793766ff748a4ec67560059fe9211254230d9090..e2a4dc26fd25c000661b7f179e613c2c78166acc 100644
 --- a/widget/moz.build
 +++ b/widget/moz.build
-@@ -324,6 +324,7 @@ SOURCES += [
+@@ -335,6 +335,7 @@ SOURCES += [
  EXPORTS.ipc = [
      "nsGUIEventIPC.h",
  ]
@@ -278,7 +278,7 @@ index 67a8082de98eb985cfa40c9af158b0518ec577de..4810b64741bcdb1267ccba4dd3f54149
  if CONFIG["MOZ_X11"] or CONFIG["MOZ_WAYLAND"]:
      DIRS += ["x11"]
 diff --git a/widget/nsGUIEventIPC.h b/widget/nsGUIEventIPC.h
-index 2ecd78035575b074f6b2ac798162188c4d02e0d5..dd60a2df7dd06c984301b139101c8a836290adf1 100644
+index 41476f14bd091aaac3b77834124bd6d6802c53b7..77002da554433392d96a6bdad31ab9f43508407c 100644
 --- a/widget/nsGUIEventIPC.h
 +++ b/widget/nsGUIEventIPC.h
 @@ -24,6 +24,8 @@

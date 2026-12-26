@@ -22,10 +22,10 @@ parameter becomes a `debug_assert_eq!`.
  4 files changed, 102 insertions(+), 6 deletions(-)
 
 diff --git a/naga/src/back/spv/block.rs b/naga/src/back/spv/block.rs
-index 5223555a4..3edf4fd58 100644
+index 13ea92a50..f88436106 100644
 --- a/naga/src/back/spv/block.rs
 +++ b/naga/src/back/spv/block.rs
-@@ -3549,10 +3549,11 @@ impl BlockContext<'_> {
+@@ -3576,10 +3576,11 @@ impl BlockContext<'_> {
                  // already loaded them from the std140-compatible uniform buffer
                  // and converted them to the regular parameters type.
                  let params_id = external_texture.params.handle_id;
@@ -41,7 +41,7 @@ index 5223555a4..3edf4fd58 100644
  
                  // The planes are passed as pointers, like any texture global.
                  self.temp_list.extend_from_slice(&plane_ids);
-@@ -3567,7 +3568,7 @@ impl BlockContext<'_> {
+@@ -3594,7 +3595,7 @@ impl BlockContext<'_> {
                          .push(parameter.instruction.result_id.unwrap());
                  }
              }
@@ -51,10 +51,10 @@ index 5223555a4..3edf4fd58 100644
          Ok(())
      }
 diff --git a/naga/src/back/spv/mod.rs b/naga/src/back/spv/mod.rs
-index 77be4dea6..f658e8d66 100644
+index c16939b93..5a4fd0525 100644
 --- a/naga/src/back/spv/mod.rs
 +++ b/naga/src/back/spv/mod.rs
-@@ -334,7 +334,7 @@ impl Function {
+@@ -333,7 +333,7 @@ impl Function {
                      .parameter_offsets
                      .get(index as usize + 1)
                      .map_or(self.parameters.len(), |&end| end as usize);
@@ -63,7 +63,7 @@ index 77be4dea6..f658e8d66 100644
                      end - offset,
                      1,
                      "argument {index} is an external texture, which has no single parameter id"
-@@ -837,6 +837,16 @@ struct ExternalTexture {
+@@ -845,6 +845,16 @@ struct ExternalTexture {
      params: GlobalVariable,
  }
  
@@ -81,10 +81,10 @@ index 77be4dea6..f658e8d66 100644
      /// Actual instruction of the argument.
      instruction: Instruction,
 diff --git a/naga/src/back/spv/writer.rs b/naga/src/back/spv/writer.rs
-index 22bd63c09..8433a3d50 100644
+index 9f3605471..a86c746fe 100644
 --- a/naga/src/back/spv/writer.rs
 +++ b/naga/src/back/spv/writer.rs
-@@ -1538,6 +1538,9 @@ impl Writer {
+@@ -1613,6 +1613,9 @@ impl Writer {
          for gv in self.global_variables.iter_mut() {
              gv.reset_for_function();
          }

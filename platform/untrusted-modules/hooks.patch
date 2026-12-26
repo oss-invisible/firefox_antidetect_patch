@@ -21,7 +21,7 @@ index 49df9886436395e75b660ffaafcc3ad9607003a1..715f33510e5577788bfd94e4ca721c89
        AuthenticodeFlags::SkipTrustVerification));
    if (signedBy) {
 diff --git a/toolkit/xre/dllservices/moz.build b/toolkit/xre/dllservices/moz.build
-index 5ece47afcc859ac8bc0eb76bef6645eb2f7067e5..1c93f2928ceccfeb7bf475f7426e9d84dc10c63d 100644
+index 4c0275fa152237cc260d3486128c212634caea60..87b637bd82839a086e2866db65ae52f622e21082 100644
 --- a/toolkit/xre/dllservices/moz.build
 +++ b/toolkit/xre/dllservices/moz.build
 @@ -28,6 +28,7 @@ UNIFIED_SOURCES += [
@@ -33,7 +33,7 @@ index 5ece47afcc859ac8bc0eb76bef6645eb2f7067e5..1c93f2928ceccfeb7bf475f7426e9d84
  if CONFIG["MOZ_LAUNCHER_PROCESS"]:
      UNIFIED_SOURCES += [
 diff --git a/toolkit/xre/dllservices/tests/gtest/moz.build b/toolkit/xre/dllservices/tests/gtest/moz.build
-index 6cd878571663b7c608c59a0c8803c46b748b09da..037b4e3bf66b1120045cfe01861a24c8c56d37e6 100644
+index 7497a9fafeea65dd5bc6548a046be21e1eb8e555..6b1aad81f316a9bb880c0ae52a667d6650352ba2 100644
 --- a/toolkit/xre/dllservices/tests/gtest/moz.build
 +++ b/toolkit/xre/dllservices/tests/gtest/moz.build
 @@ -10,6 +10,7 @@ UNIFIED_SOURCES += [

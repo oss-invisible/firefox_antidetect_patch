@@ -1,8 +1,8 @@
 diff --git a/toolkit/toolkit.mozbuild b/toolkit/toolkit.mozbuild
-index c2ac333a4d5dba5f69dcaf1bb57e71e536564f9e..961cf68b9e082364197baee275717dfd170c9371 100644
+index 2a7187af1eebbb86542e415eb5cf093e728cd07a..1e75b8b890f349c820a163530cad54dfb1ac9f16 100644
 --- a/toolkit/toolkit.mozbuild
 +++ b/toolkit/toolkit.mozbuild
-@@ -155,6 +155,7 @@ if CONFIG["ENABLE_WEBDRIVER"]:
+@@ -156,6 +156,7 @@ if CONFIG["ENABLE_WEBDRIVER"]:
          "/testing/marionette",
          "/toolkit/components/telemetry/tests/marionette",
      ]

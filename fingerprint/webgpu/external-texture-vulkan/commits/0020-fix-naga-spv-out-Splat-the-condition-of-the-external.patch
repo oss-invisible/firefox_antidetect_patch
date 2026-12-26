@@ -15,10 +15,10 @@ Type and the condition to be equal"). Splat the condition to a
  2 files changed, 26 insertions(+), 1 deletion(-)
 
 diff --git a/naga/src/back/spv/image.rs b/naga/src/back/spv/image.rs
-index 88dd9dcc1..bbaff245c 100644
+index 0db548dfd..03174c806 100644
 --- a/naga/src/back/spv/image.rs
 +++ b/naga/src/back/spv/image.rs
-@@ -1644,11 +1644,20 @@ impl super::Writer {
+@@ -1679,11 +1679,20 @@ impl super::Writer {
              vec_condition_id,
          ));
  

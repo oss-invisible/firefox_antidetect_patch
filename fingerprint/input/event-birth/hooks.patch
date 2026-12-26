@@ -73,10 +73,10 @@ index 60bb55efedebd29c2944cbce2b44e5aed5d7fdbd..9a7544da3b1baa055905dc722c8b30f8
    bool mForTests;
  };
 diff --git a/dom/base/moz.build b/dom/base/moz.build
-index f94e5a88fcbd5d22d9cbce9d308c01bfadaa10f3..222e26b30adee294e42d6bcabff2268bba20234b 100644
+index 49773478b1bdbbf908eb567e109cd90fc3779ba8..4f3ca82cccdf404a0038324b3d66694fe34d7c89 100644
 --- a/dom/base/moz.build
 +++ b/dom/base/moz.build
-@@ -521,6 +521,7 @@ UNIFIED_SOURCES += [
+@@ -525,6 +525,7 @@ UNIFIED_SOURCES += [
      "WindowNamedPropertiesHandler.cpp",
      "XPathGenerator.cpp",
  ]
@@ -85,10 +85,10 @@ index f94e5a88fcbd5d22d9cbce9d308c01bfadaa10f3..222e26b30adee294e42d6bcabff2268b
  if CONFIG["FUZZING"]:
      UNIFIED_SOURCES += [
 diff --git a/dom/base/nsContentUtils.cpp b/dom/base/nsContentUtils.cpp
-index 76da0a77241f8e1257b6d6d8dabaf0caf55a548f..08d32283a38388dc780952563841b487a4396488 100644
+index 0eba91be5b7d8724b561cdca062445de2499bb54..888d427f2dad96c478c3d3246623e1a9089ef32d 100644
 --- a/dom/base/nsContentUtils.cpp
 +++ b/dom/base/nsContentUtils.cpp
-@@ -425,6 +425,7 @@
+@@ -427,6 +427,7 @@
  #include "xpcprivate.h"
  #include "xpcpublic.h"
  
@@ -96,7 +96,7 @@ index 76da0a77241f8e1257b6d6d8dabaf0caf55a548f..08d32283a38388dc780952563841b487
  #include "StealthJugglerEventId.h"  // STEALTH-HOOK(automation/input)
  
  #if defined(XP_WIN)
-@@ -10545,6 +10546,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
+@@ -10617,6 +10618,7 @@ Result<bool, nsresult> nsContentUtils::SynthesizeMouseEvent(
                                            aMouseEventData.mMovementY.Value());
    }
  
@@ -105,10 +105,10 @@ index 76da0a77241f8e1257b6d6d8dabaf0caf55a548f..08d32283a38388dc780952563841b487
    if (aOptions.mToWindow) {
      nsresult rv = aPresShell->HandleEvent(aPresShell->GetRootFrame(),
 diff --git a/dom/base/nsDOMWindowUtils.cpp b/dom/base/nsDOMWindowUtils.cpp
-index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..8d3ee8f35c5d78c20ce4a8243602ebbb0ca3901f 100644
+index 87130d83db51448a881b614758a8e86c1d6ffdd3..4e4ac4fc30c224ee1f13b12b4adb7bca0249d6a4 100644
 --- a/dom/base/nsDOMWindowUtils.cpp
 +++ b/dom/base/nsDOMWindowUtils.cpp
-@@ -145,6 +145,7 @@
+@@ -149,6 +149,7 @@
  #  undef GetClassName
  #endif
  
@@ -116,7 +116,7 @@ index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..8d3ee8f35c5d78c20ce4a8243602ebbb
  #include "StealthJugglerInput.h"  // STEALTH-HOOK(automation/input)
  
  using namespace mozilla;
-@@ -760,6 +761,7 @@ nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,
+@@ -771,6 +772,7 @@ nsDOMWindowUtils::SendWheelEvent(float aX, float aY, double aDeltaX,
    wheelEvent.mCallbackId = notifier.SaveCallback();
    wheelEvent.mFlags.mIsSynthesizedForTests = true;
  
@@ -125,10 +125,10 @@ index d58f8b12906fa67390dce28178e8dc50c1f2f5f8..8d3ee8f35c5d78c20ce4a8243602ebbb
    NS_ENSURE_TRUE(presContext, NS_ERROR_FAILURE);
  
 diff --git a/dom/base/test/gtest/moz.build b/dom/base/test/gtest/moz.build
-index e7ac04c0f33740eb0098ba3c6260892871bcb2e1..15bb65ac3eceedeb2b763592afefca7ef2f79f97 100644
+index c4a64e23c4ff245658fcc6cba89e659c5ce38685..fe83859393157bf634a1375e79caddb4e57106cd 100644
 --- a/dom/base/test/gtest/moz.build
 +++ b/dom/base/test/gtest/moz.build
-@@ -15,6 +15,7 @@ UNIFIED_SOURCES += [
+@@ -16,6 +16,7 @@ UNIFIED_SOURCES += [
  ]
  UNIFIED_SOURCES += ["TestStealthCallerObject.cpp"]  # STEALTH-HOOK(automation/hybrid-xrays)
  UNIFIED_SOURCES += ["TestStealthHardwareConcurrency.cpp"]  # STEALTH-HOOK(fingerprint/hardware/concurrency)

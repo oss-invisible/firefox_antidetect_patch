@@ -18,9 +18,11 @@
 #include "mozilla/dom/Event.h"
 #include "mozilla/dom/DocumentInlines.h"
 #include "mozilla/dom/WindowContext.h"
+#include "mozilla/intl/Locale.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "mozilla/intl/TimeZone.h"
 #include "nsAtom.h"
+#include "nsCharSeparatedTokenizer.h"
 #include "nsGlobalWindowInner.h"
 #include "nsIObserverService.h"
 #include "nsIGlobalObject.h"
@@ -141,7 +143,7 @@ void SeedDeclaredTimezoneAndLanguage(BrowsingContext* aContext) {
     nsAutoCString language;
     intl::OrSessionLanguage(language);
     if (!language.IsEmpty()) {
-      (void)aContext->SetLanguageOverride(language);
+      MOZ_ALWAYS_SUCCEEDS(aContext->SetLanguageOverrideInternal(language));
     }
   }
 }
@@ -470,7 +472,7 @@ void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
       BrowsingContext* top = window->GetBrowsingContext()->Top();
       if (top->IsDiscarded()) {
         BrowsingContext::Transaction txn;
-        txn.SetLanguageOverride(aResolved);
+        txn.SetLanguageOverrideInternal(aResolved);
         txn.CommitWithoutSyncing(top);
       }
       JS::Realm* realm =
@@ -487,6 +489,17 @@ void StealthAnnounceDeclaredLanguage(BrowsingContext* aTop,
   // sandbox at birth (xpc::CreateSandboxObject) reads it.
   NS_ConvertUTF8toUTF16 tag(intl::StealthPrimaryLanguageTag(aResolved));
   NotifyDeclaredValue(aTop, "stealth-declared-language", tag);
+}
+
+bool StealthIsLanguageList(const nsACString& aLanguages) {
+  nsCCharSeparatedTokenizer tags(aLanguages, ',');
+  while (tags.hasMoreTokens()) {
+    intl::Locale locale;
+    if (intl::LocaleParser::TryParse(tags.nextToken(), locale).isErr()) {
+      return false;
+    }
+  }
+  return true;
 }
 
 void StealthAnnounceLanguageOfTheContext(BrowsingContext* aTop,

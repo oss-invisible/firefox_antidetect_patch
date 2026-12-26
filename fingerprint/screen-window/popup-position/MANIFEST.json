@@ -13,8 +13,8 @@
  },
  "sha256": {
   "dom/events/test/gtest/TestStealthPopupSizing.cpp": "dae8c8d1facefa8c9462fe372957079250a58bc66935ecc5f00e35becc3ecd54",
-  "gfx/thebes/StealthPopupArithmetic.cpp": "70133b3cef5df92a751d36be1005b312750ed6af3643c928e01f7868203e60f3",
-  "gfx/thebes/StealthPopupArithmetic.h": "bc163eb23a6fb5081823ef40614a70670f0f6c8bb59dc52b0adea498a7ebd6d4",
+  "gfx/thebes/StealthPopupArithmetic.cpp": "b5d79f7c318505e4452505079c3fd0e58ece88f7f363402f6b5c678f3043d764",
+  "gfx/thebes/StealthPopupArithmetic.h": "40834bca06ccecf62bc6ee32166b42babb35b0cce3014d255bfc2f445694a9a2",
   "toolkit/components/windowwatcher/StealthWindowPlacement.cpp": "0fb38151bdcc98cfd922506eb8a23896921940d8fc43df75924407f9a2c76fa6",
   "toolkit/components/windowwatcher/StealthWindowPlacement.h": "7ae9fa816136bf46b676cb35cd0abc13cb7747a7c18976f350f31229f4b55e9e"
  },

@@ -1,17 +1,16 @@
 diff --git a/dom/media/eme/MediaKeySystemAccess.cpp b/dom/media/eme/MediaKeySystemAccess.cpp
-index e77fb05131cef6724939a7eead195c0035016598..b2d0eaf9f2600bc5ef438982cf28fd8c5660b4cb 100644
+index b654e54858e771844b879ba043a8d5aed0be72fc..eefb03ce9417be7824067efca97e4ee5bb45920d 100644
 --- a/dom/media/eme/MediaKeySystemAccess.cpp
 +++ b/dom/media/eme/MediaKeySystemAccess.cpp
-@@ -36,6 +36,8 @@
- #  include "mozilla/gfx/gfxVars.h"
- #endif
- 
+@@ -8,6 +8,7 @@
+ #include "DecoderTraits.h"
+ #include "MP4Decoder.h"
+ #include "MediaContainerType.h"
 +#include "StealthPlayReadyNames.h"  // STEALTH-HOOK(fingerprint/media/key-systems)
-+
- namespace mozilla::dom {
- 
- #ifdef MOZ_WMF_CDM
-@@ -129,6 +131,7 @@ static MediaKeySystemStatus EnsureCDMInstalled(const nsAString& aKeySystem,
+ #include "WebMDecoder.h"
+ #include "mozilla/ClearOnShutdown.h"
+ #include "mozilla/EMEUtils.h"
+@@ -129,6 +130,7 @@ static MediaKeySystemStatus EnsureCDMInstalled(const nsAString& aKeySystem,
  /* static */
  MediaKeySystemStatus MediaKeySystemAccess::GetKeySystemStatus(
      const MediaKeySystemAccessRequest& aRequest, nsACString& aOutMessage) {
@@ -20,7 +19,7 @@ index e77fb05131cef6724939a7eead195c0035016598..b2d0eaf9f2600bc5ef438982cf28fd8c
  
    MOZ_ASSERT(StaticPrefs::media_eme_enabled() ||
 diff --git a/dom/media/eme/MediaKeySystemAccessManager.cpp b/dom/media/eme/MediaKeySystemAccessManager.cpp
-index aaa3ff25b64f1f51f8f70f980f30d8b649f9cdc1..bf981d63b2c8a6130e46d60e4339f44c747e2655 100644
+index e6119573d46b315b29d96b1957674502b10d8480..188c0625e361c90b87c5df5e28d16849f59c790d 100644
 --- a/dom/media/eme/MediaKeySystemAccessManager.cpp
 +++ b/dom/media/eme/MediaKeySystemAccessManager.cpp
 @@ -23,6 +23,8 @@
@@ -32,7 +31,7 @@ index aaa3ff25b64f1f51f8f70f980f30d8b649f9cdc1..bf981d63b2c8a6130e46d60e4339f44c
  namespace mozilla::dom {
  
  MediaKeySystemAccessManager::PendingRequest::PendingRequest(
-@@ -411,7 +413,7 @@ void MediaKeySystemAccessManager::RequestMediaKeySystemAccess(
+@@ -412,7 +414,7 @@ void MediaKeySystemAccessManager::RequestMediaKeySystemAccess(
        !IsPlayReadyKeySystemAndSupported(aRequest->mKeySystem) &&
        !IsWidevineExperimentKeySystemAndSupported(aRequest->mKeySystem) &&
  #endif
@@ -42,14 +41,14 @@ index aaa3ff25b64f1f51f8f70f980f30d8b649f9cdc1..bf981d63b2c8a6130e46d60e4339f44c
      // supported.
      aRequest->RejectPromiseWithNotSupportedError(
 diff --git a/dom/media/gtest/moz.build b/dom/media/gtest/moz.build
-index 33ea9f52e5a4930140aa10317bbc228193b7ff2c..c93a9176d02019c1eeb86d12523de9fab6369aef 100644
+index c00ab2b474e2782712690c0b00b18046f9a34491..1354e25ff7cd7dda4bf31663ad0fd4e9e8259738 100644
 --- a/dom/media/gtest/moz.build
 +++ b/dom/media/gtest/moz.build
-@@ -107,6 +107,7 @@ SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/aud
+@@ -241,6 +241,7 @@ SOURCES += ["TestStealthBundledCodecs.cpp"]  # STEALTH-HOOK(fingerprint/media/bu
  SOURCES += ["TestStealthMediaDeclaration.cpp"]  # STEALTH-HOOK(fingerprint/media/decode-declaration)
  SOURCES += ["TestStealthMediaEnumeration.cpp"]  # STEALTH-HOOK(fingerprint/media/enumeration)
  SOURCES += ["TestStealthSilentCubeb.cpp"]  # STEALTH-HOOK(fingerprint/audio/silent-output)
 +SOURCES += ["TestStealthPlayReadyNames.cpp"]  # STEALTH-HOOK(fingerprint/media/key-systems)
+ SOURCES += ["TestStealthAudioContextValues.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
+ SOURCES += ["TestStealthAudioOutputLatency.cpp"]  # STEALTH-HOOK(fingerprint/audio/context-values)
  
- if CONFIG["MOZ_WEBRTC"]:
-     LOCAL_INCLUDES += [

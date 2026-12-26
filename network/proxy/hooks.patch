@@ -1,8 +1,8 @@
 diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
-index 80be46d83cc04eb081ce58b4e322c8da15143c1c..8ba60ae52a84acfa009e4059f10e3c742f8ce3c5 100644
+index 78cadd5a68082a41a3346790395c2ef39fa30b0e..179b91dff73a82f204bf101910473fc9dc97195d 100644
 --- a/modules/libpref/init/StaticPrefList.yaml
 +++ b/modules/libpref/init/StaticPrefList.yaml
-@@ -16000,7 +16000,7 @@
+@@ -16353,7 +16353,7 @@
  #     PROXYCONFIG_SYSTEM   = 5
  - name: network.proxy.type
    type: RelaxedAtomicUint32

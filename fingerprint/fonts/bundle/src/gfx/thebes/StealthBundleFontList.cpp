@@ -648,9 +648,9 @@ static bool GetStealthBundleVMetrics(gfxFontEntry* aFontEntry,
 // backend decides them.
 //
 // This is the single choke point where DWrite, FreeType and CoreText meet:
-// all three call gfxFont::SanitizeMetrics as the last step of populating their own
-// mMetrics (gfxDWriteFonts.cpp, gfxFT2FontBase.cpp, gfxMacFont.cpp), and it
-// runs inside font init, so it is upstream of both gfxFontCache and the lazy
+// gfxFont::InitMetrics calls gfxFont::SanitizeMetrics for all three, after the
+// backend has filled mMetrics (InitMetricsFromPlatform in gfxDWriteFonts.cpp,
+// gfxFT2FontBase.cpp, gfxMacFont.cpp), and it runs inside font init, so it is upstream of both gfxFontCache and the lazy
 // mVerticalMetrics cache - no per-query cost, no const-ness problem.
 //
 // Why: each backend derived ascent/descent from the SAME bundled file by its
@@ -665,14 +665,14 @@ static bool GetStealthBundleVMetrics(gfxFontEntry* aFontEntry,
 // The values come from bundle-fonts.list v2, resolved offline to what a real
 // Windows Firefox produces (DirectWrite's usWin*-vs-sTypo* rule) and
 // validated against the shipped Windows build for 72/72 families. The
-// arithmetic mirrors gfxDWriteFont::ComputeMetrics on purpose, so Windows keeps
+// arithmetic mirrors gfxDWriteFont::InitMetricsFromPlatform on purpose, so Windows keeps
 // the numbers it already had and the other two are brought TO it, instead of
 // all three moving somewhere new.
 //
 // Called from gfxFont::SanitizeMetrics, right after its zero-size early
 // return, with that font's entry and adjusted size.
 //
-// STEALTH-MIRROR(designmetrics-vmetrics) gfxDWriteFont::ComputeMetrics, gfxDWriteFonts.cpp at FIREFOX_159_0_RELEASE
+// STEALTH-MIRROR(designmetrics-vmetrics) gfxDWriteFont::InitMetricsFromPlatform, gfxDWriteFonts.cpp at FIREFOX_162_0_2_RELEASE
 void StealthImposeBundleVMetrics(gfxFontEntry* aFontEntry,
                                  gfxFloat aAdjustedSize,
                                  gfxFont::Metrics* aMetrics) {

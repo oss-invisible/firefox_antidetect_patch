@@ -41,9 +41,9 @@ float LivedScale(float aScale) {
 // (CSSCoord(width) * scale).Rounded(), the
 // product in float, rounded half up.
 // STEALTH-MIRROR(appwindow-size-shell) AppWindow::SizeShell of AppWindow.cpp at
-// FIREFOX_159_0_RELEASE.
+// FIREFOX_162_0_2_RELEASE.
 // STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of nsWindowWatcher.cpp
-// at FIREFOX_159_0_RELEASE.
+// at FIREFOX_162_0_2_RELEASE.
 int32_t WindowDeviceOfCss(int32_t aCss, float aScale) {
   return int32_t(std::floor(double(float(aCss) * LivedScale(aScale)) + 0.5));
 }
@@ -54,9 +54,9 @@ int32_t WindowDeviceOfCss(int32_t aCss, float aScale) {
 // in float, rounded half up. A page does not read a window through this: it
 // reads it through the app units of its presentation (StealthCssOfDevice).
 // STEALTH-MIRROR(appwindow-size-shell) AppWindow::SizeShell of AppWindow.cpp at
-// FIREFOX_159_0_RELEASE.
+// FIREFOX_162_0_2_RELEASE.
 // STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of nsWindowWatcher.cpp
-// at FIREFOX_159_0_RELEASE.
+// at FIREFOX_162_0_2_RELEASE.
 int32_t WindowCssOfDevice(int32_t aDevice, float aScale) {
   return int32_t(std::floor(float(aDevice) / LivedScale(aScale) + 0.5f));
 }
@@ -78,7 +78,7 @@ int32_t ScreenDeviceOfCss(int32_t aCss, float aNominalScale) {
 // page reads of screen.availWidth (StealthCssOfDevice): at 1.75 a 1116 pixel
 // work area is 637.7 here and 632 there.
 // STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of nsWindowWatcher.cpp
-// at FIREFOX_159_0_RELEASE.
+// at FIREFOX_162_0_2_RELEASE.
 float ScreenCssSize(int32_t aAvailDevice, float aNominalScale) {
   return float(aAvailDevice) / aNominalScale;
 }
@@ -380,9 +380,10 @@ StealthPopupSizing StealthPopupWindowSize(const StealthPopupSizingInput& aInput,
                         int32_t aNonClient, int32_t aToolbar,
                         bool aBoth) -> Axis {
     // AppWindow::SetSpecifiedSize cuts the spec to screen.availWidth and
-    // SizeShell turns it into device pixels.
+    // turns it into device pixels. The cut also allows the widget's edge
+    // slop, which Windows does not have (nsIWidget::GetScreenEdgeSlop).
     // STEALTH-MIRROR(appwindow-specified-size) AppWindow::SetSpecifiedSize of
-    // AppWindow.cpp at FIREFOX_159_0_RELEASE.
+    // AppWindow.cpp at FIREFOX_162_0_2_RELEASE.
     const int32_t w0 = WindowDeviceOfCss(std::min(aSpec, aAvail), scale);
     const int32_t c0 = w0 - aNonClient - aToolbar;
     if (!aAsked) {
@@ -395,7 +396,7 @@ StealthPopupSizing StealthPopupWindowSize(const StealthPopupSizingInput& aInput,
         WindowDeviceOfCss(StealthCssOfDevice(c0, scale), scale);
     // The chrome in CSS pixels, each term rounded on its own.
     // STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of
-    // nsWindowWatcher.cpp at FIREFOX_159_0_RELEASE.
+    // nsWindowWatcher.cpp at FIREFOX_162_0_2_RELEASE.
     const int32_t ch =
         WindowCssOfDevice(w0, scale) - WindowCssOfDevice(contentDevice, scale);
     // SizeOpenedWindow: at least 100, and when the window is more than the
@@ -403,7 +404,7 @@ StealthPopupSizing StealthPopupWindowSize(const StealthPopupSizingInput& aInput,
     // cut to a whole number. The position
     // clamp reads the window before that cut.
     // STEALTH-MIRROR(sizeopenedwindow-size) SizeOpenedWindow of
-    // nsWindowWatcher.cpp at FIREFOX_159_0_RELEASE.
+    // nsWindowWatcher.cpp at FIREFOX_162_0_2_RELEASE.
     int32_t asked = std::max(*aAsked, kStealthPopupMinContentCss);
     const int32_t windowCss = asked + ch;
     const float availCss = ScreenCssSize(aAvailDevice, scale);

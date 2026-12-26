@@ -13,10 +13,10 @@ and naga's regular `textureLoad` on sampled images.
  2 files changed, 29 insertions(+), 6 deletions(-)
 
 diff --git a/naga/src/back/spv/image.rs b/naga/src/back/spv/image.rs
-index bbaff245c..82861c75e 100644
+index 03174c806..07ef00e53 100644
 --- a/naga/src/back/spv/image.rs
 +++ b/naga/src/back/spv/image.rs
-@@ -1720,6 +1720,9 @@ impl super::Writer {
+@@ -1755,6 +1755,9 @@ impl super::Writer {
                  vec4f_type_id,
              );
  
@@ -26,7 +26,7 @@ index bbaff245c..82861c75e 100644
          let label_id = self.id_gen.next();
          let mut block = Block::new(label_id);
  
-@@ -1963,7 +1966,7 @@ impl super::Writer {
+@@ -1998,7 +2001,7 @@ impl super::Writer {
                  .generate(
                      &mut self.id_gen,
                      plane0_coord_id,
@@ -35,7 +35,7 @@ index bbaff245c..82861c75e 100644
                      None,
                      &mut block,
                  );
-@@ -2039,7 +2042,7 @@ impl super::Writer {
+@@ -2074,7 +2077,7 @@ impl super::Writer {
                  .generate(
                      &mut self.id_gen,
                      plane1_coord_id,
@@ -44,7 +44,7 @@ index bbaff245c..82861c75e 100644
                      None,
                      &mut block,
                  );
-@@ -2053,7 +2056,7 @@ impl super::Writer {
+@@ -2088,7 +2091,7 @@ impl super::Writer {
                  .generate(
                      &mut self.id_gen,
                      plane2_coord_id,
@@ -53,7 +53,7 @@ index bbaff245c..82861c75e 100644
                      None,
                      &mut block,
                  );
-@@ -2104,7 +2107,7 @@ impl super::Writer {
+@@ -2139,7 +2142,7 @@ impl super::Writer {
                  .generate(
                      &mut self.id_gen,
                      plane0_coord_id,
@@ -62,7 +62,7 @@ index bbaff245c..82861c75e 100644
                      None,
                      &mut block,
                  );
-@@ -2128,7 +2131,7 @@ impl super::Writer {
+@@ -2163,7 +2166,7 @@ impl super::Writer {
                  .generate(
                      &mut self.id_gen,
                      plane1_coord_id,
@@ -71,7 +71,7 @@ index bbaff245c..82861c75e 100644
                      None,
                      &mut block,
                  );
-@@ -2176,7 +2179,7 @@ impl super::Writer {
+@@ -2211,7 +2214,7 @@ impl super::Writer {
              .generate(
                  &mut self.id_gen,
                  plane0_coord_id,

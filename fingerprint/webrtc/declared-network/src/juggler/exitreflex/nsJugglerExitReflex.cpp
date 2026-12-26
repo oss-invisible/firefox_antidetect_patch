@@ -49,14 +49,13 @@ already_AddRefed<nsIJugglerExitReflex> nsJugglerExitReflex::GetSingleton() {
   return do_AddRef(sService);
 }
 
-// The road of the UDP of a PeerConnection: the process that makes the ICE sockets has it when the promise settles (true), or when the last
-// resort ends the wait for a process that never answers (false): net::kStealthPcUdpRoadLastResortMs (netwerk/socket/StealthPcUdpRoad.h).
+// The road of the UDP of a PeerConnection is kept in this process before the promise is made (netwerk/socket/StealthPcUdpRoad.h).
 NS_IMETHODIMP nsJugglerExitReflex::DeclareLaunchUdpRoad(nsIProxyInfo* aProxy, JSContext* aCx, dom::Promise** aPromise) {
   MOZ_ASSERT(NS_IsMainThread());
   nsresult rv;
   RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
   NS_ENSURE_SUCCESS(rv, rv);
-  Settle(net::StealthPcUdpRoadDeclare(false, 0, true, aProxy, net::kStealthPcUdpRoadLastResortMs), promise);
+  Settle(net::StealthPcUdpRoadDeclare(false, 0, true, aProxy), promise);
   promise.forget(aPromise);
   return NS_OK;
 }
@@ -67,7 +66,7 @@ NS_IMETHODIMP nsJugglerExitReflex::DeclareContextUdpRoad(uint32_t aUserContextId
   nsresult rv;
   RefPtr<dom::Promise> promise = NewPromise(aCx, &rv);
   NS_ENSURE_SUCCESS(rv, rv);
-  Settle(net::StealthPcUdpRoadDeclare(true, aUserContextId, aHasOwn, aProxy, net::kStealthPcUdpRoadLastResortMs), promise);
+  Settle(net::StealthPcUdpRoadDeclare(true, aUserContextId, aHasOwn, aProxy), promise);
   promise.forget(aPromise);
   return NS_OK;
 }

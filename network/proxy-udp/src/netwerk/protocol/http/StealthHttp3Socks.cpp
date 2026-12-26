@@ -63,4 +63,7 @@ bool StealthSocksProxyOfUdpSocketFailed(nsHttpConnectionInfo* aConnInfo, nsIUDPS
 // nsIUDPSocket.setSocksProxy is for the sockets that leave by a SOCKS5 proxy; this stream goes by its own HTTP proxy (CONNECT-UDP).
 NS_IMETHODIMP Http3ConnectUDPStream::SetSocksProxy(nsIProxyInfo* aProxyInfo) { return NS_ERROR_NOT_IMPLEMENTED; }
 
+// nsIUDPSocket.setStealthPcContext is for the sockets of a PeerConnection; this stream is none.
+NS_IMETHODIMP Http3ConnectUDPStream::SetStealthPcContext(int64_t aContext) { return NS_ERROR_NOT_IMPLEMENTED; }
+
 }  // namespace mozilla::net

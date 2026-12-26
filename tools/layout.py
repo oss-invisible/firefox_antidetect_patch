@@ -37,7 +37,6 @@ FEATURES = {
     "anonymous-launch-counter": "platform/launch-counter",
     "hidden-desktop-window-capture": "platform/hidden-desktop",
     "script-cache-adopt-written": "platform/script-cache",
-    "startup-cache-foreground-writes": "platform/startup-cache",
     "wr-shared-fonts-cleared-with-namespace": "platform/webrender-memory",
     "platform-breach-list": "platform/breach-list",
     "untrusted-modules-own-binaries": "platform/untrusted-modules",
@@ -50,9 +49,6 @@ FEATURES = {
     "vsdownload-download-watchdog": "platform/build-tools",
     "win-long-build-paths": "platform/build-tools",
     # platform: commits of Mozilla's repository carried before the tag has them
-    "fontconfig-face-index": "platform/backports/fontconfig-face-index",
-    # platform: commits of mozilla/glean carried before the glean-core Mozilla vendors has them
-    "glean-init-shutdown-race": "platform/backports/glean-init-shutdown-race",
     "tls-handshake-done-priority": "platform/backports/tls-handshake-done-priority",
     # stillborn
     "updater-refuses": "stillborn/updater",

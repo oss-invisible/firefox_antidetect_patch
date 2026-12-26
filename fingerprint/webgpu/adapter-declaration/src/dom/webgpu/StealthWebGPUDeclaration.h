@@ -142,15 +142,6 @@ bool StealthWebGPUDeclared();
 // left. An adapter the constructor did not declare answers false.
 bool StealthWebGPUIsFallback(const Adapter* aAdapter);
 
-// wgpu_parent_get_compositor_device_luid (Windows, GPU process): the out
-// parameter is zeroed before Firefox's code fills it, so a missing compositor
-// device reads as no match and never as uninitialised memory. A template so
-// that this header names no ffi type.
-template <class T>
-void StealthWebGPUZeroLuid(T* aOut) {
-  *aOut = {};
-}
-
 // The parsers, exposed for the gtest. Nothing() on any malformed line.
 Maybe<nsTArray<dom::GPUFeatureName>> StealthParseWebGPUFeatures(
     const nsACString& aSpec);

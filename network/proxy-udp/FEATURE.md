@@ -163,7 +163,7 @@ Every hook is one line with the marker, in a form of the contract; the explanati
 
 ## Shape
 
-chosen: hooks=69 files=32 removed=12 conflicts=0; keep setSocksProxy out of nsIUDPSocket.idl and cast to nsUDPSocket in our code: hooks=67 files=31 removed=12 conflicts=0; our proxy config written into NrSocket through a friend: hooks=70 files=32 removed=12 conflicts=0; why the cast is not safe by type, and the two `new` lines make our class without a friend.
+chosen: hooks=62 files=28 removed=11 conflicts=0; keep setSocksProxy out of nsIUDPSocket.idl and cast to nsUDPSocket in our code: hooks=67 files=31 removed=12 conflicts=0; our proxy config written into NrSocket through a friend: hooks=70 files=32 removed=12 conflicts=0; why the cast is not safe by type, and the two `new` lines make our class without a friend.
 
 The first other shape drops the two lines of netwerk/base/nsIUDPSocket.idl and declares the method on nsUDPSocket only. nsIUDPSocket has a
 second implementation in Firefox, Http3ConnectUDPStream (netwerk/protocol/http/Http3ConnectUDPStream.h), and HttpConnectionUDP::InitCommon

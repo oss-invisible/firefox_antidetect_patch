@@ -1,8 +1,8 @@
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
-index ec00ffc43e7dc3dcd8ea8f224969feb9b977e7b8..78bc5bc135c4a36aeef4cc6fca49a099ee7d614d 100644
+index 7f531c4b8e929a625ee29e6229724db37885d534..c24b8a9ee604b13f7856b059cd50fe6f850fcbd6 100644
 --- a/gfx/tests/gtest/moz.build
 +++ b/gfx/tests/gtest/moz.build
-@@ -32,6 +32,7 @@ UNIFIED_SOURCES += [
+@@ -36,6 +36,7 @@ UNIFIED_SOURCES += [
      "TestVsync.cpp",
      "TestYUVtoRGB32.cpp",
  ]
@@ -11,7 +11,7 @@ index ec00ffc43e7dc3dcd8ea8f224969feb9b977e7b8..78bc5bc135c4a36aeef4cc6fca49a099
  SOURCES += [
      "SwizzleGeneric.cpp",
 diff --git a/gfx/thebes/gfxPlatform.cpp b/gfx/thebes/gfxPlatform.cpp
-index 80029336589bb0a71f1edbcac2cebd0dca21e8d0..1c41d029698aa4cba208d483fa042319712a2739 100644
+index 24a978329c52f453310ba29203d2cd8a9d6e1e19..f49762844723a2ee292d5c9c6212e847e5fdaf3c 100644
 --- a/gfx/thebes/gfxPlatform.cpp
 +++ b/gfx/thebes/gfxPlatform.cpp
 @@ -152,6 +152,8 @@ static const uint32_t kDefaultGlyphCacheSize = -1;
@@ -23,19 +23,19 @@ index 80029336589bb0a71f1edbcac2cebd0dca21e8d0..1c41d029698aa4cba208d483fa042319
  using namespace mozilla;
  using namespace mozilla::layers;
  using namespace mozilla::gl;
-@@ -1902,6 +1904,7 @@ DeviceColor gfxPlatform::TransformPixel(const sRGBColor& in,
+@@ -1920,6 +1922,7 @@ static nsTArray<uint8_t> ReadCMSProfileFile(const nsCString& aPath) {
  }
  
  nsTArray<uint8_t> gfxPlatform::GetPrefCMSOutputProfileData() {
 +  if (auto declared = mozilla::gfx::StealthDeclaredColorProfileData()) return declared.extract();  // STEALTH-HOOK(fingerprint/canvas/color-profile)
    const auto mirror = StaticPrefs::gfx_color_management_display_profile();
-   const auto& fname = *mirror;
-   if (fname == "") {
+   return ReadCMSProfileFile(*mirror);
+ }
 diff --git a/gfx/thebes/moz.build b/gfx/thebes/moz.build
-index 0637b85b23dc5ec650ebccc1afa237f334f9f0a0..0832e0a0331e006dd9fc05ac5977f1946164bcc8 100644
+index 569a3ae5c77f25d33e86a84acfbb49c6bb3089b7..d94576010f14deea027afdaff40af1f176c853fb 100644
 --- a/gfx/thebes/moz.build
 +++ b/gfx/thebes/moz.build
-@@ -244,6 +244,7 @@ USE_LIBS += [
+@@ -259,6 +259,7 @@ USE_LIBS += [
  
  include("/ipc/chromium/chromium-config.mozbuild")
  include("StealthDeclarationGate.mozbuild")  # STEALTH-HOOK(platform/declaration-gate)

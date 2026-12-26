@@ -1,8 +1,8 @@
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..4d497b3a741bb2e57d9e160b3d37be8c6d6be6c3 100644
+index 5cc1786a21781a228603cd30e79a31757b45c10a..7182da3e4d12f94f965a6485d28b53ba0e8bf1b2 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
-@@ -115,6 +115,7 @@
+@@ -120,6 +120,7 @@
  #  include "nsAccessibilityService.h"
  #endif
  
@@ -10,7 +10,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..4d497b3a741bb2e57d9e160b3d37be8c
  using namespace mozilla;
  using namespace mozilla::gfx;
  using namespace mozilla::layers;
-@@ -2447,6 +2448,7 @@ void nsWindow::OnDeleteEvent() {
+@@ -2479,6 +2480,7 @@ void nsWindow::OnDeleteEvent() {
  }
  
  void nsWindow::OnEnterNotifyEvent(GdkEventCrossing* aEvent) {
@@ -18,7 +18,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..4d497b3a741bb2e57d9e160b3d37be8c
    LOG("enter notify (win=%p, sub=%p): %.2f, %.2f mode %d, detail %d\n",
        aEvent->window, aEvent->subwindow, aEvent->x, aEvent->y, aEvent->mode,
        aEvent->detail);
-@@ -2524,6 +2526,7 @@ static bool IsBogusLeaveNotifyEvent(GdkWindow* aWindow,
+@@ -2556,6 +2558,7 @@ static bool IsBogusLeaveNotifyEvent(GdkWindow* aWindow,
  }
  
  void nsWindow::OnLeaveNotifyEvent(GdkEventCrossing* aEvent) {
@@ -26,7 +26,7 @@ index 8b8fc4480ab2d06d23027f466bbaadced635bdb2..4d497b3a741bb2e57d9e160b3d37be8c
    LOG("leave notify (win=%p, sub=%p): %.2f, %.2f mode %d, detail %d\n",
        aEvent->window, aEvent->subwindow, aEvent->x, aEvent->y, aEvent->mode,
        aEvent->detail);
-@@ -2652,6 +2655,7 @@ void nsWindow::EmulateResizeDrag(GdkEventMotion* aEvent) {
+@@ -2684,6 +2687,7 @@ void nsWindow::EmulateResizeDrag(GdkEventMotion* aEvent) {
  }
  
  void nsWindow::OnMotionNotifyEvent(GdkEventMotion* aEvent) {

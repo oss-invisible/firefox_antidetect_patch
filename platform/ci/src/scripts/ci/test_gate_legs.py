@@ -927,11 +927,9 @@ def cargo_cases(gate: dict) -> list:
 
     mod_b = "render_backend::stealth_shared_fonts::tests::"
     mdns = "stealth_tests::"
-    glean = cargo_oracles.GLEAN_TEST
-    assert set(cargo_oracles.OURS) == {mod_b, mdns, glean}
+    assert set(cargo_oracles.OURS) == {mod_b, mdns}
     floor = cargo_oracles.OURS
-    rows = ([(mod_b + "t%d" % i, "ok") for i in range(floor[mod_b])] + [(mdns + "t%d" % i, "ok") for i in range(floor[mdns])]
-            + [(glean, "ok")] * floor[glean])
+    rows = [(mod_b + "t%d" % i, "ok") for i in range(floor[mod_b])] + [(mdns + "t%d" % i, "ok") for i in range(floor[mdns])]
     add("cargo: a log with every module of ours at its floor is green", cargo_oracles.judge(_log(*rows)) == [])
     add("cargo: a log with no test of ours is red (cargo itself is green on `0 passed`)", len(cargo_oracles.judge(_log(("tests::other", "ok")))) == len(cargo_oracles.OURS))
     short = [r for r in rows if r != (mod_b + "t0", "ok")]
@@ -940,13 +938,6 @@ def cargo_cases(gate: dict) -> list:
         any(mdns in r for r in cargo_oracles.judge(_log(*[r for r in rows if not r[0].startswith(mdns)]))))
     add("cargo: the test of mdns_service that failed is red",
         any("FAILED" in r for r in cargo_oracles.judge(_log(*[r for r in rows if r[0] != mdns + "t0"], (mdns + "t0", "FAILED")))))
-    # the test of upstream's that the glean-core backport carries: a tree without the backport has no such test (cargo says `0 passed`: red, the row is red on the code as
-    # vendored), with it the row is green; a failure of it is red
-    add("cargo: a log without the glean-core test (the crate as vendored, without the backport: cargo says `0 passed` for the filter) is red and names it",
-        any(glean in r for r in cargo_oracles.judge(_log(*[r for r in rows if r[0] != glean]))))
-    add("cargo: the glean-core test that failed is red", any("FAILED" in r for r in cargo_oracles.judge(_log(*[r for r in rows if r[0] != glean], (glean, "FAILED")))))
-    add("cargo: the glean-core filter is the full path of the one test, a path under its module (dispatcher::test::), and the row's floor is 1",
-        cargo_oracles.GLEAN_FILTERS == (glean,) and glean.startswith("dispatcher::test::") and floor[glean] == 1)
     failing = [(rows[0][0], "FAILED")] + rows[1:]
     add("cargo: a test of ours that failed is red", any("FAILED" in r for r in cargo_oracles.judge(_log(*failing))))
     ignored = [(rows[0][0], "ignored")] + rows[1:]
@@ -976,11 +967,6 @@ def cargo_cases(gate: dict) -> list:
             and not decl.search("#[cfg(test)] mod stealth_tests;\n"))
         add("cargo: lib.rs of mdns_service declares the module of ours, for the tests only, on one registration line (`#[cfg(test)] mod stealth_tests;` and its marker)",
             bool(decl.search((ms / "lib.rs").read_text(encoding="utf-8").replace("\r\n", "\n"))))
-    # glean-core: the test the backport carries is in the vendored crate's dispatcher tests, once, as a #[test] fn
-    gd = (ROOT / "third_party" / "rust" / "glean-core" / "src" / "dispatcher" / "mod.rs").read_text(encoding="utf-8").replace("\r\n", "\n")
-    name = glean.rsplit("::", 1)[1]
-    add("cargo: the glean-core test named by the row is a #[test] fn of mod test in glean-core's dispatcher/mod.rs, once (the backport carries it)",
-        gd.count("    #[test]\n    fn %s()" % name) == 1 and gd.count("fn %s(" % name) == 1 and "\nmod test {" in gd)
     wb = (wr / "webrender" / "Cargo.toml").read_text(encoding="utf-8")
     gr = (wr / "wr_glyph_rasterizer" / "Cargo.toml").read_text(encoding="utf-8")
     add("cargo: the dev-dependencies the job drops are in the manifests (mozangle once; glutin, glutin-winit, winit)",
@@ -999,10 +985,8 @@ def cargo_cases(gate: dict) -> list:
         and sum(1 for j in gate["jobs"].values() if "cargo-tests.yml" in str(j.get("uses", ""))) == 1)
     add("cargo: cargo-tests.yml is a reusable workflow, and runs on its own only for a push to latitude/*-oracles",
         set(on) == {"workflow_call", "push"} and on["push"].get("branches") == ["latitude/*-oracles"])
-    # 18 minutes: the old max of 12m22s plus the glean-core step (2m03 on win, run 45718525016: job 9m41s win, 6m02s linux) is about 14.5 minutes, plus 25%; to be set
-    # again to the largest measured time plus 25% when three runs have the third run
-    add("cargo: the job has 18 minutes a leg (15 before the glean-core run: its worst case is about 14.5 minutes, plus 25%), on a GitHub runner of each system (the legs' own runners are for compiling)",
-        job.get("timeout-minutes") == 18 and {r["runner"] for r in job["strategy"]["matrix"]["include"]} == {"ubuntu-24.04", "windows-latest"}
+    add("cargo: the job has 15 minutes a leg, on a GitHub runner of each system (the legs' own runners are for compiling)",
+        job.get("timeout-minutes") == 15 and {r["runner"] for r in job["strategy"]["matrix"]["include"]} == {"ubuntu-24.04", "windows-latest"}
         and "latitude-" not in str(job.get("runs-on")) and "self-hosted" not in text)
     add("cargo: no cache is written (a target/ entry would evict release.yml's compile cache) and none is restored",
         "actions/cache" not in text and "Swatinem" not in text and "SCCACHE" not in text)
@@ -1025,18 +1009,6 @@ def cargo_cases(gate: dict) -> list:
         and "continue-on-error" not in verdict[0] and "|| true" not in verdict[0]["run"] and "set +e" not in verdict[0]["run"]
         and "gfx/wr/cargo-test.log" in verdict[0]["run"])
     second = [s for s in steps if "cargo test --lib" in str(s.get("run", "")) and s.get("working-directory") == "dom/media/webrtc/transport/mdns_service"]
-    third = [s for s in steps if "cargo test --lib" in str(s.get("run", "")) and s.get("working-directory") == "third_party/rust/glean-core"]
-    tcmd = str(third[0]["run"]) if len(third) == 1 else ""
-    add("cargo: the test of the glean-core backport has its own cargo run (`--lib`, in third_party/rust/glean-core, standalone: [workspace], the unused dev-dependencies dropped and checked), after mdns_service's, even if that was red",
-        len(third) == 1 and len(second) == 1 and steps.index(third[0]) > steps.index(second[0]) and "!cancelled()" in str(third[0].get("if", ""))
-        and "set -eo pipefail" in tcmd and "[workspace]" in tcmd and "exit 1" in tcmd and "continue-on-error" not in third[0]
-        and all(d in tcmd for d in ("criterion", "pulldown-cmark-to-cmark", "xshell", "yaml-rust2"))
-        and "env_logger" not in tcmd and "tempfile" not in tcmd and "ctor" not in tcmd
-        and tcmd.split(" -- ", 1)[-1].split(" 2>&1")[0].split() == list(cargo_oracles.GLEAN_FILTERS)
-        and "-p " not in tcmd and "--workspace" not in tcmd and "--no-fail-fast" not in tcmd and "tee -a" in tcmd and "gfx/wr/cargo-test.log" in tcmd
-        and len(verdict) == 1 and steps.index(verdict[0]) > steps.index(third[0]))
-    add("cargo: the sparse tree has the directory of glean-core",
-        len(tree) == 1 and "'/third_party/rust/glean-core/'" in run[tree[0]])
     scmd = str(second[0]["run"]) if len(second) == 1 else ""
     add("cargo: the test of mdns_service has its own cargo run (`--lib`, in its directory, standalone: [workspace], no gecko-profiler), after WebRender's, even if that was red",
         len(second) == 1 and len(test) == 1 and steps.index(second[0]) > steps.index(test[0]) and "if" in second[0] and "!cancelled()" in str(second[0]["if"])

@@ -25,7 +25,7 @@ through it.
  4 files changed, 46 insertions(+), 3 deletions(-)
 
 diff --git a/naga/src/back/spv/block.rs b/naga/src/back/spv/block.rs
-index e64b8c305..5223555a4 100644
+index cdcbe0305..13ea92a50 100644
 --- a/naga/src/back/spv/block.rs
 +++ b/naga/src/back/spv/block.rs
 @@ -2047,6 +2047,17 @@ impl BlockContext<'_> {
@@ -47,7 +47,7 @@ index e64b8c305..5223555a4 100644
              crate::Expression::CallResult(_)
              | crate::Expression::AtomicResult { .. }
 diff --git a/naga/src/back/spv/image.rs b/naga/src/back/spv/image.rs
-index 1b489d6c3..88dd9dcc1 100644
+index 3f82061de..0db548dfd 100644
 --- a/naga/src/back/spv/image.rs
 +++ b/naga/src/back/spv/image.rs
 @@ -406,8 +406,13 @@ impl BlockContext<'_> {
@@ -80,10 +80,10 @@ index 1b489d6c3..88dd9dcc1 100644
              crate::Expression::Access { .. } | crate::Expression::AccessIndex { .. } => {
                  // https://github.com/gfx-rs/wgpu/issues/8027
 diff --git a/naga/src/back/spv/mod.rs b/naga/src/back/spv/mod.rs
-index 934a03ef7..e063d84ca 100644
+index dbd67168d..90418647e 100644
 --- a/naga/src/back/spv/mod.rs
 +++ b/naga/src/back/spv/mod.rs
-@@ -328,8 +328,16 @@ impl Function {
+@@ -327,8 +327,16 @@ impl Function {
              Some(ref context) => context.argument_ids[index as usize],
              None => {
                  let offset = self.parameter_offsets[index as usize] as usize;

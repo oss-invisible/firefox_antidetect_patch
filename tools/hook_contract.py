@@ -2408,9 +2408,85 @@ def update_debt(entries: list, violations: list, init: bool = False) -> list:
     return [e for e in entries if e["key"] in now]
 
 
-def debt_problems(violations: list, debt: list, main_debt: list | None) -> list:
+# tools/hook-debt-rekeys.json: the rows {old, new, why} that give an entry of main's debt the key a port left it with (hook-03).
+REKEY_FIELDS = ("old", "new", "why")
+REKEY_RULES = ("C22",)      # its key is the function and the hook's line, which a port changes, and its proof (a run) cannot be made again
+
+
+def load_rekeys(path: Path) -> list:
+    path = Path(path)
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+
+
+def write_rekeys(path: Path, rows: list) -> None:
+    Path(path).write_text(json.dumps(rows, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="")
+
+
+def _rekey_shape(row) -> str:
+    """What is wrong with a row on its own, or "" when nothing is: three texts, and two keys of one rule, folder and file."""
+    if not (isinstance(row, dict) and set(row) == set(REKEY_FIELDS) and all(isinstance(row[k], str) and row[k].strip() for k in REKEY_FIELDS)):
+        return "a row is {old, new, why}, three texts that are not empty"
+    old, new = row["old"].split("|", 3), row["new"].split("|", 3)
+    if len(old) != 4 or len(new) != 4 or old[0] not in REKEY_RULES or old[:3] != new[:3]:
+        return "its two keys are not of rule %s, one folder and one file" % "/".join(REKEY_RULES)
+    return ""
+
+
+def rekey_problems(rows: list, now, listed: set, main_keys: set, ported: bool, on_main: bool) -> tuple:
+    """(the problems of the rows, the new keys they let into the debt). A row is good when the series is on another tag than main
+    (`ported`), main lists `old`, `old` no longer occurs, `new` occurs and is listed, and no other row names either key. A row whose
+    `old` main does not list is red, so the file empties after the merge; `on_main` (the commit checked is main's) excuses the rows
+    main already has the `new` key of, which give nothing any more."""
+    found, accepted, seen = [], set(), set()
+    for row in rows:
+        what = _rekey_shape(row)
+        if not what:
+            old, new = row["old"], row["new"]
+            if old in seen or new in seen:
+                what = "another row names one of its two keys: one old key, one new key"
+            elif old not in main_keys:
+                if on_main and new in main_keys:
+                    continue
+                what = "main's list does not have its old key %s" % old
+            elif not ported:
+                what = "the series is on the same Mozilla tag as main: a key is replaced only by a port"
+            elif old in now:
+                what = "its old key still occurs: %s" % old
+            elif new not in now or new not in listed:
+                what = "its new key does not occur, or the debt list does not have it: %s" % new
+            seen.update((old, new))
+        if what:
+            found.append(fail("tools/hook-debt-rekeys.json", what, "delete the row, or run `python tools/engine.py hook-debt`: it drops the "
+                              "rows main no longer needs", D_HOOK03))
+        else:
+            accepted.add(row["new"])
+    return found, accepted
+
+
+def apply_rekeys(rows: list, entries: list, violations: list, main_debt: list) -> tuple:
+    """(the debt, the rows) after `hook-debt`: the entry of the new key of each good row is put in the debt, and a row main has
+    already taken (it lists the new key and not the old one) is dropped."""
+    now = {v.key: v for v in violations}
+    main_keys = {e["key"] for e in main_debt}
+    listed = {e["key"] for e in entries}
+    entries, left = list(entries), []
+    for row in rows:
+        if not _rekey_shape(row):
+            old, new = row["old"], row["new"]
+            if old not in main_keys and new in main_keys:
+                continue
+            if old in main_keys and old not in now and new in now and new not in listed:
+                entries.append(entry_of(now[new]))
+                listed.add(new)
+        left.append(row)
+    return entries, left
+
+
+def debt_problems(violations: list, debt: list, main_debt: list | None, rekeys: list = (), ported: bool = False,
+                  on_main: bool = False) -> list:
     """The check, as a list of Failure: a violation not in the debt (the fix is the rule's: the list never adds), an entry that no
-    longer occurs, an entry main does not have (the list only shrinks against main; main_debt None: main has no list yet)."""
+    longer occurs, an entry main does not have (the list only shrinks against main; main_debt None: main has no list yet) unless a
+    row of `rekeys` gives it the place of one of main's (rekey_problems, whose `ported` and `on_main` these are)."""
     found = []
     now = {v.key: v for v in violations}
     listed = {e["key"] for e in debt}
@@ -2427,7 +2503,9 @@ def debt_problems(violations: list, debt: list, main_debt: list | None) -> list:
     if main_debt is not None:
         main_keys = {e["key"] for e in main_debt}
         main_rules = {e["rule"] for e in main_debt}
-        for key in sorted(k for k in listed - main_keys
+        bad, accepted = rekey_problems(rekeys, now, listed, main_keys, ported, on_main)
+        found += bad
+        for key in sorted(k for k in listed - main_keys - accepted
                           if not (k.split("|", 1)[0] in INTRODUCED_RULES and k.split("|", 1)[0] not in main_rules)):
             found.append(fail("tools/hook-debt.json", "it has %s, which main's list does not have: the debt only shrinks" % key,
                               "delete the entry from the list and fix the hook (`hook-debt` never adds one)", D_HOOK03))

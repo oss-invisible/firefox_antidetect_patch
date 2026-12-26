@@ -1,8 +1,8 @@
 diff --git a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp b/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
-index 74ec5d79595fa08a4e1db2e841ff9f5a204999cf..c7a5ebd2692440b2f3d124466d82487ad6ddbc14 100644
+index ff8bebeaadc7385d2cf6a235cc6ec9da64f896ac..e5686ad6fcddb09a68d46f454514546a4691470c 100644
 --- a/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
 +++ b/dom/media/webrtc/jsapi/PeerConnectionImpl.cpp
-@@ -114,6 +114,8 @@
+@@ -116,6 +116,8 @@
  #include "nsXULAppAPI.h"
  #include "transport/nr_socket_proxy_config.h"
  
@@ -11,7 +11,7 @@ index 74ec5d79595fa08a4e1db2e841ff9f5a204999cf..c7a5ebd2692440b2f3d124466d82487a
  #ifdef XP_WIN
  // We need to undef the MS macro again in case the windows include file
  // got imported after we included mozilla/dom/Document.h
-@@ -2640,7 +2642,7 @@ nsresult PeerConnectionImpl::SetConfiguration(
+@@ -2666,7 +2668,7 @@ nsresult PeerConnectionImpl::SetConfiguration(
      mRequestedPrivacy = Some(PrincipalPrivacy::Private);
    }
  
@@ -21,10 +21,10 @@ index 74ec5d79595fa08a4e1db2e841ff9f5a204999cf..c7a5ebd2692440b2f3d124466d82487a
      // Note that this could check if PrivacyRequested() is set on the PC and
      // remove "webrtc" from the ALPN list.  But that would only work if the PC
 diff --git a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp b/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
-index 28458bedcd1b97143c73e3cf0526439adbfa529e..59912b1f41195811707a27f6dccc3bc8876b01fc 100644
+index dae4d3432582c0f72b1615ac18278033c425f0f5..70f22392f81060caebdc674f8e699455c159bd1d 100644
 --- a/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
 +++ b/dom/media/webrtc/transport/ipc/WebrtcTCPSocket.cpp
-@@ -25,6 +25,8 @@
+@@ -26,6 +26,8 @@
  #include "nsSocketTransportService2.h"
  #include "nsString.h"
  
@@ -33,7 +33,7 @@ index 28458bedcd1b97143c73e3cf0526439adbfa529e..59912b1f41195811707a27f6dccc3bc8
  namespace mozilla::net {
  
  class WebrtcTCPData {
-@@ -224,6 +226,7 @@ nsresult WebrtcTCPSocket::DoProxyConfigLookup() {
+@@ -226,6 +228,7 @@ nsresult WebrtcTCPSocket::DoProxyConfigLookup() {
    if (NS_WARN_IF(NS_FAILED(rv))) {
      return rv;
    }
@@ -41,7 +41,7 @@ index 28458bedcd1b97143c73e3cf0526439adbfa529e..59912b1f41195811707a27f6dccc3bc8
  
    rv = pps->AsyncResolve(channel,
                           nsIProtocolProxyService::RESOLVE_PREFER_HTTPS_PROXY |
-@@ -268,6 +271,7 @@ NS_IMETHODIMP WebrtcTCPSocket::OnProxyAvailable(nsICancelable* aRequest,
+@@ -270,6 +273,7 @@ NS_IMETHODIMP WebrtcTCPSocket::OnProxyAvailable(nsICancelable* aRequest,
      }
    }
  
@@ -122,7 +122,7 @@ index 47332372f34482172ce0801dd8e16520d365e64d..279ca62ee88a7f145ac48bc81e864e2e
   private:
    // dom::ProxyConfig includes stuff that conflicts with nICEr includes.
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index f15df437c8b6bbe76fb701ad62dbb6308b07456a..7063da907c2caf1fe2f7a1b35d1cd490bd3f00ac 100644
+index 2f7c342cdf32c62a594c3e007a803f51894e997c..0ad287e2a040ec011a4549bd1a7aad52a7746890 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
 @@ -159,6 +159,8 @@ nrappkit copyright:
@@ -151,24 +151,17 @@ index f15df437c8b6bbe76fb701ad62dbb6308b07456a..7063da907c2caf1fe2f7a1b35d1cd490
    if (status != PR_SUCCESS) {
      r_log(LOG_GENERIC, LOG_CRIT, "Couldn't bind socket to address %s",
            addr->as_string);
-@@ -1599,17 +1602,18 @@ int NrSocketBase::CreateSocket(
+@@ -1596,11 +1599,12 @@ int NrSocketBase::CreateSocket(
    // create IPC bridge for content process
    if (XRE_IsParentProcess()) {
      // TODO: Make NrTcpSocket work on the parent process
 -    *sock = new NrSocket();
 +    *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
-   } else if (XRE_IsSocketProcess()) {
-     if (addr->protocol == IPPROTO_TCP) {
-       *sock = new NrTcpSocket(config);
-     } else {
--      *sock = new NrSocket();
-+      *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
-     }
    } else {
      if (addr->protocol == IPPROTO_TCP) {
        *sock = new NrTcpSocket(config);
      } else {
-+      if (config) ABORT(R_REJECTED);  // STEALTH-HOOK(network/proxy-udp)
++      StealthNotePcSocketContext(config);  // STEALTH-HOOK(network/proxy-udp)
        *sock = new NrUdpSocketIpc();
      }
    }
@@ -184,26 +177,78 @@ index 929c68ce81478894578ad2dca1fb2e7b73ca19af..835c28cae6cd5764442c4465caa82c46
    nsCOMPtr<nsIEventTarget> ststhread_;
  };
  
-diff --git a/dom/media/webrtc/transport/nricectx.cpp b/dom/media/webrtc/transport/nricectx.cpp
-index 9a3aa1311a1841f8f849e9925c606a76115c2c77..fe240a00eddfda1139942cf6060ac261b193a9a7 100644
---- a/dom/media/webrtc/transport/nricectx.cpp
-+++ b/dom/media/webrtc/transport/nricectx.cpp
-@@ -82,6 +82,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
- #include "rlogconnector.h"
- #include "test_nr_socket.h"
+diff --git a/dom/network/PUDPSocket.ipdl b/dom/network/PUDPSocket.ipdl
+index 3396706d0e9c0bebfdaac65b97df450b04c57a6c..13ef42adc248737813ded920ca78d3add9c9cb7f 100644
+--- a/dom/network/PUDPSocket.ipdl
++++ b/dom/network/PUDPSocket.ipdl
+@@ -41,6 +41,7 @@ protocol PUDPSocket
+   manager PNecko or PBackground;
  
-+#include "StealthIceGatherWait.h"  // STEALTH-HOOK(network/proxy-udp)
-+
+ parent:
++  async StealthContext(uint32_t userContextId);  // STEALTH-HOOK(network/proxy-udp)
+   async Bind(UDPAddressInfo addressInfo, bool addressReuse, bool loopback,
+              uint32_t recvBufferSize, uint32_t sendBufferSize);
+   async Connect(UDPAddressInfo addressInfo);
+diff --git a/dom/network/UDPSocketChild.cpp b/dom/network/UDPSocketChild.cpp
+index fa90695fd1720e58f0b5bac30d84486bd84fe8e6..6fe955be1455bdf1be0a57e1d32e93a27c8acb14 100644
+--- a/dom/network/UDPSocketChild.cpp
++++ b/dom/network/UDPSocketChild.cpp
+@@ -13,6 +13,7 @@
+ #include "mozilla/ipc/PBackgroundChild.h"
+ #include "mozilla/ipc/PBackgroundSharedTypes.h"
+ #include "mozilla/net/NeckoChild.h"
++#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
+ 
+ using mozilla::net::gNeckoChild;
+ 
+@@ -52,6 +53,7 @@ nsresult UDPSocketChild::Bind(nsIUDPSocketInternal* aSocket,
+ 
+   mSocket = aSocket;
+ 
++  mozilla::net::StealthPcSocketContextSend(this, mFilterName);  // STEALTH-HOOK(network/proxy-udp)
+   SendBind(UDPAddressInfo(nsCString(aHost), aPort), aAddressReuse, aLoopback,
+            recvBufferSize, sendBufferSize);
+   return NS_OK;
+diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
+index 34d941a37e899cb7e4240e19540ec26ed19533b0..aa463cf69b5df71a136e22f490f9e723f2240dca 100644
+--- a/dom/network/UDPSocketParent.cpp
++++ b/dom/network/UDPSocketParent.cpp
+@@ -19,6 +19,7 @@
+ #include "nsProxyRelease.h"
+ #include "nsThreadUtils.h"
+ #include "transport/runnable_utils.h"
++#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
+ 
  namespace mozilla {
  
- using std::shared_ptr;
-@@ -1004,6 +1006,7 @@ void NrIceCtx::SetCtxFlags(bool default_route_only) {
+@@ -131,6 +132,8 @@ nsresult UDPSocketParent::BindInternal(const nsCString& aHost,
+     return rv;
+   }
  
- nsresult NrIceCtx::StartGathering(bool default_route_only,
-                                   bool obfuscate_host_addresses) {
-+  if (StealthIceGatherWaitsForProxy(this, default_route_only, obfuscate_host_addresses)) return NS_OK;  // STEALTH-HOOK(network/proxy-udp)
-   ASSERT_ON_THREAD(sts_target_);
-   MOZ_MTLOG(ML_NOTICE, "NrIceCtx(" << name_ << "): " << __func__);
++  StealthUdpSocketOfContent(sock, mPrincipal, mStealthContext);  // STEALTH-HOOK(network/proxy-udp)
++
+   if (aHost.IsEmpty()) {
+     rv = sock->Init(aPort, false, mPrincipal, aAddressReuse,
+                     /* optional_argc = */ 1);
+diff --git a/dom/network/UDPSocketParent.h b/dom/network/UDPSocketParent.h
+index db3324aa1fbc8eca9dec8dd0c02e3d6fda71d263..2b00efb69f82f7c27accc2dca8799b51d9fa2868 100644
+--- a/dom/network/UDPSocketParent.h
++++ b/dom/network/UDPSocketParent.h
+@@ -34,6 +34,7 @@ class UDPSocketParent : public mozilla::net::PUDPSocketParent,
+                                    const bool& aLoopback,
+                                    const uint32_t& recvBufferSize,
+                                    const uint32_t& sendBufferSize) override;
++  mozilla::ipc::IPCResult RecvStealthContext(const uint32_t& aContext) override;  // STEALTH-HOOK(network/proxy-udp)
+   mozilla::ipc::IPCResult RecvConnect(
+       const UDPAddressInfo& aAddressInfo) override;
+   void DoSendConnectResponse(const UDPAddressInfo& aAddressInfo);
+@@ -77,6 +78,7 @@ class UDPSocketParent : public mozilla::net::PUDPSocketParent,
+   nsCOMPtr<nsIUDPSocket> mSocket;
+   nsCOMPtr<nsISocketFilter> mFilter;
+   nsCOMPtr<nsIPrincipal> mPrincipal;
++  int64_t mStealthContext{-1};  // STEALTH-HOOK(network/proxy-udp)
+   UDPAddressInfo mAddress;
+ };
  
 diff --git a/netwerk/base/nsIProxyInfo.idl b/netwerk/base/nsIProxyInfo.idl
 index 64522b8f7027475bb60db72be7fa35570dc3cab6..9a2c768d589b8969e03076c8ef96fe5db41da8f9 100644
@@ -218,7 +263,7 @@ index 64522b8f7027475bb60db72be7fa35570dc3cab6..9a2c768d589b8969e03076c8ef96fe5d
    /**
     * When set, force all requests to use an HTTP CONNECT tunnel
 diff --git a/netwerk/base/nsIUDPSocket.idl b/netwerk/base/nsIUDPSocket.idl
-index 72270777e8eb7f2089a17d49bf0d285747f48518..2f470eb522978781ccef8686e14f7bfd16822385 100644
+index 72270777e8eb7f2089a17d49bf0d285747f48518..5e925cecdffe288af77cf21ffce14dea6437d99d 100644
 --- a/netwerk/base/nsIUDPSocket.idl
 +++ b/netwerk/base/nsIUDPSocket.idl
 @@ -27,6 +27,8 @@ native NetAddr(mozilla::net::NetAddr);
@@ -230,17 +275,18 @@ index 72270777e8eb7f2089a17d49bf0d285747f48518..2f470eb522978781ccef8686e14f7bfd
  /**
   * nsIUDPSocket
   *
-@@ -129,6 +131,8 @@ interface nsIUDPSocket : nsISupports
+@@ -129,6 +131,9 @@ interface nsIUDPSocket : nsISupports
       */
      [noscript] void connect([const] in NetAddrPtr aAddr);
  
 +    [noscript] void setSocksProxy(in nsIProxyInfo aProxyInfo);  // STEALTH-HOOK(network/proxy-udp)
++    [noscript] void setStealthPcContext(in long long aContext);  // STEALTH-HOOK(network/proxy-udp)
 +
      /**
       * Returns the local address of this UDP socket
       */
 diff --git a/netwerk/base/nsUDPSocket.cpp b/netwerk/base/nsUDPSocket.cpp
-index f052d8afa22e136bb85ce10d02de6c732dd26cc8..4ad868a3b76f46c41bc0d624c82de118b631e74a 100644
+index f052d8afa22e136bb85ce10d02de6c732dd26cc8..27ea7411797897331e9b1d7f8154ef6f5f1c2faa 100644
 --- a/netwerk/base/nsUDPSocket.cpp
 +++ b/netwerk/base/nsUDPSocket.cpp
 @@ -34,6 +34,8 @@
@@ -256,7 +302,7 @@ index f052d8afa22e136bb85ce10d02de6c732dd26cc8..4ad868a3b76f46c41bc0d624c82de118
      return NS_ERROR_FAILURE;
    }
  
-+  if (StealthSocksUdpLayerFailed(mFD, mSocksProxy)) goto fail;  // STEALTH-HOOK(network/proxy-udp)
++  if (StealthSocksUdpLayerFailed(mFD, mSocksProxy, mStealthPcContext)) goto fail;  // STEALTH-HOOK(network/proxy-udp)
 +
  #ifdef FUZZING
    if (StaticPrefs::fuzzing_necko_enabled()) {
@@ -278,22 +324,23 @@ index f052d8afa22e136bb85ce10d02de6c732dd26cc8..4ad868a3b76f46c41bc0d624c82de118
  }
  
 diff --git a/netwerk/base/nsUDPSocket.h b/netwerk/base/nsUDPSocket.h
-index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..5804d9f059fc3d80e96e600295d8851f4e6e3998 100644
+index 33deecc4b4c4d8e46c2bedf1261aeafd6541b47b..2f75c3eeb282fde95e68bd2512547d5a4ccd5b58 100644
 --- a/netwerk/base/nsUDPSocket.h
 +++ b/netwerk/base/nsUDPSocket.h
-@@ -80,6 +80,7 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
+@@ -80,6 +80,8 @@ class nsUDPSocket final : public nsASocketHandler, public nsIUDPSocket {
    RefPtr<nsSocketTransportService> mSts;
  
    uint64_t mByteReadCount{0};
 +  nsCOMPtr<nsIProxyInfo> mSocksProxy;  // STEALTH-HOOK(network/proxy-udp)
++  Maybe<int64_t> mStealthPcContext;  // STEALTH-HOOK(network/proxy-udp)
    uint64_t mByteWriteCount{0};
    bool mIsTRRServiceChannel{false};
  };
 diff --git a/netwerk/dns/TRRServiceBase.cpp b/netwerk/dns/TRRServiceBase.cpp
-index 1be5e5cd6d0a090463cd1788a5997011e81dabe5..52fc0b10b0458256ea4c9c120d1c67d230c68ce8 100644
+index e4eb720bbcacd98f7d6f82d888e3703ceb9187a3..759b05cc2f4472acb430260e66977fc27e713b95 100644
 --- a/netwerk/dns/TRRServiceBase.cpp
 +++ b/netwerk/dns/TRRServiceBase.cpp
-@@ -19,6 +19,8 @@
+@@ -20,6 +20,8 @@
  // Put DNSLogging.h at the end to avoid LOG being overwritten by other headers.
  #include "DNSLogging.h"
  
@@ -302,7 +349,7 @@ index 1be5e5cd6d0a090463cd1788a5997011e81dabe5..52fc0b10b0458256ea4c9c120d1c67d2
  #if defined(XP_WIN)
  #  include <shlobj.h>  // for SHGetSpecialFolderPathA
  #endif                 // XP_WIN
-@@ -216,7 +218,7 @@ already_AddRefed<nsHttpConnectionInfo> TRRServiceBase::CreateConnInfoHelper(
+@@ -217,7 +219,7 @@ already_AddRefed<nsHttpConnectionInfo> TRRServiceBase::CreateConnInfoHelper(
    RefPtr<nsHttpConnectionInfo> connInfo = new nsHttpConnectionInfo(
        host, port, ""_ns, username, proxyInfo, OriginAttributes(), isHttps);
    bool http2Allowed = !gHttpHandler->IsHttp2Excluded(connInfo);
@@ -311,32 +358,11 @@ index 1be5e5cd6d0a090463cd1788a5997011e81dabe5..52fc0b10b0458256ea4c9c120d1c67d2
  
    RefPtr<AltSvcMapping> mapping;
    if ((http2Allowed || http3Allowed) &&
-diff --git a/netwerk/ipc/PSocketProcess.ipdl b/netwerk/ipc/PSocketProcess.ipdl
-index 6ac1b2cde50a3482216b9130872c4186cbff27e9..1c755121e0e39cc742c8589f9c856100118fae78 100644
---- a/netwerk/ipc/PSocketProcess.ipdl
-+++ b/netwerk/ipc/PSocketProcess.ipdl
-@@ -129,6 +129,7 @@ parent:
-   async PAltService();
-   async PProxyConfigLookup(nullable nsIURI aUri, uint32_t aFlags,
-                            bool aIsTRRServiceChannel);
-+  async StealthProxyLookupLoadInfo(LoadInfoArgs? aLoadInfo);  // STEALTH-HOOK(network/proxy-udp)
-   async StealthProxyLookupOrigin(OriginAttributes? aOriginAttributes);  // STEALTH-HOOK(network/doh)
- 
-   async ExcludeHttp2OrHttp3(HttpConnectionInfoCloneArgs aArgs);
-@@ -192,6 +193,8 @@ child:
-   async PNativeDNSResolverOverride();
-   async NotifyObserver(nsCString aTopic, nsString aData);
- 
-+  async StealthWarmSocksUdp(nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass);  // STEALTH-HOOK(network/proxy-udp)
-+  async StealthDeclareUdpRoad(bool aForContext, uint32_t aUserContextId, uint8_t aState, uint8_t aKind, nsCString aHost, int32_t aPort, nsCString aUser, nsCString aPass) returns (bool aKept);  // STEALTH-HOOK(network/proxy-udp)
-   async GetSocketData()
-     returns (SocketDataArgs data);
-   async GetDNSCacheEntries()
 diff --git a/netwerk/ipc/ProxyConfigLookup.cpp b/netwerk/ipc/ProxyConfigLookup.cpp
-index f2368cedd423a4fd778dbd1660ec582c95c591eb..72e371c550c8e04c784ed73553379b3ddeba438c 100644
+index 4778f6d572248b6d6bd9c6d31615a049b6a4df95..ec90c90f03ae3d76ea7b55562e1fc4d4e4badfdf 100644
 --- a/netwerk/ipc/ProxyConfigLookup.cpp
 +++ b/netwerk/ipc/ProxyConfigLookup.cpp
-@@ -15,6 +15,7 @@
+@@ -14,6 +14,7 @@
  #include "nsNetUtil.h"
  #include "nsThreadUtils.h"
  
@@ -344,7 +370,7 @@ index f2368cedd423a4fd778dbd1660ec582c95c591eb..72e371c550c8e04c784ed73553379b3d
  #include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
  
  namespace mozilla {
-@@ -25,6 +26,7 @@ nsresult ProxyConfigLookup::Create(
+@@ -24,6 +25,7 @@ nsresult ProxyConfigLookup::Create(
      std::function<void(nsIProxyInfo*, nsresult)>&& aCallback, nsIURI* aURI,
      uint32_t aProxyResolveFlags, bool aIsTRRServiceChannel,
      nsICancelable** aLookupCancellable) {
@@ -352,7 +378,7 @@ index f2368cedd423a4fd778dbd1660ec582c95c591eb..72e371c550c8e04c784ed73553379b3d
    StealthEnterTRRLookupContext();  // STEALTH-HOOK(network/doh)
    MOZ_ASSERT(NS_IsMainThread());
  
-@@ -63,6 +65,7 @@ nsresult ProxyConfigLookup::DoProxyResolve(nsICancelable** aLookupCancellable) {
+@@ -52,6 +54,7 @@ nsresult ProxyConfigLookup::DoProxyResolve(nsICancelable** aLookupCancellable) {
    if (NS_FAILED(rv)) {
      return rv;
    }
@@ -360,96 +386,31 @@ index f2368cedd423a4fd778dbd1660ec582c95c591eb..72e371c550c8e04c784ed73553379b3d
    if (StealthApplyTRRLookupContext(channel, &rv)) return rv;  // STEALTH-HOOK(network/doh)
  
    // The real requester is a TRRServiceChannel, which can't be handed to the
-diff --git a/netwerk/ipc/ProxyConfigLookupChild.cpp b/netwerk/ipc/ProxyConfigLookupChild.cpp
-index 58dd366d0a053cb451a58713ba2f1c8fca440eca..d13c075443faeca4c8f868b1af658c9047d67738 100644
---- a/netwerk/ipc/ProxyConfigLookupChild.cpp
-+++ b/netwerk/ipc/ProxyConfigLookupChild.cpp
-@@ -7,6 +7,7 @@
- #include "mozilla/net/SocketProcessChild.h"
- #include "nsProxyInfo.h"
- 
-+#include "mozilla/net/StealthDocumentChannel.h"  // STEALTH-HOOK(network/proxy-udp)
- #include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
- 
- namespace mozilla {
-@@ -23,6 +24,7 @@ bool ProxyConfigLookupChild::Create(
- 
-   RefPtr<ProxyConfigLookupChild> child =
-       new ProxyConfigLookupChild(std::move(aCallback));
-+  StealthSendLookupLoadInfo(socketChild);  // STEALTH-HOOK(network/proxy-udp)
-   StealthSendTRRLookupContext(socketChild);  // STEALTH-HOOK(network/doh)
-   return socketChild->SendPProxyConfigLookupConstructor(
-       child, aURI, aProxyResolveFlags, aIsTRRServiceChannel);
-diff --git a/netwerk/ipc/SocketProcessChild.h b/netwerk/ipc/SocketProcessChild.h
-index 026db9b3016a0eb0f8fbbd6298ad6dc88156eaa5..92b3afaf1807d6e472d776747a3143ee0d203f84 100644
---- a/netwerk/ipc/SocketProcessChild.h
-+++ b/netwerk/ipc/SocketProcessChild.h
-@@ -128,6 +128,8 @@ class SocketProcessChild final : public PSocketProcessChild {
-   mozilla::ipc::IPCResult RecvNotifyObserver(const nsACString& aTopic,
-                                              const nsAString& aData);
- 
-+  mozilla::ipc::IPCResult RecvStealthWarmSocksUdp(const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass);  // STEALTH-HOOK(network/proxy-udp)
-+  mozilla::ipc::IPCResult RecvStealthDeclareUdpRoad(const bool& aForContext, const uint32_t& aUserContextId, const uint8_t& aState, const uint8_t& aKind, const nsACString& aHost, const int32_t& aPort, const nsACString& aUser, const nsACString& aPass, StealthDeclareUdpRoadResolver&& aResolve);  // STEALTH-HOOK(network/proxy-udp)
-   mozilla::ipc::IPCResult RecvGetSocketData(GetSocketDataResolver&& aResolve);
-   mozilla::ipc::IPCResult RecvGetDNSCacheEntries(
-       GetDNSCacheEntriesResolver&& aResolve);
-diff --git a/netwerk/ipc/SocketProcessParent.cpp b/netwerk/ipc/SocketProcessParent.cpp
-index 7d735916df87ac9910eaa24c4be9ac0b936ea062..79e3ef9f25a490975261f3fb517d56788cf3e642 100644
---- a/netwerk/ipc/SocketProcessParent.cpp
-+++ b/netwerk/ipc/SocketProcessParent.cpp
-@@ -46,6 +46,7 @@
- #  include "mozilla/WinDllServices.h"
- #endif
- 
-+#include "mozilla/net/StealthDocumentChannel.h"  // STEALTH-HOOK(network/proxy-udp)
- #include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
- 
- namespace mozilla {
-@@ -276,6 +277,7 @@ SocketProcessParent::AllocPProxyConfigLookupParent(
- mozilla::ipc::IPCResult SocketProcessParent::RecvPProxyConfigLookupConstructor(
-     PProxyConfigLookupParent* aActor, nsIURI* aURI,
-     const uint32_t& aProxyResolveFlags, const bool& aIsTRRServiceChannel) {
-+  StealthTakeParkedLookupLoadInfo(this);  // STEALTH-HOOK(network/proxy-udp)
-   StealthTakeParkedTRRLookupContext(this);  // STEALTH-HOOK(network/doh)
-   mozilla::ipc::ActorCast<ProxyConfigLookupParent>(aActor)->DoProxyLookup();
-   return IPC_OK();
-diff --git a/netwerk/ipc/SocketProcessParent.h b/netwerk/ipc/SocketProcessParent.h
-index 747a3f6654b66c6f35a6ead4eb3ab918b70060a6..132deec75777c5912ce0c74922d50820d1f93cce 100644
---- a/netwerk/ipc/SocketProcessParent.h
-+++ b/netwerk/ipc/SocketProcessParent.h
-@@ -87,6 +87,7 @@ class SocketProcessParent final
-       PProxyConfigLookupParent* aActor, nsIURI* aURI,
-       const uint32_t& aProxyResolveFlags,
-       const bool& aIsTRRServiceChannel) override;
-+  mozilla::ipc::IPCResult RecvStealthProxyLookupLoadInfo(const Maybe<LoadInfoArgs>& aLoadInfo);  // STEALTH-HOOK(network/proxy-udp)
-   mozilla::ipc::IPCResult RecvStealthProxyLookupOrigin(const Maybe<OriginAttributes>& aOriginAttributes);  // STEALTH-HOOK(network/doh)
- 
-   mozilla::ipc::IPCResult RecvExcludeHttp2OrHttp3(
 diff --git a/netwerk/ipc/moz.build b/netwerk/ipc/moz.build
-index 1526f2bee3e105ecdd9c648955a6a4e4230892d8..7225c1bfc81a26ad9016794852b10c42ebd3576a 100644
+index 907778af8c9f73bc6c1b0d507c0396d604c99b71..06f655b8737113e4ecef76e8780412e3fd11b363 100644
 --- a/netwerk/ipc/moz.build
 +++ b/netwerk/ipc/moz.build
-@@ -31,6 +31,7 @@ EXPORTS.mozilla.net += [
-     "SocketProcessImpl.h",
-     "SocketProcessParent.h",
+@@ -17,6 +17,7 @@ EXPORTS.mozilla.net += [
+     "ParentProcessDocumentChannel.h",
+     "ProxyConfigLookup.h",
  ]
 +EXPORTS.mozilla.net += ["StealthDocumentChannel.h"]  # STEALTH-HOOK(network/proxy-udp)
  EXPORTS.mozilla.net += ["StealthTRRContext.h"]  # STEALTH-HOOK(network/doh)
  
  UNIFIED_SOURCES += [
-@@ -59,6 +60,7 @@ UNIFIED_SOURCES += [
-     "SocketProcessImpl.cpp",
-     "SocketProcessParent.cpp",
- ]
+@@ -32,6 +33,7 @@ UNIFIED_SOURCES += [
+     "ParentChannelWrapper.cpp",
+     "ParentProcessDocumentChannel.cpp",
+     "ProxyConfigLookup.cpp",
 +UNIFIED_SOURCES += ["StealthDocumentChannel.cpp"]  # STEALTH-HOOK(network/proxy-udp)
  UNIFIED_SOURCES += ["StealthTRRContext.cpp"]  # STEALTH-HOOK(network/doh)
+ ]
  
- SOURCES += [
 diff --git a/netwerk/protocol/http/AlternateServices.cpp b/netwerk/protocol/http/AlternateServices.cpp
-index 71ed55ff48208316178529c12d7ec3cb5b8afaca..3c6178256c289c3bd7dc3a0d1659d3665d65cbdf 100644
+index 48bf430145081eaf492ddf62176c2e9eab38da0c..6add5acc17dd181b85a01b2b8786728aaac929bf 100644
 --- a/netwerk/protocol/http/AlternateServices.cpp
 +++ b/netwerk/protocol/http/AlternateServices.cpp
-@@ -24,6 +24,8 @@
+@@ -21,6 +21,8 @@
  #include "nsThreadUtils.h"
  #include "xpcpublic.h"
  
@@ -458,7 +419,7 @@ index 71ed55ff48208316178529c12d7ec3cb5b8afaca..3c6178256c289c3bd7dc3a0d1659d366
  /* RFC 7838 Alternative Services
     http://httpwg.org/http-extensions/opsec.html
      note that connections currently do not do mixed-scheme (the I attribute
-@@ -905,7 +907,7 @@ void AltSvcCache::UpdateAltServiceMapping(
+@@ -873,7 +875,7 @@ void AltSvcCache::UpdateAltServiceMapping(
    }
  
    if (map->IsHttp3()) {
@@ -468,7 +429,7 @@ index 71ed55ff48208316178529c12d7ec3cb5b8afaca..3c6178256c289c3bd7dc3a0d1659d366
        LOG(
            ("AltSvcCache::UpdateAltServiceMapping %p map %p ignored h3 because "
 diff --git a/netwerk/protocol/http/DnsAndConnectSocket.cpp b/netwerk/protocol/http/DnsAndConnectSocket.cpp
-index 947c23cb51a739d570cf34d85254b8ace30b3f77..1ca1c150fa48477ac7cbb3aaa9c391587cc8dbe5 100644
+index 0f1b8c9a550e0087a3ae840c771a2b50010e86e2..1b50899310312d8757ab766ce9332d1699b80c8b 100644
 --- a/netwerk/protocol/http/DnsAndConnectSocket.cpp
 +++ b/netwerk/protocol/http/DnsAndConnectSocket.cpp
 @@ -29,6 +29,8 @@
@@ -480,7 +441,7 @@ index 947c23cb51a739d570cf34d85254b8ace30b3f77..1ca1c150fa48477ac7cbb3aaa9c39158
  // Log on level :5, instead of default :4.
  #undef LOG
  #define LOG(args) LOG5(args)
-@@ -72,7 +74,7 @@ DnsAndConnectSocket::DnsAndConnectSocket(nsHttpConnectionInfo* ci,
+@@ -73,7 +75,7 @@ DnsAndConnectSocket::DnsAndConnectSocket(nsHttpConnectionInfo* ci,
         trans, mConnInfo->Origin(), mConnInfo->HashKey().get()));
  
    if (mConnInfo->UsingProxy()) {
@@ -489,7 +450,7 @@ index 947c23cb51a739d570cf34d85254b8ace30b3f77..1ca1c150fa48477ac7cbb3aaa9c39158
    } else {
      mIsHttp3 = mConnInfo->IsHttp3();
    }
-@@ -136,7 +138,7 @@ void DnsAndConnectSocket::CheckProxyConfig() {
+@@ -137,7 +139,7 @@ void DnsAndConnectSocket::CheckProxyConfig() {
        }
      }
  
@@ -499,7 +460,7 @@ index 947c23cb51a739d570cf34d85254b8ace30b3f77..1ca1c150fa48477ac7cbb3aaa9c39158
        // client resolution is complete, this will get picked up later.
        // since we don't need to do DNS now, we bypass the resolving
 diff --git a/netwerk/protocol/http/Http3Session.cpp b/netwerk/protocol/http/Http3Session.cpp
-index 6c3d72d113cba2ea2aa81b47cecfa19b76cc743a..06813801e0809e356b9fce2e27894f6ae9880c3b 100644
+index b671ebde5ed5bb1cbf1fd24d7020d3de576e5121..b6d0c9d0421bea152d1b54925e88a8f80e766cf0 100644
 --- a/netwerk/protocol/http/Http3Session.cpp
 +++ b/netwerk/protocol/http/Http3Session.cpp
 @@ -37,6 +37,8 @@
@@ -511,7 +472,7 @@ index 6c3d72d113cba2ea2aa81b47cecfa19b76cc743a..06813801e0809e356b9fce2e27894f6a
  namespace mozilla::net {
  
  extern const nsCString& TRRProviderKey();
-@@ -157,7 +159,7 @@ nsresult Http3Session::Init(nsHttpConnectionInfo* aConnInfo,
+@@ -169,7 +171,7 @@ nsresult Http3Session::Init(nsHttpConnectionInfo* aConnInfo,
    }
  
    mUseNSPRForIO =
@@ -521,10 +482,10 @@ index 6c3d72d113cba2ea2aa81b47cecfa19b76cc743a..06813801e0809e356b9fce2e27894f6a
    uint32_t idleTimeout = StaticPrefs::network_http_http3_idle_timeout();
  
 diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
-index 2d53f5deee9d2dbaf55f6e4fbf4ba4ff2f97f1b8..d59eb3c5cfeecf0e515737bdaa79d82575fbe93a 100644
+index 8cb9da392c4b85674742f7e4b6bbe31fe63b4a7d..97421580fde6eb06a5ee4f240d9e8939c9dae553 100644
 --- a/netwerk/protocol/http/HttpBaseChannel.cpp
 +++ b/netwerk/protocol/http/HttpBaseChannel.cpp
-@@ -117,6 +117,7 @@ using mozilla::dom::RequestMode;
+@@ -118,6 +118,7 @@ using mozilla::dom::RequestMode;
  #define LOGORB(msg, ...)                \
    MOZ_LOG(GetORBLog(), LogLevel::Debug, \
            ("%s: %p " msg, __func__, this, ##__VA_ARGS__))
@@ -532,17 +493,17 @@ index 2d53f5deee9d2dbaf55f6e4fbf4ba4ff2f97f1b8..d59eb3c5cfeecf0e515737bdaa79d825
  
  namespace mozilla {
  namespace net {
-@@ -6750,7 +6751,7 @@ void HttpBaseChannel::DoDiagnosticAssertWhenOnStopNotCalledOnDestroy() {}
- bool HttpBaseChannel::Http3Allowed() const {
+@@ -6800,7 +6801,7 @@ bool HttpBaseChannel::Http3Allowed() const {
+   // proxy host's HTTPS RR).
+   nsProxyInfo* proxyInfo = static_cast<nsProxyInfo*>(mProxyInfo.get());
    bool allowedProxyInfo =
-       mProxyInfo ? (static_cast<nsProxyInfo*>(mProxyInfo.get())->IsDirect() ||
--                    static_cast<nsProxyInfo*>(mProxyInfo.get())->IsHttp3Proxy())
-+                    StealthSocksProxyIsHttp3Capable(mProxyInfo.get(), static_cast<nsProxyInfo*>(mProxyInfo.get())->IsHttp3Proxy()))  // STEALTH-HOOK(network/proxy-udp)
+-      mProxyInfo ? (proxyInfo->IsDirect() || proxyInfo->IsHttp3Proxy() ||
++      mProxyInfo ? (proxyInfo->IsDirect() || StealthSocksProxyIsHttp3Capable(mProxyInfo.get(), proxyInfo->IsHttp3Proxy()) ||  // STEALTH-HOOK(network/proxy-udp)
+                     (proxyInfo->IsHTTPS() &&
+                      StaticPrefs::network_http_happy_eyeballs_proxy_enabled()))
                   : true;
-   // TODO: When mUpgradeProtocolCallback is not null, we should allow HTTP/3 for
-   // connect-udp.
 diff --git a/netwerk/protocol/http/HttpConnectionUDP.cpp b/netwerk/protocol/http/HttpConnectionUDP.cpp
-index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e8fce50e4 100644
+index 6e3242aa8e6f368cd0ba87d450047489d74c9bf3..3795d181655f8d8509a51a027e53ffb7d55a8c8d 100644
 --- a/netwerk/protocol/http/HttpConnectionUDP.cpp
 +++ b/netwerk/protocol/http/HttpConnectionUDP.cpp
 @@ -34,6 +34,7 @@
@@ -553,7 +514,7 @@ index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e
  #include "StealthIPv6Literal.h"  // STEALTH-HOOK(network/ipv6-literal)
  namespace mozilla {
  namespace net {
-@@ -311,6 +312,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
+@@ -319,6 +320,8 @@ nsresult HttpConnectionUDP::InitCommon(nsIUDPSocket* aSocket,
      mSocket->MarkAsTRRServiceChannel();
    }
  
@@ -563,10 +524,10 @@ index a2629a93c489c91868a87a9380ae19e8598270f5..e0a863df67147e9a48dfe65eb12dae0e
    local.raw.family = aPeerAddr.raw.family;
    nsresult rv = mSocket->InitWithAddress(&local, nullptr, false, 1);
 diff --git a/netwerk/protocol/http/TRRServiceChannel.cpp b/netwerk/protocol/http/TRRServiceChannel.cpp
-index ae3ebf2988ef986371df30782ddeca5884e9ce6a..80513e0b01276e0aef53697e167bf54b583a91a3 100644
+index 99a617278170712e9267c5eaff0c391d037b3f32..994f741117dfe12048eed91ede0144bcc3552c0f 100644
 --- a/netwerk/protocol/http/TRRServiceChannel.cpp
 +++ b/netwerk/protocol/http/TRRServiceChannel.cpp
-@@ -30,6 +30,8 @@
+@@ -29,6 +29,8 @@
  #include "nsURLHelper.h"
  
  #include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
@@ -585,10 +546,10 @@ index ae3ebf2988ef986371df30782ddeca5884e9ce6a..80513e0b01276e0aef53697e167bf54b
    }
    if (LoadBeConservative()) {
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
-index 1d9425e600818c68539c087f7d8a841ba3cd2ec9..d32358de7779726d9b09f0cffb1314355cb67927 100644
+index 3501426d5bf81b960153a1086041f1f971b0940f..480ac6c5a4116ee0fda13420f2c71c96a4ad82b3 100644
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
-@@ -190,6 +190,7 @@ UNIFIED_SOURCES += [
+@@ -171,6 +171,7 @@ UNIFIED_SOURCES += [
      "WebTransportStreamBase.cpp",
      "ZeroRttHandle.cpp",
  ]
@@ -597,10 +558,10 @@ index 1d9425e600818c68539c087f7d8a841ba3cd2ec9..d32358de7779726d9b09f0cffb131435
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
 diff --git a/netwerk/socket/moz.build b/netwerk/socket/moz.build
-index 97b6d04e2c3d3e689b32daa848b9a7774106f885..6de8402bba080374192a2cd7afe5fa008ec7e62c 100644
+index 67ac576bb7413faea57ec5e51a3b4cc6dc53fa5a..b11b32946aeba44160ce960d8cd569ce752495c9 100644
 --- a/netwerk/socket/moz.build
 +++ b/netwerk/socket/moz.build
-@@ -22,6 +22,7 @@ include("/ipc/chromium/chromium-config.mozbuild")
+@@ -23,6 +23,7 @@ include("/ipc/chromium/chromium-config.mozbuild")
  EXPORTS += [
      "nsSocketProviderService.h",
  ]
@@ -608,7 +569,7 @@ index 97b6d04e2c3d3e689b32daa848b9a7774106f885..6de8402bba080374192a2cd7afe5fa00
  
  UNIFIED_SOURCES += [
      "nsSocketProviderService.cpp",
-@@ -29,6 +30,7 @@ UNIFIED_SOURCES += [
+@@ -30,6 +31,7 @@ UNIFIED_SOURCES += [
      "nsSOCKSSocketProvider.cpp",
      "nsUDPSocketProvider.cpp",
  ]
@@ -617,10 +578,10 @@ index 97b6d04e2c3d3e689b32daa848b9a7774106f885..6de8402bba080374192a2cd7afe5fa00
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
      XPIDL_SOURCES += [
 diff --git a/netwerk/socket/nsSOCKSIOLayer.cpp b/netwerk/socket/nsSOCKSIOLayer.cpp
-index de33c4c1c0344437db3e6041bbb5c461a7cc0be9..515c3a67e973b1e7050bf3248d8a18adbe3e4a9c 100644
+index 267043d9b3d743fccfdd5cd3dbec0b48805d9d4b..8af7431c5c3242b037c267c18e0604ee40daa25f 100644
 --- a/netwerk/socket/nsSOCKSIOLayer.cpp
 +++ b/netwerk/socket/nsSOCKSIOLayer.cpp
-@@ -22,6 +22,8 @@
+@@ -23,6 +23,8 @@
  #include "nspr.h"
  #include "private/pprio.h"
  
@@ -629,7 +590,7 @@ index de33c4c1c0344437db3e6041bbb5c461a7cc0be9..515c3a67e973b1e7050bf3248d8a18ad
  using mozilla::LogLevel;
  using namespace mozilla::net;
  
-@@ -1434,6 +1436,7 @@ nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,
+@@ -1469,6 +1471,7 @@ nsresult nsSOCKSIOLayerAddToSocket(int32_t family, const char* host,
  
    NS_ADDREF(infoObject);
    infoObject->Init(socksVersion, family, proxy, host, flags, tlsFlags);
@@ -638,46 +599,14 @@ index de33c4c1c0344437db3e6041bbb5c461a7cc0be9..515c3a67e973b1e7050bf3248d8a18ad
  
    PRDescIdentity fdIdentity = PR_GetLayersIdentity(fd);
 diff --git a/netwerk/test/gtest/moz.build b/netwerk/test/gtest/moz.build
-index 9673b9265a2de02a81839676e9eb91b1e12e0c44..e004314d06e8ccb6116c581b0a39cc6c92b77c00 100644
+index d48184097762116f9a6639dce678faed29e4bd4d..f93803b5d1bde7e0280cbabc2722bdad2361d897 100644
 --- a/netwerk/test/gtest/moz.build
 +++ b/netwerk/test/gtest/moz.build
-@@ -63,6 +63,7 @@ SOURCES += [
-     "TestHappyEyeballsConnectionAttempt.cpp",
-     "TestHappyEyeballsNetAddrArray.cpp",
+@@ -68,6 +68,7 @@ SOURCES += [
+     "TestLinkServiceCommon.cpp",
+     "TestSOCKSProxyLookup.cpp",
  ]
 +include("stealth.build")  # STEALTH-HOOK(network/proxy-udp)
  
  if CONFIG["OS_TARGET"] == "WINNT":
      UNIFIED_SOURCES += [
-diff --git a/toolkit/xre/moz.build b/toolkit/xre/moz.build
-index e5ed9ceac0e287d3dfc33b2bf4eb4f48a75c0b04..ff7704be29dcc23b8c4ca94585e9b6ca14832aca 100644
---- a/toolkit/xre/moz.build
-+++ b/toolkit/xre/moz.build
-@@ -157,6 +157,7 @@ UNIFIED_SOURCES += [
-     "nsSigHandlers.cpp",
-     "nsXREDirProvider.cpp",
- ]
-+UNIFIED_SOURCES += ["StealthIcePrefs.cpp"]  # STEALTH-HOOK(network/proxy-udp)
- 
- # nsAppRunner.cpp and ProfileReset.cpp cannot be built in unified mode because
- # they pull in OS X system headers.
-diff --git a/toolkit/xre/nsAppRunner.cpp b/toolkit/xre/nsAppRunner.cpp
-index 7fd72b3fc8597edefb500616f46a227ab807d32a..24acd5b67be1ac6290c8d6781eb9bd51be6e861e 100644
---- a/toolkit/xre/nsAppRunner.cpp
-+++ b/toolkit/xre/nsAppRunner.cpp
-@@ -359,6 +359,7 @@ constinit std::unique_ptr<WaylandProxy> gWaylandProxy;
- 
- #include "BinaryPath.h"
- 
-+#include "StealthIcePrefs.h"  // STEALTH-HOOK(network/proxy-udp)
- #include "StealthDeclarationGate.h"  // STEALTH-HOOK(platform/declaration-gate)
- 
- #ifdef FUZZING
-@@ -6205,6 +6206,7 @@ nsresult XREMain::XRE_mainRun() {
-     // ready in time for early consumers, such as the component loader.
-     mDirProvider.InitializeUserPrefs();
- 
-+    StealthLockIcePrefs();  // STEALTH-HOOK(network/proxy-udp)
-     mozilla::gfx::StealthOnUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
-     // Now that preferences are loaded the profile service may be able to
-     // determine the correct startup profile.

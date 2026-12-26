@@ -1,7 +1,23 @@
 [
  {
   "file": "docshell/base/BrowsingContext.cpp",
-  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,",
+  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,",
+  "kind": "rewrite",
+  "form": "excepted",
+  "line": "                             nsCString&& aOldValue) {  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "removed": "                             nsCString&& /*aOldValue*/) {",
+  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler",
+  "exception": "pm 26/12: Mozilla 162 comments out the parameter name of this DidSet signature (`/*aOldValue*/`); the line gives the name back and adds no parameter. Our announce hook below compares the new value with the old one, and no side state can carry it: the old value exists only as this argument, the field already holds the new one.",
+  "reason_kind": "declaration",
+  "pm": "approvato",
+  "quiet_anchor_why": {
+   "kind": "only-place",
+   "why": "The hook gives back the name of the old-value parameter that Mozilla 162 comments out in this DidSet signature: the line that declares the parameter is the only place a name can be given, and our announce hook in the same function reads it."
+  }
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,",
   "kind": "add",
   "form": "anchor",
   "line": "  StealthAnnounceLanguageOfTheContext(this, aOldValue, languageOverride);  // STEALTH-HOOK(fingerprint/locale-time/language)",
@@ -9,6 +25,14 @@
   "anchor": "the last statement of BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>), after the loop that sets the realm locale override of each window",
   "why": "The languagechange event is said after the field has changed, once per change of the languages a page resolves, and after the sandboxes of the automation have moved; a guard or a wrapped function would run before the field is set or on every call, and a wrapped expression has no later statement to ride on, so the announcement is its own last statement.",
   "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075"
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "function": "static bool IsValidLanguageOverride(const nsACString& aLanguageOverride) {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthIsLanguageList(aLanguageOverride)) return true;  // STEALTH-HOOK(fingerprint/locale-time/language)",
+  "test": "gtest:StealthLanguageChange.AContextTakesAListOfLanguagesAndRefusesABrokenOne"
  },
  {
   "file": "dom/base/nsGlobalWindowInner.cpp",
