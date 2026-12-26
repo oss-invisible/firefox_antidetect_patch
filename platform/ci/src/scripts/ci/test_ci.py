@@ -826,6 +826,7 @@ def main() -> int:
     import test_floors_judge
     import test_known_defects
     import test_lists_go_to_pytest_in_files
+    import test_cargo_takes_no_git
     import test_release_packages
     import test_promote_rules
     import test_github_lists_are_whole
@@ -869,6 +870,7 @@ def main() -> int:
              "test_supersede": safe("test_supersede", test_supersede.cases),
              "test_core_e2e_in_gate": safe("test_core_e2e_in_gate", test_core_e2e_in_gate.cases),
              "test_lists_go_to_pytest_in_files": safe("test_lists_go_to_pytest_in_files", test_lists_go_to_pytest_in_files.cases),
+             "test_cargo_takes_no_git": safe("test_cargo_takes_no_git", test_cargo_takes_no_git.cases),
              "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases),
              "test_release_packages": safe("test_release_packages", test_release_packages.cases),
              "test_promote_rules": safe("test_promote_rules", test_promote_rules.cases),
