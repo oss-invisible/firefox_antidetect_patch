@@ -61,7 +61,7 @@ StealthDesignMetrics.h copies gfxDWriteFont::MeasureGlyphWidth (glyph-advance-de
 
 ## Limits
 
-- A face whose table gives no thickness (post underlineThickness or OS/2 yStrikeoutSize of 0) keeps FreeType's line; what DirectWrite reports there is not measured.
+- Not determined: on the FreeType backend a face whose table gives no thickness (post underlineThickness or OS/2 yStrikeoutSize of 0) keeps FreeType's line. `marlett.ttf` of the bundle is such a face (its post and OS/2 tables give 0 for the position and the thickness of both lines), and a web font can be one. What DirectWrite reports there has not been read. Question for a REA of dwrite.dll: for a face with post underlineThickness = 0 or OS/2 yStrikeoutSize = 0, what does `IDWriteFontFace::GetMetrics` put in `underlinePosition`, `underlineThickness`, `strikethroughPosition` and `strikethroughThickness` of `DWRITE_FONT_METRICS`: the zeros of the table, a value made from other fields (which fields, which formula), or something else?
 - The engine does not read the metric columns of the bundle manifest (upem to strikeoutSize): tests of the wrapper and the core read them, and StealthFontMetrics.ManifestVerticalMetricsAreTheFaceTables keeps them equal to the tables of every bundled face.
 
 ## Our own files
