@@ -245,7 +245,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +class FakeConfig:
      +    topsrcdir = "/src"
      +    topobjdir = "/obj"
- 7:  3d72f486443b !  5:  77a8736aaac1 platform/ci
+ 7:  3d72f486443b !  5:  823eb229f57e platform/ci
     @@ .github/workflows/cargo-tests.yml (new)
      +# module of ours reported its floor of tests, all ok (a filter that matches nothing is a green for cargo).
      +#
@@ -2042,7 +2042,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     ++
     ++cargo clones a git crate with all its submodules. gfx/wr asks jamienicol/gl-rs (OpenGL-Registry, ANGLE, WebGL), whose clone took 14 of the 18 minutes of the Windows leg of run
     ++51970256450 and got it cancelled. The tag holds that very revision in third_party/rust, and servo/osmesa-src is only the headless backend of wrench, which no test builds. The
-    ++step of the workflow points the runner's copy of gfx/wr at the copies and takes wrench out of the workspace: this test runs that step's own script on a copy of gfx/wr's manifests.
+    ++step of the workflow points the runner's copy of gfx/wr at the copies and takes wrench out of the workspace: this test runs that step's own script on a copy of gfx/wr's manifests
+    ++(the cases, in the job `tree`, which has the Firefox tree) and, for the row of the registry of the regressions, on a workspace written here: the series carries no Firefox tree.
     ++
     ++    python3 scripts/ci/test_cargo_takes_no_git.py
     ++"""
@@ -2078,47 +2079,67 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     ++    return found.group(1) if found else ""
     ++
     ++
-    ++def run_step(script: str, lock: str, added: str = "") -> tuple:
-    ++    """The step's script on a copy of gfx/wr's manifests and of the root Cargo.lock: (exit code, output, the manifests the copy has after it)."""
-    ++    with tempfile.TemporaryDirectory() as raw:
-    ++        tree = Path(raw)
-    ++        copy = tree / "gfx" / "wr"
-    ++        for manifest in WR.rglob("Cargo.toml"):
-    ++            if "target" not in manifest.relative_to(WR).parts:
-    ++                (copy / manifest.relative_to(WR)).parent.mkdir(parents=True, exist_ok=True)
-    ++                (copy / manifest.relative_to(WR)).write_bytes(manifest.read_bytes())
-    ++        if added:
-    ++            with open(copy / "webrender" / "Cargo.toml", "a", encoding="utf-8") as manifest:
-    ++                manifest.write('\n%s = { git = "https://example.invalid/repository" }\n' % added)
-    ++        (tree / "Cargo.lock").write_text(lock, encoding="utf-8", newline="\n")
-    ++        done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=copy, capture_output=True, text=True, timeout=60)
-    ++        after = {p.relative_to(copy).as_posix(): p.read_text(encoding="utf-8") for p in copy.rglob("Cargo.toml")}
-    ++    return done.returncode, done.stdout + done.stderr, after
+    ++REVISION = "0123456789abcdef0123456789abcdef01234567"
+    ++# A workspace with the shapes the step rewrites: the git revision of gl_generator, and wrench with a git dependency of its own.
+    ++WRITTEN = {
+    ++    "Cargo.toml": '[workspace]\nmembers = [\n    "webrender",\n    "wrench",\n]\n\n[patch.crates-io]\n'
+    ++                  'gl_generator = { git = "https://github.com/jamienicol/gl-rs", rev = "%s" }\n' % REVISION,
+    ++    "webrender/Cargo.toml": '[package]\nname = "webrender"\n',
+    ++    "wrench/Cargo.toml": '[dependencies]\nosmesa-src = { git = "https://example.invalid/osmesa-src" }\n',
+    ++}
+    ++WRITTEN_LOCK = 'source = "git+https://github.com/jamienicol/gl-rs?rev=%s#%s"\n' % (REVISION, REVISION)
     ++
     ++
-    ++def cases() -> list:
+    ++def manifests() -> dict:
+    ++    """gfx/wr's own manifests, by their path under gfx/wr."""
+    ++    return {p.relative_to(WR).as_posix(): p.read_bytes().decode("utf-8") for p in WR.rglob("Cargo.toml") if "target" not in p.relative_to(WR).parts}
+    ++
+    ++
+    ++def workflow_steps() -> tuple:
+    ++    """(the run of every step of cargo-tests.yml, the script of the step that rewrites gfx/wr, whether that step is the only one, before every cargo test, never skipped)."""
     ++    import yaml
-    ++
-    ++    out = []
-    ++
-    ++    def add(title, ok, detail=""):
-    ++        out.append(("cargo takes no git: " + title + ("" if ok or not detail else " (%s)" % detail), bool(ok)))
     ++
     ++    steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["cargo-tests"]["steps"]
     ++    runs = [str(s.get("run", "")) for s in steps]
     ++    mine = [i for i, run in enumerate(runs) if "gl_generator" in run and "sed -i" in run]
     ++    tests = [i for i, run in enumerate(runs) if "cargo test" in run]
     ++    step = steps[mine[0]] if len(mine) == 1 else {}
-    ++    script = str(step.get("run", ""))
-    ++    add("one step of cargo-tests.yml rewrites gfx/wr, before every cargo test, and cannot be skipped",
-    ++        len(mine) == 1 and bool(tests) and mine[0] < min(tests) and step.get("working-directory") == "gfx/wr" and "if" not in step and "continue-on-error" not in step)
+    ++    held = len(mine) == 1 and bool(tests) and mine[0] < min(tests) and step.get("working-directory") == "gfx/wr" and "if" not in step and "continue-on-error" not in step
+    ++    return runs, str(step.get("run", "")), held
+    ++
+    ++
+    ++def run_step(script: str, lock: str, files: dict, added: str = "") -> tuple:
+    ++    """The step's script on a gfx/wr that holds `files` and on a root Cargo.lock: (exit code, output, the manifests the workspace has after it)."""
+    ++    with tempfile.TemporaryDirectory() as raw:
+    ++        tree = Path(raw)
+    ++        copy = tree / "gfx" / "wr"
+    ++        for path, text in files.items():
+    ++            (copy / path).parent.mkdir(parents=True, exist_ok=True)
+    ++            (copy / path).write_bytes(text.encode("utf-8"))
+    ++        if added:
+    ++            with open(copy / "webrender" / "Cargo.toml", "a", encoding="utf-8") as manifest:
+    ++                manifest.write('\n%s = { git = "https://example.invalid/repository" }\n' % added)
+    ++        (tree / "Cargo.lock").write_text(lock, encoding="utf-8", newline="\n")
+    ++        done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=copy, capture_output=True, text=True)
+    ++        after = {p.relative_to(copy).as_posix(): p.read_text(encoding="utf-8") for p in copy.rglob("Cargo.toml")}
+    ++    return done.returncode, done.stdout + done.stderr, after
+    ++
+    ++
+    ++def cases() -> list:
+    ++    out = []
+    ++
+    ++    def add(title, ok, detail=""):
+    ++        out.append(("cargo takes no git: " + title + ("" if ok or not detail else " (%s)" % detail), bool(ok)))
+    ++
+    ++    runs, script, held = workflow_steps()
+    ++    add("one step of cargo-tests.yml rewrites gfx/wr, before every cargo test, and cannot be skipped", held)
     ++    tree = [run for run in runs if "git sparse-checkout set" in run]
     ++    add("the sparse tree has third_party/rust/gl_generator and khronos_api, the copies the step points at",
     ++        len(tree) == 1 and all("'/third_party/rust/%s/'" % crate in tree[0] for crate in ("gl_generator", "khronos_api")))
     ++
     ++    lock = (ROOT / "Cargo.lock").read_text(encoding="utf-8")
     ++    before = tomllib.loads((WR / "Cargo.toml").read_text(encoding="utf-8"))
-    ++    code, said, after = run_step(script, lock)
+    ++    code, said, after = run_step(script, lock, manifests())
     ++    root = tomllib.loads(after["Cargo.toml"])
     ++    left = sorted(name for path, text in after.items() if not path.startswith("wrench/") for name in git_dependencies(tomllib.loads(text)))
     ++    add("on gfx/wr's own manifests the step is green and leaves no git dependency: gl_generator on the copy of the tag, wrench alone out of the workspace",
@@ -2133,17 +2154,24 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     ++        generator["package"]["version"] == locked(wr_lock, "gl_generator") and api["package"]["version"] == locked(wr_lock, "khronos_api")
     ++        and generator["dependencies"]["khronos_api"].get("path") == "../khronos_api")
     ++
-    ++    code, said, _ = run_step(script, lock, added="newcomer")
+    ++    code, said, _ = run_step(script, lock, manifests(), added="newcomer")
     ++    add("a member that gains a git dependency turns the step red, and the output names it", code != 0 and "newcomer" in said, "exit %d" % code)
     ++    revision = before["patch"]["crates-io"]["gl_generator"].get("rev", "")
-    ++    code, said, _ = run_step(script, lock.replace(revision, "0" * 40) if revision else "")
+    ++    code, said, _ = run_step(script, lock.replace(revision, "0" * 40) if revision else "", manifests())
     ++    add("a gl_generator revision the tag does not vendor turns the step red", bool(revision) and code != 0 and "ERROR" in said, "exit %d" % code)
     ++    return out
     ++
     ++
     ++def test_cargo_tests_gives_cargo_no_git_repository():
-    ++    """The row of the registry of the regressions runs this one."""
-    ++    assert not [title for title, ok in cases() if not ok]
+    ++    """The row of the registry of the regressions runs this one, with no Firefox tree: the step's script on the workspace written above, then what it left."""
+    ++    _, script, held = workflow_steps()
+    ++    assert held, "cargo-tests.yml has no step that rewrites gfx/wr before every cargo test and cannot be skipped"
+    ++    code, said, after = run_step(script, WRITTEN_LOCK, WRITTEN)
+    ++    assert code == 0, said
+    ++    assert not [name for path, text in after.items() if not path.startswith("wrench/") for name in git_dependencies(tomllib.loads(text))]
+    ++    root = tomllib.loads(after["Cargo.toml"])
+    ++    assert root["patch"]["crates-io"]["gl_generator"] == {"path": COPIES}
+    ++    assert root["workspace"]["members"] == ["webrender"]
     ++
     ++
     ++def main() -> int:
@@ -3176,7 +3204,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +
      +`rust-version` and `pgo` (what a build runs) read only scripts/ci/locks/upstream-<mozilla_tag>.json,
      +the lock of the tag browser/config/upstream_source.txt describes, and verify every byte they
- 8:  5050f3d10b1d !  6:  aac70ab8a3fe platform/declaration-gate
+ 8:  5050f3d10b1d !  6:  b91948b872af platform/declaration-gate
     @@ gfx/thebes/StealthDeclarationGate.cpp (new)
      +     []() { return StaticPrefs::zoom_stealth_audio_max_channel_count(); }, 1},
      +    {"zoom.stealth.audio.output_latency_ms",
@@ -3208,9 +3236,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +    "TestStealthGfxFeatureStatus.cpp",
      +    "TestStealthScaleDeclaration.cpp",
      +]
- 9:  2b708f31f61d =  7:  d2c3c2408618 platform/hidden-desktop
-10:  f6e54780703c =  8:  c88ee60f119e platform/launch-counter
-11:  209de96f2615 !  9:  d377e6bc2f66 platform/prefs
+ 9:  2b708f31f61d =  7:  f866a5a06c95 platform/hidden-desktop
+10:  f6e54780703c =  8:  5512523bf52f platform/launch-counter
+11:  209de96f2615 !  9:  d0612b586a5b platform/prefs
     @@ modules/libpref/init/StealthPrefList.yaml (new)
      +  value: -1
      +  mirror: always
@@ -3268,7 +3296,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +# The branding a page reads under chrome://branding/content/ and
      +# resource://usercontext-content/branding/: a file: URI of the zip archive whose
      +# root entries are the files. The core ships the sets (the retail brand,
-12:  6f06fe3722ba ! 10:  1b21c064444a platform/release
+12:  6f06fe3722ba ! 10:  bf5731a7cd8f platform/release
     @@ browser/config/upstream_source.txt (new)
      +# Every port to a new Firefox updates the three lines below.
      +# scripts/check_upstream_source.py refuses a version that is not the one this
@@ -3278,8 +3306,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +repo=https://hg.mozilla.org/releases/mozilla-release
     -+changeset=5add844c26613d7e4d84c799d6e23cf987b1240d
     ++changeset=b9752a64d66f3a56ba7c6ae2811da23650f41a50
-13:  466f50067fad = 11:  dc5a66159de1 platform/repo
-14:  b9962a3e7a81 ! 12:  7d6169d12b9e platform/script-cache
+13:  466f50067fad = 11:  a487a5af1c52 platform/repo
+14:  b9962a3e7a81 ! 12:  c1b8359c44d8 platform/script-cache
     @@ js/xpconnect/loader/StealthScriptCache-inl.h (new)
      +#include <inttypes.h>
      +#include <string.h>
@@ -3304,7 +3332,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +
      +          auto scriptData = data + script->mOffset;
 15:  01e7f5285ed9 <  -:  ------------ platform/startup-cache
-16:  3179e7bf6d7a ! 13:  53a75461c750 platform/untrusted-modules
+16:  3179e7bf6d7a ! 13:  cbb9a320a744 platform/untrusted-modules
     @@ toolkit/xre/dllservices/tests/gtest/TestStealthOwnBinaries.cpp (new)
      +// cannot exist, 1.26 s of CPU per launch.
      +
@@ -3322,13 +3350,13 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +    wcscpy_s(org.get(), 4, L"Org");
      +    return org;
      +  }
-17:  357176ef72d8 = 14:  c4c7e30f5ea9 platform/webrender-memory
-18:  401832644b64 = 15:  a545f521ff1c platform/windows-version
-19:  d754997ecd5d = 16:  96178eaef02a stillborn/api-keys
-20:  adf099cb6511 = 17:  d54190b998a8 stillborn/security-state
-21:  0cf491a2a9ba = 18:  d295da8df41c stillborn/telemetry
-22:  4cede6b1bd1e = 19:  052e0ef089ae stillborn/updater
-23:  bb1508eb7018 ! 20:  7e8ed229e1af network/doh
+17:  357176ef72d8 = 14:  0a8553c568b3 platform/webrender-memory
+18:  401832644b64 = 15:  489eb908495d platform/windows-version
+19:  d754997ecd5d = 16:  5cb61799ee58 stillborn/api-keys
+20:  adf099cb6511 = 17:  64b5a1ce7e18 stillborn/security-state
+21:  0cf491a2a9ba = 18:  7d8f9295911e stillborn/telemetry
+22:  4cede6b1bd1e = 19:  6fd5420febb4 stillborn/updater
+23:  bb1508eb7018 ! 20:  48be52dbdf36 network/doh
     @@ juggler/TrrPrefs.js (new)
      + * empty); any other value of the pref is somebody else's and is left
      + * alone. Nothing else in the Juggler writes network.trr.mode.
@@ -4706,7 +4734,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     -     UNIFIED_SOURCES += [
     + SOURCE_HEADERS += [
     +     "nsToolkitProfileService.h",
-24:  cfdfba476f92 ! 21:  1518f4c7753c network/file-drive-url
+24:  cfdfba476f92 ! 21:  877a21a1937a network/file-drive-url
     @@ netwerk/base/moz.build: UNIFIED_SOURCES += [
       ]
      +EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
@@ -4718,7 +4746,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## netwerk/base/nsURLParsers.cpp ##
      @@ netwerk/base/nsURLParsers.cpp: void nsNoAuthURLParser::ParseAfterScheme(const char* spec, int32_t specLen,
-25:  3795c8bd102c ! 22:  73592fa0811e network/ipv6-literal
+25:  3795c8bd102c ! 22:  f42dbece5e35 network/ipv6-literal
     @@ juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs (new)
      +  // The resolver parses the host with NetAddr::InitFromString and hands the result over as it is.
      +  const resolver = read('netwerk/dns/nsHostResolver.cpp');
@@ -4784,8 +4812,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +FakeAddrRecord::GetTrrFetchDuration(double* aTime) {
      +  *aTime = 0.0;
      +  return NS_OK;
-26:  14098da599b5 = 23:  50cdfcc5ddfa network/proxy
-27:  b3d27e8c7ed8 ! 24:  a30d1fd45398 network/proxy-udp
+26:  14098da599b5 = 23:  7f187c977363 network/proxy
+27:  b3d27e8c7ed8 ! 24:  3db6ebbecb0a network/proxy-udp
     @@ dom/media/webrtc/jsapi/PeerConnectionImpl.cpp: nsresult PeerConnectionImpl::SetC
           // Note that this could check if PrivacyRequested() is set on the PC and
           // remove "webrtc" from the ALPN list.  But that would only work if the PC
@@ -7637,7 +7665,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     -     mozilla::gfx::StealthOnUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
     -     // Now that preferences are loaded the profile service may be able to
     -     // determine the correct startup profile.
-28:  28a09bd94bf1 ! 25:  a937b8f72cc5 network/route
+28:  28a09bd94bf1 ! 25:  32262c475354 network/route
     @@ netwerk/base/StealthRoute.cpp (new)
      +  return browserWide;
      +}
@@ -7729,9 +7757,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +}
      
       ## netwerk/test/gtest/TestStealthRouteOfAConnection.cpp (new) ##
- -:  ------------ > 26:  c39de52e458a network/speech-recognition
-29:  df089447b46f = 27:  cc7b87958c68 automation/docshell-attrs
-30:  22c07672e616 ! 28:  083b10074e30 automation/downloads
+ -:  ------------ > 26:  580879be4df5 network/speech-recognition
+29:  df089447b46f = 27:  cec7df08b817 automation/docshell-attrs
+30:  22c07672e616 ! 28:  e0a0312eeb5f automation/downloads
     @@ uriloader/exthandler/nsExternalHelperAppService.cpp
       #include "mozilla/ipc/URIUtils.h"
       
@@ -7740,12 +7768,12 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       using namespace mozilla;
       using namespace mozilla::ipc;
       using namespace mozilla::dom;
-31:  bbd9a8971abd = 29:  df14082c5dd6 automation/element-atoms
-32:  ff5e104d9655 = 30:  9c57b31577fd automation/file-chooser
-33:  943eb8384426 = 31:  41c73114cd76 automation/first-page-after-nimbus
-34:  0ecb74fca69a = 32:  8a4b5a33cbe9 automation/hybrid-xrays
-35:  e43a1c71bca3 = 33:  0d9095f60c6d automation/ignore-https-errors
-36:  8dede9b270b0 ! 34:  3b1172099a27 automation/input
+31:  bbd9a8971abd = 29:  ae7c0d726623 automation/element-atoms
+32:  ff5e104d9655 = 30:  0743522a1add automation/file-chooser
+33:  943eb8384426 = 31:  746b1b6eac65 automation/first-page-after-nimbus
+34:  0ecb74fca69a = 32:  f666918ccfb6 automation/hybrid-xrays
+35:  e43a1c71bca3 = 33:  9d63a6bab4fe automation/ignore-https-errors
+36:  8dede9b270b0 ! 34:  f4478865e862 automation/input
     @@ dom/base/StealthClickCount.h (new)
      +// mouse meant. An event that does not pass the window procedure gets the same
      +// count here.
@@ -7797,7 +7825,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +
      +  UniquePtr<WidgetMouseEvent> folded = data.TakeCoalescedEvent();
      +  ASSERT_TRUE(folded);
-37:  f244b9487c03 ! 35:  4db3f5825f9f automation/juggler
+37:  f244b9487c03 ! 35:  46bbc7455930 automation/juggler
     @@ juggler/TargetRegistry.js (new)
      +const UDP_LOOKUP_HOST = 'stun.invalid';
      +
@@ -7932,7 +7960,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +});
      +
      +test('our functions keep the user context alone and read the transport, in the file of the context', () => {
-38:  0beabd842771 ! 36:  db1955f3bea6 automation/navigation
+38:  0beabd842771 ! 36:  615098da09c2 automation/navigation
     @@ juggler/tests/navigation_hook_runs_only_for_a_load_that_leaves_the_document.test
      @@
      +// StealthNavigationLoad is built in nsDocShell::InternalLoad right before DoURILoad and takes only the docshell and the
@@ -8014,10 +8042,10 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +});
      +
      +test('the hook takes the docshell and the load state only', () => {
-39:  3546cad8143e = 37:  df13c27ab6b9 automation/network-interception
-40:  fea2315ffced = 38:  e38db6de2f98 automation/pipe
-41:  4694f8cd181d = 39:  c3b5f296b964 automation/window-size
-42:  22039107abef ! 40:  2f0a5c07ff5b fingerprint/audio/context-values
+39:  3546cad8143e = 37:  12f2c74808c2 automation/network-interception
+40:  fea2315ffced = 38:  8a4e60da3952 automation/pipe
+41:  4694f8cd181d = 39:  2b226fe05824 automation/window-size
+42:  22039107abef ! 40:  7b26743aed97 fingerprint/audio/context-values
     @@ dom/media/GraphDriver.cpp: TimeDuration AudioCallbackDriver::AudioOutputLatency(
         int rv = cubeb_stream_get_latency(streamLocked.ref(), &latencyFrames);
      +  if (TimeDuration stealth; StealthAudioOutputLatency(IsStarted(), rv, mAudioStreamState, mFallbackDriverState, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)
@@ -8045,7 +8073,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     -     LOCAL_INCLUDES += [
     + LOCAL_INCLUDES += [
     +     "/dom/media",
-43:  5b1a652d0d90 ! 41:  8ae2f937629f fingerprint/audio/silent-output
+43:  5b1a652d0d90 ! 41:  6fa355987d47 fingerprint/audio/silent-output
     @@ dom/media/gtest/TestStealthSilentCubeb.cpp (new)
      +}
      
@@ -8065,7 +8093,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## dom/media/moz.build ##
      @@ dom/media/moz.build: UNIFIED_SOURCES += [
-44:  988c02987e83 ! 42:  ab7f44cd3b9a fingerprint/canvas/color-profile
+44:  988c02987e83 ! 42:  493eec13d132 fingerprint/canvas/color-profile
     @@ gfx/thebes/gfxPlatform.cpp: static const uint32_t kDefaultGlyphCacheSize = -1;
       using namespace mozilla;
       using namespace mozilla::layers;
@@ -8084,7 +8112,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## gfx/thebes/moz.build ##
      @@ gfx/thebes/moz.build: USE_LIBS += [
-45:  9f2519659f4f ! 43:  91027bd8ac04 fingerprint/fonts/bundle
+45:  9f2519659f4f ! 43:  ba026a1a43e6 fingerprint/fonts/bundle
     @@ gfx/2d/ScaledFontDWrite.cpp: static bool GetFontFileName(RefPtr<IDWriteFontFace>
      +  if (StealthGetSeededDescriptor(aCb, aBaton)) return true;  // STEALTH-HOOK(fingerprint/fonts/bundle)
         MOZ_ASSERT(NS_IsMainThread());
@@ -8418,7 +8446,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +  entry->InitializeFrom(aFace, aFamily);
      +  return entry.forget();
      +}
-46:  ec3389cb8447 ! 44:  c7c133a71989 fingerprint/fonts/font-list
+46:  ec3389cb8447 ! 44:  0e6cf03f2b37 fingerprint/fonts/font-list
     @@ Metadata
       ## Commit message ##
          fingerprint/fonts/font-list
@@ -8995,8 +9023,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## gfx/thebes/gfxPlatformFontList.h ##
      @@ gfx/thebes/gfxPlatformFontList.h: class gfxPlatformFontList : public gfxFontInfoLoader {
-47:  6bed4017aef3 = 45:  73a2dac964ab fingerprint/fonts/idwr
-48:  c7b036242806 ! 46:  63335e6c6263 fingerprint/fonts/metrics
+47:  6bed4017aef3 = 45:  060a4a906f40 fingerprint/fonts/idwr
+48:  c7b036242806 ! 46:  a6160ac48141 fingerprint/fonts/metrics
     @@ gfx/tests/gtest/TestStealthFontMetrics.cpp (new)
      +#include "mozilla/gfx/2D.h"
      +#include "mozilla/gfx/StealthGlyphCoverage.h"
@@ -9540,7 +9568,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## gfx/thebes/gfxHarfBuzzShaper.h ##
      @@
-49:  72b694290dea ! 47:  d9650b64fab9 fingerprint/fonts/synthetic-bold
+49:  72b694290dea ! 47:  53b6dd4ecd66 fingerprint/fonts/synthetic-bold
     @@ gfx/thebes/StealthSyntheticBold.cpp (new)
      +namespace mozilla {
      +namespace gfx {
@@ -9615,7 +9643,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       ## gfx/thebes/gfxFcPlatformFontList.cpp ##
      @@
       #include FT_MULTIPLE_MASTERS_H
-50:  6e97e0fcccae ! 48:  38c04f616325 fingerprint/geolocation/no-host-provider
+50:  6e97e0fcccae ! 48:  e7b3aa66f419 fingerprint/geolocation/no-host-provider
     @@ juggler/tests/geolocation_windows_provider_never_selected.test.mjs (new)
      +const FOLDER = 'fingerprint/geolocation/no-host-provider';
      +
@@ -9657,8 +9685,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
         }
       
         obs->AddObserver(this, "xpcom-shutdown", false);
-51:  51e5f3651cdf = 49:  64e4900cf31a fingerprint/hardware/concurrency
-52:  e7209f6c307a ! 50:  bb4c51fcff2b fingerprint/hardware/storage-quota
+51:  51e5f3651cdf = 49:  dd5a48487eb9 fingerprint/hardware/concurrency
+52:  e7209f6c307a ! 50:  3e427e21ba84 fingerprint/hardware/storage-quota
     @@ dom/quota/QuotaManager.h: class QuotaManager final : public BackgroundThreadObje
         friend class SaveOriginAccessTimeOp;
      +  friend struct StealthDiskCapacityWatch;  // STEALTH-HOOK(fingerprint/hardware/storage-quota)
@@ -9669,7 +9697,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## dom/quota/StealthDiskCapacity.h (new) ##
      @@
-53:  b6273a4e1308 ! 51:  d031afeaab56 fingerprint/input/edit-commands
+53:  b6273a4e1308 ! 51:  dc47da72f11d fingerprint/input/edit-commands
     @@ dom/events/moz.build: UNIFIED_SOURCES += [
      
       ## widget/WidgetEventImpl.cpp ##
@@ -9680,9 +9708,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       
      +#include "StealthDeclarationGate.h"  // STEALTH-HOOK(fingerprint/input/edit-commands)
      +
-54:  9ad576b61fe8 = 52:  9342f22693c4 fingerprint/input/event-birth
-55:  c260df92951d = 53:  abc2d2354496 fingerprint/input/host-pointer
-56:  b2bcbccb00e4 ! 54:  d5fc375559b5 fingerprint/js-surface/branding
+54:  9ad576b61fe8 = 52:  926dd3109b32 fingerprint/input/event-birth
+55:  c260df92951d = 53:  50dc3450d020 fingerprint/input/host-pointer
+56:  b2bcbccb00e4 ! 54:  6788e0fb45b4 fingerprint/js-surface/branding
     @@ chrome/nsChromeRegistryChrome.cpp: void nsChromeRegistryChrome::ManifestContent(
      
       ## chrome/nsChromeRegistryContent.cpp ##
@@ -9714,7 +9742,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       
      +#include "StealthLinuxSandboxBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
      +
-57:  4c09f94db75f ! 55:  1533ae289718 fingerprint/js-surface/clipboard-html
+57:  4c09f94db75f ! 55:  f39fe28fbead fingerprint/js-surface/clipboard-html
     @@ widget/tests/gtest/TestStealthHtmlClipboard.cpp (new)
      
       ## widget/tests/gtest/moz.build ##
@@ -9725,7 +9753,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
           ]
      +    UNIFIED_SOURCES += ["TestStealthHtmlClipboard.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
       
-58:  31c28c447e4a ! 56:  2a0f06695891 fingerprint/js-surface/debugger
+58:  31c28c447e4a ! 56:  5df3ddb68d28 fingerprint/js-surface/debugger
     @@ devtools/shared/heapsnapshot/tests/gtest/moz.build: UNIFIED_SOURCES = [
      +UNIFIED_SOURCES += ["TestStealthDebugger.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/debugger)
      +
@@ -9735,8 +9763,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## js/src/debugger/Debugger.cpp ##
      @@
- -:  ------------ > 57:  ead9db128262 fingerprint/js-surface/file-types
-59:  53e4ee636361 ! 58:  779edd478c2c fingerprint/js-surface/gzip-os-code
+ -:  ------------ > 57:  94b6e4b87226 fingerprint/js-surface/file-types
+59:  53e4ee636361 ! 58:  1a1b3783b16f fingerprint/js-surface/gzip-os-code
     @@ modules/zlib/src/StealthZlibOsCode.mozbuild (new)
      +TEST_DIRS += ["stealth-gtest"]
      
@@ -9752,9 +9780,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +
      +include("StealthZlibOsCode.mozbuild")  # STEALTH-HOOK(fingerprint/js-surface/gzip-os-code)
      
-60:  01f03601ba00 = 59:  f8b4557fb014 fingerprint/js-surface/line-endings
-61:  aeeab65c6700 = 60:  c01958416f94 fingerprint/js-surface/opfs-names
-62:  c1724f782722 ! 61:  a7b24d8747e8 fingerprint/js-surface/stack-frames
+60:  01f03601ba00 = 59:  8612ab4bf7c2 fingerprint/js-surface/line-endings
+61:  aeeab65c6700 = 60:  c95ecfcd1659 fingerprint/js-surface/opfs-names
+62:  c1724f782722 ! 61:  cd7df09845bd fingerprint/js-surface/stack-frames
     @@ js/src/vm/Realm.h: class JS::Realm : public JS::shadow::Realm {
      +  StealthStackPrincipal mStealthStack;  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
       
@@ -9765,9 +9793,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       ## js/src/vm/SavedStacks.cpp ##
      @@
 63:  1ba7c692b65d <  -:  ------------ fingerprint/js-surface/webauthn-capabilities
- -:  ------------ > 62:  67afb289cd16 fingerprint/js-surface/webauthn-capabilities
-64:  95dadfb34e68 = 63:  f0d9a2fe5c6f fingerprint/locale-time/accept-language
-65:  6ea864214777 ! 64:  42753ebcdb62 fingerprint/locale-time/language
+ -:  ------------ > 62:  6f7cd53cfad6 fingerprint/js-surface/webauthn-capabilities
+64:  95dadfb34e68 = 63:  7b0d23c1eb41 fingerprint/locale-time/accept-language
+65:  6ea864214777 ! 64:  8c9af7b06576 fingerprint/locale-time/language
     @@ Commit message
          fingerprint/locale-time/language
      
@@ -9809,7 +9837,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +  assert.ok(
      +    fn.endsWith(`  StealthAnnounceLanguageOfTheContext(this, aOldValue, languageOverride);  ${LANGUAGE}\n}\n`),
      +    'the announce is the last statement of the DidSet'
-66:  bda1c7da31c6 ! 65:  46884edfda02 fingerprint/locale-time/session-declaration
+66:  bda1c7da31c6 ! 65:  0c902d14e43c fingerprint/locale-time/session-declaration
     @@ dom/base/StealthSessionDeclaration.cpp (new)
      +#include "mozilla/dom/Event.h"
      +#include "mozilla/dom/DocumentInlines.h"
@@ -9871,7 +9899,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +// How many times StealthAnnounceDeclaredTimezone and
      +// StealthAnnounceDeclaredLanguage have walked those windows (the gtest).
      +uint32_t StealthKeptWindowWalksForTests();
-67:  37a34d1681f3 ! 66:  f31870ca3803 fingerprint/locale-time/timezone
+67:  37a34d1681f3 ! 66:  38581918cb11 fingerprint/locale-time/timezone
     @@ docshell/base/BrowsingContext.cpp: void BrowsingContext::Attach(bool aFromIPC, C
       }
       
@@ -9954,8 +9982,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +// T1: a worker born with no zone from its owner takes its container's.
      +
      +TEST(StealthContainerTimezone, AWorkerWithNoOwnerZoneTakesItsContainersZone)
-68:  6faa168619dc = 67:  6fd422de9706 fingerprint/locale-time/workers
-69:  3ba310f3730f ! 68:  d01b003dbaf2 fingerprint/media/bundled-h264-aac
+68:  6faa168619dc = 67:  641122df2a4b fingerprint/locale-time/workers
+69:  3ba310f3730f ! 68:  1a2978439d38 fingerprint/media/bundled-h264-aac
     @@ dom/media/gtest/TestStealthBundledCodecs.cpp (new)
      +#endif  // Linux x86_64
      
@@ -10002,7 +10030,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## media/ffvpx/libavutil/softfloat.h (new) ##
      @@
-70:  229886c7319f ! 69:  d6a42d556166 fingerprint/media/decode-declaration
+70:  229886c7319f ! 69:  3f02bde8ad7a fingerprint/media/decode-declaration
     @@ dom/media/gtest/TestStealthMediaDeclaration.cpp (new)
      +#endif  // MOZ_WEBRTC
      
@@ -10023,7 +10051,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## dom/media/mediacapabilities/MediaCapabilities.cpp ##
      @@
-71:  073e74f6d17b ! 70:  2b46aded1859 fingerprint/media/enumeration
+71:  073e74f6d17b ! 70:  92b8f3e38c2b fingerprint/media/enumeration
     @@ dom/media/gtest/TestStealthMediaEnumeration.cpp (new)
      +}
      
@@ -10050,7 +10078,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       
      +#include "StealthMediaEnumeration.h"  // STEALTH-HOOK(fingerprint/media/enumeration)
       // Pipewire detection support
-72:  876e6c970955 ! 71:  ed51f8b5985f fingerprint/media/key-systems
+72:  876e6c970955 ! 71:  314b2e0bf1a4 fingerprint/media/key-systems
     @@ Commit message
      
       ## dom/media/eme/MediaKeySystemAccess.cpp ##
@@ -10086,7 +10114,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       
     - if CONFIG["MOZ_WEBRTC"]:
     -     LOCAL_INCLUDES += [
-73:  ba2ed67e7f63 ! 72:  396b40309cb5 fingerprint/media/presentation-times
+73:  ba2ed67e7f63 ! 72:  557800348b9d fingerprint/media/presentation-times
     @@ dom/media/gtest/TestStealthPresentationTimes.cpp (new)
      +}
      
@@ -10144,9 +10172,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     +   RefPtr<PlatformDecoderModule::CreateDecoderPromise> InitHWDecoderIfAllowed();
         void InitCodecContext() MOZ_REQUIRES(sMutex) override;
     -   nsCString GetDescriptionName() const override {
-74:  691dfac2afd0 = 73:  03290b2d384c fingerprint/media/speech-voices
-75:  56bf09a017ec = 74:  c786f1974953 fingerprint/screen-window/focus
-76:  7524cbedaac8 ! 75:  751f6b1fe1f2 fingerprint/screen-window/geometry
+74:  691dfac2afd0 = 73:  33adbe1a79e6 fingerprint/media/speech-voices
+75:  56bf09a017ec = 74:  d65f956f5662 fingerprint/screen-window/focus
+76:  7524cbedaac8 ! 75:  3cc50f4fa964 fingerprint/screen-window/geometry
     @@ browser/components/genai/GenAI.sys.mjs: import { AppConstants } from "resource:/
       ChromeUtils.defineESModuleGetters(lazy, {
         AIWindow:
@@ -10456,9 +10484,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      @@ widget/gtk/nsWindow.h: class nsWindow : public nsIWidget {
                                          nsIRunnable* aCallback) override;
         already_AddRefed<mozilla::widget::Screen> GetWidgetScreen() override;
-77:  39ff93d667ea = 76:  23c12cf0568b fingerprint/screen-window/occlusion
-78:  f627a6c4b822 = 77:  01738bfeee86 fingerprint/screen-window/orientation
-79:  3fcd60992caf ! 78:  d912ddbeb6bd fingerprint/screen-window/popup-position
+77:  39ff93d667ea = 76:  776684e90eea fingerprint/screen-window/occlusion
+78:  f627a6c4b822 = 77:  1ca76912437c fingerprint/screen-window/orientation
+79:  3fcd60992caf ! 78:  59e9d3720de8 fingerprint/screen-window/popup-position
     @@ gfx/thebes/StealthPopupArithmetic.cpp (new)
      +// (CSSCoord(width) * scale).Rounded(), the
      +// product in float, rounded half up.
@@ -10532,7 +10560,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +constexpr int32_t kStealthPopupMinContentCss = 100;
      +
      +/**
-80:  21deaa0c827d ! 79:  b17efb9cf2c7 fingerprint/screen-window/screen
+80:  21deaa0c827d ! 79:  ee54ae2d76ed fingerprint/screen-window/screen
     @@ widget/tests/gtest/TestStealthDeclaredScreen.cpp (new)
      +
      +// What a platform helper builds from the host: a 1920x1080 monitor at 100%,
@@ -10577,7 +10605,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +// RED on the old code: SizeOpenedWindow clamps a window a page opens to the
      +// available rectangle of the screen in CSS pixels (nsWindowWatcher.cpp:2370-2379:
      +// GetAvailRectDisplayPix over GetCSSToDesktopScale). On the host's screen at
-81:  b1fafba51407 ! 80:  51de5efacf0b fingerprint/webgl/graphics-status
+81:  b1fafba51407 ! 80:  2df6f6769dd5 fingerprint/webgl/graphics-status
     @@ gfx/thebes/StealthGfxFeatureStatus.cpp (new)
      +      auto pref = StaticPrefs::zoom_stealth_gfx_feature_status();
      +      declaration = *pref;
@@ -10587,9 +10615,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +    nsAutoCString error;
      +    if (!StealthParseGfxFeatureStatus(declaration, *table, error)) {
      +      StealthRefuse(
-82:  c1f73dca39ed = 81:  f27ebbe26c42 fingerprint/webgl/interpolator-noise
-83:  daffd14c3da8 = 82:  d92f90dcd271 fingerprint/webgl/multisample
-84:  0febf9f99678 ! 83:  d9c453eddabe fingerprint/webgl/own-gl
+82:  c1f73dca39ed = 81:  45f493ed5f52 fingerprint/webgl/interpolator-noise
+83:  daffd14c3da8 = 82:  c3efdf2b68a8 fingerprint/webgl/multisample
+84:  0febf9f99678 ! 83:  9f271c8e87e3 fingerprint/webgl/own-gl
     @@ gfx/gl/GLLibraryEGL.cpp
       namespace mozilla {
       namespace gl {
@@ -10608,7 +10636,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      @@ gfx/gl/GLLibraryEGL.cpp: std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplay(
       std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplayLocked(
           const EGLCreateDisplayFlags& aFlags, nsACString* const out_failureId,
-85:  5c00a11c8bad ! 84:  6d50f2fb9d42 fingerprint/webgl/parameters
+85:  5c00a11c8bad ! 84:  b5c90911e96d fingerprint/webgl/parameters
     @@ dom/canvas/WebGLContext.cpp: WebGLContext::WebGLContext(HostWebGLContext* host,
             mContextLossHandler(this),
             mRequestedSize(desc.size) {
@@ -10620,8 +10648,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## dom/canvas/WebGLContext.h ##
      @@ dom/canvas/WebGLContext.h: class WebGLContext : public VRefCounted, public SupportsWeakPtr {
-86:  5a6eb2c3ebe7 = 85:  afbf34b5129b fingerprint/webgl/shader-language
-87:  c55f9c4809e3 ! 86:  1257cdc3311e fingerprint/webgpu/adapter-declaration
+86:  5a6eb2c3ebe7 = 85:  cb77e5a75092 fingerprint/webgl/shader-language
+87:  c55f9c4809e3 ! 86:  418d23e25568 fingerprint/webgpu/adapter-declaration
     @@ Commit message
      
       ## dom/webgpu/Adapter.cpp ##
@@ -10754,6 +10782,15 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +            || !unsafe { stealth_webgpu_engine_active() }
      +        {
     @@ gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs (new)
+     +    Option<wgt::Limits>,
+     +) {
+     +    let asked = cut_to_host(
+    -+        &mut desc.required_features.features_webgpu,
+    ++        &mut desc.required_features,
+     +        &mut desc.required_limits,
+     +        || {
+     +            (
+    @@ gfx/wgpu_bindings/src/stealth_webgpu_adapter.rs (new)
      +}
      +
      +/// For the gtest StealthWebGPUAdapter: a server built like the browser's,
@@ -10786,7 +10823,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +        3
      +    }
      +}
-88:  803614395a71 ! 87:  656394f1d2c5 fingerprint/webgpu/external-texture-vulkan
+88:  803614395a71 ! 87:  b9deebe31016 fingerprint/webgpu/external-texture-vulkan
     @@ Metadata
       ## Commit message ##
          fingerprint/webgpu/external-texture-vulkan
@@ -11866,7 +11903,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     - /// Describes an [`ExternalTexture`](../wgpu/struct.ExternalTexture.html).
     - ///
     - /// Note that [`width`] and [`height`] are the values that should be returned by
-89:  f025b4f8136f ! 88:  8ee2c7a1dc5f fingerprint/webrtc/declared-network
+89:  f025b4f8136f ! 88:  52e1af7c4793 fingerprint/webrtc/declared-network
     @@ dom/media/webrtc/transport/build/moz.build: EXPORTS.transport += [
           "../transportlayerloopback.h",
           "../transportlayersrtp.h",

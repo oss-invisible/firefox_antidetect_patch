@@ -98,7 +98,7 @@ pub(super) fn stealth_device_request<'a>(
     Option<wgt::Limits>,
 ) {
     let asked = cut_to_host(
-        &mut desc.required_features.features_webgpu,
+        &mut desc.required_features,
         &mut desc.required_limits,
         || {
             (

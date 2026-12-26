@@ -305,7 +305,7 @@
   "scripts/ci/test_cache_rules.py": "2ea147dc25da69bc6a577444c23146a2c981b9ff4b56cbdd6b97448e4ed023f1",
   "scripts/ci/test_cache_save_still.py": "8209fa10db1a1f30c29742204fdb7ab1a3135a5d007fef30bb17ef59324db5df",
   "scripts/ci/test_cargo_junit.py": "65161575e7e443b5962848f2454742efed7456975e77f85baf2ac2438a01bb8e",
-  "scripts/ci/test_cargo_takes_no_git.py": "dececc1fe7ee6a89ae2d6afabaa07c5a50460c17239e12a6c6a095bca344f2c3",
+  "scripts/ci/test_cargo_takes_no_git.py": "0d410e600964643375ecf16926add6c0ea7b39e30070b85bbd7fa7ffc5eb418e",
   "scripts/ci/test_ci.py": "452f5093b9e3c61344bb14f6efd893b02de958f5d30bc593de6d9f9f58057ca2",
   "scripts/ci/test_core_e2e_in_gate.py": "f8a1e052c5cdc89a6349a056112af336726474acc3432064ef81cd769506d239",
   "scripts/ci/test_every_download_of_the_gate_has_a_limit_and_a_second_try.py": "e1c6d5ec9f9725def837cd27b96f8e71d538d9d22aa0c8e30fbf53c8964a0e1b",
