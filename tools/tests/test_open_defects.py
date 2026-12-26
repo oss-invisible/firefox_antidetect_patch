@@ -44,7 +44,8 @@ def test_an_open_row_stops_a_release_and_is_printed_by_a_candidate(tmp_path, cap
     assert capsys.readouterr().out.count("F1 (network)") == 3
 
 
-@pytest.mark.parametrize("field", [{"closed_by": "gtest:A.B"}, {"closed_by": "wrapper:tests/test_x_e2e.py::test_y"}, {"accepted": ACCEPTED}])
+@pytest.mark.parametrize("field", [{"closed_by": "gtest:A.B"}, {"closed_by": "wrapper:tests/test_x_e2e.py::test_y"},
+                                   {"closed_by": "mcp:tests/test_x.py::test_y"}, {"accepted": ACCEPTED}])
 def test_a_closed_or_accepted_row_passes_a_release(tmp_path, field):
     assert run(tmp_path, [{**LEFT, **field}], "release") == 0
 
@@ -97,6 +98,8 @@ def test_the_closed_list_is_the_accepted_rows_of_the_file():
 @pytest.mark.parametrize("row", [
     {**OPEN, "closed_by": "gtest:A.Other"},
     {**OPEN, "closed_by": "tests/test_x_e2e.py"},
+    {**OPEN, "closed_by": "mcp:tests/test_x.py"},
+    {**OPEN, "closed_by": "mcp:test_x.py::test_y"},
     {**LEFT, "closed_by": "gtest:A.B", "accepted": ACCEPTED},
     {**LEFT, "accepted": {"by": "the owner"}},
     {**LEFT, "accepted": {"by": "the owner", "date": "2026-12-24"}},

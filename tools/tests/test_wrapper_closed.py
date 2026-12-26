@@ -1,4 +1,5 @@
-"""A defect closed by a test of the wrapper stays closed only while that test is registered and passed in the run (tools/wrapper_closed.py).
+"""A defect closed by a test of the wrapper stays closed only while that test is registered and passed in the run, and one closed by a test of the MCP server only
+while that test is registered there (tools/wrapper_closed.py).
 
     python -m pytest -q tools/tests/test_wrapper_closed.py
 """
@@ -31,6 +32,41 @@ def run(tmp_path, linux, windows, rows=(ROW,), registry=(ENTRY,)):
 
 
 PASSED = CASE.format(name="test_one", body="")
+MCP_ROW = {**ROW, "id": "F2", "closed_by": "mcp:" + TEST}
+
+
+def run_mcp(tmp_path, registry, rows=(MCP_ROW,), given=True):
+    """`registry` is the text of the MCP server's ci/regressions.json, None for no file; `given` is whether --mcp is passed."""
+    (tmp_path / "open-defects.json").write_text(json.dumps(list(rows)), encoding="utf-8")
+    for folder in ("wrapper", "mcp"):
+        (tmp_path / folder / "ci").mkdir(parents=True)
+    (tmp_path / "wrapper" / "ci" / "regressions.json").write_text("[]", encoding="utf-8")
+    if registry is not None:
+        (tmp_path / "mcp" / "ci" / "regressions.json").write_text(registry, encoding="utf-8")
+    (tmp_path / "results").mkdir()
+    mcp = ["--mcp", str(tmp_path / "mcp")] if given else []
+    return wrapper_closed.main(["--file", str(tmp_path / "open-defects.json"), "--wrapper", str(tmp_path / "wrapper"), "--results", str(tmp_path / "results"), *mcp])
+
+
+def test_a_test_registered_in_the_mcp_server_closes_the_row(tmp_path):
+    assert run_mcp(tmp_path, json.dumps([{"test": TEST}])) == 0
+
+
+@pytest.mark.parametrize("registry", [[], [{"test": TEST + "_more"}], [{"test": "tests/test_b.py::test_one"}]])
+def test_a_test_the_mcp_server_does_not_register_closes_nothing(tmp_path, registry, capsys):
+    assert run_mcp(tmp_path, json.dumps(registry)) == 1
+    assert "row F2" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("registry,given", [(None, True), ("[", True), ('[{"name": "x"}]', True), (json.dumps([{"test": TEST}]), False)])
+def test_a_registry_of_the_mcp_server_that_cannot_be_read_is_red_with_its_reason(tmp_path, registry, given, capsys):
+    assert run_mcp(tmp_path, registry, given=given) == 1
+    out = capsys.readouterr().out
+    assert out.startswith("RED") and "regressions.json" in out
+
+
+def test_without_a_row_closed_by_the_mcp_server_its_registry_is_not_needed(tmp_path):
+    assert run_mcp(tmp_path, None, rows=(), given=False) == 0
 
 
 def test_a_registered_test_that_passed_on_each_system_closes_the_row(tmp_path):
