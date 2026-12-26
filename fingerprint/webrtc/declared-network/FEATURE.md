@@ -4,7 +4,9 @@ Category: build, other, spoof
 Prefs: none; the declaration is the environment variable STEALTHFOX_WEBRTC_NETWORK, read where the interfaces are enumerated
 Test: StealthDeclaredNetwork.* (dom/media/webrtc/transport/test/gtest/TestStealthDeclaredNetwork.cpp and TestStealthDeclaredNetworkBirth.cpp: the default address with no
 socket made; the host ports of a connection through nr_socket_local_create; a closed host socket gives its port back; the responder on the loopback answers a query for a
-name it registered); StealthExitReflex.* (TestStealthExitReflex.cpp, in the suite list of the candidate: the host IPv6 address of the list is the address of the exit that
+name it registered); StealthPcSocketOfTheParent.* (dom/media/webrtc/transport/test/gtest/TestStealthPcSocketOfTheParent.cpp, the address layer on the parent's
+socket: ASocketBoundToTheDeclaredAddressIsBornAndReportsIt, AnAddressThatWasNotDeclaredIsRefused, APortAnotherSocketHoldsGivesTheNextOne and
+TwoSocketsOfTheBrowserSeeEachOthersDeclaredAddress); StealthExitReflex.* (TestStealthExitReflex.cpp, in the suite list of the candidate: the host IPv6 address of the list is the address of the exit that
 the road of its context carries, with its controls: a context without IPv6, an exit that carries no UDP, a road with no address, a link-local address); the cargo tests
 mdns_service::stealth_tests::stealth_responder_on_the_loopback_hears_its_own_query and stealth_the_first_interface_of_the_list_is_the_one_set_on_the_socket;
 wrapper:tests/test_declared_host_network_e2e.py::test_two_connections_on_one_page_connect_in_the_time_of_retail (two connections on one page connect in under the
@@ -54,7 +56,7 @@ The network WebRTC gathers on is declared by the core, never read from the host.
   (`nr_ice_set_target_for_default_local_address_lookup`; the call of `nr_ice_set_local_addresses` that has one passes the target's family,
   as Mozilla writes it): the two calls without a target ask for IPv4 and for IPv6 as they are, so a request for IPv6 on a machine without
   IPv6 has no answer, never the IPv4 address. When there is no address at all the gathering fails as upstream does.
-- R3, the sockets. A host UDP socket binds the wildcard of its family on a port of its connection and reports the declared address
+- R3, the sockets. A UDP socket of a declared host address binds the wildcard of its family on a port of its connection and reports the declared address
   with that port. The ports are consecutive in the order the sockets are made, from a base drawn at random in 49152-65535 for each
   connection, as Windows hands them out; a port another socket holds, or one the system keeps (Windows reserves ranges of the dynamic
   range and answers "access denied"), is skipped, and the search goes through the whole range (`StealthHostPorts::NextAvailable`). The
@@ -63,14 +65,24 @@ The network WebRTC gathers on is declared by the core, never read from the host.
   (`ctx_socket_factory_vtbl`); for a host UDP socket of a declared address (a connection, UDP, neither wildcard nor loopback) it copies the
   address with the next port of the connection and runs Mozilla's function, renamed `nr_socket_local_create_Mozilla`, whole on it, once per
   try, until the answer is not R_ALREADY (16384 busy ports are R_ALREADY, a copy that fails is R_INTERNAL); every other call goes straight to
-  Mozilla's body with the address it was given. The socket is ours, `StealthNrSocket` (nr_stealth_socket.{h,cpp}), derived from Mozilla's `NrSocket`: its `create` gives Mozilla's `create` the
-  wildcard of a declared address and then writes the declared address with the bound port; its `sendto` and `recvfrom` call Mozilla's around the
-  rewrite; its `close` releases the port. The port is registered as the last step of `StealthNrSocket::create`, so a create that aborts
-  leaves nothing in the set. A datagram between two sockets of this process goes on the
-  kernel's loopback while each end sees the other's declared address (`StealthOwnPorts`). "Of this process" is a port registered now, or one
-  this socket has already exchanged a datagram with as ours (`StealthNrSocket::mExchangedWith`, which lives as long as the socket), in both
-  directions: the close_notify of a closing PeerConnection is read after its socket released the port, and a datagram is still sent to a peer
-  that just closed. A server on localhost the socket never exchanged with as ours keeps its address.
+  Mozilla's body with the address it was given.
+- The address layer (`StealthPushAddressLayer`, an NSPR I/O layer in nr_stealth_socket.cpp, declared in nr_stealth_address_layer.h, the only
+  header of ours netwerk includes for it: it does not build nICEr) is the one place where a socket of a PeerConnection meets the system. It takes
+  the bind: the wildcard and the loopback pass as they are; the declared address (the IPv4 of the declaration, `nr_stealth_is_declared_ipv4`,
+  or the IPv6 of the exit of the socket's context) is bound as the wildcard of its family on the same port, and a port another socket holds
+  gives the next one; any other address is refused (PR_ADDRESS_NOT_AVAILABLE_ERROR), so no socket is ever bound to an address of the host.
+  Bound to the declared address, the socket reports it with its port, and a datagram between two sockets of this browser goes on the kernel's
+  loopback while each end sees the other's declared address (`StealthOwnPorts`). "Of this browser" is a port registered now, or one this socket
+  has already exchanged a datagram with as ours (`AddressLayerData::mExchangedWith`, which lives as long as the layer), in both directions: the
+  close_notify of a closing PeerConnection is read after its socket released the port, and a datagram is still sent to a peer that just closed.
+  A server on localhost the socket never exchanged with as ours keeps its address. A layer already on the socket stays under this one; when it
+  cannot be pushed the socket is not bound.
+- The socket is born in one of two places, and both go through that layer. In the parent process (a PeerConnection of the chrome, and the
+  gtests) it is `StealthNrSocket` (nr_stealth_socket.{h,cpp}), derived from Mozilla's `NrSocket`: its `create` gives Mozilla's `create` the
+  wildcard of a declared address, writes the declared address with the bound port, and for UDP pushes the layer and registers the port as the
+  last step, so a create that aborts leaves nothing in the set; its `close` releases the port. In a contained content process the socket is the
+  parent's `nsUDPSocket` behind `PUDPSocket`, and network/proxy-udp pushes the layer on it before it binds, with the context of the
+  PeerConnection; the address the content process reads back is the declared one, from the layer's getsockname.
 - mDNS. The parent's responder joins on the loopback and sends through it (`nr_stealth_mdns_interfaces`: the list is the
   declaration, whose address the OS does not own, so a join on it fails and the responder would never hear its own query; stealth_interface.rs
   sets, as the list goes into Mozilla's join loop, the multicast interface to the first address it joins on: a query would otherwise leave on the default multicast route and never come
@@ -103,7 +115,7 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
   `StealthHostPorts`, so `NrIceCtx::NrIceCtx` and its includes are Mozilla's).
 - `test/gtest_utils.h`: our include and the notice `StealthDeclareTestNetwork();` right after `NR_reg_init();` in `MtransportTest::SetUp` (where the base has it).
 - Build lists: `dom/media/webrtc/transport/{moz.build,common.build,build/moz.build}`: one registration line each, after the closing
-  bracket (`EXPORTS.transport += ["../nr_stealth_network.h"]` in build/moz.build, `TEST_DIRS += [...]`, and in common.build the one line
+  bracket (`EXPORTS.transport += ["../nr_stealth_address_layer.h", "../nr_stealth_network.h"]` in build/moz.build, `TEST_DIRS += [...]`, and in common.build the one line
   `include("/dom/media/webrtc/transport/stealth.build")`, which lists our sources (`nr_stealth_network.cpp`, `StealthExitReflex.cpp`) and their include paths, so
   the PeerConnection build and the gtest build see the same list). The `common.build` line of network/doh is next to ours.
 - The mDNS responder on the loopback. `ipc/StunAddrsRequestParent.cpp`: our include (registration); Mozilla's block that builds the list
@@ -121,10 +133,10 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
   Tests: the cargo tests of stealth_tests.rs and the gtest `TheResponderOnTheLoopbackAnswersAQueryForANameItRegistered` (they go
   through `MDNSService::start`); the gtest `TheResponderStartsOnTheLoopbackWhateverListMozillaBuilt` calls the two functions of
   `StunAddrsRequestParent.cpp` directly, and the test that goes through those two hooks is the wrapper's e2e above.
-- `dom/media/webrtc/transport/nr_socket_prsock.cpp`: our include `nr_stealth_socket.h` (registration). R3 has no other line in the file: the two
-  `new NrSocket()` of `NrSocketBase::CreateSocket` make a `StealthNrSocket(config)` instead, one line each, and both lines are hooks of
-  network/proxy-udp (they also hand the socket its proxy config). `create`, `sendto`, `recvfrom` and `close` are Mozilla's, as in the tag but for the
-  hooks of network/proxy-udp.
+- `dom/media/webrtc/transport/nr_socket_prsock.cpp`: our include `nr_stealth_socket.h` (registration). R3 has no other line in the file: the
+  `new NrSocket()` of the parent process's branch of `NrSocketBase::CreateSocket` makes a `StealthNrSocket(config)` instead, and the content
+  process's branch notes the context of the connection with `StealthNotePcSocketContext(config)`; both lines are hooks of network/proxy-udp.
+  `create`, `sendto`, `recvfrom` and `close` are Mozilla's, as in the tag but for the hooks of network/proxy-udp.
 - `mdns_service/src/lib.rs`: where the responder's thread sets the group it sends to, Mozilla's address of the mDNS group is one wrap,
   `stealth_interface::stealth_group_of(&socket, ..)`: on the loopback the responder speaks in a group of its own, 239.255.0.251, never in
   224.0.0.251, because Windows keeps the interface of a send in the route of its group after the process is gone, and every other program that
@@ -136,7 +148,9 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
 - `dom/media/webrtc/transport/mdns_service/src/stealth_tests.rs`: the cargo tests of the responder and of its interface and group; lib.rs declares it with one line, `#[cfg(test)] mod stealth_tests;  // STEALTH-HOOK(...)`, after `extern crate log;`.
 - `dom/media/webrtc/transport/mdns_service/src/stealth_interface.rs`: the multicast interface of the responder's socket, set as the list goes into the join loop, and the group it speaks in on the loopback; lib.rs declares it with `mod stealth_interface;  // STEALTH-HOOK(...)`.
 
-- `dom/media/webrtc/transport/nr_stealth_socket.{h,cpp}`: the socket of a PeerConnection, `StealthNrSocket` (R3).
+- `dom/media/webrtc/transport/nr_stealth_socket.{h,cpp}`: the socket of a PeerConnection born in the parent process, `StealthNrSocket`, and
+  the address layer (R3).
+- `dom/media/webrtc/transport/nr_stealth_address_layer.h`: the one function netwerk calls to put the address layer on a UDP socket.
 - `dom/media/webrtc/transport/nr_stealth_network.{h,cpp}` (the declaration, its parser, the interface list with the IPv6 placeholder, the default address and its guard, the host ports
   and `nr_socket_local_create`, the own-port rewrite, the default family and the two wraps of the mDNS responder),
   `dom/media/webrtc/transport/StealthExitReflex.cpp` (the guard of `nr_ice_set_local_addresses`, which puts the IPv6 address of the exit in the list),
@@ -156,7 +170,8 @@ Each is one line with the marker; the forms are those of STRUCTURE.md.
 
 chosen: hooks=23 files=12 removed=6 conflicts=0; hooks inside the methods of NrSocket: hooks=31 files=13 removed=6 conflicts=0; why the socket is a class of ours and Mozilla's methods carry none of R3.
 
-The anchor is the class `NrSocket` and its four virtual methods `create`, `sendto`, `recvfrom` and `close`: a next version that moves lines
-inside them does not touch this folder, and one that changes a signature stops the build at the `override`. The two places where the class
-is created are hooks of network/proxy-udp, one line each. No Mozilla code is copied. A taken port is still read from the NSPR error that
-Mozilla's bind leaves, turned into `R_ALREADY` after the call. The hook that existed only for a test is gone; its seam lives in our class.
+The anchor is the class `NrSocket` and its virtual methods `create` and `close`, and an NSPR layer of our own that takes `bind`, `getsockname`,
+`sendto`, `recvfrom` and `close` from the system socket: a next version that moves lines inside Mozilla's methods does not touch this folder, and
+one that changes a signature stops the build at the `override`. The places where the class is created and where the content process's socket gets
+the layer are hooks of network/proxy-udp. No Mozilla code is copied. A taken port is still read from the NSPR error that Mozilla's bind leaves,
+turned into `R_ALREADY` after the call. The hook that existed only for a test is gone; its seam lives in our class.

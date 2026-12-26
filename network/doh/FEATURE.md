@@ -2,7 +2,7 @@
 
 Category: build, other
 Prefs: network.trr.stealth.roads (declared by platform/prefs, written by juggler/TrrPrefs.js, read by `StealthDeclaredRoads`,
-netwerk/base/StealthRoute.cpp, in the socket process too). The other network.trr.* are Firefox's own; the build keeps
+netwerk/base/StealthRoute.cpp). The other network.trr.* are Firefox's own; the build keeps
 network.trr.async_connInfo off and network.trr.exclude-etc-hosts false.
 Test: per theme below; HOOKS.json names the test of each hook. Gtests are in netwerk/test/gtest and
 dom/media/webrtc/transport/test/gtest, e2e tests are the wrapper's (`tests/`), node tests are in juggler/tests.
@@ -18,8 +18,7 @@ context whose lookup caused it. The resolver is Mozilla's; there is no DNS gate 
   of the TRR channel and to the stand-in channel of the proxy lookup, so the proxy filters answer for that context. The default
   context carries nothing. The cached connection info of the default server is not used for another context.
 - The context reaches `ProxyConfigLookup::Create` as state of ours, set on the statement before the call and taken by the first
-  statement of `Create`. In the socket process it travels in the message `StealthProxyLookupOrigin` of PSocketProcess, sent right
-  before the constructor of PProxyConfigLookup and taken by the first statement of its receiver.
+  statement of `Create`; after Mozilla made the stand-in channel of the lookup, `StealthApplyTRRLookupContext` gives it that context.
 - Every lookup that enters the resolver (`ResolveHost`, `DetachCallback`) takes its TRR mode bits from the proxy of its context
   (`StealthFlagsFollowSession`), so no lookup asks the system resolver behind a proxy. The DoH request's own lookup of its server
   keeps its mode. Flags other than the two mode bits, and the address family, stay as the caller gave them.
@@ -163,7 +162,7 @@ Each hook is one line with the marker; HOOKS.json lists them.
   `HTTPSRecordResolver.cpp`, `AlternateServices.cpp`, `HappyEyeballsConnectionAttempt.cpp`, `moz.build`.
 - `netwerk/base/`: `nsIOService.cpp` (preconnect), `TRRLoadInfo.h` and `.cpp` (owned by automation/navigation; these lines are
   ours).
-- `netwerk/ipc/`: the message and its receivers, `ProxyConfigLookup` and `ProxyConfigLookupChild`, `SocketProcessParent`.
+- `netwerk/ipc/`: `ProxyConfigLookup.cpp` (the context of the DoH request), `moz.build`.
 - `dom/media/webrtc/`: `nriceresolver.{h,cpp}`, `MediaTransportHandler.cpp`, `WebrtcTCPSocket.cpp` (the last owned by
   network/proxy-udp).
 - `security/manager/ssl/nsNSSCallbacks.cpp`; `toolkit/components/url-classifier/`; `toolkit/components/parentalcontrols/
@@ -204,9 +203,8 @@ Declared with STEALTH-MIRROR and a row of tools/mirror-ledger.json: `interim-1xx
 
 ## Shape
 
-chosen: hooks=119 files=42 removed=26 conflicts=0; one IPC message shared with network/proxy-udp: hooks=116 files=41 removed=26 conflicts=0; why the two messages order two different lookups, and one message for both needs a proof of its own for the order between the processes.
+chosen: hooks=119 files=42 removed=26 conflicts=0; one lookup state shared with network/proxy-udp: hooks=116 files=41 removed=26 conflicts=0; why the two states answer two readers with two different things, and one state would put the data of one feature under the other's marker.
 
-The other shape would replace StealthProxyLookupLoadInfo and StealthProxyLookupOrigin with one StealthProxyLookupContext, dropping a line of PSocketProcess.ipdl, SocketProcessParent.h and .cpp, ProxyConfigLookupChild.cpp and ProxyConfigLookup::Create.
-One parks the load info the lookup channel is made from (netwerk/ipc/StealthDocumentChannel.cpp), the other the context of the TRR request (netwerk/ipc/StealthTRRContext.cpp), and each is taken by its own reader.
+The other shape would keep the load info and the origin attributes of the DoH request in one state, and drop the include and the two calls of this folder in ProxyConfigLookup.cpp. The load info replaces the stand-in channel of the lookup (netwerk/ipc/StealthDocumentChannel.cpp), the origin attributes amend it (netwerk/ipc/StealthTRRContext.cpp), and each is read by its own reader.
 
 ECH behind a proxy is dropped in the one setter of `nsHttpConnectionInfo` (`SetEchConfig`), a rewrite of Mozilla's line. Two forms that leave the line untouched were discarded: hooks beside the callers need two hooks in two files, and a hook on the socket acts after the connection info has already said it uses ECH.

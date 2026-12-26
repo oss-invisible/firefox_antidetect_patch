@@ -154,8 +154,8 @@
   "form": "anchor",
   "line": "      StealthNotePcSocketContext(config);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "wrapper:tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_before_the_tick",
-  "anchor": "",
-  "why": ""
+  "anchor": "the `*sock = new NrUdpSocketIpc();` of the content branch of NrSocketBase::CreateSocket",
+  "why": "a note, not a decision: the config of the PeerConnection is known only here and NrUdpSocketIpc has no member for it; an added statement leaves Mozilla's line as it is, a wrap of `new NrUdpSocketIpc()` would rewrite it"
  },
  {
   "file": "dom/media/webrtc/transport/nr_socket_prsock.h",
@@ -188,8 +188,8 @@
   "form": "anchor",
   "line": "  mozilla::net::StealthPcSocketContextSend(this, mFilterName);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "wrapper:tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_before_the_tick",
-  "anchor": "",
-  "why": ""
+  "anchor": "the `SendBind` of UDPSocketChild::Bind",
+  "why": "one message of ours, ordered before Mozilla's SendBind on the same protocol: nothing of SendBind changes, so there is no expression to wrap and nothing to guard"
  },
  {
   "file": "dom/network/UDPSocketParent.cpp",
@@ -206,8 +206,8 @@
   "form": "anchor",
   "line": "  StealthUdpSocketOfContent(sock, mPrincipal, mStealthContext);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthPcSocketOfTheParent.ASocketOfAContextWithASocks5RoadSendsThroughTheRelayAndNowhereElse",
-  "anchor": "",
-  "why": ""
+  "anchor": "the failure check of `do_CreateInstance` in UDPSocketParent::BindInternal, before the first Init of the socket",
+  "why": "the socket has to carry its context before InitWithAddress, on the branch of Init and on the one of InitWithAddress: one statement after the socket exists covers both, and there is no expression of Mozilla's to wrap"
  },
  {
   "file": "dom/network/UDPSocketParent.h",
@@ -274,8 +274,8 @@
   "form": "anchor",
   "line": "  if (StealthSocksUdpLayerFailed(mFD, mSocksProxy, mStealthPcContext)) goto fail;  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthPcSocketOfTheParent.ASocketOfAContextWithABlockedRoadIsBornAndSendsNothing",
-  "anchor": "",
-  "why": ""
+  "anchor": "the `if (!mFD) {...}` check of the socket just opened in nsUDPSocket::InitWithAddress",
+  "why": "the layers go on the fresh socket before the options and the bind, and a failure takes the goto of Mozilla"
  },
  {
   "file": "netwerk/base/nsUDPSocket.cpp",
