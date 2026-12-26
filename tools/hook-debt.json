@@ -581,13 +581,6 @@
   "text": "StealthDWriteVerticalMetrics(*this, mMetrics); // STEALTH-HOOK(fingerprint/fonts/metrics)"
  },
  {
-  "key": "C22|fingerprint/fonts/metrics|gfx/thebes/gfxFont.cpp|void gfxFont::SanitizeMetrics(bool aIsBadUnderlineFont) {|331f8c02a6e4",
-  "rule": "C22",
-  "folder": "fingerprint/fonts/metrics",
-  "file": "gfx/thebes/gfxFont.cpp",
-  "text": "StealthImposeBundleVMetrics(mFontEntry, GetAdjustedSize(), &mMetrics); // STEALTH-HOOK(fingerprint/fonts/metrics)"
- },
- {
   "key": "C22|fingerprint/fonts/synthetic-bold|gfx/2d/ScaledFontFontconfig.cpp|ScaledFontFontconfig::InstanceData::InstanceData(FcPattern* aPattern)|0a0bbacf4d63",
   "rule": "C22",
   "folder": "fingerprint/fonts/synthetic-bold",

@@ -326,9 +326,9 @@
  },
  {
   "id": "designmetrics-vmetrics",
-  "folder": "fingerprint/fonts/bundle",
+  "folder": "fingerprint/fonts/metrics",
   "ours": {
-   "file": "gfx/thebes/StealthBundleFontList.cpp",
+   "file": "gfx/thebes/StealthDesignMetrics.h",
    "marker": "STEALTH-MIRROR(designmetrics-vmetrics)"
   },
   "mozilla": {
@@ -339,6 +339,22 @@
   },
   "lines_at_tag": "368-393",
   "sha": "a8b61fdd4677"
+ },
+ {
+  "id": "designmetrics-lines",
+  "folder": "fingerprint/fonts/metrics",
+  "ours": {
+   "file": "gfx/thebes/StealthDesignMetrics.h",
+   "marker": "STEALTH-MIRROR(designmetrics-lines)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFonts.cpp",
+   "function": "bool gfxDWriteFont::InitMetricsFromPlatform(",
+   "from": "mMetrics.underlineOffset =",
+   "to": "return true;"
+  },
+  "lines_at_tag": "435-440",
+  "sha": "561737ba3773"
  },
  {
   "id": "fallback-colour-emoji",
