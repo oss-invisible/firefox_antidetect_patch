@@ -78,9 +78,9 @@ on:
         description: >
           invisible_playwright ref the gate runs against. Defaults to main,
           which is what will be published next and therefore the right thing to
-          validate a new binary with. Set it to a published TAG while the
-          wrapper is mid-rewrite: otherwise unfinished work on main blocks a
-          binary release that has nothing to do with it.
+          validate a new binary with. Another ref must contain the main this run
+          reads, or the line engine/firefox-N of the engine it builds: the judges
+          read main, and the plan job refuses a ref that lacks a commit of it.
         default: 'main'
       core_ref:
         description: >
@@ -89,7 +89,8 @@ on:
           engine's layout (firefox-47 moved the juggler to modules/juggler):
           main still reads the old one and refuses every launch. The core is
           installed before the wrapper, so wrapper_ref must pin the version this
-          ref builds.
+          ref builds. Like wrapper_ref, a ref given here must contain the main this
+          run reads, or the line of the engine it builds.
         default: ''
       stop_after:
         description: >
@@ -224,11 +225,17 @@ jobs:
           GTEST_FILTER: ${{ inputs.gtest_filter }}
           CORE_REF: ${{ inputs.core_ref }}
           WRAPPER_REF: ${{ inputs.wrapper_ref }}
+          SERIES_MAIN: ${{ steps.pins.outputs.series_main }}
+          CORE_MAIN: ${{ steps.pins.outputs.core_main }}
           WRAPPER_MAIN: ${{ steps.pins.outputs.wrapper_main }}
           STOP_AFTER: ${{ inputs.stop_after }}
           RUN_ID: ${{ github.run_id }}
         run: |
           set -e
+          # The judges read main: a branch cut before the last merge to it is red on many jobs after more than an hour (candidate run 51970256450). Said here, before
+          # the plan and in seconds, with the commits the branch lacks (scripts/ci/refs_hold_main.py). It reads the refs as given: empty is the plan's to resolve.
+          python3 .series/platform/ci/src/scripts/ci/refs_hold_main.py --series "$GITHUB_REPOSITORY" --kind "$KIND" --ref "$GITHUB_REF" --sha "$GITHUB_SHA" \
+            --core-ref "$CORE_REF" --wrapper-ref "$WRAPPER_REF" --series-main "$SERIES_MAIN" --core-main "$CORE_MAIN" --wrapper-main "$WRAPPER_MAIN"
           # The wrapper main is the one this run pinned: a plan that resolved it again, a moment later, could name another commit than the jobs that read wrapper_main.
           if [ -z "$WRAPPER_REF" ] || [ "$WRAPPER_REF" = main ]; then WRAPPER_REF="$WRAPPER_MAIN"; fi
           python3 scripts/release_plan.py --event "$EVENT" --kind "$KIND" \
@@ -2207,9 +2214,10 @@ jobs:
           retention-days: 14
           overwrite: true
 
-  # A ROW OF tools/open-defects.json CLOSED BY A TEST OF THE WRAPPER is checked here, where the wrapper of the run is: the test is a row of its registry and
-  # passed in the junit of this run (tools/wrapper_closed.py). The registry is read as DATA through the API at the commit of the plan and the wrapper is never
-  # checked out here: a checkout of another repository's ref followed by a step in the same job is the shape of a poisoned cache.
+  # A ROW OF tools/open-defects.json CLOSED BY A TEST OF ANOTHER REPOSITORY is checked here (tools/wrapper_closed.py). A test of the wrapper is a row of its registry and
+  # passed in the junit of this run; a test of the MCP server or of the core is a row of the registry on that repository's main (each runs its own in its checks).
+  # The registries are read as DATA through the API and none of those repositories is checked out here: a checkout of another repository's ref followed by a step
+  # in the same job is the shape of a poisoned cache.
   wrapper-closed:
     name: wrapper-closed
     needs: [plan, gate]
@@ -2233,14 +2241,30 @@ jobs:
           [[ "$WRAPPER_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the plan named no commit of the wrapper (got '$WRAPPER_COMMIT'). Fix: read the plan job."; exit 1; }
           mkdir -p .wrapper/ci
           gh api -H "Accept: application/vnd.github.raw+json" "repos/oss-invisible/playwright/contents/ci/regressions.json?ref=$WRAPPER_COMMIT" > .wrapper/ci/regressions.json
+      # A registry that cannot be read is red, never skipped: a row closed by a test of the MCP server or of the core would then stand on nothing.
+      - name: The registries of the MCP server and of the core
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for pair in mcp:playwright_mcp core:core; do
+            dir=".${pair%%:*}/ci"
+            repo="${pair#*:}"
+            mkdir -p "$dir"
+            for try in 1 2 3; do
+              gh api -H "Accept: application/vnd.github.raw+json" "repos/oss-invisible/$repo/contents/ci/regressions.json?ref=main" > "$dir/regressions.json" && break
+              [ "$try" != 3 ] || { echo "::error::ci/regressions.json of $repo could not be read from main. Fix: read the gh error above; the file must exist on main."; exit 1; }
+              sleep 10
+            done
+          done
       - name: The junit of the wrapper legs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: result-*
           path: results
-      - name: Every defect closed by a wrapper test has that test registered and green
+      - name: Every defect closed by a test of the wrapper, of the MCP server or of the core has that test registered, a wrapper test also green
         shell: bash
-        run: python3 .series/tools/wrapper_closed.py --file .series/tools/open-defects.json --wrapper .wrapper --results results
+        run: python3 .series/tools/wrapper_closed.py --file .series/tools/open-defects.json --wrapper .wrapper --mcp .mcp --core .core --results results
 
   # THE ONE VERDICT OF THE RUN, the last job: every job of every attempt, read from the API by the action of the core. A green verdict of a sealed run is
   # signed with the sha256 of the engine's files (attest-verdict): promote.yml publishes only what that signature covers.
@@ -2259,7 +2283,7 @@ jobs:
         with: { fetch-depth: 1 }
       - name: The verdict
         id: verdict
-        uses: oss-invisible/core/.github/actions/verdict@a5929eb5397b791668ae30641a0253862a10085b # core main
+        uses: oss-invisible/core/.github/actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202 # core main
         with:
           needs: ${{ toJSON(needs) }}
           job-name: verdict

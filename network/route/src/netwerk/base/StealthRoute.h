@@ -225,6 +225,26 @@ mozilla::Maybe<StealthRoad> StealthRoadOf(
     bool* aMalformed = nullptr,
     mozilla::Maybe<StealthRoad>* aBrowserWide = nullptr);
 
+/**
+ * Whether a context has a road of its own: an entry under its id in the
+ * registry (Juggler writes one only for a context with a proxy of its own), or
+ * a value that breaks the grammar, which is a fault of the writer and never
+ * "none". It is for a request of Firefox itself that carries no context and
+ * would go on the road of the session: the catalog of the speech models
+ * (StealthSpeechRoad.h). An entry says nothing of the host, port or credentials
+ * of its proxy, so a context whose proxy is the very one of the session counts
+ * too: what the page reads of it is what the retail reads, at the declared
+ * time. Pure, any thread.
+ */
+bool StealthContextHasItsOwnRoad(const nsACString& aRoads,
+                                 uint32_t aUserContextId);
+
+/**
+ * Whether any context of the browser has a road of its own, for a request that
+ * cannot be told apart by context (as above). Pure, any thread.
+ */
+bool StealthSomeContextHasItsOwnRoad(const nsACString& aRoads);
+
 enum class StealthRouteDestination : uint8_t {
   kName,          // a host name
   kAddress,       // a literal address written in the URL

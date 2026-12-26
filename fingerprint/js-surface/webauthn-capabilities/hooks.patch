@@ -90,17 +90,17 @@ index 7f79a43da411f476c6f6a2c38393ef57b6783287..066513154944d324111c249fcb2016a4
  
    // Returns the authrs_bridge service. This is the default service on some
 diff --git a/dom/webauthn/WebAuthnTransactionParent.cpp b/dom/webauthn/WebAuthnTransactionParent.cpp
-index 4995c1c6a8cfc4a40958142af55c498f2d15cb87..ad5d4c4f53d72449e7e1af2a6ce68b559b2e9551 100644
+index 4995c1c6a8cfc4a40958142af55c498f2d15cb87..85b207278b1e905581abeb05c187c5ad1030dc54 100644
 --- a/dom/webauthn/WebAuthnTransactionParent.cpp
 +++ b/dom/webauthn/WebAuthnTransactionParent.cpp
-@@ -4,6 +4,7 @@
- 
- #include "mozilla/dom/WebAuthnTransactionParent.h"
+@@ -16,6 +16,7 @@
+ #include "nsIWebAuthnRelatedOriginFetcher.h"
+ #include "nsThreadUtils.h"
  
 +#include "StealthWebAuthnCapabilities.h"  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
- #include "WebAuthnArgs.h"
- #include "WebAuthnUtil.h"
- #include "mozilla/Base64.h"
+ #ifdef MOZ_WIDGET_ANDROID
+ #  include "mozilla/java/WebAuthnTokenManagerWrappers.h"
+ #endif
 @@ -830,6 +831,7 @@ mozilla::ipc::IPCResult WebAuthnTransactionParent::RecvRequestIsUVPAA(
  
  #else

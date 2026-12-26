@@ -1,5 +1,6 @@
 {
  "modified": [
+  "dom/ipc/ContentChild.cpp",
   "gfx/2d/Factory.cpp",
   "gfx/2d/moz.build",
   "gfx/tests/gtest/moz.build",
@@ -18,10 +19,13 @@
   "gfx/2d/StealthBundleFontFile.h": "100644",
   "gfx/tests/gtest/StealthFcFontListTests.mozbuild": "100644",
   "gfx/tests/gtest/TestStealthBundledCollection.cpp": "100644",
+  "gfx/tests/gtest/TestStealthCjkOrder.cpp": "100644",
   "gfx/tests/gtest/TestStealthFcDeclaredFonts.cpp": "100644",
   "gfx/tests/gtest/TestStealthFcEmptyConfig.cpp": "100644",
   "gfx/tests/gtest/TestStealthFcFontList.cpp": "100644",
   "gfx/tests/gtest/TestStealthFontListHooks.h": "100644",
+  "gfx/thebes/StealthCjkOrder.cpp": "100644",
+  "gfx/thebes/StealthCjkOrder.h": "100644",
   "gfx/thebes/StealthFcEmptyConfig.cpp": "100644",
   "gfx/thebes/StealthFcEmptyConfig.h": "100644",
   "gfx/thebes/StealthFcFontList.cpp": "100644",
@@ -35,17 +39,20 @@
  },
  "sha256": {
   "gfx/2d/StealthBundleFontFile.h": "2e1854495d760a89b097f451b270a059920b1e751a73b3327672e02ac300d1c7",
-  "gfx/tests/gtest/StealthFcFontListTests.mozbuild": "cd02a4e76a2b6ae9fde233354946732f08c75184efe82ff8c75f578708835e74",
+  "gfx/tests/gtest/StealthFcFontListTests.mozbuild": "da068113ca6055fb6a6b60b23b871ee5bd99bae9c90135a57f6fc925561a4787",
   "gfx/tests/gtest/TestStealthBundledCollection.cpp": "5a90f398e8e88ddcb9e9cd6e51dd3ed5c1f6b52dce10d7abe1b5e2d6b9a4a2cb",
+  "gfx/tests/gtest/TestStealthCjkOrder.cpp": "7cae700257a9d624ccb65b46d609e264fce9d74e3ed9700a74862aca7e33ca5c",
   "gfx/tests/gtest/TestStealthFcDeclaredFonts.cpp": "e051886446395e79e4b0dc30d984d4716a042712490e3f5b69b0c02e7ba7c91a",
   "gfx/tests/gtest/TestStealthFcEmptyConfig.cpp": "66b4d87341c1867fb131e92c3a4c88b187b217ce787195de86f45ea0aafa862c",
   "gfx/tests/gtest/TestStealthFcFontList.cpp": "9654387cca85bac3674e2475a3cda6729eb71d0285d89ef0e9ccb9685588ba80",
   "gfx/tests/gtest/TestStealthFontListHooks.h": "1a47f5f78577bd74cc95a696c2a62b093b07e016db356f986a966999fdbdddf1",
+  "gfx/thebes/StealthCjkOrder.cpp": "4bf180e390025f432cb8fa53b41730b4bf8e9fd5c6f2354f17b38c5e8f68b064",
+  "gfx/thebes/StealthCjkOrder.h": "f1dbd4a5246064c511b36ef5e4cd090670f2e538def23259e3601c5c6432416b",
   "gfx/thebes/StealthFcEmptyConfig.cpp": "8897daa702f4d2c5da447176466bff8de5486536cc63817988ab7cf0d9fc6a7a",
   "gfx/thebes/StealthFcEmptyConfig.h": "c5505b181c72c04bb4d0f0495f4ff6194bd08188a24a8d16309545d9f4cea48b",
   "gfx/thebes/StealthFcFontList.cpp": "6a57091d440db686efb2319e9026ea5a1b6b33bbd2595618d861ec51fdf23bca",
   "gfx/thebes/StealthFcFontList.h": "3fd3e6e9adf49d87b3f097337be7b70077ac28b87d92de6f316cf5c290e9213a",
-  "gfx/thebes/StealthFcFontList.mozbuild": "dc8d3fc3e44e592b10cbf40ce8ec42e2973127ecebec3bba356e700e08c7a618",
+  "gfx/thebes/StealthFcFontList.mozbuild": "8b5b0d46a6cc830c306ed9751032dfe61a70d7ae77d54e17faff8a8490bfd7cf",
   "gfx/thebes/StealthFontListHooks.cpp": "854527c1e0ba46c8fbdb629f6f09cae4f87398302b4566ca1d2af0e4e2d2494e",
   "gfx/thebes/StealthFontListHooks.h": "50d98adb355ceed1b348b4eeeaf6492289531b7bfbd35ec7cad0db4b0aee6c91",
   "gfx/thebes/StealthPasswordCharacter.h": "57b15ce3035c315a9f03d9c078ad552042d99c07402bad4d6a4ec6631da6d496",
@@ -53,6 +60,19 @@
   "scripts/gen_windows_font_prefs.py": "558de91eacf8940dc40735f48f1eb4aa99ebe2af7b391cf1a9230c83a549ccf0"
  },
  "inventory": [
+  {
+   "file": "dom/ipc/ContentChild.cpp",
+   "category": "spoof",
+   "feature": "font-list-bundle-only",
+   "prefs": [],
+   "added": 3,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "ContentChild::RecvSetRemoteType; include block",
+   "notes": "F378: the container of a content process reaches the CJK fallback order (StealthCjkOrder) before any document."
+  },
   {
    "file": "gfx/2d/Factory.cpp",
    "category": "spoof",
@@ -172,13 +192,13 @@
    "prefs": [
     "gfx.font_rendering.fallback.async"
    ],
-   "added": 8,
+   "added": 12,
    "removed": 2,
-   "hunks": 7,
+   "hunks": 10,
    "inline_logic_lines": 0,
    "hookable": "movable",
-   "anchor": "gfxPlatformFontList::MemoryReporter::CollectReports; gfxPlatformFontList::gfxPlatformFontList (constructor); gfxPlatformFontList::RecordFaceNamesFromTable (new); gfxPlatformFontList::ReadFaceNamesForFamily (new); gfxPlatformFontList::ReadFaceNames (new); gfxPlatformFontList::CommonFontFallback; gfxPlatformFontList::GlobalFontFallback; gfxPlatformFontList::FindAndAddFamiliesLocked; gfxPlatformFontList::MayDeferCmapLoading (new); gfxPlatformFontList::InitializeFamily; StealthDeclaredGenericFont (new static); gfxPlatformFontList::ResolveGenericFontNames; gfxPlatformFontList::ResolveEmojiFontNames",
-   "notes": "Many features in one file. Primary: bundle-only (constructor sets mStealthBundleOnly = true; the memory reporter adds the bundle file sizes). Also: font-src-local-names (RecordFaceNamesFromTable moved here from DirectWrite, ReadFaceNamesForFamily and ReadFaceNames for bundle faces, per [B317]); font-fallback-bundle (CommonFontFallback takes names from the manifest and, for the classification, reuses the upstream symbol test; GlobalFontFallback always uses the cmap route under bundle-only; MayDeferCmapLoading is the shared predicate); font-aliases-manifest (FindAndAddFamiliesLocked applies the manifest alias table first); font-generic-families (ResolveEmojiFontNames prepends Segoe UI Emoji); InitializeFamily now loads missing cmaps outside its else branch, which changes upstream control flow. font-family: system-ui is Mozilla's own: GetSystemUIFontFamilies reads the menu font (ui.font.menu) the core declares, and no hook touches it. The pref gfx.font_rendering.fallback.async is read by upstream code through MayDeferCmapLoading. Movable: most blocks can move into StealthBundleFontList into our file, but the InitializeFamily restructuring has to stay in place. Verifier: gfx.font_rendering.fallback.async at StaticPrefList.yaml:7886 (default true) is read by the ADDED MayDeferCmapLoading body, so it stays in prefs. The comment above StealthDeclaredGenericFont still says an empty pref \"falls through to the compiled table below\", but a later comment in ResolveGenericFontNames says that table was deleted: stale comment, and the function returns false (no generic prepended) when the pref is empty.",
+   "anchor": "gfxPlatformFontList::MemoryReporter::CollectReports; gfxPlatformFontList::gfxPlatformFontList (constructor); gfxPlatformFontList::RecordFaceNamesFromTable (new); gfxPlatformFontList::ReadFaceNamesForFamily (new); gfxPlatformFontList::ReadFaceNames (new); gfxPlatformFontList::CommonFontFallback; gfxPlatformFontList::GlobalFontFallback; gfxPlatformFontList::FindAndAddFamiliesLocked; gfxPlatformFontList::MayDeferCmapLoading (new); gfxPlatformFontList::InitializeFamily; StealthDeclaredGenericFont (new static); gfxPlatformFontList::ResolveGenericFontNames; gfxPlatformFontList::ResolveEmojiFontNames; gfxPlatformFontList::FontPrefs::Init",
+   "notes": "Many features in one file. Primary: bundle-only (constructor sets mStealthBundleOnly = true; the memory reporter adds the bundle file sizes). Also: font-src-local-names (RecordFaceNamesFromTable moved here from DirectWrite, ReadFaceNamesForFamily and ReadFaceNames for bundle faces, per [B317]); font-fallback-bundle (CommonFontFallback takes names from the manifest and, for the classification, reuses the upstream symbol test; GlobalFontFallback always uses the cmap route under bundle-only; MayDeferCmapLoading is the shared predicate); font-aliases-manifest (FindAndAddFamiliesLocked applies the manifest alias table first); font-generic-families (ResolveEmojiFontNames prepends Segoe UI Emoji); InitializeFamily now loads missing cmaps outside its else branch, which changes upstream control flow. font-family: system-ui is Mozilla's own: GetSystemUIFontFamilies reads the menu font (ui.font.menu) the core declares, and no hook touches it. The pref gfx.font_rendering.fallback.async is read by upstream code through MayDeferCmapLoading. Movable: most blocks can move into StealthBundleFontList into our file, but the InitializeFamily restructuring has to stay in place. Verifier: gfx.font_rendering.fallback.async at StaticPrefList.yaml:7886 (default true) is read by the ADDED MayDeferCmapLoading body, so it stays in prefs. The comment above StealthDeclaredGenericFont still says an empty pref \"falls through to the compiled table below\", but a later comment in ResolveGenericFontNames says that table was deleted: stale comment, and the function returns false (no generic prepended) when the pref is empty. F378: the three inputs of FontPrefs::Init are those of the list of the container of the process.",
    "verifier": {
     "changed": [
      "notes"

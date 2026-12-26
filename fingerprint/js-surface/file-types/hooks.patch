@@ -44,18 +44,18 @@ index b1475d641bc4e590ad1bc7e27fe942f016d4f55c..2a3c105731ff413b710b99e3192f276c
  
  FINAL_LIBRARY = "xul-gtest"
 diff --git a/uriloader/exthandler/win/nsOSHelperAppService.cpp b/uriloader/exthandler/win/nsOSHelperAppService.cpp
-index b3049c3999b58209453a4e0dd3bb3658364a3134..6efcf3f0aef83a4cb295fb4cddbab14b77e7844b 100644
+index b3049c3999b58209453a4e0dd3bb3658364a3134..9e0c115b64e609f995cffa36d956a2f6a2428dc4 100644
 --- a/uriloader/exthandler/win/nsOSHelperAppService.cpp
 +++ b/uriloader/exthandler/win/nsOSHelperAppService.cpp
-@@ -14,6 +14,8 @@
- #include "nsLocalFile.h"
- #include "nsIWindowsRegKey.h"
- #include "nsXULAppAPI.h"
+@@ -19,6 +19,8 @@
+ #include <shellapi.h>
+ #include <shlwapi.h>
+ 
 +#include "StealthEngineActive.h"  // STEALTH-HOOK(fingerprint/js-surface/file-types)
 +#include "StealthWindowsContentTypes.h"  // STEALTH-HOOK(fingerprint/js-surface/file-types)
+ #define LOG(...) MOZ_LOG(sLog, mozilla::LogLevel::Debug, (__VA_ARGS__))
  
- // shellapi.h is needed to build with WIN32_LEAN_AND_MEAN
- #include <shellapi.h>
+ // helper methods: forward declarations...
 @@ -588,6 +590,7 @@ nsOSHelperAppService::GetProtocolHandlerInfoFromOS(const nsACString& aScheme,
  
  bool nsOSHelperAppService::GetMIMETypeFromOSForExtension(

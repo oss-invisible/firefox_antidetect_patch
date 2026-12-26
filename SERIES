@@ -23,6 +23,7 @@ network/ipv6-literal
 network/proxy
 network/proxy-udp
 network/route
+network/speech-recognition
 automation/docshell-attrs
 automation/downloads
 automation/element-atoms

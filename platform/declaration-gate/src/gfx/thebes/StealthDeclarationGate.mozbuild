@@ -9,6 +9,7 @@ EXPORTS += [
     "StealthDeclarationGate.h",
     "StealthDeclaredPopup.h",
     "StealthDeclaredScreenValues.h",
+    "StealthDeclaredTimes.h",
     "StealthEngineActive.h",
     "StealthGfxFeatureStatus.h",
     "StealthLibraries.h",

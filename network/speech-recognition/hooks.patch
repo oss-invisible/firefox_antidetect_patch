@@ -1,0 +1,41 @@
+diff --git a/dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp b/dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp
+index 941daa75e8916ef01c8310dbdefee2c138cce011..766f252f21292d88fdedb9fba367068b72245abe 100644
+--- a/dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp
++++ b/dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp
+@@ -15,6 +15,7 @@
+ #include "nsContentPermissionHelper.h"
+ #include "nsPrintfCString.h"
+ 
++#include "StealthSpeechRoad.h"  // STEALTH-HOOK(network/speech-recognition)
+ namespace mozilla::dom {
+ 
+ // The parent-process permission doorhanger for a model download. Reuses the
+@@ -102,6 +103,7 @@ void ShowSpeechModelDownloadConsent(const SpeechModelIdentifier& aModel,
+                                     CanonicalBrowsingContext* aBrowsingContext,
+                                     const nsString& aProgressToken,
+                                     std::function<void(bool)>&& aResolver) {
++  aResolver = StealthNoDownloadBehindARoad(std::move(aResolver), aBrowsingContext->OriginAttributesRef().mUserContextId);  // STEALTH-HOOK(network/speech-recognition)
+   // Testing shortcut: decide from media.navigator.permission.disabled without
+   // showing UI.
+   if (Preferences::GetBool(
+diff --git a/toolkit/components/ml/ipc/HWInferenceParent.cpp b/toolkit/components/ml/ipc/HWInferenceParent.cpp
+index 7cd887b02e5f8c426ed125152c1fad9d3a18d1ef..bd16d269299b8c262b8eb7363e0594fa75b4b176 100644
+--- a/toolkit/components/ml/ipc/HWInferenceParent.cpp
++++ b/toolkit/components/ml/ipc/HWInferenceParent.cpp
+@@ -41,6 +41,7 @@
+ #include "prio.h"
+ #include "private/pprio.h"
+ 
++#include "../../../../dom/media/webspeech/recognition/StealthSpeechRoad.h"  // STEALTH-HOOK(network/speech-recognition)
+ #ifdef XP_WIN
+ #  include <windows.h>
+ #endif
+@@ -256,6 +257,8 @@ mozilla::ipc::IPCResult HWInferenceParent::RecvIsModelAvailable(
+     return IPC_OK();
+   }
+ 
++  if (dom::StealthAnswerAvailableBehindARoad(aResolver)) return IPC_OK();  // STEALTH-HOOK(network/speech-recognition)
++
+   nsCOMPtr<nsIMLModelHub> modelHubService =
+       do_GetService("@mozilla.org/ml-modelhub;1");
+ 

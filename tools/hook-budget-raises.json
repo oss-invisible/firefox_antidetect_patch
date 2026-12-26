@@ -1014,5 +1014,15 @@
   "decided_by": "decided by the pm 26/12",
   "date": "2026-12-26",
   "test": "gtest:StealthPcSocketOfTheParent.ASocketOfAContextWithASocks5RoadSendsThroughTheRelayAndNowhereElse"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+  "from": 8,
+  "to": 9,
+  "folder": "network/doh",
+  "reason": "the connection made for a proxied session must not take the coalescing keys of the session: noKeys in FindCoalescableConnection (F431, two proxies of two contexts never share a connection)",
+  "decided_by": "the pm 26/12, in the port to 162",
+  "date": "2026-12-26",
+  "test": "gtest:StealthCoalescing.TheKeyIsTheOneWithNoProxyAndSaysTheRoad"
  }
 ]

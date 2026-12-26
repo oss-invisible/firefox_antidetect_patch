@@ -15,6 +15,15 @@ SOURCES += [
     "StealthFontListHooks.cpp",
 ]
 
+# The CJK fallback order of a process whose container has a language of its own
+# (every platform): dom/ipc/ContentChild.cpp tells it the container.
+EXPORTS += [
+    "StealthCjkOrder.h",
+]
+SOURCES += [
+    "StealthCjkOrder.cpp",
+]
+
 if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
     # Exported: widget/gtk/nsLookAndFeel.cpp calls StealthFcEmptyConfigForGtk before
     # its FcInit().

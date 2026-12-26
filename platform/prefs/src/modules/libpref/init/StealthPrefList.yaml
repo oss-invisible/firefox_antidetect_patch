@@ -528,6 +528,24 @@
   value: ""
   mirror: always
 
+# How long SpeechRecognition.available() takes to say that a model can be
+# downloaded when a context has a road of its own and the catalog is not asked
+# (StealthSpeechRoad.h): available_first_ms for a call that sets up the
+# connection to the catalog (the first of the browser, and the first one after
+# the idle time of an HTTP/2 connection, network.http.http2.timeout); for the
+# calls after it, at each one, a time of the list available_ms drawn at random
+# (whole milliseconds separated by commas). With 0 and an empty list the answer
+# is not delayed; a text that is not a list counts as empty.
+- name: zoom.stealth.speech.available_first_ms
+  type: uint32_t
+  value: 0
+  mirror: always
+
+- name: zoom.stealth.speech.available_ms
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 # The branding a page reads under chrome://branding/content/ and
 # resource://usercontext-content/branding/: a file: URI of the zip archive whose
 # root entries are the files. The core ships the sets (the retail brand,

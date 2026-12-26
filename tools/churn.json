@@ -1011,6 +1011,25 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/fonts/font-list|dom/ipc/ContentChild.cpp||069caa913c9e",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "dom/ipc/ContentChild.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|dom/ipc/ContentChild.cpp|already_AddRefed<LoadedOriginSet> CurrentLoadedOriginSet() {|86b3ec2bccf4",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "dom/ipc/ContentChild.cpp",
+   "hunk": 2,
+   "churn": 2,
+   "which": [
+    "155",
+    "157"
+   ]
+  },
+  {
    "key": "H|fingerprint/fonts/font-list|gfx/2d/Factory.cpp||c2516c20d946",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/2d/Factory.cpp",
@@ -1287,7 +1306,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp||215686c60430",
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp||6668433e32ee",
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxPlatformFontList.cpp",
    "hunk": 1,
@@ -1339,6 +1358,30 @@
    "folder": "fingerprint/fonts/font-list",
    "file": "gfx/thebes/gfxPlatformFontList.cpp",
    "hunk": 7,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::FontPrefs::Init() {|617ad1adb913",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "gfx/thebes/gfxPlatformFontList.cpp",
+   "hunk": 8,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::FontPrefs::Init() {|84b2e40af820",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "gfx/thebes/gfxPlatformFontList.cpp",
+   "hunk": 9,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/fonts/font-list|gfx/thebes/gfxPlatformFontList.cpp|void gfxPlatformFontList::FontPrefs::Init() {|df1ee03880dd",
+   "folder": "fingerprint/fonts/font-list",
+   "file": "gfx/thebes/gfxPlatformFontList.cpp",
+   "hunk": 10,
    "churn": 0,
    "which": []
   },
@@ -7469,6 +7512,46 @@
    "churn": 1,
    "which": [
     "162.0.2"
+   ]
+  },
+  {
+   "key": "H|network/speech-recognition|dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp||f3436da48ff1",
+   "folder": "network/speech-recognition",
+   "file": "dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "157"
+   ]
+  },
+  {
+   "key": "H|network/speech-recognition|dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp|void ShowSpeechModelDownloadConsent(const SpeechModelIdentifier& aModel,|0ffcc6f8e6f2",
+   "folder": "network/speech-recognition",
+   "file": "dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "157"
+   ]
+  },
+  {
+   "key": "H|network/speech-recognition|toolkit/components/ml/ipc/HWInferenceParent.cpp||bfc3b8c67e7c",
+   "folder": "network/speech-recognition",
+   "file": "toolkit/components/ml/ipc/HWInferenceParent.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "156"
+   ]
+  },
+  {
+   "key": "H|network/speech-recognition|toolkit/components/ml/ipc/HWInferenceParent.cpp|mozilla::ipc::IPCResult HWInferenceParent::RecvIsModelAvailable(|879c1e05c708",
+   "folder": "network/speech-recognition",
+   "file": "toolkit/components/ml/ipc/HWInferenceParent.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "156"
    ]
   },
   {

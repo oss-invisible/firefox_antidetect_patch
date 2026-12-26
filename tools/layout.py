@@ -177,6 +177,7 @@ FEATURES = {
     "html-clipboard": "fingerprint/js-surface/clipboard-html",
     "gzip-os-code": "fingerprint/js-surface/gzip-os-code",
     "file-types": "fingerprint/js-surface/file-types",
+    "speech-recognition-road": "network/speech-recognition",
 }
 
 

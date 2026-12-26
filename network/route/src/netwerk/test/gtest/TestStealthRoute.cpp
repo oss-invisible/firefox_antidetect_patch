@@ -1299,3 +1299,27 @@ TEST(StealthRoute, ALiteralOnARoadWhoseDoHDidNotAnswerGoesAsOnARoadThatAnswered)
     EXPECT_FALSE(route.mHoldForLookup) << c.mWhat;
   }
 }
+
+TEST(StealthRoute, AContextHasItsOwnRoadOnlyWithAnEntryOfItsIdOrAMalformedValue)
+{
+  const nsLiteralCString roads("*=http,name,v4;7=socks5,name,v4");
+  EXPECT_TRUE(StealthContextHasItsOwnRoad(roads, 7));
+  EXPECT_FALSE(StealthContextHasItsOwnRoad(roads, 8));
+  EXPECT_FALSE(StealthContextHasItsOwnRoad(roads, 0));
+  EXPECT_FALSE(StealthContextHasItsOwnRoad(""_ns, 7));
+  EXPECT_FALSE(StealthContextHasItsOwnRoad("*=http,name,v4"_ns, 7));
+  EXPECT_TRUE(StealthContextHasItsOwnRoad("7=ftp,v4"_ns, 8));
+}
+
+TEST(StealthRoute, SomeContextHasItsOwnRoadUnlessTheValueIsEmptyOrTheBrowsersAlone)
+{
+  EXPECT_FALSE(StealthSomeContextHasItsOwnRoad(""_ns));
+  EXPECT_FALSE(StealthSomeContextHasItsOwnRoad("*=http,name,v4"_ns));
+  EXPECT_TRUE(StealthSomeContextHasItsOwnRoad("7=socks5,name,v4"_ns));
+  EXPECT_TRUE(
+      StealthSomeContextHasItsOwnRoad("*=http,name,v4;7=socks5,name,v4"_ns));
+  EXPECT_TRUE(
+      StealthSomeContextHasItsOwnRoad("7=socks5,name,v4;*=http,name,v4"_ns));
+  EXPECT_TRUE(StealthSomeContextHasItsOwnRoad("0=v4"_ns));
+  EXPECT_TRUE(StealthSomeContextHasItsOwnRoad("not a road"_ns));
+}

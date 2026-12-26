@@ -85,6 +85,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthCjkOrder",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthClickCount",
   "windows_only": false,
   "linux_only": false
@@ -163,6 +168,11 @@
  },
  {
   "suite": "StealthDeclaredScreen",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthDeclaredTimes",
   "windows_only": false,
   "linux_only": false
  },

@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: gfx.font_rendering.cleartype_params.pixel_structure, gfx.font_rendering.fallback.async, zoom.stealth.text.freetype_antialias, zoom.stealth.text.freetype_hintstyle
-Test: gtest StealthFontListHooks.* (PublishCharacterMap, ABundleFaceIsAnInstalledFont, FontFace5, NoFontsFound, BundledFontsApply, SkipsHostCollection, UsePrefFontList, UseCmaps, MayDeferCmapLoading, FaceIndex; TestStealthFontListHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthFcFontList.* (DeclareFontFile, TextOptions, PatternWithoutFamily, SkipsSystemFontSet), StealthFcEmptyConfig.* (HookedBeforeTheFontList, EmptyAndCurrent, IdempotentAndStaysEmpty, GtkHasOneBundleFont; TestStealthFcEmptyConfig.cpp, Linux), StealthFcDeclaredOptions.* (SubpixelOrderFollowsTheDeclaredGeometry, FlatGeometryIsGrayAntialiasing, DeclaredNoAntialiasMeansNoSubpixelRendering, ReportsWhetherTheOptionsChanged, TheFontListBuildReadsTheDeclaration), StealthFcDeclaredFamilies.* (SystemUiIsTheDeclaredMenuFontAndNothingElse, DefaultFontIsArialAsOnWindows), StealthFcDescriptor.* (AFileOfTheManifestIsMadeFromItsOwnPathAndIndex, APathOutsideTheManifestNeverBecomesAHostFont; these two suites are in TestStealthFcDeclaredFonts.cpp, Linux), StealthFcBundleFonts.* (the font of a file of the bundle, each face of a collection, SkipsHostSubstitutes, AliasOfTheManifestIsApplied, FacesForFamilyComeFromTheManifest, CommonFallbackIsTheManifestList, ReportBundleFiles, EveryFaceAnswersTheTablesTheOldPathAnswered, EveryFaceIsOpenedOverTheMappingWithItsPath, CloneFaceOfAVariableFaceKeepsTheCharmapAndTheGlyphs, FallbackNeverDefers), StealthPasswordCharacter.* (AnswersWindows, TheLookAndFeelAnswersWindows), StealthBundledCollection.*, StealthFontList.* (on Windows SystemUiIsTheDeclaredMenuFontAndNothingElse declares two bundle families as ui.font.menu in turn and requires system-ui to resolve to exactly the declared one each time), StealthFallbackNames.*, StealthTtcFace.*; wrapper e2e tests/test_the_font_list_is_the_bundle_e2e.py, tests/test_bundle_font_names_e2e.py (src:local()), tests/test_screenshot_of_text_returns_linux_e2e.py, tests/test_the_host_fontconfig_rules_do_not_reach_the_text_pixels_linux_e2e.py, tests/test_no_fontconfig_file_of_the_host_is_opened_and_the_screenshot_draws_the_bundle_linux_e2e.py
+Test: gtest StealthFontListHooks.* (PublishCharacterMap, ABundleFaceIsAnInstalledFont, FontFace5, NoFontsFound, BundledFontsApply, SkipsHostCollection, UsePrefFontList, UseCmaps, MayDeferCmapLoading, FaceIndex; TestStealthFontListHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthFcFontList.* (DeclareFontFile, TextOptions, PatternWithoutFamily, SkipsSystemFontSet), StealthFcEmptyConfig.* (HookedBeforeTheFontList, EmptyAndCurrent, IdempotentAndStaysEmpty, GtkHasOneBundleFont; TestStealthFcEmptyConfig.cpp, Linux), StealthFcDeclaredOptions.* (SubpixelOrderFollowsTheDeclaredGeometry, FlatGeometryIsGrayAntialiasing, DeclaredNoAntialiasMeansNoSubpixelRendering, ReportsWhetherTheOptionsChanged, TheFontListBuildReadsTheDeclaration), StealthFcDeclaredFamilies.* (SystemUiIsTheDeclaredMenuFontAndNothingElse, DefaultFontIsArialAsOnWindows), StealthFcDescriptor.* (AFileOfTheManifestIsMadeFromItsOwnPathAndIndex, APathOutsideTheManifestNeverBecomesAHostFont; these two suites are in TestStealthFcDeclaredFonts.cpp, Linux), StealthFcBundleFonts.* (the font of a file of the bundle, each face of a collection, SkipsHostSubstitutes, AliasOfTheManifestIsApplied, FacesForFamilyComeFromTheManifest, CommonFallbackIsTheManifestList, ReportBundleFiles, EveryFaceAnswersTheTablesTheOldPathAnswered, EveryFaceIsOpenedOverTheMappingWithItsPath, CloneFaceOfAVariableFaceKeepsTheCharmapAndTheGlyphs, FallbackNeverDefers), StealthPasswordCharacter.* (AnswersWindows, TheLookAndFeelAnswersWindows), StealthBundledCollection.*, StealthFontList.* (on Windows SystemUiIsTheDeclaredMenuFontAndNothingElse declares two bundle families as ui.font.menu in turn and requires system-ui to resolve to exactly the declared one each time), StealthFallbackNames.*, StealthTtcFace.*; wrapper e2e tests/test_the_font_list_is_the_bundle_e2e.py, tests/test_bundle_font_names_e2e.py (src:local()), tests/test_screenshot_of_text_returns_linux_e2e.py, tests/test_the_host_fontconfig_rules_do_not_reach_the_text_pixels_linux_e2e.py, tests/test_no_fontconfig_file_of_the_host_is_opened_and_the_screenshot_draws_the_bundle_linux_e2e.py, StealthCjkOrder.* (AContainerWithItsOwnListHasTheOrderOfItsLanguage, AContainerWithoutAListKeepsTheBrowsersComputation, AListChangedWhileTheProcessLivesReflowsOnlyForANewOrder; TestStealthCjkOrder.cpp, every platform)
 
 ## What it does
 
@@ -30,6 +30,13 @@ applies; `FC_EMBEDDED_BITMAP` and `FC_AUTOHINT` are what `FcDefaultSubstitute` g
 (embedded bitmaps on, autohint off). The default font is Arial, as `gfxDWriteFontList` answers on Windows. The descriptor a screenshot sends for a bundle font is the
 manifest's own file and face index: `StealthIsBundleFontFile` accepts only a path the manifest lists, at an index it lists for
 it, the font is made from that path with no fontconfig lookup, and any other path never becomes a host font.
+
+The CJK fallback order of text with no `lang` follows the container. Mozilla computes it once per process
+(`gfxPlatformFontList::FontPrefs::Init`) from the browser's accept list, app locale and system locales; a content
+process serves one container, and when that container has a language list of its own (`stealthfox.language.containers`)
+`Init` is given that list and no app or system locale, so Mozilla's computation gives the order a Firefox of that
+language has. The container reaches the process at `ContentChild::RecvSetRemoteType`, before any document
+(StealthCjkOrder).
 
 ## Names in other languages and the weight of a face
 
@@ -106,6 +113,11 @@ takes `this` (or a field, or the value Mozilla computed) and has no switch for a
   (Mozilla's platform call runs first), `StealthApplyAlias(this, key)`,
   `StealthLoadMissingCharacterMaps(list, aFamily, aLoadCmaps)`. The four anchors on the list built from the shared list stay: the in-process font
   list is Mozilla's fallback when the shared one cannot be initialised.
+- `gfx/thebes/gfxPlatformFontList.cpp`, FontPrefs::Init: registration `#include "StealthCjkOrder.h"`; wraps of the
+  three values Mozilla has read, `StealthCjkAcceptLanguages(acceptLang)`, `StealthCjkAppLocale(localeStr)` and
+  `StealthCjkSystemLocales(...)`.
+- `dom/ipc/ContentChild.cpp`: registration `#include "StealthCjkOrder.h"` in a block of ours; notice
+  `StealthCjkProcessContainer(aRemoteType)`, the first statement of `RecvSetRemoteType`.
 - `gfx/thebes/gfxPlatformFontList.h`: members `StealthBundleOnly`, `StealthReadFaceNames`,
   `RecordFaceNamesFromTable`, `StealthLoadMissingCharacterMaps`, `ReadFaceNamesForFamily` (ours, declared after
   Mozilla's, which is renamed `ReadFaceNamesForFamily_Mozilla`: one line rewritten, its inline empty stub stays); the stub of `ReadFaceNames` is Mozilla's with one guard line inside:
@@ -133,10 +145,13 @@ StealthBundleFontFile.h (the two functions gfx/2d calls), StealthDWriteFontList.
 
 - `gfx/2d/StealthBundleFontFile.h`
 - `gfx/tests/gtest/TestStealthBundledCollection.cpp`
+- `gfx/tests/gtest/TestStealthCjkOrder.cpp`
 - `gfx/tests/gtest/TestStealthFcDeclaredFonts.cpp`
 - `gfx/tests/gtest/TestStealthFcEmptyConfig.cpp`
 - `gfx/tests/gtest/TestStealthFcFontList.cpp`
 - `gfx/tests/gtest/TestStealthFontListHooks.h`
+- `gfx/thebes/StealthCjkOrder.cpp`
+- `gfx/thebes/StealthCjkOrder.h`
 - `gfx/thebes/StealthFcEmptyConfig.cpp`
 - `gfx/thebes/StealthFcEmptyConfig.h`
 - `gfx/thebes/StealthFcFontList.cpp`
@@ -147,7 +162,7 @@ StealthBundleFontFile.h (the two functions gfx/2d calls), StealthDWriteFontList.
 
 ## Shape
 
-chosen: hooks=54 files=13 removed=11 conflicts=0; our own subclass of each platform font list: hooks=51 files=15 removed=14 conflicts=0; only the font.system.whitelist pref with the fonts in Mozilla's bundled directory: hooks=0 files=0 removed=0 conflicts=0; why the hooks sit where Mozilla reads the host, the subclass saves three lines at the price of two more Mozilla files and rewritten class lines, and the pref keeps the host's font files.
+chosen: hooks=60 files=14 removed=11 conflicts=0; our own subclass of each platform font list: hooks=57 files=16 removed=14 conflicts=0; only the font.system.whitelist pref with the fonts in Mozilla's bundled directory: hooks=0 files=0 removed=0 conflicts=0; why the hooks sit where Mozilla reads the host, the subclass saves three lines at the price of two more Mozilla files and rewritten class lines, and the pref keeps the host's font files.
 
 A subclass would override the methods that today are whole-function guards (CreateFontEntry, FindAndAddFamiliesLocked and the like). gfxDWriteFontList and gfxFcPlatformFontList are declared final, so both class lines in their headers and the two `new` expressions in gfxWindowsPlatform.cpp and gfxPlatformGtk.cpp would be rewritten, while the other hooks stay: GetFontsFromCollection, GetFontSubstitutes, GetDirectWriteSubstitutes and UpdateSystemFontOptions are not virtual.
 The pref alone gives a different result: gfxPlatformFontList::ApplyWhitelist filters families by name and keeps whatever file the host has for that name, so measureText and canvas text change from one machine to the next.

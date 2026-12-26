@@ -264,6 +264,23 @@ mozilla::Maybe<StealthRoad> StealthRoadFrom(
   return browserWide;
 }
 
+bool StealthContextHasItsOwnRoad(const nsACString& aRoads,
+                                 uint32_t aUserContextId) {
+  bool own = false;
+  bool malformed = false;
+  StealthRoadFrom(aRoads, aUserContextId, &own, &malformed);
+  return own || malformed;
+}
+
+bool StealthSomeContextHasItsOwnRoad(const nsACString& aRoads) {
+  bool malformed = false;
+  StealthRoadFrom(aRoads, 0, nullptr, &malformed);
+  // A well formed value holds at most one "*" entry, the road of the browser as
+  // a whole: any other entry is a context's.
+  return malformed || (!aRoads.IsEmpty() && (aRoads.FindChar(';') != kNotFound ||
+                                             !StringBeginsWith(aRoads, "*="_ns)));
+}
+
 nsCString StealthDeclaredRoads() {
   auto declared = StaticPrefs::network_trr_stealth_roads();
   return *declared;

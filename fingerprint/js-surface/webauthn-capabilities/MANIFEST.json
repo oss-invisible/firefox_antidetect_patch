@@ -12,14 +12,18 @@
   "dom/webauthn/StealthWaitingWebAuthnService.h": "100644",
   "dom/webauthn/StealthWebAuthnCapabilities.h": "100644",
   "dom/webauthn/tests/gtest/TestStealthWaitingWebAuthnService.cpp": "100644",
-  "dom/webauthn/tests/gtest/TestStealthWebAuthnCapabilities.cpp": "100644"
+  "dom/webauthn/tests/gtest/TestStealthWebAuthnCapabilities.cpp": "100644",
+  "gfx/thebes/StealthDeclaredTimes.h": "100644",
+  "gfx/thebes/gtest/TestStealthDeclaredTimes.cpp": "100644"
  },
  "sha256": {
   "dom/webauthn/StealthWaitingWebAuthnService.cpp": "63c8b4fe3965c00c7ff3dfde43ad63e1e4dd7ed620bf6a1bf4d71a60c79d30db",
   "dom/webauthn/StealthWaitingWebAuthnService.h": "253bb685913967bd822b7a989b2417fb788740b9b448a186ace24299e7768736",
-  "dom/webauthn/StealthWebAuthnCapabilities.h": "082d1581d96096f7875300e889408ed8b325e7e42fd3d50b72a9b78ceb34ccc8",
+  "dom/webauthn/StealthWebAuthnCapabilities.h": "281f4c97114c507d65311dc531b04a9e2fda823a2f9c8df9846cbf84369cdd84",
   "dom/webauthn/tests/gtest/TestStealthWaitingWebAuthnService.cpp": "ca5af41c113d8f20149e89f3231cee22d23145cd507cd987635d83f44b5e4246",
-  "dom/webauthn/tests/gtest/TestStealthWebAuthnCapabilities.cpp": "74b49d8f929357d539f80c97532fd2afad6907c494ca95f413c14a2af7cbfbe5"
+  "dom/webauthn/tests/gtest/TestStealthWebAuthnCapabilities.cpp": "f27a83697a288686a7468c81d6ac36aa6d1705d48d6f9cfe79e2d12d4e1eb374",
+  "gfx/thebes/StealthDeclaredTimes.h": "c288e9f90442d517546c81eede03030199f2cc85c078dd5cdc79ba6959357635",
+  "gfx/thebes/gtest/TestStealthDeclaredTimes.cpp": "0a8c5d3f3ab70798775bd7b3b3def180b011823b86e8ce104255ee50e0f14c5f"
  },
  "inventory": [
   {
