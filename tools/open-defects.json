@@ -36,9 +36,9 @@
   {"id": "F375", "area": "navigation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F244", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F267", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F268", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F268", "area": "automation", "since": "2026-12-24", "withdrawn": {"date": "2026-12-26", "reason": "not reproduced", "run": "oss-invisible/firefox_antidetect_patch/actions/runs/51934459238", "test": "wrapper:tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py::test_ours_after_a_close[type_after_the_popup_closes]"}},
   {"id": "F269", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F271", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F271", "area": "automation", "since": "2026-12-24", "withdrawn": {"date": "2026-12-26", "reason": "same as stock", "run": "oss-invisible/firefox_antidetect_patch/actions/runs/51934459238", "test": "wrapper:tests/test_a_sheet_from_the_memory_cache_is_told_as_on_stock_e2e.py::test_a_sheet_from_the_memory_cache_is_told_as_on_stock"}},
   {"id": "F365", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F369", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F371", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
@@ -75,5 +75,7 @@
   {"id": "F448", "area": "automation", "since": "2026-12-26"},
   {"id": "F449", "area": "automation", "since": "2026-12-26"},
   {"id": "F450", "area": "automation", "since": "2026-12-26"},
-  {"id": "F451", "area": "storage", "since": "2026-12-26"}
+  {"id": "F451", "area": "storage", "since": "2026-12-26"},
+  {"id": "F452", "area": "automation", "since": "2026-12-26"},
+  {"id": "F453", "area": "navigation", "since": "2026-12-26"}
 ]

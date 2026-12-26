@@ -1,5 +1,5 @@
-"""A defect closed by a test of the wrapper stays closed only while that test is registered and passed in the run, and one closed by a test of the MCP server only
-while that test is registered there (tools/wrapper_closed.py).
+"""A defect closed by a test of the wrapper stays closed only while that test is registered and passed in the run, one closed by a test of the MCP server or of the
+core only while that test is registered there, and a row withdrawn stands only while its test passed on both systems (tools/wrapper_closed.py).
 
     python -m pytest -q tools/tests/test_wrapper_closed.py
 """
@@ -32,41 +32,73 @@ def run(tmp_path, linux, windows, rows=(ROW,), registry=(ENTRY,)):
 
 
 PASSED = CASE.format(name="test_one", body="")
-MCP_ROW = {**ROW, "id": "F2", "closed_by": "mcp:" + TEST}
+OTHERS = sorted(wrapper_closed.OTHERS)
 
 
-def run_mcp(tmp_path, registry, rows=(MCP_ROW,), given=True):
-    """`registry` is the text of the MCP server's ci/regressions.json, None for no file; `given` is whether --mcp is passed."""
-    (tmp_path / "open-defects.json").write_text(json.dumps(list(rows)), encoding="utf-8")
-    for folder in ("wrapper", "mcp"):
+def other_row(prefix):
+    return {**ROW, "id": "F2", "closed_by": f"{prefix}:{TEST}"}
+
+
+def run_other(tmp_path, prefix, registry, rows=None, given=True):
+    """`registry` is the text of that repository's ci/regressions.json, None for no file; `given` is whether its option is passed."""
+    (tmp_path / "open-defects.json").write_text(json.dumps([other_row(prefix)] if rows is None else rows), encoding="utf-8")
+    for folder in ("wrapper", prefix):
         (tmp_path / folder / "ci").mkdir(parents=True)
     (tmp_path / "wrapper" / "ci" / "regressions.json").write_text("[]", encoding="utf-8")
     if registry is not None:
-        (tmp_path / "mcp" / "ci" / "regressions.json").write_text(registry, encoding="utf-8")
+        (tmp_path / prefix / "ci" / "regressions.json").write_text(registry, encoding="utf-8")
     (tmp_path / "results").mkdir()
-    mcp = ["--mcp", str(tmp_path / "mcp")] if given else []
-    return wrapper_closed.main(["--file", str(tmp_path / "open-defects.json"), "--wrapper", str(tmp_path / "wrapper"), "--results", str(tmp_path / "results"), *mcp])
+    option = [f"--{prefix}", str(tmp_path / prefix)] if given else []
+    return wrapper_closed.main(["--file", str(tmp_path / "open-defects.json"), "--wrapper", str(tmp_path / "wrapper"), "--results", str(tmp_path / "results"), *option])
 
 
-def test_a_test_registered_in_the_mcp_server_closes_the_row(tmp_path):
-    assert run_mcp(tmp_path, json.dumps([{"test": TEST}])) == 0
+@pytest.mark.parametrize("prefix", OTHERS)
+def test_a_test_registered_in_its_repository_closes_the_row(tmp_path, prefix):
+    assert run_other(tmp_path, prefix, json.dumps([{"test": TEST}])) == 0
 
 
+@pytest.mark.parametrize("prefix", OTHERS)
 @pytest.mark.parametrize("registry", [[], [{"test": TEST + "_more"}], [{"test": "tests/test_b.py::test_one"}]])
-def test_a_test_the_mcp_server_does_not_register_closes_nothing(tmp_path, registry, capsys):
-    assert run_mcp(tmp_path, json.dumps(registry)) == 1
+def test_a_test_its_repository_does_not_register_closes_nothing(tmp_path, registry, prefix, capsys):
+    assert run_other(tmp_path, prefix, json.dumps(registry)) == 1
     assert "row F2" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("prefix", OTHERS)
 @pytest.mark.parametrize("registry,given", [(None, True), ("[", True), ('[{"name": "x"}]', True), (json.dumps([{"test": TEST}]), False)])
-def test_a_registry_of_the_mcp_server_that_cannot_be_read_is_red_with_its_reason(tmp_path, registry, given, capsys):
-    assert run_mcp(tmp_path, registry, given=given) == 1
+def test_a_registry_that_cannot_be_read_is_red_with_its_reason(tmp_path, registry, given, prefix, capsys):
+    assert run_other(tmp_path, prefix, registry, given=given) == 1
     out = capsys.readouterr().out
     assert out.startswith("RED") and "regressions.json" in out
 
 
-def test_without_a_row_closed_by_the_mcp_server_its_registry_is_not_needed(tmp_path):
-    assert run_mcp(tmp_path, None, rows=(), given=False) == 0
+@pytest.mark.parametrize("prefix", OTHERS)
+def test_without_a_row_closed_in_a_repository_its_registry_is_not_needed(tmp_path, prefix):
+    assert run_other(tmp_path, prefix, None, rows=[], given=False) == 0
+
+
+def test_the_registry_of_one_repository_does_not_close_a_row_of_the_other(tmp_path):
+    assert run_other(tmp_path, "mcp", json.dumps([{"test": TEST}]), rows=[other_row("core")]) == 1
+
+
+WITHDRAWN_ROW = {"id": "F3", "area": "network", "since": "2026-12-24",
+                 "withdrawn": {"date": "2026-12-26", "reason": "not reproduced", "run": "oss-invisible/playwright/actions/runs/1", "test": "wrapper:" + TEST}}
+
+
+def test_a_withdrawn_row_stands_on_its_test_passed_on_each_system_with_no_registry_row(tmp_path):
+    assert run(tmp_path, [PASSED], [PASSED], rows=(WITHDRAWN_ROW,), registry=()) == 0
+
+
+@pytest.mark.parametrize("linux,windows", [([], [PASSED]), ([PASSED], []), ([CASE.format(name="test_one", body="<skipped/>")], [PASSED]),
+                                           ([PASSED], [CASE.format(name="test_one", body="<failure/>")]), ([CASE.format(name="test_one_more", body="")], [PASSED])])
+def test_a_withdrawn_row_whose_test_did_not_pass_on_a_system_is_red(tmp_path, linux, windows, capsys):
+    assert run(tmp_path, linux, windows, rows=(WITHDRAWN_ROW,), registry=()) == 1
+    assert "row F3" in capsys.readouterr().out
+
+
+def test_a_withdrawn_row_on_a_test_of_another_repository_is_red(tmp_path):
+    row = {**WITHDRAWN_ROW, "withdrawn": {**WITHDRAWN_ROW["withdrawn"], "test": "mcp:" + TEST}}
+    assert run(tmp_path, [PASSED], [PASSED], rows=(row,), registry=()) == 1
 
 
 def test_a_registered_test_that_passed_on_each_system_closes_the_row(tmp_path):
