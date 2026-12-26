@@ -12,7 +12,7 @@
  "sha256": {
   "toolkit/xre/dllservices/StealthOwnBinaries.cpp": "14b511ff5b2af737bdcd9ea9c0c535a649e0ec400074a153cb141ad5e104ba11",
   "toolkit/xre/dllservices/StealthOwnBinaries.h": "a6feeda6d1c14669dbf78b5ea793000ac210514351c4e1c8fb9b3f2ee141f1fb",
-  "toolkit/xre/dllservices/tests/gtest/TestStealthOwnBinaries.cpp": "7913ba7930b708ad1d0c932e8e9561e33a352c47aa6710b3877c2430a782be8e"
+  "toolkit/xre/dllservices/tests/gtest/TestStealthOwnBinaries.cpp": "e41de4ef53152805caf25899fe71b4f70f84467ca1fd004c51e2c44b15ba2e02"
  },
  "inventory": [
   {

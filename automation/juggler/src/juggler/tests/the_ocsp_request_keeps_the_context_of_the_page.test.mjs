@@ -6,10 +6,10 @@
 // The attributes travel unchanged from the socket to that line, and the hook adds the
 // userContextId there.
 //
-// Second place where the context is born wrong: the TLS layered over a tunnel (HTTPS proxy,
-// HTTP/2 tunnel) is created by TLSTransportLayer::Init with `OriginAttributes()`, so its socket
-// control, and with it the verification and the OCSP request, has no context at all. It takes the
-// context of the socket transport it runs over.
+// The TLS layered over a tunnel (HTTPS proxy, HTTP/2 tunnel) is made by TLSTransportLayer::Init, and
+// its socket control, and with it the verification and the OCSP request, has the context Init is
+// given: Mozilla gives it the origin attributes of the connection info, which carry the context of the
+// page. No hook of ours is there; the guard is that the context is given, never a bare default.
 //
 // Source guards: the C++ cannot run here. The behaviour of the two functions is in
 // netwerk/test/gtest/TestStealthTRRContext.cpp.
@@ -45,16 +45,28 @@ test('the OCSP request is given the context of the page, after what Mozilla copi
   assert.doesNotMatch(body, /attrs\.mUserContextId/, 'the logic is in our file, not in Mozilla\'s');
 });
 
-test('the TLS over a tunnel takes the context of the transport it runs over, never a bare default', () => {
+test('the TLS over a tunnel takes the context of its connection info, never a bare default', () => {
   const text = read(TUNNEL);
-  assert.ok(text.includes('\n#include "nsSocketTransport2.h"\n\n#include "mozilla/net/StealthTRRContext.h"  ' + TAG + '\n\nnamespace mozilla::net {'), 'the include is missing');
+  assert.doesNotMatch(text, /STEALTH-HOOK\(network\/doh\)|StealthTransportContext/, 'a hook of ours is in a file Mozilla already passes the context in');
   const body = text.match(/bool TLSTransportLayer::Init\([\s\S]*?\n}\n/)[0];
-  const hook = 'nullptr, StealthTransportContext(this, OriginAttributes()), 0, 0, mFD,  ' + TAG + '\n';
-  assert.ok(body.includes(hook), 'the socket control is not given the context of the transport');
-  // The attributes of the socket control are the one argument our function gives: nothing else of Mozilla's own makes one.
-  assert.equal(body.match(/OriginAttributes\(\)/g).length, 1, 'a socket control with default attributes is made');
-  assert.equal(text.match(/StealthTransportContext\(/g).length, 1);
-  assert.ok(body.indexOf('provider->AddToSocket(') < body.indexOf(hook), 'the context is not an argument of AddToSocket');
+  assert.match(body, /^bool TLSTransportLayer::Init\(const char\* aTLSHost, int32_t aTLSPort,\s+const OriginAttributes& aOriginAttributes,\s+uint32_t aFlags, uint32_t aTlsFlags\) \{\n/);
+  assert.match(body, /provider->AddToSocket\(\s+PR_AF_INET, aTLSHost, aTLSPort, nullptr, aOriginAttributes, aFlags,\s+aTlsFlags, mFD, getter_AddRefs\(mTLSSocketControl\)\)\);/, 'the socket control is not given the context Init is given');
+  // The attributes of the socket control are Init's own argument: none is made here.
+  assert.equal(body.match(/OriginAttributes\(\)/g), null, 'a socket control with default attributes is made');
+  // The one layer of the tree is made by the connection, with the attributes of its connection info.
+  const made = [];
+  const walk = dir => {
+    for (const e of fs.readdirSync(path.join(TREE, dir), { withFileTypes: true })) {
+      const rel = `${dir}/${e.name}`;
+      if (e.isDirectory()) { if (e.name !== 'test') walk(rel); }
+      else if (/\.(cpp|h)$/.test(e.name) && /new TLSTransportLayer\b/.test(read(rel))) made.push(rel);
+    }
+  };
+  walk('netwerk');
+  assert.deepEqual(made, ['netwerk/protocol/http/nsHttpConnection.cpp']);
+  const connection = read('netwerk/protocol/http/nsHttpConnection.cpp');
+  assert.equal(connection.match(/new TLSTransportLayer\b/g).length, 1);
+  assert.match(connection, /new TLSTransportLayer\(mSocketTransport, mSocketIn, mSocketOut, this\);\s+if \(transportLayer->Init\(ci->Origin\(\), ci->OriginPort\(\),\s+ci->GetOriginAttributes\(\), controlFlags,/);
 });
 
 test('our functions keep the user context alone and read the transport, in the file of the context', () => {

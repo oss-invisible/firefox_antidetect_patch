@@ -705,14 +705,15 @@ void StealthConnectCarryLiteral(const nsHttpConnectionInfo* aFrom, nsHttpConnect
 // transactions.
 static void FinishForManager(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, nsresult aStatus) {
   RefPtr<nsHttpConnectionMgr> mgr(aMgr);
-  // The address is known now: an entry whose connection started before it was gets the key of the site (StealthCoalescing.h).
-  StealthCoalescing::LookupEnded(mgr, aCi);
   nsTArray<ARefBase*> outOfQueue;
   for (const StealthConnectHeld& one : aCi->StealthConnectLiteralOf().mHeld) {
     if (one.mTransaction && one.mOutOfQueue) {
       outOfQueue.AppendElement(one.mTransaction.get());
     }
   }
+  // The address is known now: an entry whose connection started before it was, or whose next one is a tunnel, gets the key of the site
+  // (StealthCoalescing.h). Who is held out of a queue is the new tunnel of an HTTP/2 proxy.
+  StealthCoalescing::LookupEnded(mgr, aCi, !outOfQueue.IsEmpty());
   bool queued = false;
   StealthConnectFinishTransactions(
       aCi, aStatus,

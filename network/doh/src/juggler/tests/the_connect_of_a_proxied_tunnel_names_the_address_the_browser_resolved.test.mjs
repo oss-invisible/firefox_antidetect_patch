@@ -151,8 +151,9 @@ test('the connection manager holds a transaction whose CONNECT must name an addr
   const make = body(mgr, 'nsresult nsHttpConnectionMgr::MakeNewConnection(');
   assert.match(make, /if \(AtActiveConnectionLimit\(ent, trans->Caps\(\)\)\) \{\s+return NS_ERROR_NOT_AVAILABLE;\s+\}\s+if \(StealthConnectTargetPending\(this, trans, ent->mConnInfo\)\) return NS_ERROR_NOT_AVAILABLE;  \/\/ STEALTH-HOOK\(network\/doh\)\n\s+nsresult rv = ent->CreateDnsAndConnectSocket\(/);
   // The new tunnel of an HTTP/2 proxy makes no socket: it is held right before the tunnel is made, with no queue to stay in (the true).
+  // Mozilla queues the transaction before that when the limit is reached or the wildcard entry has no connection to tunnel through.
   const pnt = body(mgr, 'nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {');
-  assert.match(pnt, /if \(atLimit\) \{[^}]*\} else \{\s+if \(StealthConnectTargetPending\(this, trans, ent->mConnInfo, true\)\) return NS_OK;  \/\/ STEALTH-HOOK\(network\/doh\)\n\s+RefPtr<HttpConnectionBase> newTunnel;\s+conn->CreateTunnelStream\(/);
+  assert.match(pnt, /if \(atLimit\) \{[^}]*\} else if \(!conn\) \{[^}]*\} else \{\s+if \(StealthConnectTargetPending\(this, trans, ent->mConnInfo, true\)\) return NS_OK;  \/\/ STEALTH-HOOK\(network\/doh\)\n\s+RefPtr<HttpConnectionBase> newTunnel;\s+conn->CreateTunnelStream\(/);
   assert.equal(pnt.match(/StealthConnect/g).length, 1, 'no guard on the way in of a transaction');
   assert.equal(mgr.match(/StealthConnectTargetPending\(/g).length, 2);
   // A transaction dispatched on a connection of the entry takes the literal of the entry: its CONNECT, if it writes one, names it.
@@ -518,7 +519,7 @@ test('the preconnect through a proxy is Mozilla\'s speculative connect with the 
   assert.match(read(`${HTTP}HTTPSRecordResolver.cpp`), /Only fetch HTTPS RR for https\.\n  if \(!mConnInfo->FirstHopSSL\(\)\) \{/);
   assert.match(read(`${HTTP}nsHttpConnectionInfo.h`), /bool FirstHopSSL\(\) const \{ return mEndToEndSSL \|\| mUsingHttpsProxy; \}/);
   // The proxy of the request turns Happy Eyeballs off unless it is the SOCKS5 proxy of the session: Mozilla's `mProxyInfo` is the second argument of the hook.
-  assert.match(channel, /if \(StealthProxyTurnsHappyEyeballsOff\(mConnectionInfo, mProxyInfo\)\) \{  \/\/ STEALTH-HOOK\(network\/doh\)\n      return false;/);
+  assert.match(channel, /if \(StealthProxyTurnsHappyEyeballsOff\(mConnectionInfo, mProxyInfo\) &&  \/\/ STEALTH-HOOK\(network\/doh\)\n        !StaticPrefs::network_http_happy_eyeballs_proxy_enabled\(\)\) \{\n      return false;/);
   assert.match(read(`${HTTP}nsHttpHandler.cpp`), /bool nsHttpHandler::EchConfigEnabled\(bool aIsHttp3\) \{\s+if \(sParentalControlsEnabled\) \{\s+return false;\s+\}\s+if \(!aIsHttp3\) \{\s+return StaticPrefs::network_dns_echconfig_enabled\(\);/);
   // The behaviour is run in the gtest of the suite.
   const gtest = read('netwerk/test/gtest/TestStealthConnectTarget.cpp');

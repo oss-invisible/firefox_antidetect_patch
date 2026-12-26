@@ -6,6 +6,7 @@
 
 #include "StealthCoalescing.h"
 
+#include <memory>
 #include <utility>
 
 #include "ConnectionEntry.h"
@@ -21,12 +22,14 @@
 #include "nsCOMPtr.h"
 #include "nsHashKeys.h"
 #include "nsHttp.h"
+#include "nsHttpConnection.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsHttpConnectionMgr.h"
 #include "nsHttpHandler.h"
 #include "nsIDNSRecord.h"
 #include "nsIDNSService.h"
 #include "nsIProxyInfo.h"
+#include "nsQueryObject.h"
 #include "nsString.h"
 #include "nsTArray.h"
 #include "nsTHashSet.h"
@@ -36,7 +39,7 @@ namespace mozilla::net {
 // Whether the connections of aCi can have a key (StealthCoalescing.h, "WHERE THERE IS NO KEY"; the address is asked for afterwards).
 static bool RoadCanHaveAKey(const nsHttpConnectionInfo* aCi) {
   // With the engine off Mozilla's behaviour holds: a proxy the session declared no road for has no key (StealthConnectEchConfig asks the same).
-  return aCi->UsingProxy() && !aCi->UsingHttpsProxy() && !aCi->IsWildCard() && !aCi->GetIsTrrServiceChannel() &&
+  return aCi->UsingProxy() && !aCi->IsHttp3ProxyConnection() && !aCi->IsWildCard() && !aCi->GetIsTrrServiceChannel() &&
          StealthContextHasProxy(aCi->GetOriginAttributes().mUserContextId, StealthDeclaredRoads());
 }
 
@@ -159,13 +162,34 @@ void StealthSiteAddrOf(HttpConnectionBase* aConn, NetAddr* aAddr, nsresult* aRv)
   *aRv = StealthCoalescing::AddressAtTheExit(ci, aAddr);
 }
 
-void StealthCoalescing::LookupEnded(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi) {
+// The keys taken from an entry while the session with its HTTPS proxy is reported.
+struct StealthProxySessionHasNoKeys::Aside {
+  RefPtr<ConnectionEntry> mEntry;
+  nsTArray<CoalescingKey> mKeys;
+};
+
+StealthProxySessionHasNoKeys::StealthProxySessionHasNoKeys(HttpConnectionBase* aConn, ConnectionEntry* aEnt) {
+  RefPtr<nsHttpConnection> conn = do_QueryObject(aConn);
+  if (conn && conn->NeedSpdyTunnel()) {
+    mAside = std::make_unique<Aside>();
+    mAside->mEntry = aEnt;
+    mAside->mKeys = std::move(aEnt->mCoalescingKeys);
+  }
+}
+
+StealthProxySessionHasNoKeys::~StealthProxySessionHasNoKeys() {
+  if (mAside) {
+    mAside->mEntry->mCoalescingKeys = std::move(mAside->mKeys);
+  }
+}
+
+void StealthCoalescing::LookupEnded(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, bool aTunnelNext) {
   // The pref that turns the keys off for a browser with no proxy turns them off here.
   if (!aMgr || !aCi->UsingProxy() || !StaticPrefs::network_http_http2_coalesce_hostnames()) {
     return;
   }
   RefPtr<ConnectionEntry> ent = aMgr->FindConnectionEntry(aCi);
-  if (!ent || ent->DnsAndConnectSocketsLength() + ent->ActiveConnsLength() + ent->IdleConnectionsLength() == 0) {
+  if (!ent || (!aTunnelNext && ent->DnsAndConnectSocketsLength() + ent->ActiveConnsLength() + ent->IdleConnectionsLength() == 0)) {
     return;
   }
   if (!StealthCoalescingKeys(ent, nullptr, false)) {

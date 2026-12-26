@@ -1,8 +1,8 @@
 // RULE: no line of ours sits in a file of a contentaccessible chrome package.
 //
-// A chrome package registered with `contentaccessible=yes` (the `%  content global`
-// and `%  content browser` lines of toolkit/content/jar.mn and browser/base/jar.mn,
-// and the others of the tree) can be loaded by a web page as a script, a stylesheet
+// A chrome package registered with `contentaccessible=yes` (the `%  content browser`
+// line of browser/base/jar.mn, and the others of the tree: branding, nimbus, the
+// JSON viewer styles) can be loaded by a web page as a script, a stylesheet
 // or a document, and a page then reads the source. The files of those packages
 // must be what the retail Firefox ships, byte for byte, or the page reads a
 // difference (the release gate assert_page_surface_is_stock refuses the package,
@@ -114,7 +114,10 @@ function readTreeSource(file) {
 
 test('the contentaccessible packages of the tree are read, with their files', () => {
   const { prefixes, read } = stealthInAccessibleFiles(treeJarTexts(), readTreeSource);
-  assert.ok(prefixes.includes('content/global/') && prefixes.includes('content/browser/'), `the packages: ${prefixes.join(' ')}`);
+  // The packages the tree registers so: a reader that misses one of them reads less than a page can load.
+  for (const prefix of ['content/browser/', 'content/branding/', 'content/usercontext/', 'content/nimbus/',
+    'modules/devtools/client/jsonview/css/'])
+    assert.ok(prefixes.includes(prefix), `${prefix} is not among the packages: ${prefixes.join(' ')}`);
   assert.ok(read > 500, `the files of those packages were read (${read})`);
 });
 

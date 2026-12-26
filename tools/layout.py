@@ -176,6 +176,7 @@ FEATURES = {
     "xmlserializer-linebreak": "fingerprint/js-surface/line-endings",
     "html-clipboard": "fingerprint/js-surface/clipboard-html",
     "gzip-os-code": "fingerprint/js-surface/gzip-os-code",
+    "file-types": "fingerprint/js-surface/file-types",
 }
 
 

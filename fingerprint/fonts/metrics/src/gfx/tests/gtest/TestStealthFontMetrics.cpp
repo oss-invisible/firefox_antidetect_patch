@@ -55,6 +55,7 @@
 #include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/StealthGlyphCoverage.h"
 #include "nsCOMPtr.h"
+#include "nsCharSeparatedTokenizer.h"
 #include "nsDirectoryServiceDefs.h"
 #include "nsDirectoryServiceUtils.h"
 #include "nsFontMetrics.h"
@@ -63,9 +64,11 @@
 #include "nsITimer.h"
 #include "nsMathUtils.h"
 #include "nsNetUtil.h"
+#include "nsReadableUtils.h"
 #include "nsStreamUtils.h"
 #include "nsString.h"
 #include "nsThreadUtils.h"
+#include "nsXPCOM.h"
 
 namespace {
 
@@ -482,6 +485,40 @@ bool StealthFaceVerticalUnits(FT_Face aFace, int32_t& aAscent,
                                                          aDescent, aLineGap);
 }
 
+// The underline and the strikeout of aFont, a FreeType-backed font of aSize,
+// are the face's post and OS/2 values scaled by aSize / unitsPerEm and not
+// rounded, as gfxDWriteFonts.cpp:435-440 sets them on Windows. aSize has to be
+// large enough for none of the clamps of gfxFont::SanitizeMetrics to act.
+void StealthExpectDirectWriteLines(gfxFont* aFont, double aSize) {
+  auto* ft = static_cast<gfxFT2FontBase*>(aFont);
+  FT_Face face = ft->LockFTFace();
+  ASSERT_TRUE(face);
+  const auto* os2 =
+      static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, ft_sfnt_os2));
+  const auto* post = static_cast<const TT_Postscript*>(
+      FT_Get_Sfnt_Table(face, ft_sfnt_post));
+  const int32_t upem = face->units_per_EM;
+  const int32_t underPos = post ? post->underlinePosition : 0;
+  const int32_t underSize = post ? post->underlineThickness : 0;
+  const int32_t strikePos = os2 ? os2->yStrikeoutPosition : 0;
+  const int32_t strikeSize = os2 ? os2->yStrikeoutSize : 0;
+  ft->UnlockFTFace();
+  ASSERT_GT(upem, 0);
+  ASSERT_GT(underSize, 0);
+  ASSERT_GT(strikeSize, 0);
+  const float conv = float(aSize / upem);
+  // Neither a strikeout snapped to pixels nor an underline taken at the
+  // rounded ppem can equal these.
+  ASSERT_NE(strikePos * conv, floorf(strikePos * conv));
+  ASSERT_NE(underPos * conv, underPos * float(floor(aSize + 0.5) / upem));
+  const gfxFont::Metrics& metrics =
+      aFont->GetMetrics(nsFontMetrics::eHorizontal);
+  EXPECT_EQ(double(underPos * conv), metrics.underlineOffset);
+  EXPECT_EQ(double(underSize * conv), metrics.underlineSize);
+  EXPECT_EQ(double(strikePos * conv), metrics.strikeoutOffset);
+  EXPECT_EQ(double(strikeSize * conv), metrics.strikeoutSize);
+}
+
 // The text glyphs of 'a', 'b' and 'g' of aFont drawn in opaque black with
 // grayscale antialiasing on a transparent surface, through Skia and so through
 // SkScalerContext::getImage: the alpha of every pixel.
@@ -580,41 +617,134 @@ TEST_F(StealthFontMetrics, VerticalMetricsAreDirectWritesOnADataFont)
   EXPECT_EQ(double(ceil(lineGap * conv)), metrics.externalLeading);
 }
 
-// The manifest's ascent, descent and line gap of every bundled face, which
-// StealthImposeBundleVMetrics imposes, are the DirectWrite rule applied to the
-// face's own tables, which StealthDWriteVerticalMetrics applies too: the two
-// sources of the vertical metrics agree.
+// The line metrics bundle-fonts.list carries for every bundled face are the
+// face's own tables: ascent, descent and line gap by the DirectWrite rule
+// StealthDWriteVerticalMetrics applies too; x-height, cap-height, underline and
+// strikeout as the fields say (0 for the two heights in a table older than
+// version 2). The engine reads the tables; the copies of the manifest outside
+// it read these fields, so the two have to stay one.
 TEST_F(StealthFontMetrics, ManifestVerticalMetricsAreTheFaceTables)
 {
-  StealthBundleFontList* bundle = StealthBundleFontList::Get();
+  nsCString list;
+  ASSERT_TRUE(StealthBundleFontList::GetFacePath("bundle-fonts.list"_ns, list));
+  nsCOMPtr<nsIFile> file;
+  ASSERT_TRUE(NS_SUCCEEDED(NS_NewNativeLocalFile(list, getter_AddRefs(file))));
+  nsCOMPtr<nsIInputStream> stream;
+  ASSERT_TRUE(NS_SUCCEEDED(
+      NS_NewLocalFileInputStream(getter_AddRefs(stream), file)));
+  nsCString text;
+  ASSERT_TRUE(NS_SUCCEEDED(NS_ConsumeStream(stream, UINT32_MAX, text)));
+
   FT_Library library = nullptr;
   ASSERT_EQ(0, FT_Init_FreeType(&library));
   auto done = mozilla::MakeScopeExit([&] { FT_Done_FreeType(library); });
   size_t compared = 0;
-  for (const auto& family : bundle->Families()) {
-    nsTArray<mozilla::fontlist::Face::InitData> faces;
-    bundle->GetFaces(family.mName, faces);
-    for (const auto& data : faces) {
-      StealthBundleVMetrics manifest;
-      nsCString path;
-      if (!bundle->GetVMetrics(data.mDescriptor, data.mIndex, manifest) ||
-          !StealthBundleFontList::GetFacePath(data.mDescriptor, path)) {
-        continue;
-      }
-      FT_Face face = nullptr;
-      ASSERT_EQ(0, FT_New_Face(library, path.get(), data.mIndex, &face))
-          << path.get() << " index " << data.mIndex;
-      int32_t ascent = 0, descent = 0, lineGap = 0;
-      if (StealthFaceVerticalUnits(face, ascent, descent, lineGap)) {
-        ++compared;
-        EXPECT_EQ(manifest.mAscent, ascent) << path.get();
-        EXPECT_EQ(manifest.mDescent, descent) << path.get();
-        EXPECT_EQ(manifest.mLineGap, lineGap) << path.get();
-      }
-      FT_Done_Face(face);
+  for (const auto& range : text.Split('\n')) {
+    const nsCString line(range);
+    if (!StringBeginsWith(line, "f|"_ns)) {
+      continue;
     }
+    // f|file|index|w_min|w_max|stretch_min|stretch_max|style|psname|upem|
+    // ascent|descent|lineGap|xHeight|capHeight|underlineOffset|underlineSize|
+    // strikeoutOffset|strikeoutSize
+    nsTArray<nsCString> fields;
+    for (const auto& field : line.Split('|')) {
+      fields.AppendElement(field);
+    }
+    ASSERT_GE(fields.Length(), 19u) << line.get();
+    auto number = [&](size_t aField) {
+      nsresult rv = NS_OK;
+      const int32_t value = fields[aField].ToInteger(&rv);
+      EXPECT_TRUE(NS_SUCCEEDED(rv)) << line.get();
+      return value;
+    };
+    nsCString path;
+    ASSERT_TRUE(StealthBundleFontList::GetFacePath(fields[1], path))
+        << line.get();
+    FT_Face face = nullptr;
+    ASSERT_EQ(0, FT_New_Face(library, path.get(), number(2), &face))
+        << line.get();
+    EXPECT_EQ(number(9), face->units_per_EM) << line.get();
+    int32_t ascent = 0, descent = 0, lineGap = 0;
+    if (StealthFaceVerticalUnits(face, ascent, descent, lineGap)) {
+      ++compared;
+      EXPECT_EQ(number(10), ascent) << line.get();
+      EXPECT_EQ(number(11), descent) << line.get();
+      EXPECT_EQ(number(12), lineGap) << line.get();
+    }
+    const auto* os2 =
+        static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, ft_sfnt_os2));
+    const auto* post = static_cast<const TT_Postscript*>(
+        FT_Get_Sfnt_Table(face, ft_sfnt_post));
+    EXPECT_TRUE(os2 && post) << line.get();
+    if (os2 && post) {
+      const bool v2 = os2->version != 0xFFFF && os2->version >= 2;
+      EXPECT_EQ(number(13), v2 ? os2->sxHeight : 0) << line.get();
+      EXPECT_EQ(number(14), v2 ? os2->sCapHeight : 0) << line.get();
+      EXPECT_EQ(number(15), post->underlinePosition) << line.get();
+      EXPECT_EQ(number(16), post->underlineThickness) << line.get();
+      EXPECT_EQ(number(17), os2->yStrikeoutPosition) << line.get();
+      EXPECT_EQ(number(18), os2->yStrikeoutSize) << line.get();
+    }
+    FT_Done_Face(face);
   }
   EXPECT_GT(compared, 0u);
+}
+
+// The vertical metrics of a bundled face are the ones DirectWrite gives it:
+// ascent, descent, leading and the two heights from its tables, and underline
+// and strikeout at the size asked for. The FreeType path on its own takes the
+// two lines at the ppem rounded to a whole pixel and snaps the strikeout to
+// pixels; StealthDWriteVerticalMetrics replaces that.
+TEST_F(StealthFontMetrics, ABundledFaceLinesAreAtTheUnroundedSize)
+{
+  DeclareEngine(5, 0);
+  constexpr double kSize = 29.25;
+  gfxPlatformFontList* list = gfxPlatformFontList::PlatformFontList();
+  ASSERT_TRUE(list);
+  gfxFontStyle style;
+  style.size = kSize;
+  RefPtr<gfxFontEntry> entry =
+      list->FindFontForFamily(nullptr, "Consolas"_ns, &style);
+  ASSERT_TRUE(entry);
+  RefPtr<gfxFont> font = entry->FindOrMakeFont(&style);
+  ASSERT_TRUE(font && font->Valid());
+
+  auto* ft = static_cast<gfxFT2FontBase*>(font.get());
+  FT_Face face = ft->LockFTFace();
+  ASSERT_TRUE(face);
+  int32_t ascent = 0, descent = 0, lineGap = 0;
+  const bool read = StealthFaceVerticalUnits(face, ascent, descent, lineGap);
+  const auto* os2 =
+      static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, ft_sfnt_os2));
+  const uint16_t xHeight = os2 ? os2->sxHeight : 0;
+  const uint16_t capHeight = os2 ? os2->sCapHeight : 0;
+  const int32_t upem = face->units_per_EM;
+  ft->UnlockFTFace();
+  ASSERT_TRUE(read);
+  ASSERT_GT(upem, 0);
+  const float conv = float(kSize / upem);
+  const gfxFont::Metrics& metrics =
+      font->GetMetrics(nsFontMetrics::eHorizontal);
+  EXPECT_EQ(double(round(ascent * conv)), metrics.maxAscent);
+  EXPECT_EQ(double(round(descent * conv)), metrics.maxDescent);
+  EXPECT_EQ(double(ceil(lineGap * conv)), metrics.externalLeading);
+  EXPECT_EQ(double(xHeight * conv), metrics.xHeight);
+  EXPECT_EQ(double(capHeight * conv), metrics.capHeight);
+  StealthExpectDirectWriteLines(font, kSize);
+}
+
+// A downloaded face, the bytes of the bundled Consolas as a web font and so
+// with no face of the shared list, gets its underline and strikeout as a face
+// of the pack does. [F456]
+TEST_F(StealthFontMetrics, AWebFontUnderlineAndStrikeoutAreAtTheUnroundedSize)
+{
+  DeclareEngine(5, 0);
+  constexpr double kSize = 29.25;
+  RefPtr<gfxFont> font = StealthMakeConsolasFont(mData, kSize);
+  ASSERT_TRUE(font);
+  ASSERT_FALSE(font->GetFontEntry()->mShmemFace);
+  StealthExpectDirectWriteLines(font, kSize);
 }
 
 // F298, first inversion. Mozilla's order is font entry mLock, then the FreeType

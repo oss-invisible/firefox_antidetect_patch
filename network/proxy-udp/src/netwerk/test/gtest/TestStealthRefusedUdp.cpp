@@ -123,8 +123,8 @@ already_AddRefed<nsHttpTransaction> Request(nsHttpConnectionInfo* aInfo) {
 class PendingEstablisher final : public ConnectionEstablisher {
  public:
   NS_INLINE_DECL_REFCOUNTING_INHERITED(PendingEstablisher, ConnectionEstablisher)
-  PendingEstablisher(nsHttpConnectionInfo* aInfo, const NetAddr& aAddr, uint32_t aCaps, bool aAllow1918)
-      : ConnectionEstablisher(aInfo, aAddr, aCaps, aAllow1918) {}
+  PendingEstablisher(nsHttpConnectionInfo* aInfo, const EndpointTarget& aTarget, uint32_t aCaps, bool aAllow1918)
+      : ConnectionEstablisher(aInfo, aTarget, aCaps, aAllow1918) {}
   bool Start(DoneCallback&& aCallback) override {
     mCallback = std::move(aCallback);
     return true;
@@ -141,19 +141,21 @@ class PendingEstablisher final : public ConnectionEstablisher {
 class Factory final : public ConnectionEstablisherFactory {
  public:
   already_AddRefed<ConnectionEstablisher> Create(ConnectionEstablisherType aType, nsHttpConnectionInfo* aInfo,
-                                                 const NetAddr& aAddr, uint32_t aCaps, bool aSpeculative,
+                                                 const EndpointTarget& aTarget, uint32_t aCaps, bool aSpeculative,
                                                  bool aAllow1918) override {
-    mFamilies.AppendElement(aAddr.raw.family);
+    // A target by name has no family (0): these tests give addresses only.
+    const uint16_t family = aTarget.is<NetAddr>() ? aTarget.as<NetAddr>().raw.family : 0;
+    mFamilies.AppendElement(family);
     RefPtr<ConnectionEstablisher> establisher;
     if (aType == ConnectionEstablisherType::UDP &&
-        (aAddr.raw.family == AF_INET6 || aInfo->ProxyInfo())) {
-      establisher = new UDPConnectionEstablisher(aInfo, aAddr, aCaps, aSpeculative, aAllow1918);
+        (family == AF_INET6 || aInfo->ProxyInfo())) {
+      establisher = new UDPConnectionEstablisher(aInfo, aTarget, aCaps, aSpeculative, aAllow1918);
       mRefused.AppendElement(establisher);
       if (mOnRefused) {
         mOnRefused();
       }
     } else {
-      establisher = new PendingEstablisher(aInfo, aAddr, aCaps, aAllow1918);
+      establisher = new PendingEstablisher(aInfo, aTarget, aCaps, aAllow1918);
     }
     return establisher.forget();
   }
@@ -174,7 +176,7 @@ class Delegate final : public HappyEyeballsConnMgrDelegate {
   }
   nsresult DispatchTransaction(ConnectionEntry*, nsHttpTransaction*, HttpConnectionBase*) override { return NS_OK; }
   void AddTransaction(nsHttpTransaction*, int32_t) override {}
-  void ReportSpdyConnection(HttpConnectionBase*, bool, bool) override {}
+  void ReportSpdyConnection(HttpConnectionBase*, bool, bool, ConnectionEntry*) override {}
   void ReportHttp3Connection(HttpConnectionBase*, ConnectionEntry*) override {}
   void ReclaimConnection(HttpConnectionBase*) override {}
   void ProcessSpdyPendingQ(ConnectionEntry*) override {}
@@ -334,7 +336,7 @@ TEST(StealthDeclaredNetwork, WithNoHappyEyeballsARefusedUdpPeerStillFailsAtTheSt
     RefPtr<nsHttpConnectionInfo> info = Http3Info("2001:db8::7"_ns, nullptr, false);
     NetAddr peer;
     ASSERT_EQ(peer.InitFromString("2001:db8::7"_ns, 443), NS_OK);
-    RefPtr<ConnectionEstablisher> establisher = new UDPConnectionEstablisher(info, peer, 0, false, true);
+    RefPtr<ConnectionEstablisher> establisher = new UDPConnectionEstablisher(info, EndpointTarget(peer), 0, false, true);
     EXPECT_FALSE(establisher->Start([](auto&&) {}));
     establisher->Close(NS_ERROR_ABORT);
   });

@@ -132,6 +132,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthContentTypes",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthCoreOwnedDisplay",
   "windows_only": false,
   "linux_only": false
@@ -587,6 +592,16 @@
  },
  {
   "suite": "StealthVsyncGrid",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthWaitingWebAuthnService",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthWebAuthnCapabilities",
   "windows_only": false,
   "linux_only": false
  },

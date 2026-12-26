@@ -46,3 +46,93 @@ index a5c4ebb51701ac468905d54bb99e40cab203294b..e5ed63e208e6daf7a3088bb76dff96b8
  #endif
  
    promise->MaybeResolve(capabilities);
+diff --git a/dom/webauthn/WebAuthnService.cpp b/dom/webauthn/WebAuthnService.cpp
+index 814ca20ac1bac495bcef8700e371e3d437937120..31809a1fa2928515842149da439c849e93846401 100644
+--- a/dom/webauthn/WebAuthnService.cpp
++++ b/dom/webauthn/WebAuthnService.cpp
+@@ -12,6 +12,8 @@
+ #include "nsTextFormatter.h"
+ #include "nsThreadUtils.h"
+ 
++#include "StealthWebAuthnCapabilities.h"  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
++
+ namespace mozilla::dom {
+ 
+ already_AddRefed<nsIWebAuthnService> NewWebAuthnService() {
+@@ -326,6 +328,7 @@ WebAuthnService::GetAssertion(uint64_t aTransactionId,
+ 
+ NS_IMETHODIMP
+ WebAuthnService::GetIsUVPAA(bool* aAvailable) {
++  if (StealthDeclaredPlatformAuthenticator(aAvailable)) return NS_OK;  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
+   return DefaultService()->GetIsUVPAA(aAvailable);
+ }
+ 
+diff --git a/dom/webauthn/WebAuthnService.h b/dom/webauthn/WebAuthnService.h
+index 7f79a43da411f476c6f6a2c38393ef57b6783287..066513154944d324111c249fcb2016a46cdb1790 100644
+--- a/dom/webauthn/WebAuthnService.h
++++ b/dom/webauthn/WebAuthnService.h
+@@ -23,6 +23,8 @@
+ #  include "WinWebAuthnService.h"
+ #endif
+ 
++#include "StealthWaitingWebAuthnService.h"  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
++
+ namespace mozilla::dom {
+ 
+ already_AddRefed<nsIWebAuthnService> NewWebAuthnService();
+@@ -92,7 +94,7 @@ class WebAuthnService final : public nsIWebAuthnService {
+     if (StaticPrefs::security_webauth_webauthn_enable_softtoken()) {
+       return mAuthrsService;
+     }
+-    return mPlatformService;
++    return StealthWebAuthnServiceForSession(mAuthrsService, mPlatformService);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
+   }
+ 
+   // Returns the authrs_bridge service. This is the default service on some
+diff --git a/dom/webauthn/WebAuthnTransactionParent.cpp b/dom/webauthn/WebAuthnTransactionParent.cpp
+index 4995c1c6a8cfc4a40958142af55c498f2d15cb87..ad5d4c4f53d72449e7e1af2a6ce68b559b2e9551 100644
+--- a/dom/webauthn/WebAuthnTransactionParent.cpp
++++ b/dom/webauthn/WebAuthnTransactionParent.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "mozilla/dom/WebAuthnTransactionParent.h"
+ 
++#include "StealthWebAuthnCapabilities.h"  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
+ #include "WebAuthnArgs.h"
+ #include "WebAuthnUtil.h"
+ #include "mozilla/Base64.h"
+@@ -830,6 +831,7 @@ mozilla::ipc::IPCResult WebAuthnTransactionParent::RecvRequestIsUVPAA(
+ 
+ #else
+ 
++  aResolver = StealthDeclaredUvpaaTime(std::move(aResolver));  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
+   nsCOMPtr<nsISerialEventTarget> target = GetCurrentSerialEventTarget();
+   nsCOMPtr<nsIRunnable> runnable(NS_NewRunnableFunction(
+       __func__, [target, resolver = std::move(aResolver)]() {
+diff --git a/dom/webauthn/moz.build b/dom/webauthn/moz.build
+index feeb9ec6dac800f4881d82258f70ee0acd1bd7ef..9418f35f1e1273d41dc79a770f8023a0cea874f8 100644
+--- a/dom/webauthn/moz.build
++++ b/dom/webauthn/moz.build
+@@ -58,6 +58,7 @@ UNIFIED_SOURCES += [
+     "WebAuthnTransactionParent.cpp",
+     "WebAuthnUtil.cpp",
+ ]
++UNIFIED_SOURCES += ["StealthWaitingWebAuthnService.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
+ 
+ include("/ipc/chromium/chromium-config.mozbuild")
+ 
+diff --git a/dom/webauthn/tests/gtest/moz.build b/dom/webauthn/tests/gtest/moz.build
+index 43de3c0e9bdcb0e8b3659fccbfe6829bcf8b24dd..f683e5d4c40a1bcb67cc77c214bc0ebd8d5af331 100644
+--- a/dom/webauthn/tests/gtest/moz.build
++++ b/dom/webauthn/tests/gtest/moz.build
+@@ -8,6 +8,10 @@ UNIFIED_SOURCES += [
+     "TestWebAuthnSerialization.cpp",
+ ]
+ 
++SOURCES += ["TestStealthWaitingWebAuthnService.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
++SOURCES += ["TestStealthWebAuthnCapabilities.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
++LOCAL_INCLUDES += ["/dom/webauthn"]  # STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
++
+ include("/ipc/chromium/chromium-config.mozbuild")
+ 
+ FINAL_LIBRARY = "xul-gtest"

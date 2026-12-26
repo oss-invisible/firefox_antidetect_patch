@@ -255,6 +255,14 @@ const IntDeclaration kInts[] = {
      []() { return StaticPrefs::zoom_stealth_audio_max_channel_count(); }, 1},
     {"zoom.stealth.audio.output_latency_ms",
      []() { return StaticPrefs::zoom_stealth_audio_output_latency_ms(); }, 1},
+    // Windows Hello set up or not. Missing, isUVPAA() would answer "no" on
+    // every machine, which the core did not declare. 0 is a legal value.
+    {"zoom.stealth.webauthn.platform_authenticator",
+     []() {
+       return static_cast<int32_t>(
+           StaticPrefs::zoom_stealth_webauthn_platform_authenticator());
+     },
+     0},
 };
 
 // The rasterisation parameters are checked here too, and they are the reason

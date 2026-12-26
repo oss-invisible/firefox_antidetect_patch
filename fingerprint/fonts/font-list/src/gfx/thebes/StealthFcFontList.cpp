@@ -325,15 +325,13 @@ already_AddRefed<gfxFontEntry> StealthCreateBundleFontEntry(
   // would have kept anyone from looking - which is the whole reason a
   // cross-reference in a comment has to be checked against the code it
   // names, not trusted.
-  // Two consequences: gfxFont::SanitizeMetrics could not tell a bundled face
-  // from any other font, so the manifest's vertical metrics were silently
-  // never applied; and the entry's charmap could never be published back
-  // into the shared list (the mShmemFace->SetCharacterMap path), leaving
-  // families permanently not-fully-initialized, which is what lets the async
-  // cmap path record a codepoint in mCodepointsWithNoFonts and keep that
-  // verdict for the rest of the session.
+  // The consequence: the entry's charmap could never be published back into
+  // the shared list (the mShmemFace->SetCharacterMap path), leaving families
+  // permanently not-fully-initialized, which is what lets the async cmap path
+  // record a codepoint in mCodepointsWithNoFonts and keep that verdict for the
+  // rest of the session.
   //
-  // Setting mShmemFace here was necessary for that second consequence and NOT
+  // Setting mShmemFace here was necessary for that and NOT
   // sufficient: ReadCMAP still refused to publish, because it asked
   // `!IsUserFont()` and every bundled face is built from file data. That half
   // is fixed separately, by StealthPublishCharacterMap.

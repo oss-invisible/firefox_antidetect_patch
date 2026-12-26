@@ -82,7 +82,7 @@ test('the name context and the bind address of the transport come from one call,
   // The ceiling of the series (tools/hook-budget.json). Skipped where the release tag is not in the checkout.
   let diff = null;
   try {
-    diff = execFileSync('git', ['diff', '-U0', 'FIREFOX_159_0_RELEASE', '--', TCP],
+    diff = execFileSync('git', ['diff', '-U0', 'FIREFOX_162_0_2_RELEASE', '--', TCP],
       { cwd: TREE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch (e) {
     diff = null;

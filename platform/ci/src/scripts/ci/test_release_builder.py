@@ -52,6 +52,9 @@ SENSITIVE = ("CLOSED_SOURCE_DEPLOY_KEY", "GH_TOKEN", "GITHUB_TOKEN")
 PRINTED = re.compile(r"\b(?:echo|printf|print|tee|cat)\b.*\b(?:%s)\b" % "|".join(SENSITIVE))
 TRACED = re.compile(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace\b|\b(?:ba)?sh\s+-\w*x\b")
 DUMPED = re.compile(r"^\s*(?:env|printenv|export(?:\s+-p)?|declare\s+-p|set)\s*(?:$|[|>])", re.M)
+#: Workflows that are Mozilla's, not ours, held by the source tree: on no branch of ours, so GitHub never runs them for us (prune-try-branches.yml
+#: came with FIREFOX_162_0_2_RELEASE; its jobs name Mozilla's repositories only). One that lands at the series repository's root is judged as ours.
+UPSTREAM_WORKFLOWS = ("pr-handler.yml", "prune-try-branches.yml")
 # What the steps of the build job need installed besides what a leg's image has: the leg's closure of packages installs them (scripts/ci/leg_apt_closure.sh).
 LEG_JOB_PACKAGES = {"util-linux", "binutils", "cmake", "ninja-build", "bison", "flex", "patchelf"}
 
@@ -113,14 +116,14 @@ def tree_workflows() -> dict:
 def live_workflows() -> dict:
     """What GitHub runs once this tree is exported: the names at the series repository's
     root, with this tree's copy of each it has (tools/engine.py check holds the two equal).
-    The source tree's other files, as Mozilla's pr-handler.yml, are on no branch of ours."""
+    The source tree's other files, Mozilla's (UPSTREAM_WORKFLOWS), are on no branch of ours."""
     tree = tree_workflows()
     live = {p.name: tree.get(p.name) or load(p.read_text(encoding="utf-8"))
             for p in sorted((series_root() / ".github" / "workflows").glob("*.yml"))}
     # A workflow this tree adds is on the series' branches as soon as it is exported: a call of it from a file already there is a call of a live workflow
     # (py-deps.yml, called by checks.yml, which a pull request starts), whether or not the series repository checked out here has it yet.
     for name, wf in tree.items():
-        if name != "pr-handler.yml":
+        if name not in UPSTREAM_WORKFLOWS:
             live.setdefault(name, wf)
     return live
 
@@ -451,7 +454,7 @@ def group_pull_requests(doc, jobs, build, steps) -> list:
     out = []
     live = live_workflows()
     out.append(("pull requests: the workflows read are those on the branches: series.yml, the only one with pull_request, and not the source tree's pr-handler.yml",
-                "series.yml" in live and "pull_request" in triggers(live["series.yml"]) and "pr-handler.yml" not in live
+                "series.yml" in live and "pull_request" in triggers(live["series.yml"]) and not set(UPSTREAM_WORKFLOWS) & set(live)
                 and [n for n, wf in live.items() if starts_from_pull_request(wf, live, (n,))] == ["series.yml"]))
     reachable = jobs_of_pull_requests(live)
     out.append(("pull requests: every job those start names a hosted runner, literally (%s)" % reachable, not reachable))
@@ -507,13 +510,15 @@ def group_pull_requests(doc, jobs, build, steps) -> list:
 
 def group_exposure(doc, jobs, build, steps) -> list:
     out = []
-    everywhere = dict(tree_workflows(), **live_workflows())
+    live = live_workflows()
+    everywhere = dict(tree_workflows(), **live)
     pasted = inputs_in_scripts(everywhere)
     out.append(("shell: no input, head ref or event field is pasted into a script, in any workflow (%s)" % pasted, not pasted))
     out.append(("shell: the check sees one", len(inputs_in_scripts({"x.yml": {"jobs": {"j": {"steps": [
         {"run": 'echo "${{ inputs.a }}"'}, {"run": 'echo "${{ github.event.inputs.a || 1 }}"'}, {"run": 'echo "${{ github.head_ref }}"'},
         {"run": 'echo "${{ github.event_name }}"'}, {"env": {"A": "${{ inputs.a }}"}, "run": 'echo "$A"'}]}}}})) == 3))
-    printed = printed_secrets(everywhere)
+    # A step of Mozilla's never runs for us and is not ours to change: what a log of ours can hold comes from the workflows GitHub runs and from ours in the tree.
+    printed = printed_secrets({name: wf for name, wf in everywhere.items() if name in live or name not in UPSTREAM_WORKFLOWS})
     out.append(("logs: no step that holds a secret prints it, traces itself or dumps its environment, as far as its own text shows (%s)" % printed, not printed))
     secret = {"CLOSED_SOURCE_DEPLOY_KEY": "${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}"}
     bad = [{"env": secret, "run": 'echo "$CLOSED_SOURCE_DEPLOY_KEY"'}, {"env": secret, "run": "set -ex\npython3 a.py"}, {"env": secret, "run": "env | sort"},

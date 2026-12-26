@@ -123,7 +123,7 @@ test('a page literal reaches the hook as a mapped AF_INET6 address: the URL, the
   // The resolver parses the host with NetAddr::InitFromString and hands the result over as it is.
   const resolver = read('netwerk/dns/nsHostResolver.cpp');
   assert.match(resolver, /NS_SUCCEEDED\(tempAddr\.InitFromString\(host\)\)[\s\S]{0,300}result = FromIPLiteral\(addrRec, tempAddr\);/);
-  assert.match(resolver, /aAddrRec->addr = MakeUnique<NetAddr>\(aAddr\);/);
+  assert.match(resolver, /aAddrRec->addr = std::make_unique<NetAddr>\(aAddr\);/);
   const dns = read('netwerk/dns/DNS.cpp');
   assert.match(dns, /PR_StringToNetAddr\(PromiseFlatCString\(aString\)\.get\(\), &prAddr\)/);
   // NSPR's parser answers PR_AF_INET6 for a mapped literal.
@@ -261,8 +261,10 @@ test('the UDP socket of HTTP/3 is refused before its bind, as the first statemen
   assert.match(fn, /aConn->ConnectionInfo\(\)/);
   assert.match(fn, /if \(aIsInTunnel \|\| info->IsHttp3ProxyConnection\(\) \|\|\s+aPeer\.raw\.family != AF_INET6\) \{\s+return false;/);
   assert.doesNotMatch(fn, /UsingProxy/);
-  // The peer of a connection to an HTTP/3 proxy (MASQUE) is the proxy, not the destination: the one exemption left.
-  assert.match(read('netwerk/protocol/http/HttpConnectionUDP.cpp'), /mConnInfo->IsHttp3ProxyConnection\(\)\s+\? mConnInfo->ProxyPort\(\)/);
+  // The peer of a connection to an HTTP/3 proxy (MASQUE) is the proxy, not the destination: the one exemption left. Mozilla also dials a
+  // proxy by H3 in the outer connection of an HTTPS CONNECT proxy, behind its pref of Happy Eyeballs through a proxy, off outside Nightly.
+  assert.match(read('netwerk/protocol/http/HttpConnectionUDP.cpp'), /bool outerProxyConn =\s+mConnInfo->IsHttp3ProxyConnection\(\) \|\|\s+\(mConnInfo->UsingHttpsProxy\(\) && mConnInfo->UsingConnect\(\)\);\s+uint16_t port = outerProxyConn \? mConnInfo->ProxyPort\(\)/);
+  assert.match(read('modules/libpref/init/StaticPrefList.yaml'), /- name: network\.http\.happy_eyeballs_proxy_enabled\n  type: RelaxedAtomicBool\n  value: @IS_NIGHTLY_BUILD@\n/);
   assert.match(fn, /StealthContextHasIPv6\(info->GetOriginAttributes\(\)\.mUserContextId\)/);
   // The predicate's class is the TCP one's: StealthIPv6ConnectError says "no route", and only that is refused.
   const pure = body(impl, 'bool StealthUdpPeerIsUnreachable(const NetAddr& aPeer, bool aExitHasIPv6) {');
@@ -363,5 +365,5 @@ test('the order of the answer of a lookup of the session is made where the answe
 test('nsIOService has no hook of the declared network any more: nothing writes the DNS pref', () => {
   const text = read('netwerk/base/nsIOService.cpp');
   assert.doesNotMatch(text, /StealthApplyDeclared|StealthIPv6Literal|STEALTH-HOOK\(fingerprint\/webrtc\/declared-network\)/);
-  assert.match(text, /nsresult nsIOService::Init\(\) \{\n  SSLTokensCache::Init\(\);\n/);
+  assert.match(text, /nsresult nsIOService::Init\(\) \{\n  if \(XRE_IsParentProcess\(\)\) \{\n    SSLTokensCache::Init\(\);\n  \}\n/);
 });

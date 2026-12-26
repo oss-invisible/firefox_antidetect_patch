@@ -68,10 +68,12 @@ const JS_SITES = [
   },
   {
     file: 'toolkit/actors/InputPickerParentCommon.sys.mjs',
+    // Mozilla takes the message data apart in showPicker, so the data is mapped whole on a line before it. The
+    // helper that maps it is checked by itself below.
     what: 'the date, time and color pickers: the rect of the input',
-    uses: /\baData\.rect\b/,
-    map: /StealthScreenRectToReal\(this\.browsingContext, (aData\.rect)\)/,
-    kind: 'line',
+    uses: /\baData\.rect\b|\{\s*rect\b[^}]*\}\s*=\s*aData\b/,
+    map: /^\s*aData = StealthPickerScreenToReal\(this\.browsingContext, aData\);/,
+    kind: 'before',
   },
   {
     file: 'toolkit/actors/SelectParent.sys.mjs',
@@ -261,6 +263,10 @@ function problemsOf(site, text) {
   return problems;
 }
 
+// The helper of the pickers gives the data back with its rect mapped: the mapped rect comes after the spread, which
+// would put the declared one back.
+const PICKER_HELPER = /export function StealthPickerScreenToReal\(aBrowsingContext, aData\) \{\s*return \{\s*\.\.\.aData,\s*rect: StealthScreenRectToReal\(aBrowsingContext, aData\.rect\),?\s*\};\s*\}/;
+
 // The text of a site with its map call taken away.
 function withoutMap(site, text) {
   if (site.kind === 'line') {
@@ -370,6 +376,17 @@ test('negative control: a copy of each site with its map call removed fails', ()
     assert.notEqual(stripped, text, `${site.file}: the copy differs`);
     assert.notDeepEqual(problemsOf(site, stripped), [], `${site.file}: ${site.what}: the copy without the map must fail`);
   }
+});
+
+test('the helper of the pickers maps the rect of the data', () => {
+  const text = read('toolkit/modules/StealthScreenMap.sys.mjs');
+  assert.match(text, PICKER_HELPER);
+  const raw = text.replace('rect: StealthScreenRectToReal(aBrowsingContext, aData.rect)', 'rect: aData.rect');
+  assert.notEqual(raw, text, 'the copy differs');
+  assert.doesNotMatch(raw, PICKER_HELPER, 'the copy without the map must fail');
+  const undone = text.replace(/(\.\.\.aData,)(\s*)(rect: StealthScreenRectToReal\(aBrowsingContext, aData\.rect\),)/, '$3$2$1');
+  assert.notEqual(undone, text, 'the copy differs');
+  assert.doesNotMatch(undone, PICKER_HELPER, 'the copy with the spread after the map must fail');
 });
 
 test('negative control: a copy with a raw send of the matrix fails', () => {

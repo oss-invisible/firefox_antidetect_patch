@@ -24,11 +24,13 @@
 #include "TestStealthFontListHooks.h"
 #include "gfxDWriteCommon.h"
 #include "gfxDWriteFontList.h"
+#include "gfxFont.h"
 #include "gfxFontUtils.h"
 #include "gfxPlatform.h"
 #include "gfxPlatformFontList.h"
 #include "mozilla/LookAndFeel.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/gfx/2D.h"
 #include "nsGkAtoms.h"
 #include "nsString.h"
 #include "nsTArray.h"
@@ -408,4 +410,58 @@ TEST(StealthBundleDWrite, EntryOnOurFileAnalysesAndReportsItsSize)
   // takes the mark off (StealthFontListHooks.ABundleFaceIsAnInstalledFont).
   EXPECT_TRUE(entry->IsUserFont());
   (void)entry->ComputedSizeOfExcludingThis(StealthOneByteEach);
+}
+
+namespace {
+
+struct StealthKeptDescriptor {
+  nsTArray<uint8_t> mData;
+  uint32_t mIndex = 0;
+  int mCalls = 0;
+};
+
+void StealthKeepDescriptor(const uint8_t* aData, uint32_t aLength,
+                           uint32_t aIndex, void* aBaton) {
+  auto* kept = static_cast<StealthKeptDescriptor*>(aBaton);
+  kept->mData.Clear();
+  kept->mData.AppendElements(aData, aLength);
+  kept->mIndex = aIndex;
+  ++kept->mCalls;
+}
+
+}  // namespace
+
+// A bundled face answers GetFontDescriptor with the path of its bundle file
+// (UTF-16 and its terminator, as Mozilla gives it for a font installed at that
+// path) and its face index, so WebRender is given a file to open and not the
+// bytes of the font ([B154]). The face is the second one of cambria.ttc, so an
+// index lost on the way is seen. It holds whoever reads the seeded name, ours
+// or Mozilla's lines: without the path on the unscaled font the loader of the
+// bundle gives Mozilla none and the call answers false.
+TEST(StealthBundleDWrite, ABundledFaceDescribesItselfByPathAndFaceIndex)
+{
+  gfxPlatform::GetPlatform();
+  gfxPlatformFontList* list = gfxPlatformFontList::PlatformFontList();
+  ASSERT_TRUE(list);
+  gfxFontStyle style;
+  RefPtr<gfxFontEntry> entry =
+      list->FindFontForFamily(nullptr, "Cambria Math"_ns, &style);
+  ASSERT_TRUE(entry);
+  RefPtr<gfxFont> font = entry->FindOrMakeFont(&style);
+  ASSERT_TRUE(font && font->Valid());
+  RefPtr<mozilla::gfx::UnscaledFont> unscaled = font->GetUnscaledFont();
+  ASSERT_TRUE(unscaled);
+
+  StealthKeptDescriptor descriptor;
+  ASSERT_TRUE(
+      unscaled->GetFontDescriptor(StealthKeepDescriptor, &descriptor));
+  EXPECT_EQ(1, descriptor.mCalls);
+  EXPECT_EQ(1u, descriptor.mIndex);
+
+  nsAutoCString path;
+  ASSERT_TRUE(StealthBundleFontList::GetFacePath("cambria.ttc"_ns, path));
+  const NS_ConvertUTF8toUTF16 wide(path);
+  const size_t bytes = (wide.Length() + 1) * sizeof(char16_t);
+  ASSERT_EQ(bytes, descriptor.mData.Length());
+  EXPECT_EQ(0, memcmp(wide.get(), descriptor.mData.Elements(), bytes));
 }

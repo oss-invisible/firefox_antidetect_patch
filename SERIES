@@ -53,6 +53,7 @@ fingerprint/input/host-pointer
 fingerprint/js-surface/branding
 fingerprint/js-surface/clipboard-html
 fingerprint/js-surface/debugger
+fingerprint/js-surface/file-types
 fingerprint/js-surface/gzip-os-code
 fingerprint/js-surface/line-endings
 fingerprint/js-surface/opfs-names

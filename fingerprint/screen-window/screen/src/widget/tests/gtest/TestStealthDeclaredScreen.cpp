@@ -109,15 +109,16 @@ class ScreenDeclared {
 
 // What a platform helper builds from the host: a 1920x1080 monitor at 100%,
 // whose work area is 1040 device pixels high (a host the persona is not).
-nsTArray<RefPtr<widget::Screen>> HostScreens(float aContentsScale = 1.0f) {
+nsTArray<RefPtr<widget::Screen>> HostScreens(
+    float aContentsScale = 1.0f,
+    widget::Screen::IsHDR aHDR = widget::Screen::IsHDR::No) {
   nsTArray<RefPtr<widget::Screen>> screens;
   screens.AppendElement(MakeRefPtr<widget::Screen>(
       LayoutDeviceIntRect(0, 0, 1920, 1080),
       LayoutDeviceIntRect(0, 0, 1920, 1040), 24, 24, 60,
       DesktopToLayoutDeviceScale(aContentsScale), CSSToLayoutDeviceScale(1.0),
       96.0f,
-      widget::Screen::IsPseudoDisplay::No, widget::Screen::IsHDR::No, 80.0f,
-      80.0f));
+      widget::Screen::IsPseudoDisplay::No, aHDR, 80.0f, 80.0f));
   return screens;
 }
 
@@ -191,6 +192,23 @@ TEST(StealthDeclaredScreen, ThePrimaryScreenIsTheDeclaredScreen)
   EXPECT_EQ(depth, 24);
   primary->GetPixelDepth(&depth);
   EXPECT_EQ(depth, 24);
+}
+
+// RED on the old code, where the screens were the host's: a host with HDR on is
+// answered by a screen without it, so no page reads the host's HDR setting.
+TEST(StealthDeclaredScreen, AnHdrHostScreenIsAnsweredAsNotHdr)
+{
+  const RestoreScreens restore;
+  const ScreenDeclared declared(kPersonas[3]);
+
+  nsTArray<RefPtr<widget::Screen>> host =
+      HostScreens(1.0f, widget::Screen::IsHDR::Yes);
+  ASSERT_TRUE(host[0]->GetIsHDR());
+  widget::ScreenManager::Refresh(std::move(host));
+  RefPtr<widget::Screen> primary =
+      widget::ScreenManager::GetSingleton().GetPrimaryScreen();
+  ASSERT_TRUE(primary);
+  EXPECT_FALSE(primary->GetIsHDR());
 }
 
 // RED on the old code: SizeOpenedWindow clamps a window a page opens to the

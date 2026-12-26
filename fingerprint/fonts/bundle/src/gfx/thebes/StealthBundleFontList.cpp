@@ -13,7 +13,6 @@
 #include "StealthBundleFontList.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 
 #include "SharedFontList-impl.h"
@@ -22,7 +21,6 @@
 #include "gfxFontEntry.h"
 #include "gfxPlatform.h"
 #include "gfxPlatformFontList.h"
-#include "nsMathUtils.h"
 #include "gfxFontConstants.h"
 #include "gfxFontUtils.h"
 #include "mozilla/FontPropertyTypes.h"
@@ -310,9 +308,8 @@ bool StealthBundleFontList::Load() {
       // v2 appends the vertical metrics, in font units:
       //     |<upem>|<ascent>|<descent>|<lineGap>|<xHeight>|<capHeight>
       //     |<underlineOffset>|<underlineSize>|<strikeoutOffset>|<strikeoutSize>
-      // A v1 manifest still parses: the metrics stay zeroed, IsValid() is
-      // false, and gfxFont::SanitizeMetrics then leaves the backend's own
-      // values alone rather than imposing zeros.
+      // The engine does not read those: it takes them from the face's own
+      // tables.
       const uint32_t nFields = SplitPipe(line, fields);
       if (nFields < 9 || currentKey.IsEmpty()) {
         continue;  // malformed / orphan face - skip, never crash
@@ -326,23 +323,6 @@ bool StealthBundleFontList::Load() {
       face.mStretchMax = ParseFloat(fields[6], face.mStretchMin);
       face.mItalic = fields[7].EqualsLiteral("italic");
       face.mPsname = fields[8];
-      if (nFields >= 19) {
-        const int32_t upem = ParseInt(fields[9], 0);
-        // A non-positive or oversized upem would make every derived metric
-        // garbage; treat it as "no metrics" so the backend keeps its own.
-        if (upem > 0 && upem <= UINT16_MAX) {
-          face.mVMetrics.mUpem = uint16_t(upem);
-          face.mVMetrics.mAscent = ParseInt(fields[10], 0);
-          face.mVMetrics.mDescent = ParseInt(fields[11], 0);
-          face.mVMetrics.mLineGap = ParseInt(fields[12], 0);
-          face.mVMetrics.mXHeight = ParseInt(fields[13], 0);
-          face.mVMetrics.mCapHeight = ParseInt(fields[14], 0);
-          face.mVMetrics.mUnderlineOffset = ParseInt(fields[15], 0);
-          face.mVMetrics.mUnderlineSize = ParseInt(fields[16], 0);
-          face.mVMetrics.mStrikeoutOffset = ParseInt(fields[17], 0);
-          face.mVMetrics.mStrikeoutSize = ParseInt(fields[18], 0);
-        }
-      }
       mFaces.LookupOrInsert(currentKey).AppendElement(std::move(face));
     }
   }
@@ -578,147 +558,6 @@ hb_blob_t* StealthBundleFontList::GetFaceNameTable(const nsACString& aFile,
   // cache is never cleared (see the comment on GetFaceBlob's borrowers).
   return StealthGetTableFromFontData(
       blob->Data(), TRUETYPE_TAG('n', 'a', 'm', 'e'), aIndex);
-}
-
-bool StealthBundleFontList::GetVMetrics(const nsACString& aFile,
-                                        uint16_t aIndex,
-                                        StealthBundleVMetrics& aOut) {
-  // A linear walk over the manifest faces: 133 faces, and the caller only
-  // reaches this for a bundled face (a web font has no shmem face), so the
-  // miss case never pays for it.
-  for (const auto& faces : mFaces.Values()) {
-    for (const auto& f : faces) {
-      if (f.mIndex == aIndex && f.mFile.Equals(aFile)) {
-        if (!f.mVMetrics.IsValid()) {
-          return false;  // v1 manifest: leave the backend's values alone
-        }
-        aOut = f.mVMetrics;
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-// ---- Vertical metrics hooked from gfxFont ----
-
-// STEALTH: resolve this font entry's manifest vertical metrics, if it is one
-// of the bundled faces. False for everything else - a web/user font, a font
-// outside the shared list, or a v1 manifest with no metrics - and in that case
-// the backend's own values must stand untouched.
-static bool GetStealthBundleVMetrics(gfxFontEntry* aFontEntry,
-                                     StealthBundleVMetrics& aOut) {
-  // mShmemFace is what identifies a bundled face, so it is also the reason
-  // this returns false for a web font. Note it is only non-null because
-  // every backend's CreateFontEntry calls InitializeFrom - the Linux
-  // bundle-only branch did NOT until 2026-08-07, and while that was true this
-  // whole function silently no-opped on Linux, which is precisely the platform
-  // the metrics were meant to correct.
-  if (!aFontEntry) {
-    return false;
-  }
-  // Deliberately NOT gated on IsUserFont(): the question is only whether the
-  // face comes from the shared list.
-  //
-  // mShmemFace alone is the right discriminator: it means "this face came from
-  // the shared font list", and a genuine web font never has one - gfxUserFontSet
-  // explicitly clears it (gfxUserFontSet.cpp:1117). Even if one slipped through,
-  // the manifest lookup below is keyed on (bundle file, face index) and would
-  // simply miss.
-  if (!aFontEntry->mShmemFace) {
-    return false;
-  }
-  auto* pfl = gfxPlatformFontList::PlatformFontList(false);
-  if (!pfl) {
-    return false;
-  }
-  mozilla::fontlist::FontList* sharedList = pfl->SharedFontList();
-  if (!sharedList) {
-    return false;
-  }
-  auto* bundle = StealthBundleFontList::Get();  // never null; it crashes first
-  // A Face's mDescriptor is the bundle file name and mIndex the face within
-  // it - the same pair every backend's CreateFontEntry uses to load the file.
-  const nsCString file =
-      aFontEntry->mShmemFace->mDescriptor.AsString(sharedList);
-  return bundle->GetVMetrics(file, aFontEntry->mShmemFace->mIndex, aOut);
-}
-
-// STEALTH: impose the manifest's vertical metrics, so that no platform
-// backend decides them.
-//
-// This is the single choke point where DWrite, FreeType and CoreText meet:
-// gfxFont::InitMetrics calls gfxFont::SanitizeMetrics for all three, after the
-// backend has filled mMetrics (InitMetricsFromPlatform in gfxDWriteFonts.cpp,
-// gfxFT2FontBase.cpp, gfxMacFont.cpp), and it runs inside font init, so it is upstream of both gfxFontCache and the lazy
-// mVerticalMetrics cache - no per-query cost, no const-ness problem.
-//
-// Why: each backend derived ascent/descent from the SAME bundled file by its
-// own rule, and they disagreed. Measured 2026-08-07 on the shipped
-// firefox-18, Windows vs Linux, same seed and same build: ascent/descent
-// differed on 58 of 72 families (up to 27px at a 72px size), line-box height
-// on 61, capHeight on 10, xHeight on 5 - while every advance width already
-// matched, because shaping is HarfBuzz in-tree. That divergence is a tell:
-// it is what makes a Linux-hosted session's font metrics disagree with the
-// Windows persona this build claims everywhere else.
-//
-// The values come from bundle-fonts.list v2, resolved offline to what a real
-// Windows Firefox produces (DirectWrite's usWin*-vs-sTypo* rule) and
-// validated against the shipped Windows build for 72/72 families. The
-// arithmetic mirrors gfxDWriteFont::InitMetricsFromPlatform on purpose, so Windows keeps
-// the numbers it already had and the other two are brought TO it, instead of
-// all three moving somewhere new.
-//
-// Called from gfxFont::SanitizeMetrics, right after its zero-size early
-// return, with that font's entry and adjusted size.
-//
-// STEALTH-MIRROR(designmetrics-vmetrics) gfxDWriteFont::InitMetricsFromPlatform, gfxDWriteFonts.cpp at FIREFOX_162_0_2_RELEASE
-void StealthImposeBundleVMetrics(gfxFontEntry* aFontEntry,
-                                 gfxFloat aAdjustedSize,
-                                 gfxFont::Metrics* aMetrics) {
-  MOZ_ASSERT(aMetrics);
-  StealthBundleVMetrics vm;
-  if (GetStealthBundleVMetrics(aFontEntry, vm)) {
-    const gfxFloat size = aAdjustedSize;
-    const gfxFloat conv = size / gfxFloat(vm.mUpem);
-
-    aMetrics->maxAscent = NS_round(vm.mAscent * conv);
-    aMetrics->maxDescent = NS_round(vm.mDescent * conv);
-    aMetrics->maxHeight = aMetrics->maxAscent + aMetrics->maxDescent;
-    aMetrics->emHeight = size;
-    // Keep emAscent + emDescent == emHeight: gfxHarfBuzzShaper reads both to
-    // place the vertical VOrg and the glyph y_bearing, so breaking that
-    // invariant would move glyph bounding boxes, not just line boxes.
-    aMetrics->emAscent =
-        aMetrics->maxHeight > 0.0
-            ? aMetrics->emHeight * aMetrics->maxAscent / aMetrics->maxHeight
-            : aMetrics->emHeight;
-    aMetrics->emDescent = aMetrics->emHeight - aMetrics->emAscent;
-    aMetrics->internalLeading =
-        std::max(aMetrics->maxHeight - aMetrics->emHeight, 0.0);
-    aMetrics->externalLeading = std::ceil(vm.mLineGap * conv);
-
-    // xHeight / capHeight are absent from a pre-v2 OS/2 table; when the
-    // manifest carries 0 keep whatever the backend derived, rather than
-    // zeroing a real value.
-    if (vm.mXHeight) {
-      aMetrics->xHeight = vm.mXHeight * conv;
-    }
-    if (vm.mCapHeight) {
-      aMetrics->capHeight = vm.mCapHeight * conv;
-    }
-    if (vm.mUnderlineSize) {
-      aMetrics->underlineOffset = vm.mUnderlineOffset * conv;
-      aMetrics->underlineSize = vm.mUnderlineSize * conv;
-    }
-    if (vm.mStrikeoutSize) {
-      aMetrics->strikeoutOffset = vm.mStrikeoutOffset * conv;
-      aMetrics->strikeoutSize = vm.mStrikeoutSize * conv;
-    }
-    // The clamps in gfxFont::SanitizeMetrics after the call site
-    // (underlineSize >= 1, underlineOffset <= -1, maxAscent >= 1, ...) still
-    // run, exactly as they do for backend values.
-  }
 }
 
 bool StealthBundleFontList::GetAlias(const nsACString& aName,

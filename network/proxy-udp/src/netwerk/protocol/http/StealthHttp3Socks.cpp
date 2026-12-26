@@ -5,6 +5,7 @@
 #include "StealthHttp3Socks.h"
 
 #include "Http3ConnectUDPStream.h"
+#include "StealthPcUdpProxy.h"
 #include "nsCOMPtr.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsIProxyInfo.h"

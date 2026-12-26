@@ -180,7 +180,7 @@ inline already_AddRefed<nsHttpTransaction> MakeRequestAsTheChannelDoes(nsHttpCon
   nsresult rv = trans->Init(NS_HTTP_ALLOW_KEEPALIVE, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0,
                             /*target*/ gSocketTransportService, /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0,
                             HttpTrafficCategory::eInvalid, /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0,
-                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ nullptr,
+                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0,
                             nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
   return trans.forget();

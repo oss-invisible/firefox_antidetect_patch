@@ -9,6 +9,7 @@
 // cannot exist, 1.26 s of CPU per launch.
 
 #include <iterator>
+#include <memory>
 #include <wchar.h>
 #include <windows.h>
 
@@ -68,7 +69,7 @@ struct CountingDllServices {
   int lookups = 0;
   mozilla::UniquePtr<wchar_t[]> GetBinaryOrgName(const wchar_t* aFilePath, bool* aHasNestedMicrosoftSignature, int aFlags) {
     ++lookups;
-    auto org = mozilla::MakeUnique<wchar_t[]>(4);
+    auto org = std::make_unique<wchar_t[]>(4);
     wcscpy_s(org.get(), 4, L"Org");
     return org;
   }

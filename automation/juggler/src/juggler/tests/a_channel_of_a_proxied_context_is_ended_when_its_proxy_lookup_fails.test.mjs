@@ -53,7 +53,7 @@ test('no Mozilla line is added to nsHttpChannel.cpp: it keeps its nine tagged li
   assert.doesNotMatch(text, /StealthSessionResolver\.h/);
   let diff = null;
   try {
-    diff = execFileSync('git', ['diff', '-U0', 'FIREFOX_159_0_RELEASE', '--', CHANNEL],
+    diff = execFileSync('git', ['diff', '-U0', 'FIREFOX_162_0_2_RELEASE', '--', CHANNEL],
       { cwd: TREE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   } catch (e) {
     diff = null;

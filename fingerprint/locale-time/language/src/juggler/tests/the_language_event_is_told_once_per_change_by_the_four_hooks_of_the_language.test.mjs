@@ -28,7 +28,7 @@ function body(text, signature) {
 }
 
 test('the DidSet of the language of the context announces the change as its last statement', () => {
-  const fn = body(read('docshell/base/BrowsingContext.cpp'), 'void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverride>,');
+  const fn = body(read('docshell/base/BrowsingContext.cpp'), 'void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,');
   assert.ok(
     fn.endsWith(`  StealthAnnounceLanguageOfTheContext(this, aOldValue, languageOverride);  ${LANGUAGE}\n}\n`),
     'the announce is the last statement of the DidSet'

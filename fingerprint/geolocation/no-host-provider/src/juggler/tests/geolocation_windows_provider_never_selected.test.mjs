@@ -61,7 +61,8 @@ const OWN_H = 'toolkit/components/geolocation/StealthGeolocation.h';
 const FOLDER = 'fingerprint/geolocation/no-host-provider';
 
 const service = read(SERVICE);
-const init = service.slice(service.indexOf('nsresult GeolocationService::Init()'),
+const SIGNATURE = 'nsresult GeolocationService::Init(bool aIsOverride)';
+const init = service.slice(service.indexOf(SIGNATURE),
   service.indexOf('GeolocationService::~GeolocationService()'));
 
 const gitGrep = args => {
@@ -75,8 +76,12 @@ const gitGrep = args => {
 const lines = out => out.trim().split('\n').filter(Boolean);
 
 test('the hook runs after the shutdown observer and before every provider Mozilla selects, the Windows one included', () => {
+  assert.ok(service.indexOf(SIGNATURE) > 0, 'Init is found by its signature');
   const hook = init.indexOf('StealthSelectGeolocationProvider(mProvider)');
   assert.ok(hook > 0);
+  // Nothing above the guard makes a provider: the early returns of Mozilla (the pref, the override, a content process)
+  // leave none behind.
+  assert.doesNotMatch(init.slice(0, hook), /mProvider\s*=|new +\w*LocationProvider/);
   assert.equal(init.split('StealthSelectGeolocationProvider(').length, 2);
   assert.ok(init.indexOf('obs->AddObserver(this, "xpcom-shutdown", false);') < hook);
   for (const marker of ['#ifdef MOZ_WIDGET_ANDROID', 'geo.provider.use_mls',
@@ -90,7 +95,7 @@ test('the only `new WindowsLocationProvider` of the tree is in GeolocationServic
   assert.equal(out.length, 1, out.join('\n'));
   assert.ok(out[0].startsWith(SERVICE + ':'), out[0]);
   const at = service.indexOf('new WindowsLocationProvider()');
-  assert.ok(at > service.indexOf('nsresult GeolocationService::Init()'));
+  assert.ok(at > service.indexOf(SIGNATURE));
   assert.ok(at < service.indexOf('GeolocationService::~GeolocationService()'));
   assert.ok(at > service.indexOf('StealthSelectGeolocationProvider(mProvider)'));
   // The guard is a return: nothing between it and the block can run.

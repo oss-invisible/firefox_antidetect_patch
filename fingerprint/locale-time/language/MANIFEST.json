@@ -12,7 +12,7 @@
  },
  "sha256": {
   "intl/locale/tests/gtest/TestStealthRegionalLocales.cpp": "4d46932b9a231cac4880ed078d9fe349b77a8b9fab8d69bd816d5ec9ee1b8570",
-  "juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs": "a68e8e7ae71418987073d861e3599e28c5d6156247a30e468b3c51665959180f"
+  "juggler/tests/the_language_event_is_told_once_per_change_by_the_four_hooks_of_the_language.test.mjs": "28c93c785726a8733a3db90338ad0911d8a30625a3f4de72220e284e49f7e41d"
  },
  "inventory": [
   {

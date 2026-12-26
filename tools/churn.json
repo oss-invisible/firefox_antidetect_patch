@@ -81,7 +81,7 @@
    "which": []
   },
   {
-   "key": "H|automation/downloads|uriloader/exthandler/nsExternalHelperAppService.cpp||1fbb13c01882",
+   "key": "H|automation/downloads|uriloader/exthandler/nsExternalHelperAppService.cpp||a457042cc8a2",
    "folder": "automation/downloads",
    "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
    "hunk": 1,
@@ -1598,17 +1598,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxFont.cpp|void gfxFont::SanitizeMetrics(bool aIsBadUnderlineFont) {|3449f0da1667",
-   "folder": "fingerprint/fonts/metrics",
-   "file": "gfx/thebes/gfxFont.cpp",
-   "hunk": 3,
-   "churn": 2,
-   "which": [
-    "158",
-    "161"
-   ]
-  },
-  {
    "key": "H|fingerprint/fonts/metrics|gfx/thebes/gfxHarfBuzzShaper.h||079eb625bb45",
    "folder": "fingerprint/fonts/metrics",
    "file": "gfx/thebes/gfxHarfBuzzShaper.h",
@@ -2267,6 +2256,54 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/js-surface/file-types|uriloader/exthandler/moz.build|UNIFIED_SOURCES += [|e8e5719a6215",
+   "folder": "fingerprint/js-surface/file-types",
+   "file": "uriloader/exthandler/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/file-types|uriloader/exthandler/nsExternalHelperAppService.cpp||b2be9cac9d6d",
+   "folder": "fingerprint/js-surface/file-types",
+   "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/file-types|uriloader/exthandler/nsExternalHelperAppService.cpp|bool nsExternalHelperAppService::GetTypeFromExtras(const nsACString& aExtension,|4ab087dbfc5f",
+   "folder": "fingerprint/js-surface/file-types",
+   "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/file-types|uriloader/exthandler/tests/gtest/moz.build||6beeda1c67b6",
+   "folder": "fingerprint/js-surface/file-types",
+   "file": "uriloader/exthandler/tests/gtest/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/file-types|uriloader/exthandler/win/nsOSHelperAppService.cpp||1fd9d7858c44",
+   "folder": "fingerprint/js-surface/file-types",
+   "file": "uriloader/exthandler/win/nsOSHelperAppService.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/file-types|uriloader/exthandler/win/nsOSHelperAppService.cpp|nsOSHelperAppService::GetProtocolHandlerInfoFromOS(const nsACString& aScheme,|4ab087dbfc5f",
+   "folder": "fingerprint/js-surface/file-types",
+   "file": "uriloader/exthandler/win/nsOSHelperAppService.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/js-surface/gzip-os-code|modules/zlib/src/moz.build|SOURCE_HEADERS += [|6953caf17253",
    "folder": "fingerprint/js-surface/gzip-os-code",
    "file": "modules/zlib/src/moz.build",
@@ -2477,6 +2514,72 @@
    "hunk": 5,
    "churn": 0,
    "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnService.cpp||6b20eb7159f9",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/WebAuthnService.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnService.cpp|WebAuthnService::GetAssertion(uint64_t aTransactionId,|4af786cf2a8b",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/WebAuthnService.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnService.h||3ae86a33e699",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/WebAuthnService.h",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnService.h|class WebAuthnService final : public nsIWebAuthnService {|bb933ea7b677",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/WebAuthnService.h",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnTransactionParent.cpp||d7c77c142576",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/WebAuthnTransactionParent.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnTransactionParent.cpp|mozilla::ipc::IPCResult WebAuthnTransactionParent::RecvRequestIsUVPAA(|86fa4ffa28ff",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/WebAuthnTransactionParent.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/moz.build|UNIFIED_SOURCES += [|764b6172596f",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/tests/gtest/moz.build|UNIFIED_SOURCES += [|18dfc8a39b7d",
+   "folder": "fingerprint/js-surface/webauthn-capabilities",
+   "file": "dom/webauthn/tests/gtest/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "160"
+   ]
   },
   {
    "key": "H|fingerprint/locale-time/accept-language|netwerk/protocol/http/HttpBaseChannel.cpp||ac8daca9a275",
@@ -6598,7 +6701,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::MakeNewConnection(|1524a97253ce",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|HttpConnectionBase* nsHttpConnectionMgr::FindCoalescableConnection(|633847399fe6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 3,
@@ -6606,7 +6709,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,|98965e4df73c",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::MakeNewConnection(|1524a97253ce",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 4,
@@ -6614,10 +6717,18 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {|27e65793e299",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::DispatchTransaction(ConnectionEntry* ent,|98965e4df73c",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
    "hunk": 5,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|nsresult nsHttpConnectionMgr::ProcessNewTransaction(nsHttpTransaction* trans) {|27e65793e299",
+   "folder": "network/doh",
+   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
+   "hunk": 6,
    "churn": 1,
    "which": [
     "161"
@@ -6627,7 +6738,7 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnection(|02ebfd9c2b13",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-   "hunk": 6,
+   "hunk": 7,
    "churn": 0,
    "which": []
   },
@@ -6635,7 +6746,7 @@
    "key": "H|network/doh|netwerk/protocol/http/nsHttpConnectionMgr.cpp|void nsHttpConnectionMgr::DoSpeculativeConnectionInternal(|c73444a34c90",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",
-   "hunk": 7,
+   "hunk": 8,
    "churn": 0,
    "which": []
   },

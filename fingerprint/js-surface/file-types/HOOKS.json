@@ -1,0 +1,66 @@
+[
+ {
+  "file": "uriloader/exthandler/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"StealthWindowsContentTypes.cpp\"]  # STEALTH-HOOK(fingerprint/js-surface/file-types)",
+  "test": ""
+ },
+ {
+  "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthEngineActive.h\"  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
+  "test": ""
+ },
+ {
+  "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthWindowsContentTypes.h\"  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
+  "test": ""
+ },
+ {
+  "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
+  "function": "bool nsExternalHelperAppService::GetMIMETypeFromOSForExtension(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (mozilla::gfx::StealthEngineActive()) return StealthContentTypeOfExtension(aExtension, aMIMEType);  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
+  "test": ""
+ },
+ {
+  "file": "uriloader/exthandler/tests/gtest/moz.build",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "UNIFIED_SOURCES += [\"TestStealthContentTypes.cpp\"]  # STEALTH-HOOK(fingerprint/js-surface/file-types)",
+  "test": ""
+ },
+ {
+  "file": "uriloader/exthandler/win/nsOSHelperAppService.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthEngineActive.h\"  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
+  "test": ""
+ },
+ {
+  "file": "uriloader/exthandler/win/nsOSHelperAppService.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthWindowsContentTypes.h\"  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
+  "test": ""
+ },
+ {
+  "file": "uriloader/exthandler/win/nsOSHelperAppService.cpp",
+  "function": "bool nsOSHelperAppService::GetMIMETypeFromOSForExtension(",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (mozilla::gfx::StealthEngineActive()) return StealthContentTypeOfExtension(aExtension, aMIMEType);  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
+  "test": ""
+ }
+]

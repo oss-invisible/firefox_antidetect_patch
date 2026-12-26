@@ -200,6 +200,31 @@
   value: -1
   mirror: always
 
+# Whether the declared machine has Windows Hello set up: what
+# isUserVerifyingPlatformAuthenticatorAvailable() answers (read off the main
+# thread). 1 or 0, declared by the core; -1 is undeclared, and the gate refuses
+# the launch.
+- name: zoom.stealth.webauthn.platform_authenticator
+  type: RelaxedAtomicInt32
+  value: -1
+  mirror: always
+
+# How long isUserVerifyingPlatformAuthenticatorAvailable() takes on the declared
+# machine: uvpaa_first_ms for the first call of the browser; for the calls after
+# it, at each one, a time of the list uvpaa_ms drawn at random (whole
+# milliseconds separated by commas). With 0 and an empty list, what a machine
+# without Windows Hello declares, the answer is not delayed; a text that is not a
+# list counts as empty.
+- name: zoom.stealth.webauthn.uvpaa_first_ms
+  type: uint32_t
+  value: 0
+  mirror: always
+
+- name: zoom.stealth.webauthn.uvpaa_ms
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 # B149, rule 7-ter. Whether a toplevel X11 window that another window FULLY
 # covers is treated as occluded, which makes its pages `hidden` and inactive
 # (rAF and timers throttled, enumerateDevices waiting). Windows has the same

@@ -1,6 +1,7 @@
 // Happy Eyeballs through the SOCKS5 proxy of the session is one decision, written once and read by five lines of Mozilla's files.
 //
-// Mozilla gives Happy Eyeballs to a request with no proxy only: nsHttpChannel::BeginConnect (canUseHappyEyeballs: `if (mProxyInfo) return false`),
+// Mozilla gives Happy Eyeballs to a request with no proxy only: nsHttpChannel::BeginConnect (canUseHappyEyeballs: `if (mProxyInfo && !pref of the
+// proxy's HE) return false`, network.http.happy_eyeballs_proxy_enabled, false in a release),
 // AltSvcMapping::GetConnectionInfo, AltSvcCache::UpdateAltServiceMapping and Http3FirstAltSvcMapping::GetConnectionInfo (`pref && !pi`) say so, and
 // HappyEyeballsConnectionAttempt prefers IPv4 from the connectivity of this host. The SOCKS5 proxy of a context the session proxies leaves the name
 // to the browser, which resolves it with the DoH of the session, so it has Happy Eyeballs as well, and it prefers IPv4 where the exit of the context has
@@ -40,13 +41,16 @@ const linesEqual = (text, line) => text.split('\n').filter(l => l === line).leng
 const PREF = 'StaticPrefs::network_http_happy_eyeballs_enabled() && !pi';
 const IN_ALTSVC = `               StealthHappyEyeballsWithProxy(pi, originAttributes, ${PREF}))  // ${HOOK}`;
 const IN_UPDATE = `  if (StealthHappyEyeballsWithProxy(pi, originAttributes, ${PREF})) {  // ${HOOK}`;
-const IN_CHANNEL = `    if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo)) {  // ${HOOK}`;
+// The first of the two lines of the condition: the second is Mozilla's, unchanged.
+const IN_CHANNEL = `    if (StealthProxyTurnsHappyEyeballsOff(mConnectionInfo, mProxyInfo) &&  // ${HOOK}`;
 const IN_ATTEMPT = `             StealthPreferIPv4ForTheExit(mConnInfo, ShouldPreferIPv4DueToNoIPv6Connectivity())) {  // ${HOOK}`;
 
 test('the five hook lines are the ones of the plan, Mozilla\'s expression unchanged inside our call, and each is where it belongs', () => {
   const channel = read(`${HTTP}nsHttpChannel.cpp`);
   assert.equal(linesEqual(channel, IN_CHANNEL), 1);
-  assert.match(channel, /if \(!StaticPrefs::network_http_happy_eyeballs_enabled\(\)\) \{\n      return false;\n    \}\n\n    if \(LoadBeConservative\(\) \|\| \(mCaps & NS_HTTP_BE_CONSERVATIVE\)\) \{\n      return false;\n    \}\n\n    if \(StealthProxyTurnsHappyEyeballsOff\(mConnectionInfo, mProxyInfo\)\) \{  \/\/ STEALTH-HOOK\(network\/doh\)\n      return false;\n    \}\n/);
+  assert.match(channel, /if \(!StaticPrefs::network_http_happy_eyeballs_enabled\(\)\) \{\n      return false;\n    \}\n\n    if \(LoadBeConservative\(\) \|\| \(mCaps & NS_HTTP_BE_CONSERVATIVE\)\) \{\n      return false;\n    \}\n\n    if \(StealthProxyTurnsHappyEyeballsOff\(mConnectionInfo, mProxyInfo\) &&  \/\/ STEALTH-HOOK\(network\/doh\)\n        !StaticPrefs::network_http_happy_eyeballs_proxy_enabled\(\)\) \{\n      return false;\n    \}\n/);
+  // Mozilla's pref of HE through a proxy is off outside Nightly, so the hook decides in a release.
+  assert.match(read('modules/libpref/init/StaticPrefList.yaml'), /- name: network\.http\.happy_eyeballs_proxy_enabled\n  type: RelaxedAtomicBool\n  value: @IS_NIGHTLY_BUILD@\n/);
 
   const alt = read(`${HTTP}AlternateServices.cpp`);
   // Two lines of one text: AltSvcMapping::GetConnectionInfo and Http3FirstAltSvcMapping::GetConnectionInfo, each once in its function.

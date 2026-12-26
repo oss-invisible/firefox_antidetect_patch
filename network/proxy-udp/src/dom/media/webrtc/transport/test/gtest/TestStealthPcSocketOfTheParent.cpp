@@ -47,10 +47,10 @@
 namespace mozilla {
 namespace {
 
-using stealthtest::HostAddressString;
-using stealthtest::PlainSocketOnAnyPort;
-using stealthtest::PortOf;
-using stealthtest::UdpCarryingSocks;
+using ::stealthtest::HostAddressString;
+using ::stealthtest::PlainSocketOnAnyPort;
+using ::stealthtest::PortOf;
+using ::stealthtest::UdpCarryingSocks;
 
 // The members of the actor the tests read: an explicit instantiation may name a private member, so no line of Mozilla changes for it.
 template <typename Tag, typename Tag::Type Member>

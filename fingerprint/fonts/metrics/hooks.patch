@@ -145,7 +145,7 @@ index a9b03deb6f45216c47834607254e53ee41794d5a..66f31935c986003cdeafc3ecbfd46800
    const GlyphMetrics metrics = GetCachedGlyphMetrics(aGID, &bounds);
    if (!metrics.HasValidBounds()) {
 diff --git a/gfx/thebes/gfxFont.cpp b/gfx/thebes/gfxFont.cpp
-index c40131d6686bffb75ebf7d564f46aae76fac7937..36352100fea76fcf66d3bd58a085d0935421396e 100644
+index c40131d6686bffb75ebf7d564f46aae76fac7937..865fa78437a2e6476920d1e4ec284ffa3f7e80ca 100644
 --- a/gfx/thebes/gfxFont.cpp
 +++ b/gfx/thebes/gfxFont.cpp
 @@ -58,6 +58,8 @@
@@ -165,14 +165,6 @@ index c40131d6686bffb75ebf7d564f46aae76fac7937..36352100fea76fcf66d3bd58a085d093
    StaticMutexAutoLock lock(gMutex);
    NS_ASSERTION(!gGlobalCache, "Where did this come from?");
    gGlobalCache = new gfxFontCache(GetMainThreadSerialEventTarget());
-@@ -4677,6 +4680,7 @@ void gfxFont::SanitizeMetrics(bool aIsBadUnderlineFont) {
-     memset(&mMetrics, 0, sizeof(mMetrics));
-     return;
-   }
-+  StealthImposeBundleVMetrics(mFontEntry, GetAdjustedSize(), &mMetrics);  // STEALTH-HOOK(fingerprint/fonts/metrics)
- 
-   // If the font entry has ascent/descent/lineGap-override values,
-   // replace the metrics from the font with the overrides.
 diff --git a/gfx/thebes/gfxHarfBuzzShaper.h b/gfx/thebes/gfxHarfBuzzShaper.h
 index e6d43b6a3998fc2a1905b9da680f0ac544d413b1..3f91a12a345c2ef458e0a82dc6013502cec11a02 100644
 --- a/gfx/thebes/gfxHarfBuzzShaper.h

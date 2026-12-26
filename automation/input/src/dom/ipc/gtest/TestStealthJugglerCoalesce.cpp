@@ -23,8 +23,8 @@ TEST(StealthJugglerCoalesce, TheLastIdFoldedInWins)
   WidgetMouseEvent second(true, eMouseMove, nullptr);
   second.mJugglerEventId = 6;
 
-  data.Coalesce(first, guid, 1);
-  data.Coalesce(second, guid, 1);
+  data.Coalesce(first, guid, 1, nsID{});
+  data.Coalesce(second, guid, 1, nsID{});
 
   UniquePtr<WidgetMouseEvent> folded = data.TakeCoalescedEvent();
   ASSERT_TRUE(folded);
@@ -40,7 +40,7 @@ TEST(StealthJugglerCoalesce, AnEventAloneKeepsItsId)
 
   WidgetMouseEvent first(true, eMouseMove, nullptr);
   first.mJugglerEventId = 5;
-  data.Coalesce(first, guid, 1);
+  data.Coalesce(first, guid, 1, nsID{});
 
   UniquePtr<WidgetMouseEvent> folded = data.TakeCoalescedEvent();
   ASSERT_TRUE(folded);
@@ -58,8 +58,8 @@ TEST(StealthJugglerCoalesce, ALaterNativeMoveClearsTheId)
   first.mJugglerEventId = 5;
   WidgetMouseEvent second(true, eMouseMove, nullptr);
 
-  data.Coalesce(first, guid, 1);
-  data.Coalesce(second, guid, 1);
+  data.Coalesce(first, guid, 1, nsID{});
+  data.Coalesce(second, guid, 1, nsID{});
 
   UniquePtr<WidgetMouseEvent> folded = data.TakeCoalescedEvent();
   ASSERT_TRUE(folded);

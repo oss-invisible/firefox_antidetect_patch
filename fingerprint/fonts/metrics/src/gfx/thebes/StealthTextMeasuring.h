@@ -7,14 +7,8 @@
 
 // The declared DirectWrite rendering mode, readable on any thread. Defined in
 // StealthDesignMetrics.cpp; cross-platform, unlike StealthDesignMetrics.h.
-//
-// This is the one header gfxFont.cpp's hooks include, so it also brings
-// StealthBundleFontList.h for the SanitizeMetrics hook: one include line
-// instead of two keeps gfxFont.cpp inside its hook budget.
 
 #include <stdint.h>
-
-#include "StealthBundleFontList.h"
 
 namespace mozilla {
 namespace gfx {

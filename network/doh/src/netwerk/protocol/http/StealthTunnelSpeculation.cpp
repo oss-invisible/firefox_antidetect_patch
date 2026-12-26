@@ -7,6 +7,7 @@
 #include "StealthTunnelSpeculation.h"
 
 #include <algorithm>
+#include <memory>
 
 #include "NullHttpTransaction.h"
 #include "StealthConnectTarget.h"
@@ -56,7 +57,7 @@ nsresult StealthTunnelHeadReader::Feed(const char* aData, uint32_t aCount, uint3
     return NS_OK;
   }
   if (!mHead) {
-    mHead = MakeUnique<nsHttpResponseHead>();
+    mHead = std::make_unique<nsHttpResponseHead>();
   }
   for (uint32_t i = 0; i < aCount; ++i) {
     *aConsumed = i + 1;

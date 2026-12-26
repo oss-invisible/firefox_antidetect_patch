@@ -1,0 +1,82 @@
+{
+ "modified": [
+  "uriloader/exthandler/moz.build",
+  "uriloader/exthandler/nsExternalHelperAppService.cpp",
+  "uriloader/exthandler/tests/gtest/moz.build",
+  "uriloader/exthandler/win/nsOSHelperAppService.cpp"
+ ],
+ "added": {
+  "uriloader/exthandler/StealthWindowsContentTypes.cpp": "100644",
+  "uriloader/exthandler/StealthWindowsContentTypes.h": "100644",
+  "uriloader/exthandler/StealthWindowsContentTypes.inc": "100644",
+  "uriloader/exthandler/StealthWindowsContentTypes.tsv": "100644",
+  "uriloader/exthandler/gen_stealth_content_types.py": "100644",
+  "uriloader/exthandler/tests/gtest/TestStealthContentTypes.cpp": "100644"
+ },
+ "sha256": {
+  "uriloader/exthandler/StealthWindowsContentTypes.cpp": "42241dc845399fb75fe0b53ce9de98afca8e0c9f338631b281a783bf246709c2",
+  "uriloader/exthandler/StealthWindowsContentTypes.h": "8a84e1de11c149285a7d21d7b8ae9204e649f9e46312aeeb03f2294d41c55dfc",
+  "uriloader/exthandler/StealthWindowsContentTypes.inc": "3fc7329fb1b6da343e6f33fc4058002e731253e21cead96f577e1ba2135524a0",
+  "uriloader/exthandler/StealthWindowsContentTypes.tsv": "d889ad0703307f48986ccf7617e7cd115f7be8e3dbc64afb0f10a07eb1785699",
+  "uriloader/exthandler/gen_stealth_content_types.py": "d98df50e712185ba5fe8eba2761d2f52f44f87df6274d66e194038fd5106377c",
+  "uriloader/exthandler/tests/gtest/TestStealthContentTypes.cpp": "3c4a0a425971c9a59c3858f4b67052d01f595defccd5e4ecfa4ef2d6dd531cb4"
+ },
+ "inventory": [
+  {
+   "file": "uriloader/exthandler/moz.build",
+   "category": "build",
+   "feature": "file-types",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES",
+   "notes": "Registers StealthWindowsContentTypes.cpp."
+  },
+  {
+   "file": "uriloader/exthandler/nsExternalHelperAppService.cpp",
+   "category": "spoof",
+   "feature": "file-types",
+   "prefs": [
+    "zoom.stealth.fpp.hw_seed"
+   ],
+   "added": 4,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "nsExternalHelperAppService::GetMIMETypeFromOSForExtension",
+   "notes": "Guard at the head: a declared machine returns the type of the Windows table (StealthWindowsContentTypes), not the answer of the host."
+  },
+  {
+   "file": "uriloader/exthandler/tests/gtest/moz.build",
+   "category": "build",
+   "feature": "file-types",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES",
+   "notes": "Registers TestStealthContentTypes.cpp."
+  },
+  {
+   "file": "uriloader/exthandler/win/nsOSHelperAppService.cpp",
+   "category": "spoof",
+   "feature": "file-types",
+   "prefs": [
+    "zoom.stealth.fpp.hw_seed"
+   ],
+   "added": 3,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "nsOSHelperAppService::GetMIMETypeFromOSForExtension",
+   "notes": "The same guard on the Windows override, in place of HKEY_CLASSES_ROOT."
+  }
+ ]
+}

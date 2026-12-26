@@ -1,12 +1,25 @@
 {
  "modified": [
-  "dom/webauthn/PublicKeyCredential.cpp"
+  "dom/webauthn/PublicKeyCredential.cpp",
+  "dom/webauthn/WebAuthnService.cpp",
+  "dom/webauthn/WebAuthnService.h",
+  "dom/webauthn/WebAuthnTransactionParent.cpp",
+  "dom/webauthn/moz.build",
+  "dom/webauthn/tests/gtest/moz.build"
  ],
  "added": {
-  "dom/webauthn/StealthWebAuthnCapabilities.h": "100644"
+  "dom/webauthn/StealthWaitingWebAuthnService.cpp": "100644",
+  "dom/webauthn/StealthWaitingWebAuthnService.h": "100644",
+  "dom/webauthn/StealthWebAuthnCapabilities.h": "100644",
+  "dom/webauthn/tests/gtest/TestStealthWaitingWebAuthnService.cpp": "100644",
+  "dom/webauthn/tests/gtest/TestStealthWebAuthnCapabilities.cpp": "100644"
  },
  "sha256": {
-  "dom/webauthn/StealthWebAuthnCapabilities.h": "bb22edf4a89535125ab016b9091f394cb603b16be2031876861b456702f0ae7a"
+  "dom/webauthn/StealthWaitingWebAuthnService.cpp": "63c8b4fe3965c00c7ff3dfde43ad63e1e4dd7ed620bf6a1bf4d71a60c79d30db",
+  "dom/webauthn/StealthWaitingWebAuthnService.h": "253bb685913967bd822b7a989b2417fb788740b9b448a186ace24299e7768736",
+  "dom/webauthn/StealthWebAuthnCapabilities.h": "082d1581d96096f7875300e889408ed8b325e7e42fd3d50b72a9b78ceb34ccc8",
+  "dom/webauthn/tests/gtest/TestStealthWaitingWebAuthnService.cpp": "ca5af41c113d8f20149e89f3231cee22d23145cd507cd987635d83f44b5e4246",
+  "dom/webauthn/tests/gtest/TestStealthWebAuthnCapabilities.cpp": "74b49d8f929357d539f80c97532fd2afad6907c494ca95f413c14a2af7cbfbe5"
  },
  "inventory": [
   {
@@ -27,6 +40,77 @@
     "changed": [],
     "why": "Checked against the diff and tree: category, feature, prefs, anchor and counts hold."
    }
+  },
+  {
+   "file": "dom/webauthn/WebAuthnService.cpp",
+   "category": "spoof",
+   "feature": "webauthn-capabilities",
+   "prefs": [
+    "zoom.stealth.fpp.hw_seed"
+   ],
+   "added": 3,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "WebAuthnService::GetIsUVPAA",
+   "notes": "Guard at the head: a declared machine answers isUVPAA from its declared authenticator (StealthDeclaredPlatformAuthenticator), not from the service of the host."
+  },
+  {
+   "file": "dom/webauthn/WebAuthnService.h",
+   "category": "spoof",
+   "feature": "webauthn-capabilities",
+   "prefs": [
+    "zoom.stealth.fpp.hw_seed"
+   ],
+   "added": 3,
+   "removed": 1,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "WebAuthnService::DefaultService",
+   "notes": "The default service goes through StealthWebAuthnServiceForSession: a declared machine that cannot show the Windows Hello dialog holds create() and get() pending, as retail Firefox does, instead of failing."
+  },
+  {
+   "file": "dom/webauthn/WebAuthnTransactionParent.cpp",
+   "category": "spoof",
+   "feature": "webauthn-capabilities",
+   "prefs": [
+    "zoom.stealth.fpp.hw_seed"
+   ],
+   "added": 2,
+   "removed": 0,
+   "hunks": 2,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "WebAuthnTransactionParent::RecvRequestIsUVPAA",
+   "notes": "The resolver is wrapped by StealthDeclaredUvpaaTime, so the answer comes at the declared time."
+  },
+  {
+   "file": "dom/webauthn/moz.build",
+   "category": "build",
+   "feature": "webauthn-capabilities",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES",
+   "notes": "Registers StealthWaitingWebAuthnService.cpp."
+  },
+  {
+   "file": "dom/webauthn/tests/gtest/moz.build",
+   "category": "build",
+   "feature": "webauthn-capabilities",
+   "prefs": [],
+   "added": 4,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "UNIFIED_SOURCES",
+   "notes": "Registers the gtests of the declared authenticator and of the request that waits."
   }
  ]
 }

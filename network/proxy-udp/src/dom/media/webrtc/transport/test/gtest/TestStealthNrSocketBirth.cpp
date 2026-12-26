@@ -66,11 +66,11 @@
 namespace mozilla {
 namespace {
 
-using stealthtest::HostAddressString;
-using stealthtest::PlainSocketOnAnyPort;
-using stealthtest::PortOf;
-using stealthtest::RecvAll;
-using stealthtest::UdpCarryingSocks;
+using ::stealthtest::HostAddressString;
+using ::stealthtest::PlainSocketOnAnyPort;
+using ::stealthtest::PortOf;
+using ::stealthtest::RecvAll;
+using ::stealthtest::UdpCarryingSocks;
 
 // Runs aFn on the socket transport thread and returns when it has run.
 template <typename F>

@@ -176,23 +176,9 @@ already_AddRefed<gfxFontEntry> gfxDWriteFontList::CreateStealthBundleFontEntry(
       !supported || aFace->mIndex >= numFaces) {
     return nullptr;
   }
-  // Wire the entry back to its shared-list face. This was the last of the
-  // three bundle-only branches still omitting it: Linux was fixed 2026-08-07,
-  // macOS already had it, and a comment in gfxFcPlatformFontList.cpp asserted
-  // THIS one did too, citing a line number that is in the host-collection
-  // branch of gfxDWriteFontList::CreateFontEntry (gfxDWriteFontList.cpp, not
-  // this function). The comment was wrong and the consequence was invisible -
-  // mShmemFace stayed null for every bundled face on Windows, so
-  // GetStealthBundleVMetrics returned false and the manifest's vertical
-  // metrics were never applied here at all.
-  //
-  // Nothing LOOKED broken, because Windows fell back to DirectWrite's own
-  // metrics and the manifest was computed to reproduce exactly those: the
-  // cross-OS parity gate passed 68/68 on numbers that came from two different
-  // sources happening to agree. That is a coincidence held in place by the
-  // generator being right, not a mechanism - had DWrite changed how it
-  // derives any metric, Windows would have drifted from the file that claims
-  // to define it and nothing would have said so.
+  // Wire the entry back to its shared-list face, as Mozilla's branches do:
+  // the character map, the family name and the bad-underline mark are read
+  // through mShmemFace.
   entry->InitializeFrom(aFace, aFamily);
   return entry.forget();
 }

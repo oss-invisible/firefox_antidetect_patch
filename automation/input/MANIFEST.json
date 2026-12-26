@@ -49,7 +49,7 @@
   "dom/ipc/StealthJugglerCoalesce.h": "73c162cc2a1529fc622947227e1ab4e63fd1e4a6db7024a58416a3420002dd2b",
   "dom/ipc/gtest/TestStealthClickCount.cpp": "39e7a2ddb7903967d2a1e87ceed3daee9235068f7346ec30d18a3e52c0b461f9",
   "dom/ipc/gtest/TestStealthDragGesture.cpp": "7fd19be9e0b6bcf10dcc26f2962d846f75d4d36c9aa2e62027bb960c6a4b1018",
-  "dom/ipc/gtest/TestStealthJugglerCoalesce.cpp": "0745247803edfcc34ed87352f47b1adc8822cc3a482569fdbccf0ab9f7fc1151",
+  "dom/ipc/gtest/TestStealthJugglerCoalesce.cpp": "3a4f2f1e8f1f2a03509bc7d3a1246ba1fd5ef8912aa46e34a70b48ff0ffd3911",
   "dom/ipc/gtest/TestStealthJugglerPoint.cpp": "03d7b99fb101906005d15458c5b3a2859be57eff840d76a171e310309679cbca",
   "dom/ipc/gtest/TestStealthJugglerRollup.cpp": "05c11dd068bc049593e33107ab14e18835c44a0681bf59f99182be78d024b25f",
   "dom/ipc/gtest/TestStealthLastMouseMove.cpp": "d523fea22145beb3a6b6d4341034b523c9be1eb17448225a988a33d71b2009a1",

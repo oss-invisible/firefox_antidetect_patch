@@ -7,6 +7,8 @@
 
 // STEALTH-HOOK(network/doh)
 
+#include "mozilla/Attributes.h"
+#include "mozilla/UniquePtr.h"
 #include "nsError.h"
 #include "nsTArrayForwardDeclare.h"
 
@@ -36,6 +38,11 @@ class nsIDNSAddrRecord;
  *    excluded from the proxy and one that goes through it, or the hosts of two proxies of one context. Two sessions are told apart by the user
  *    context id, which is in Mozilla's text already.
  *
+ * BEHIND AN HTTPS PROXY that speaks HTTP/2 the connections to a site are the tunnels inside the one session with the proxy, and they have their keys
+ * too. The session with the proxy has none: it is reported under the entry of the site before the manager moves it to the entry of the proxy, so it is
+ * kept out of the keys of that entry while it is reported (StealthProxySessionHasNoKeys). No socket is opened for a tunnel, so the key of an entry
+ * whose next connection is one is made when the lookup of the CONNECT ends (LookupEnded).
+ *
  * With Happy Eyeballs (that SOCKS5 proxy, addresses sent) the attempt has the addresses of the origin itself, and the keys are made from those
  * (StealthCoalescingKeysOfAttempt), where Mozilla makes them: when its two lookups are over.
  *
@@ -47,8 +54,8 @@ class nsIDNSAddrRecord;
  * WHERE THERE IS NO KEY, and the doubles are used as before:
  *  - the session declared no road through a proxy for the user context (StealthContextHasProxy): with the engine off Mozilla's behaviour holds;
  *  - the address is not known: the DoH gave no answer, or the road resolves nothing (StealthRoute::mBrowserResolvesTheOrigin is false);
- *  - an HTTPS or a MASQUE proxy: the first HTTP/2 session of such a connection is the one with the PROXY, reported under the entry of the site
- *    before it is moved (nsHttpConnection::StartSpdy), and with a key it would be taken for a connection to the site;
+ *  - a MASQUE proxy: what it carries to a site is HTTP/3 in datagrams, and nothing here was made for that;
+ *  - the session with an HTTPS proxy, which is not a connection to the site;
  *  - the connection of the DoH server, which no page asks for.
  *
  * THE ADDRESS OF A CONNECTION WHOSE PROXY WAS TOLD THE NAME is not known, only what the session resolved is: the first address of the entry of a
@@ -81,6 +88,21 @@ bool StealthCoalescingKeysOfAttempt(ConnectionEntry* aEnt, const nsTArray<NetAdd
 // become the address of the site the connection stands for, or an error where it is not known. Anywhere else they stay. Socket thread.
 void StealthSiteAddrOf(HttpConnectionBase* aConn, NetAddr* aAddr, nsresult* aRv);
 
+// nsHttpConnectionMgr::UpdateCoalescingForNewConn, first statement, for the length of that call. The first HTTP/2 session of a connection through an
+// HTTPS proxy is the one with the PROXY, and it is reported under the entry of the SITE before the manager moves it to the one of the proxy
+// (nsHttpConnection::StartSpdy): registered under the keys of that entry it would be taken for a connection to the site. While the object lives the
+// entry has no key, and they are back when it goes. Any other connection, a tunnel through that proxy too (its handshake with the site has been
+// made: NeedSpdyTunnel is false), is left as it is. Socket thread.
+class MOZ_RAII StealthProxySessionHasNoKeys final {
+ public:
+  StealthProxySessionHasNoKeys(HttpConnectionBase* aConn, ConnectionEntry* aEnt);
+  ~StealthProxySessionHasNoKeys();
+
+ private:
+  struct Aside;
+  UniquePtr<Aside> mAside;
+};
+
 // What needs the entries of the connection manager (nsHttpConnectionMgr has it as a friend).
 class StealthCoalescing final {
  public:
@@ -88,8 +110,10 @@ class StealthCoalescing final {
 
   // The lookup of the origin of aCi is over, and the requests that waited for it have not gone on yet (FinishForManager, StealthConnectTarget.cpp). An
   // entry that has a connection, or one on its way, and no key gets its keys now: the connection started before the address was known. An entry with
-  // neither is left alone: its first connection makes them, where a browser with no proxy does. Socket thread.
-  static void LookupEnded(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi);
+  // neither is left alone, its first connection makes them where a browser with no proxy does, unless that connection is a tunnel (aTunnelNext: who
+  // waited is the new tunnel of an HTTP/2 proxy, which opens no socket): then they are made now, and a connection that has one of them takes the
+  // requests. Socket thread.
+  static void LookupEnded(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, bool aTunnelNext);
 
   // The address of the site for a connection that belongs to the proxy: the first one of its entry of a family the exit has.
   static nsresult AddressAtTheExit(nsHttpConnectionInfo* aCi, NetAddr* aAddr);

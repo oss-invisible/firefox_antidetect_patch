@@ -22,7 +22,7 @@
   "juggler/tests/geolocation_no_wifi_scan.test.mjs": "70426cb845553683a64d837612697c367e86aa107d7ffa5e64eb397b0c6ad641",
   "juggler/tests/geolocation_override_timestamp_is_delivery_time.test.mjs": "ebaf5945afd02f69bf8411d58835547a39e777f419943702e43366e9466353d4",
   "juggler/tests/geolocation_system_switch_declared_on.test.mjs": "56c55a521153b2d86802a428af74b67dc4bf3baa10371b39ba58c3f3cb030aaa",
-  "juggler/tests/geolocation_windows_provider_never_selected.test.mjs": "4de78f6f2c112c2ccf383de04d0d372ef09a7c5d057cdfa980222b387d340477",
+  "juggler/tests/geolocation_windows_provider_never_selected.test.mjs": "b5dba5392302fc089b63ea3d7d7cc4e696d4ee01dbc6f6795f6cf309070f9896",
   "toolkit/components/geolocation/StealthGeolocation.cpp": "ef0e44339e10ea6a18c0ed91b5d414cf39f1fb0ee1279ca14d576cfb94830f41",
   "toolkit/components/geolocation/StealthGeolocation.h": "a1f2dd34e30853cef900dbc7981a805b67dd928b53f7792f0e40c30b93442c6f",
   "toolkit/components/geolocation/test/gtest/TestStealthGeolocation.cpp": "b1fc52d90a2e98c8657757090408826147f5a52227db79820c895ceb7ee380d5",

@@ -282,7 +282,7 @@ class StealthFcDeclaredFamilies : public ::testing::Test {
     ASSERT_TRUE(mList->SharedFontList());
     nsTArray<BundleFace> faces = BundleFaces();
     ASSERT_FALSE(faces.IsEmpty());
-    mNoApplicationFonts = mozilla::MakeUnique<ScopedNoApplicationFonts>(
+    mNoApplicationFonts = std::make_unique<ScopedNoApplicationFonts>(
         DirectoryOf(faces[0].mPath));
 
     // Two different families of the bundle: the answer can only be one of
@@ -368,7 +368,7 @@ class StealthFcDescriptor : public ::testing::Test {
     ASSERT_TRUE(gfxPlatformFontList::PlatformFontList());
     mFaces = BundleFaces();
     ASSERT_FALSE(mFaces.IsEmpty());
-    mNoApplicationFonts = mozilla::MakeUnique<ScopedNoApplicationFonts>(
+    mNoApplicationFonts = std::make_unique<ScopedNoApplicationFonts>(
         DirectoryOf(mFaces[0].mPath));
   }
 

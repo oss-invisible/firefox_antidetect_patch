@@ -129,9 +129,12 @@ test('the former resolver-side declaration is gone', () => {
 test('the other readers take the value from the service', () => {
   assert.match(read('netwerk/dns/TRRService.cpp'),
       /return nsHttpHandler::GetParentalControlsEnabled\(\);/);
-  for (const file of ['netwerk/dns/TRRService.cpp', 'netwerk/dns/TRRServiceParent.cpp',
-    'netwerk/dns/nsHostResolver.cpp', 'netwerk/dns/nsDNSService2.cpp'])
-    assert.doesNotMatch(read(file), /do_CreateInstance\("@mozilla\.org\/parental-controls-service;1"\)/, file);
+  // Every source of the resolver, not a list of them: Mozilla adds, renames and removes files here.
+  const resolver = fs.readdirSync(path.join(TREE, 'netwerk/dns')).filter(f => f.endsWith('.cpp'));
+  for (const file of ['TRRService.cpp', 'nsHostResolver.cpp', 'nsDNSService2.cpp'])
+    assert.ok(resolver.includes(file), `${file} is read`);
+  for (const file of resolver)
+    assert.doesNotMatch(read(`netwerk/dns/${file}`), /do_CreateInstance\("@mozilla\.org\/parental-controls-service;1"\)/, file);
   assert.match(read('toolkit/components/build/components.conf'),
       /'contract_ids': \['@mozilla\.org\/parental-controls-service;1'\],\n\s+'type': 'nsParentalControlsService',/);
 });
@@ -142,7 +145,7 @@ test('the implementations no build of ours compiles (Android, macOS) are as Mozi
     assert.doesNotMatch(text, /Stealth/, file);
     let diff = null;
     try {
-      diff = execFileSync('git', ['diff', 'FIREFOX_159_0_RELEASE', '--', `${DIR}/${file}`],
+      diff = execFileSync('git', ['diff', 'FIREFOX_162_0_2_RELEASE', '--', `${DIR}/${file}`],
         { cwd: TREE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     } catch (e) { /* no tag in this checkout */ }
     if (diff !== null) assert.equal(diff, '', `${file} differs from the release`);

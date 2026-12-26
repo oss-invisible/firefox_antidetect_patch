@@ -78,7 +78,7 @@ for (const [file, upstream] of Object.entries(SERVICES)) {
     // feature: nothing of the TRR words was added or taken out of it.
     let diff = null;
     try {
-      diff = execFileSync('git', ['diff', '-U0', 'FIREFOX_159_0_RELEASE', '--', file],
+      diff = execFileSync('git', ['diff', '-U0', 'FIREFOX_162_0_2_RELEASE', '--', file],
         { cwd: TREE, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
     } catch (e) { /* no tag in this checkout */ }
     if (diff !== null) assert.doesNotMatch(diff, /^[-+].*(TRR|Trr|trr)/m);
@@ -214,9 +214,10 @@ test('premise: TRR over OHTTP, the only user of the OHTTP config fetch, is off',
 const ALLOWED = {
   // the global mode 5 is a user setting (about:preferences); the core leaves it at 0
   'browser/components/preferences/config/privacy.mjs': [3, 'user setting of about:preferences'],
-  'browser/components/preferences/privacy.js': [2, 'user setting of about:preferences'],
+  // the page about:networking shows the mode in force: a read for display, no request of its own
+  'toolkit/content/aboutNetworking.js': [1, 'about:networking reads the current mode for display'],
   'dom/ipc/ContentParent.cpp': [2, 'clamp of the pref value sent to content'],
-  'netwerk/dns/TRRServiceBase.cpp': [2, 'clamp of the pref value'],
+  'netwerk/dns/TRRServiceBase.cpp': [3, 'clamp of the pref value; the connection info of the DoH connection has the mode of the channel of TRR.cpp (the DoH server is not itself resolved through TRR)'],
   'netwerk/ipc/NeckoMessageUtils.h': [1, 'IPC range of the mode'],
   'netwerk/dns/TRRService.cpp': [8, 'mode 5 checks and IsExcludedFromTRR (excluded domains, mode 5)'],
   // derivation of the effective mode: excluded domains (localhost, local, the

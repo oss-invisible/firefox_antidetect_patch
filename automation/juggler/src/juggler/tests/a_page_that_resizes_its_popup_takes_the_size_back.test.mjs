@@ -3,8 +3,11 @@
 // client sets a viewport again. Left pinned, window.resizeTo(520, 430) changed the window and not the content, and the
 // page read an outer size that was not the one it asked for.
 //
-// What this test does, from the tree and without a browser: it reads TargetRegistry.js and StealthWindowOrigin.h.
-// What a page reads is the wrapper's end-to-end test.
+// Mozilla asks for one kind of resize only, the outer one (widget/DimensionRequest.h), so the parent has one place to
+// say it. A second kind would be a second place: the first test turns red if Mozilla brings it back.
+//
+// What this test does, from the tree and without a browser: it reads TargetRegistry.js, StealthWindowOrigin.h and
+// DimensionRequest.h. What a page reads is the wrapper's end-to-end test.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,10 +19,14 @@ const TREE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
 const read = file => fs.readFileSync(path.join(TREE, file), 'utf8');
 const TOPIC = 'stealth-popup-resized-by-page';
 
-test('the parent says it for both kinds of resize', () => {
+test('the parent says it for the one kind of resize there is', () => {
   const header = read('dom/ipc/StealthWindowOrigin.h');
   assert.match(header, new RegExp(`"${TOPIC}"`));
-  assert.equal(header.match(/TellResizedByPage\(top\);/g)?.length, 2);
+  const request = read('widget/DimensionRequest.h');
+  assert.match(request, /struct DimensionRequest \{/);
+  assert.doesNotMatch(request, /DimensionKind/, 'a second kind of resize needs its own notice');
+  assert.match(request, /All dimensions refer to the outer window/);
+  assert.equal(header.match(/TellResizedByPage\(top\);/g)?.length, 1);
 });
 
 test('Juggler releases the pinned viewport and the client takes it again', () => {
@@ -66,7 +73,7 @@ test('a popup that resizes itself releases its own pinned viewport, not another 
 test('a request for the size the popup already has says nothing', () => {
   const header = read('dom/ipc/StealthWindowOrigin.h');
   const calls = [...header.matchAll(/TellResizedByPage\(top\);/g)];
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1);
   for (const call of calls) {
     const before = header.slice(0, call.index);
     const guard = before.lastIndexOf('if (resized != ');

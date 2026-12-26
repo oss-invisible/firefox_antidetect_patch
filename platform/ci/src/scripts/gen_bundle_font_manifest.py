@@ -298,6 +298,10 @@ def _vertical_metrics(tt, os2, head):
     byte-identical because shaping is HarfBuzz in-tree, while ascent/descent
     diverged on 58 of 72 families, capHeight on 10 and xHeight on 5. Width
     fields here would be data nobody needs.
+
+    The engine does not read these fields: it derives the same numbers from the
+    face's own tables (StealthDWriteVerticalMetrics). Their readers are outside
+    the engine.
     """
     if getattr(os2, "fsSelection", 0) & USE_TYPO_METRICS:
         ascent = int(os2.sTypoAscender)

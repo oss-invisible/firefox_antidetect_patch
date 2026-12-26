@@ -34,42 +34,6 @@ enum class FontPresentation : uint8_t;  // defined in gfxPlatform.h, same type
 // types are move-only (deleted copy), so we cannot cache them; instead we cache
 // these primitives and build a fresh Face::InitData (with fresh ranges) per
 // GetFaces call, the way the platform backends build theirs.
-/**
- * One face's VERTICAL metrics, in FONT UNITS (scale by size / mUpem).
- *
- * These exist so that NO platform backend computes them. DWrite, FreeType and
- * CoreText each derive ascent/descent from the same file by their own rule and
- * disagree: measured 2026-08-07 on the shipped firefox-18, one build with one
- * set of bundled fonts produced different ascent/descent on 58 of 72 families
- * (up to 27px at a 72px size), different capHeight on 10 and xHeight on 5 -
- * while every advance width was already byte-identical, because shaping is
- * HarfBuzz in-tree. Hence the vertical axis only.
- *
- * The values are the ones a real Windows Firefox produces (the persona this
- * build claims), NOT the font's raw OS/2 numbers: the generator resolves
- * DirectWrite's usWin*-vs-sTypo* rule offline. Validated against the shipped
- * Windows build for 72/72 families - see gen_bundle_font_manifest.py
- * _vertical_metrics().
- *
- * mDescent is POSITIVE (distance below the baseline), matching usWinDescent
- * and gfxFont::Metrics. mUpem == 0 means "not in the manifest", and the caller
- * must then leave the backend's own values alone.
- */
-struct StealthBundleVMetrics {
-  uint16_t mUpem = 0;
-  int32_t mAscent = 0;
-  int32_t mDescent = 0;
-  int32_t mLineGap = 0;
-  int32_t mXHeight = 0;    // 0 = absent from OS/2 (pre-v2 table)
-  int32_t mCapHeight = 0;  // 0 = absent from OS/2 (pre-v2 table)
-  int32_t mUnderlineOffset = 0;
-  int32_t mUnderlineSize = 0;
-  int32_t mStrikeoutOffset = 0;
-  int32_t mStrikeoutSize = 0;
-
-  bool IsValid() const { return mUpem > 0; }
-};
-
 struct StealthBundleFace {
   nsCString mFile;
   nsCString mPsname;  // PostScript name (nameID 6), as the manifest has it
@@ -79,7 +43,6 @@ struct StealthBundleFace {
   float mStretchMin = 100.0f;
   float mStretchMax = 100.0f;
   bool mItalic = false;
-  StealthBundleVMetrics mVMetrics;
 };
 
 /**
@@ -239,15 +202,6 @@ class StealthBundleFontList final {
   // and the caller destroys it (gfxFontUtils::AutoHBBlob). Null if the file or
   // the table cannot be read. [B317]
   hb_blob_t* GetFaceNameTable(const nsACString& aFile, uint16_t aIndex);
-
-  // Vertical metrics for the face at (aFile, aIndex), i.e. a Face's
-  // mDescriptor + mIndex. False if unknown or if the manifest predates v2, in
-  // which case the caller must NOT touch the metrics the backend computed.
-  // gfxFont::SanitizeMetrics is the single consumer: it is the one function
-  // all three backends call as the last step of metric population, so imposing
-  // the values there covers DWrite, FreeType and CoreText at once.
-  bool GetVMetrics(const nsACString& aFile, uint16_t aIndex,
-                   StealthBundleVMetrics& aOut);
 
   // Canonical Windows font-substitute lookup, applied on EVERY OS.
   //
@@ -435,17 +389,5 @@ void StealthLoadMissingCharacterMaps(
     mozilla::FunctionRef<already_AddRefed<gfxFontEntry>(
         mozilla::fontlist::Face*)>
         aCreateFontEntry);
-
-/**
- * Impose the manifest's vertical metrics on aMetrics when aFontEntry is one of
- * the bundled faces; do nothing for every other face (web font, font outside
- * the shared list, v1 manifest). gfxFont::SanitizeMetrics is the single caller:
- * it is the one function DirectWrite, FreeType and CoreText all call as the last
- * step of populating their metrics. aAdjustedSize is gfxFont::GetAdjustedSize()
- * of the font being initialised. aMetrics must not be null.
- */
-void StealthImposeBundleVMetrics(gfxFontEntry* aFontEntry,
-                                 gfxFloat aAdjustedSize,
-                                 gfxFont::Metrics* aMetrics);
 
 #endif  // StealthBundleFontList_h_

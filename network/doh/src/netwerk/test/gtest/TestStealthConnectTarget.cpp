@@ -73,6 +73,7 @@
 #include "nsIRequest.h"
 #include "nsIThread.h"
 #include "nsIStreamListener.h"
+#include "nsStreamUtils.h"
 #include "nsNetCID.h"
 #include "nsNetUtil.h"
 #include "nsProxyInfo.h"
@@ -1610,12 +1611,36 @@ ClosableHead* NewHead() {
   return &sHeads->emplace_back();
 }
 
-// The observer of the close of a transaction, which the socket thread calls: it marks the head and wakes the main thread.
-auto MarkClosed(ClosableHead* aHead) {
-  return [aHead](auto&&) {
-    aHead->mClosed = true;
-    NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthConnectTarget::Closed", [] {}));
-  };
+// The listener of the response of a transaction, as the pump of its channel is. The last thing a transaction does when it closes is to close
+// the pipe of its response (nsHttpTransaction.cpp, "closing this pipe triggers the channel's OnStopRequest method"), and the listener is told.
+// It reads and drops what arrives, marks the head and wakes the main thread.
+class ClosedListener final : public nsIStreamListener {
+ public:
+  NS_DECL_THREADSAFE_ISUPPORTS
+  NS_DECL_NSIREQUESTOBSERVER
+  NS_DECL_NSISTREAMLISTENER
+  explicit ClosedListener(ClosableHead* aHead) : mHead(aHead) {}
+
+ private:
+  ~ClosedListener() = default;
+  ClosableHead* const mHead;
+};
+NS_IMPL_ISUPPORTS(ClosedListener, nsIStreamListener, nsIRequestObserver)
+NS_IMETHODIMP ClosedListener::OnStartRequest(nsIRequest*) { return NS_OK; }
+NS_IMETHODIMP ClosedListener::OnStopRequest(nsIRequest*, nsresult) {
+  mHead->mClosed = true;
+  NS_DispatchToMainThread(NS_NewRunnableFunction("TestStealthConnectTarget::Closed", [] {}));
+  return NS_OK;
+}
+NS_IMETHODIMP ClosedListener::OnDataAvailable(nsIRequest*, nsIInputStream* aStream, uint64_t, uint32_t aCount) {
+  uint32_t read = 0;
+  return aStream->ReadSegments(NS_DiscardSegment, nullptr, aCount, &read);
+}
+
+// Marks aHead once aTransaction has closed. Called once, after Init, which makes the pipe of the response.
+void MarkClosed(nsHttpTransaction* aTransaction, ClosableHead* aHead) {
+  nsCOMPtr<nsIRequest> pump;
+  MOZ_RELEASE_ASSERT(NS_SUCCEEDED(aTransaction->AsyncRead(new ClosedListener(aHead), getter_AddRefs(pump))));
 }
 
 // The transactions a test gave to the manager. The test ends when each of them has closed: whatever is still open is cancelled, and the main
@@ -1652,8 +1677,9 @@ already_AddRefed<nsHttpTransaction> MakeTransaction(nsHttpConnectionInfo* aCi) {
   nsresult rv = trans->Init(0, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
                             /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
                             /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
-                            /*channelId*/ 0, /*transactionObserver*/ MarkClosed(aHead), nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
+                            /*channelId*/ 0, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
+  MarkClosed(trans, aHead);
   return trans.forget();
 }
 
@@ -3963,7 +3989,7 @@ TEST(StealthConnectTarget, ARealTransactionOfAnUpgradeBehindATunnelOfTheSessionS
     ASSERT_NS_SUCCEEDED(trans->Init(0, ci, &head, /*reqBody*/ nullptr, /*reqContentLength*/ 0, /*target*/ gSocketTransportService,
                                     /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0, HttpTrafficCategory::eInvalid,
                                     /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0, /*responseTimeoutEnabled*/ false,
-                                    /*channelId*/ 0, /*transactionObserver*/ MarkClosed(&head), nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{}))
+                                    /*channelId*/ 0, nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{}))
         << c.mWhat;
 
     RefPtr<ProbeListener> listener = new ProbeListener();
@@ -4132,9 +4158,10 @@ already_AddRefed<nsHttpTransaction> MakeTransactionWithNoResolver(nsHttpConnecti
   nsresult rv = trans->Init(NS_HTTP_USE_HAPPY_EYEBALLS, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0,
                             /*target*/ gSocketTransportService, /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0,
                             HttpTrafficCategory::eInvalid, /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0,
-                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ MarkClosed(aHead),
+                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0,
                             nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
+  MarkClosed(trans, aHead);
   return trans.forget();
 }
 
@@ -4457,9 +4484,10 @@ already_AddRefed<nsHttpTransaction> MakeKeptAliveTransaction(nsHttpConnectionInf
   nsresult rv = trans->Init(NS_HTTP_ALLOW_KEEPALIVE, aCi, aHead, /*reqBody*/ nullptr, /*reqContentLength*/ 0,
                             /*target*/ gSocketTransportService, /*callbacks*/ nullptr, /*eventsink*/ sink.get(), /*browserId*/ 0,
                             HttpTrafficCategory::eInvalid, /*requestContext*/ nullptr, ClassOfService(), /*initialRwin*/ 0,
-                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0, /*transactionObserver*/ MarkClosed(aHead),
+                            /*responseTimeoutEnabled*/ false, /*channelId*/ 0,
                             nsILoadInfo::IPAddressSpace::Unknown, LNAPerms{});
   MOZ_RELEASE_ASSERT(NS_SUCCEEDED(rv));
+  MarkClosed(trans, aHead);
   return trans.forget();
 }
 

@@ -69,7 +69,8 @@ already_AddRefed<PcUdpProxy> PcUdpProxy::LookupForContext(uint32_t aUserContextI
         LoadInfo::Create(principal, principal, nullptr, nsILoadInfo::SEC_ALLOW_CROSS_ORIGIN_SEC_CONTEXT_IS_NULL,
                          nsIContentPolicy::TYPE_PROXIED_WEBRTC_MEDIA);
     LoadInfoArgs args;
-    if (loadInfo.isErr() || NS_FAILED(mozilla::ipc::LoadInfoToLoadInfoArgs(loadInfo.unwrap(), &args))) {
+    const RefPtr<LoadInfo> info = loadInfo.unwrapOr(nullptr);
+    if (!info || NS_FAILED(mozilla::ipc::LoadInfoToLoadInfoArgs(info, &args))) {
       proxy->Resolved(Kind::Blocked, Socks5Info());
       return;
     }

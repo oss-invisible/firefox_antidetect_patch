@@ -17,13 +17,16 @@
 #include "gtest/gtest.h"
 
 #include "ConnectionEntry.h"
+#include "StealthCoalescing.h"
 #include "StealthConnectTestKit.h"
 #include "mozilla/Components.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/gtest/MozAssertions.h"
 #include "mozilla/net/DNS.h"
 #include "nsCOMPtr.h"
 #include "nsHashKeys.h"
+#include "nsHttpConnection.h"
 #include "nsHttpConnectionInfo.h"
 #include "nsIDNSRecord.h"
 #include "nsIDNSService.h"
@@ -138,7 +141,7 @@ already_AddRefed<nsProxyInfo> MakeProxy(const ProxySpec& aSpec, uint32_t aFlags)
 }  // namespace
 
 // The key behind a proxy is the one of the user at the exit, and says which road it is. Three roads: a SOCKS proxy that is sent an address (the
-// record is the one of the socket), a SOCKS proxy that is sent the name and an HTTP proxy (the record is the one of the session's lookup).
+// record is the one of the socket), a SOCKS proxy that is sent the name and an HTTP or HTTPS proxy (the record is the one of the session's lookup).
 TEST(StealthCoalescing, TheKeyIsTheOneWithNoProxyAndSaysTheRoad)
 {
   PrefGuard roads("network.trr.stealth.roads", "4=socks5,name,address,v4;5=socks5,name,v4;6=http,name,v4;7=http,name,address,v4"_ns);
@@ -160,6 +163,8 @@ TEST(StealthCoalescing, TheKeyIsTheOneWithNoProxyAndSaysTheRoad)
       {"SOCKS that is sent the name", k.Proxy("socks", "gw.test", kSendsTheName), 5, nullptr},
       {"an HTTP proxy that is sent the name", k.Proxy("http"), 6, ofTheProxy},
       {"an HTTP proxy that is sent an address", k.Proxy("http"), 7, ofTheProxy},
+      {"an HTTPS proxy that is sent the name", k.Proxy("https"), 6, ofTheProxy},
+      {"an HTTPS proxy that is sent an address", k.Proxy("https"), 7, ofTheProxy},
   };
   OnTheSocketThread([&] {
     for (const Case& c : cases) {
@@ -175,27 +180,32 @@ TEST(StealthCoalescing, TheKeyIsTheOneWithNoProxyAndSaysTheRoad)
   });
 }
 
-// The record of the socket behind an HTTP proxy is the one of the PROXY. It is never a key: neither where the site is known, nor where it is not.
+// The record of the socket behind an HTTP or HTTPS proxy is the one of the PROXY. It is never a key: neither where the site is known, nor where it
+// is not.
 TEST(StealthCoalescing, TheAddressOfTheProxyIsNeverAKey)
 {
   PrefGuard roads("network.trr.stealth.roads", "6=http,name,v4"_ns);
   Kit k;
-  nsProxyInfo* proxy = k.Proxy("http");
+  nsProxyInfo* proxies[] = {k.Proxy("http"), k.Proxy("https")};
   nsCOMPtr<nsIDNSAddrRecord> ofTheProxy;
   OnTheSocketThread([&] {
     ofTheProxy = RecordOf("198.51.100.9");
-    Entry unknown(k.ConnInContext(proxy, "nobody-asked-for-this.test", 6), ofTheProxy);
-    EXPECT_FALSE(unknown.mMade);
-    EXPECT_TRUE(unknown.mEnt->mCoalescingKeys.IsEmpty());
-    EXPECT_TRUE(unknown.mEnt->mAddresses.IsEmpty());
+    for (nsProxyInfo* proxy : proxies) {
+      Entry unknown(k.ConnInContext(proxy, "nobody-asked-for-this.test", 6), ofTheProxy);
+      EXPECT_FALSE(unknown.mMade) << proxy->Type();
+      EXPECT_TRUE(unknown.mEnt->mCoalescingKeys.IsEmpty()) << proxy->Type();
+      EXPECT_TRUE(unknown.mEnt->mAddresses.IsEmpty()) << proxy->Type();
+    }
   });
   PrefGuard known("network.dns.forceResolve", "203.0.113.7"_ns);
   OnTheSocketThread([&] {
-    Entry entry(k.ConnInContext(proxy, "origin.test", 6), ofTheProxy);
-    ASSERT_TRUE(entry.mMade);
-    EXPECT_TRUE(StringBeginsWith(entry.Key(), "203.0.113.7"_ns)) << entry.Key().get();
-    ASSERT_EQ(entry.mEnt->mAddresses.Length(), 1u);
-    EXPECT_STREQ(entry.mEnt->mAddresses[0].ToString().get(), "203.0.113.7");
+    for (nsProxyInfo* proxy : proxies) {
+      Entry entry(k.ConnInContext(proxy, "origin.test", 6), ofTheProxy);
+      ASSERT_TRUE(entry.mMade) << proxy->Type();
+      EXPECT_TRUE(StringBeginsWith(entry.Key(), "203.0.113.7"_ns)) << entry.Key().get();
+      ASSERT_EQ(entry.mEnt->mAddresses.Length(), 1u) << proxy->Type();
+      EXPECT_STREQ(entry.mEnt->mAddresses[0].ToString().get(), "203.0.113.7") << proxy->Type();
+    }
   });
 }
 
@@ -207,42 +217,53 @@ TEST(StealthCoalescing, TwoNamesAtOneAddressMeetOnOneRoad)
   Kit k;
   nsProxyInfo* socks = k.Proxy("socks", "gw.test", kSendsTheName);
   nsProxyInfo* http = k.Proxy("http");
+  nsProxyInfo* https = k.Proxy("https");
   OnTheSocketThread([&] {
     EXPECT_TRUE(HaveAKeyInCommon(Entry(k.ConnInContext(socks, "one.test", 5), nullptr), Entry(k.ConnInContext(socks, "two.test", 5), nullptr)));
     EXPECT_TRUE(HaveAKeyInCommon(Entry(k.ConnInContext(http, "one.test", 6), nullptr), Entry(k.ConnInContext(http, "two.test", 6), nullptr)));
+    EXPECT_TRUE(HaveAKeyInCommon(Entry(k.ConnInContext(https, "one.test", 6), nullptr), Entry(k.ConnInContext(https, "two.test", 6), nullptr)));
   });
 }
 
 // Two sessions are two people: the same site, at the same address, through the same proxy, and never one connection.
 TEST(StealthCoalescing, TwoSessionsNeverMeet)
 {
-  PrefGuard roads("network.trr.stealth.roads", "*=socks5,name,v4"_ns);
   PrefGuard known("network.dns.forceResolve", "203.0.113.7"_ns);
   Kit k;
-  nsProxyInfo* proxy = k.Proxy("socks", "gw.test", kSendsTheName);
-  OnTheSocketThread([&] {
-    Entry one(k.ConnInContext(proxy, "origin.test", 5), nullptr);
-    Entry same(k.ConnInContext(proxy, "origin.test", 5), nullptr);
-    Entry other(k.ConnInContext(proxy, "origin.test", 6), nullptr);
-    ASSERT_TRUE(one.mMade && same.mMade && other.mMade);
-    EXPECT_TRUE(HaveAKeyInCommon(one, same)) << "the control: one session meets itself";
-    EXPECT_FALSE(HaveAKeyInCommon(one, other));
-  });
+  const struct {
+    const char* mRoads;
+    nsProxyInfo* mProxy;
+  } cases[] = {
+      {"*=socks5,name,v4", k.Proxy("socks", "gw.test", kSendsTheName)},
+      {"*=http,name,address,v4", k.Proxy("https")},
+  };
+  for (const auto& c : cases) {
+    PrefGuard roads("network.trr.stealth.roads", nsDependentCString(c.mRoads));
+    OnTheSocketThread([&] {
+      Entry one(k.ConnInContext(c.mProxy, "origin.test", 5), nullptr);
+      Entry same(k.ConnInContext(c.mProxy, "origin.test", 5), nullptr);
+      Entry other(k.ConnInContext(c.mProxy, "origin.test", 6), nullptr);
+      ASSERT_TRUE(one.mMade && same.mMade && other.mMade) << c.mRoads;
+      EXPECT_TRUE(HaveAKeyInCommon(one, same)) << c.mRoads << ": the control: one session meets itself";
+      EXPECT_FALSE(HaveAKeyInCommon(one, other)) << c.mRoads;
+    });
+  }
 }
 
 // One context, one site, one address: the connection of a host excluded from the proxy leaves from this machine, the other from the exit.
 TEST(StealthCoalescing, AHostExcludedFromTheProxyNeverMeetsOneThroughIt)
 {
-  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,v4;6=http,name,address,v4"_ns);
+  PrefGuard roads("network.trr.stealth.roads", "5=socks5,name,v4;6=http,name,address,v4;7=http,name,address,v4"_ns);
   PrefGuard known("network.dns.forceResolve", "203.0.113.7"_ns);
   Kit k;
   nsProxyInfo* socks = k.Proxy("socks", "gw.test", kSendsTheName);
   nsProxyInfo* http = k.Proxy("http");
+  nsProxyInfo* https = k.Proxy("https");
   OnTheSocketThread([&] {
     nsCOMPtr<nsIDNSAddrRecord> site = RecordOf("203.0.113.7");
-    for (uint32_t context : {5u, 6u}) {
+    for (uint32_t context : {5u, 6u, 7u}) {
       Entry excluded(k.ConnInContext(nullptr, "origin.test", context), site);
-      Entry through(k.ConnInContext(context == 5 ? socks : http, "origin.test", context), nullptr);
+      Entry through(k.ConnInContext(context == 5 ? socks : context == 6 ? http : https, "origin.test", context), nullptr);
       ASSERT_TRUE(excluded.mMade && through.mMade);
       EXPECT_TRUE(StringBeginsWith(through.Key(), excluded.Key())) << "the control: Mozilla's text is the same for both";
       EXPECT_FALSE(HaveAKeyInCommon(excluded, through));
@@ -267,6 +288,7 @@ TEST(StealthCoalescing, TwoProxiesOfOneContextNeverMeet)
       {"the port", http, {"http", "gw.test", 8081, "", "", "credentials-1"}},
       {"the credentials of an HTTP proxy", http, {"http", "gw.test", 8080, "", "", "credentials-2"}},
       {"the kind", http, {"socks", "gw.test", 8080, "", "", "credentials-1"}},
+      {"the TLS to the proxy", http, {"https", "gw.test", 8080, "", "", "credentials-1"}},
       {"the user", socks, {"socks", "gw.test", 8080, "user-session-2", "secret", ""}},
       {"the password", socks, {"socks", "gw.test", 8080, "user", "secret-2", ""}},
   };
@@ -315,9 +337,9 @@ TEST(StealthCoalescing, WithNoAddressThereIsNoKey)
   });
 }
 
-// The first HTTP/2 session behind an HTTPS or a MASQUE proxy is the one with the proxy, and it is reported under the entry of the site: no key. The
-// connection of the DoH server is no page's: no key. Plain http:// has none, as with no proxy.
-TEST(StealthCoalescing, AnHttpsProxyTheDoHServerAndPlainTextHaveNoKey)
+// A MASQUE proxy carries HTTP/3 to the site: no key. The connection of the DoH server is no page's: no key. Plain http:// has none, as with no
+// proxy. A tunnel of an HTTPS proxy has its key, as one of an HTTP proxy.
+TEST(StealthCoalescing, AMasqueProxyTheDoHServerAndPlainTextHaveNoKey)
 {
   PrefGuard roads("network.trr.stealth.roads", "*=http,name,address,v4"_ns);
   PrefGuard known("network.dns.forceResolve", "203.0.113.7"_ns);
@@ -326,11 +348,53 @@ TEST(StealthCoalescing, AnHttpsProxyTheDoHServerAndPlainTextHaveNoKey)
   nsProxyInfo* https = k.Proxy("https");
   nsProxyInfo* masque = k.Masque();
   OnTheSocketThread([&] {
-    EXPECT_FALSE(Entry(k.ConnInContext(https, "origin.test", 5), nullptr).mMade) << "an HTTPS proxy";
     EXPECT_FALSE(Entry(k.ConnInContext(masque, "origin.test", 5), nullptr).mMade) << "a MASQUE proxy";
-    EXPECT_FALSE(Entry(k.TrrServerInContext(http, "doh.test", 5), nullptr).mMade) << "the DoH server";
-    EXPECT_FALSE(Entry(k.ConnInContext(http, "origin.test", 5, /* aTls */ false), nullptr).mMade) << "plain text";
-    EXPECT_TRUE(Entry(k.ConnInContext(http, "origin.test", 5), nullptr).mMade) << "the control: a tunnel of an HTTP proxy";
+    for (nsProxyInfo* proxy : {http, https}) {
+      EXPECT_FALSE(Entry(k.TrrServerInContext(proxy, "doh.test", 5), nullptr).mMade) << "the DoH server, " << proxy->Type();
+      EXPECT_FALSE(Entry(k.ConnInContext(proxy, "origin.test", 5, /* aTls */ false), nullptr).mMade) << "plain text, " << proxy->Type();
+      EXPECT_TRUE(Entry(k.ConnInContext(proxy, "origin.test", 5), nullptr).mMade) << "the control: a tunnel, " << proxy->Type();
+    }
+  });
+}
+
+// The session with an HTTPS proxy is reported under the entry of the site: while it is, the entry has no key, so nothing registers the session as a
+// connection to the site, and the keys are back after. The connection of any other road keeps them. The connection here has no socket: it stands for
+// one that has not made a handshake with the site, which is what the session with the proxy is.
+TEST(StealthCoalescing, TheSessionWithAnHttpsProxyIsReportedWithNoKey)
+{
+  PrefGuard roads("network.trr.stealth.roads", "*=http,name,address,v4"_ns);
+  PrefGuard known("network.dns.forceResolve", "203.0.113.7"_ns);
+  Kit k;
+  nsProxyInfo* https = k.Proxy("https");
+  nsProxyInfo* http = k.Proxy("http");
+  OnTheSocketThread([&] {
+    nsCOMPtr<nsIDNSAddrRecord> site = RecordOf("203.0.113.7");
+    const struct {
+      const char* mWhat;
+      nsProxyInfo* mProxy;
+      nsIDNSAddrRecord* mSocket;
+      bool mSetAside;
+    } cases[] = {
+        {"the session with an HTTPS proxy", https, nullptr, true},
+        {"a tunnel of an HTTP proxy", http, nullptr, false},
+        {"no proxy", nullptr, site, false},
+    };
+    for (const auto& c : cases) {
+      nsHttpConnectionInfo* ci = k.ConnInContext(c.mProxy, "origin.test", 5);
+      Entry entry(ci, c.mSocket);
+      ASSERT_TRUE(entry.mMade) << c.mWhat;
+      const nsCString before = entry.Key();
+      // A connection with its connection info and no socket, given the way Firefox gives it, with a connection that failed.
+      RefPtr<nsHttpConnection> conn = new nsHttpConnection();
+      EXPECT_NS_SUCCEEDED(conn->Init(ci, 0, nullptr, nullptr, nullptr, false, NS_ERROR_NOT_CONNECTED, nullptr, 0, false));
+      {
+        const StealthProxySessionHasNoKeys noKeys(conn, entry.mEnt);
+        EXPECT_EQ(entry.mEnt->mCoalescingKeys.IsEmpty(), c.mSetAside) << c.mWhat;
+      }
+      ASSERT_EQ(entry.mEnt->mCoalescingKeys.Length(), 1u) << c.mWhat << ": the keys are back";
+      EXPECT_TRUE(entry.Key().Equals(before)) << c.mWhat;
+      conn->Close(NS_ERROR_ABORT);
+    }
   });
 }
 

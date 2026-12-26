@@ -116,7 +116,7 @@ test('nsIOService has no hook of the declared network: the hook is gone with the
   const text = read('netwerk/base/nsIOService.cpp');
   assert.doesNotMatch(text, /StealthApplyDeclared|StealthIPv6Literal|nr_stealth_network/);
   assert.doesNotMatch(text, /STEALTH-HOOK\(fingerprint\/webrtc\/declared-network\)/);
-  assert.match(text, /nsresult nsIOService::Init\(\) \{\n  SSLTokensCache::Init\(\);\n/);
+  assert.match(text, /nsresult nsIOService::Init\(\) \{\n  if \(XRE_IsParentProcess\(\)\) \{\n    SSLTokensCache::Init\(\);\n  \}\n/);
   assert.doesNotMatch(read('netwerk/base/StealthIPv6Literal.cpp'), /XRE_IsParentProcess/);
 });
 

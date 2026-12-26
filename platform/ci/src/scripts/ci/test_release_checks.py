@@ -32,6 +32,7 @@ import gh_expr  # noqa: E402
 import reuse_run  # noqa: E402
 import test_red_on_old as red_on_old  # noqa: E402
 import test_every_upload_is_tried_a_second_time as upload_rule  # noqa: E402
+from test_release_builder import UPSTREAM_WORKFLOWS  # noqa: E402  - Mozilla's workflows are not ours to annotate
 import still_head  # noqa: E402
 
 WORKFLOWS = HERE.parent.parent / ".github" / "workflows"
@@ -138,8 +139,6 @@ def core_ref_problems(checks_doc: dict, release_doc: dict) -> list:
     return problems
 
 
-#: Workflows that are Mozilla's, not ours: on no branch of ours, never run (test_release_builder.py), so they are not ours to annotate.
-UPSTREAM_WORKFLOWS = ("pr-handler.yml",)
 #: What makes a step a test or a judge, read from its `run` (comment lines left out) and its `uses`: a failure of it is a red, never hidden by `continue-on-error`.
 TEST_OR_JUDGE = re.compile(r"pytest|node --test|\btest_\w+\.py|cargo test|cargo_oracles|cargo_junit|ci_verdict|hook_tests_judge|py_junit|gtest|xpcshell|verdict")
 #: The line right above every `continue-on-error`: its reason, which is not a test.

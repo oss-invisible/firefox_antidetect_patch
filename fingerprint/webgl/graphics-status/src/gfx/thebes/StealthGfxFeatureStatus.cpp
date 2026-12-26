@@ -244,7 +244,7 @@ bool StealthGfxDeclaredStatus(nsIGfxInfo* /* aGfxInfo */, int32_t aFeature,
       auto pref = StaticPrefs::zoom_stealth_gfx_feature_status();
       declaration = *pref;
     }
-    auto table = MakeUnique<StealthGfxFeatureTable>();
+    auto table = std::make_unique<StealthGfxFeatureTable>();
     nsAutoCString error;
     if (!StealthParseGfxFeatureStatus(declaration, *table, error)) {
       StealthRefuse(

@@ -14,6 +14,7 @@
 #include "gfxDWriteFonts.h"
 #include "gfxPlatform.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/gfx/2D.h"
 #include "mozilla/gfx/gfxVars.h"
 
 #include "StealthTextQuality.h"
@@ -120,4 +121,86 @@ TEST(StealthTextQuality, TheRenderingParamsAreNotAskedOfTheHost)
   EXPECT_EQ(0, factory.mCalls);
   EXPECT_TRUE(mozilla::gfx::StealthClearTypeParamsApply(false));
   EXPECT_TRUE(mozilla::gfx::StealthClearTypeParamsApply(true));
+}
+
+namespace {
+
+// IDWriteFactory::CreateRenderingParams in the factory's vtable: IUnknown's
+// three methods, then the eighth of IDWriteFactory.
+constexpr size_t kCreateRenderingParamsSlot = 10;
+
+using CreateRenderingParamsFn =
+    HRESULT(STDMETHODCALLTYPE*)(IDWriteFactory*, IDWriteRenderingParams**);
+
+CreateRenderingParamsFn sHostCreateRenderingParams = nullptr;
+int sHostRenderingParamsCalls = 0;
+
+HRESULT STDMETHODCALLTYPE
+CountHostRenderingParams(IDWriteFactory* aThis,
+                         IDWriteRenderingParams** aParams) {
+  ++sHostRenderingParamsCalls;
+  return sHostCreateRenderingParams(aThis, aParams);
+}
+
+// Counts the calls that reach the host's DirectWrite, on the very factory
+// Factory::GetDWriteFactory hands out: its CreateRenderingParams slot counts
+// and forwards while this lives. Every other method is the factory's own, for
+// this thread and for any other that uses it meanwhile.
+class HostRenderingParamsCounter {
+ public:
+  explicit HostRenderingParamsCounter(IDWriteFactory* aFactory)
+      : mSlot(*reinterpret_cast<void***>(aFactory) +
+              kCreateRenderingParamsSlot) {
+    sHostCreateRenderingParams =
+        reinterpret_cast<CreateRenderingParamsFn>(*mSlot);
+    mInstalled =
+        Write(reinterpret_cast<void*>(&CountHostRenderingParams));
+  }
+  ~HostRenderingParamsCounter() {
+    if (mInstalled) {
+      Write(reinterpret_cast<void*>(sHostCreateRenderingParams));
+    }
+  }
+  bool Installed() const { return mInstalled; }
+
+ private:
+  bool Write(void* aMethod) {
+    DWORD old;
+    if (!VirtualProtect(mSlot, sizeof(void*), PAGE_EXECUTE_READWRITE, &old)) {
+      return false;
+    }
+    InterlockedExchangePointer(mSlot, aMethod);
+    VirtualProtect(mSlot, sizeof(void*), old, &old);
+    return true;
+  }
+
+  void** mSlot;
+  bool mInstalled = false;
+};
+
+}  // namespace
+
+// The hook where it sits, in gfxDWriteFont::UpdateClearTypeVars: with the
+// engine on the host's DirectWrite is not asked for its rendering params, so no
+// gamma, ClearType level, contrast, pixel geometry or rendering mode can come
+// from the host. With the engine off the same function asks it once, which also
+// proves that the counter sits on the factory the function uses.
+TEST(StealthTextQuality, UpdateClearTypeVarsDoesNotAskTheHostFactory)
+{
+  gfxPlatform::GetPlatform();
+  RestoreStock restore;
+  Preferences::ClearUser("zoom.stealth.fpp.hw_seed");  // the engine off
+  RefPtr<IDWriteFactory> factory = mozilla::gfx::Factory::GetDWriteFactory();
+  ASSERT_TRUE(factory);
+  HostRenderingParamsCounter counter(factory);
+  ASSERT_TRUE(counter.Installed());
+
+  sHostRenderingParamsCalls = 0;
+  gfxDWriteFont::UpdateClearTypeVars();
+  EXPECT_EQ(1, sHostRenderingParamsCalls);
+
+  Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7);  // the engine on
+  sHostRenderingParamsCalls = 0;
+  gfxDWriteFont::UpdateClearTypeVars();
+  EXPECT_EQ(0, sHostRenderingParamsCalls);
 }

@@ -419,25 +419,39 @@ inline bool StealthDWriteVerticalUnits(const TT_OS2& aOS2,
 }
 
 /**
- * The vertical metrics of a font, and its widest advance, the way
- * gfxDWriteFont::InitMetricsFromPlatform sets them: x-height and cap-height
- * (StealthDWriteXAndCapUnits), ascent, descent, em box and leading.
+ * The vertical metrics of a font, its underline and strikeout, and its widest
+ * advance, the way gfxDWriteFont::InitMetricsFromPlatform sets them: x-height
+ * and cap-height (StealthDWriteXAndCapUnits), ascent, descent, em box,
+ * leading and the two lines.
  *
  * Called at the end of gfxFT2FontBase::InitExtraMetrics, when Mozilla's own
  * values are final; gfxFont::InitMetrics then derives and sanitizes them, as it
- * does on Windows. With the engine on it replaces them; with the
- * engine off it does nothing, and for a face with no OS/2 table it sets the
- * x-height and cap-height only.
+ * does on Windows. With the engine on it replaces them; with the engine off it
+ * does nothing. The faces of the pack and web fonts go through it alike. For a
+ * face with no OS/2 table it sets the x-height, the cap-height, the widest
+ * advance and the underline only; a table without a thickness keeps
+ * FreeType's line.
  *
  * Why. FreeType's ascender and descender are the hhea ones, DirectWrite's are
  * not (StealthDWriteVerticalUnits), so a web font whose tables differ gave a
  * page another fontBoundingBox, em box, baseline and normal line height on
- * Linux than on Windows. The tables are read through FreeType, which has
- * applied a variable font's MVAR deltas to them.
+ * Linux than on Windows. FreeType also scales the underline and the strikeout
+ * at a whole ppem for a face that asks for it (head flags bit 3) and snaps the
+ * strikeout to pixels, which DirectWrite does not, and a page draws both
+ * (text-decoration in an SVG foreignObject on a canvas). The tables are read
+ * through FreeType, which has applied a variable font's MVAR deltas to them.
  *
  * The widest advance is hhea's advanceWidthMax scaled and not rounded, with or
  * without an OS/2 table; FreeType rounds it to a whole pixel, and the width of
  * a text control changes where that rounding crosses its average advance.
+ *
+ * STEALTH-MIRROR(designmetrics-vmetrics)
+ * gfxDWriteFont::InitMetricsFromPlatform, gfxDWriteFonts.cpp: from maxAscent
+ * to the external leading.
+ *
+ * STEALTH-MIRROR(designmetrics-lines)
+ * gfxDWriteFont::InitMetricsFromPlatform, gfxDWriteFonts.cpp: the underline
+ * and the strikeout.
  */
 inline void StealthDWriteVerticalMetrics(gfxFT2FontBase& aFont,
                                          gfxFont::Metrics& aMetrics) {
@@ -464,12 +478,33 @@ inline void StealthDWriteVerticalMetrics(gfxFT2FontBase& aFont,
       static_cast<const TT_OS2*>(FT_Get_Sfnt_Table(face, ft_sfnt_os2));
   const auto* hhea =
       static_cast<const TT_HoriHeader*>(FT_Get_Sfnt_Table(face, ft_sfnt_hhea));
+  const auto* post =
+      static_cast<const TT_Postscript*>(FT_Get_Sfnt_Table(face, ft_sfnt_post));
   const bool read =
       os2 && StealthDWriteVerticalUnits(*os2, hhea, ascent, descent, lineGap);
   const int32_t widest = hhea ? hhea->advance_Width_Max : -1;
+  // As in DWRITE_FONT_METRICS: positions INT16, thicknesses UINT16.
+  const int16_t underlinePosition =
+      static_cast<int16_t>(post ? post->underlinePosition : 0);
+  const uint16_t underlineThickness =
+      static_cast<uint16_t>(post ? post->underlineThickness : 0);
+  const int16_t strikeoutPosition =
+      static_cast<int16_t>(os2 ? os2->yStrikeoutPosition : 0);
+  const uint16_t strikeoutThickness =
+      static_cast<uint16_t>(os2 ? os2->yStrikeoutSize : 0);
   aFont.UnlockFTFace();
   if (widest >= 0) {
     aMetrics.maxAdvance = widest * conv;
+  }
+  // As gfxDWriteFonts.cpp:435-440 (FIREFOX_162_0_2_RELEASE): scaled and not
+  // rounded; gfxFont::SanitizeMetrics clamps them afterwards.
+  if (underlineThickness) {
+    aMetrics.underlineOffset = underlinePosition * conv;
+    aMetrics.underlineSize = underlineThickness * conv;
+  }
+  if (strikeoutThickness) {
+    aMetrics.strikeoutOffset = strikeoutPosition * conv;
+    aMetrics.strikeoutSize = strikeoutThickness * conv;
   }
   if (!read) {
     return;
