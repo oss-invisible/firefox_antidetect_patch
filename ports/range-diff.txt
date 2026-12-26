@@ -245,7 +245,26 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +class FakeConfig:
      +    topsrcdir = "/src"
      +    topobjdir = "/obj"
- 7:  3d72f486443b !  5:  f8a2b8de97e0 platform/ci
+ 7:  3d72f486443b !  5:  77a8736aaac1 platform/ci
+    @@ .github/workflows/cargo-tests.yml (new)
+     +# module of ours reported its floor of tests, all ok (a filter that matches nothing is a green for cargo).
+     +#
+     +# THE TREE: the same as every job that reads it, `tools/engine.py materialize` (the Mozilla tag + the series, the tree checked against UPSTREAM.json),
+    -+# but into a repository whose sparse checkout is set first: only gfx/wr, scripts and browser/config are written to disk, not the 300,000 files of
+    -+# Firefox. The fetch of the tag is the whole of it, as in `checks`.
+    ++# but into a repository whose sparse checkout is set first: only gfx/wr, scripts, browser/config and the few crates named below are written to disk,
+    ++# not the 300,000 files of Firefox. The fetch of the tag is the whole of it, as in `checks`.
+     +# THE RUST: the retail's release for this tree (scripts/upstream_toolchain.py), as the build's, never the runner's.
+    -+# THE CRATES: crates.io (Cargo's registry, with the sparse index) and github.com for the one git crate of gfx/wr/Cargo.toml's [patch], at the versions
+    -+# of gfx/wr/Cargo.lock. The vendored crates of third_party/rust belong to Gecko's own lock and are not in the sparse tree; nothing else is fetched.
+    ++# THE CRATES: crates.io (Cargo's registry, with the sparse index), at the versions of gfx/wr/Cargo.lock, and no git repository. cargo clones a git crate
+    ++# with all its submodules: jamienicol/gl-rs, the one of gfx/wr/Cargo.toml's [patch], brings OpenGL-Registry, ANGLE and WebGL, and took 14 of the 18
+    ++# minutes of run 51970256450, which was cancelled. The tag holds that very revision in third_party/rust (the build replaces the git source with it,
+    ++# .cargo/config.toml.in; the revision is the one of the root Cargo.lock), so the runner's copy of gfx/wr points at it. The other git crate, osmesa-src,
+    ++# is the headless backend of wrench, which none of our tests build: wrench leaves the runner's workspace. A new git crate turns the step red by name.
+     +# THE SECOND RUN: mdns_service (dom/media/webrtc/transport/mdns_service) is not in gfx/wr's workspace and is no member of anything on the runner: its own
+     +# `cargo test --lib`, in its directory, for the module of ours in it (src/stealth_tests.rs, `mod stealth_tests`, one test: the responder on the loopback hears its own query, real UDP sockets on
+     +# the loopback, 3 seconds at most). The crate builds outside Gecko: its dependencies (byteorder, dns-parser, log, socket2, uuid) are all on crates.io, at the
     @@ .github/workflows/cargo-tests.yml (new)
      +# [workspace] table (it is its own root), and the optional gecko-profiler (a path crate of Gecko, feature `profiler`, never built here) is dropped. Its log is
      +# appended to the same file as WebRender's, so one verdict reads both. Mozilla's other tests of the crate (they bind port 5353 too) do not run: the filter is our module.
@@ -280,10 +299,33 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +          git config --global core.longpaths true
      +          git init -q .
     -+          git sparse-checkout set --no-cone '/gfx/wr/' '/scripts/' '/browser/config/' '/Cargo.lock' '/dom/media/webrtc/transport/mdns_service/' '/third_party/rust/glean-core/'
-    ++          git sparse-checkout set --no-cone '/gfx/wr/' '/scripts/' '/browser/config/' '/Cargo.lock' '/dom/media/webrtc/transport/mdns_service/'
+    ++          git sparse-checkout set --no-cone '/gfx/wr/' '/scripts/' '/browser/config/' '/Cargo.lock' '/dom/media/webrtc/transport/mdns_service/' '/third_party/rust/glean-core/' \
+    ++            '/third_party/rust/gl_generator/' '/third_party/rust/khronos_api/'
      +          python .series/tools/engine.py materialize --into .
      +          test -f gfx/wr/Cargo.lock
      +          echo "tree: $(( $(date +%s) - $(cat .t0) )) s" | tee -a "$GITHUB_STEP_SUMMARY"
+    @@ .github/workflows/cargo-tests.yml (new)
+     +          if grep -n '^mozangle = \|^glutin\|^winit' webrender/Cargo.toml wr_glyph_rasterizer/Cargo.toml; then
+     +            echo "ERROR: a dev-dependency is still there"; exit 1
+     +          fi
+    ++      - name: No git repository for cargo - gl-rs from the tag's third_party/rust, wrench and its osmesa-src out of the workspace
+    ++        working-directory: gfx/wr
+    ++        run: |
+    ++          set -eo pipefail
+    ++          # LF only: a checkout that wrote CRLF would keep the `$` of the patterns below from matching
+    ++          sed -i 's/\r$//' Cargo.toml
+    ++          rev="$(sed -n 's|^gl_generator = { git = "https://github.com/jamienicol/gl-rs", rev = "\([0-9a-f]*\)" }$|\1|p' Cargo.toml)"
+    ++          if [ -z "$rev" ] || ! grep -q "gl-rs?rev=$rev#$rev" ../../Cargo.lock; then
+    ++            echo "ERROR: the gl_generator of gfx/wr/Cargo.toml is not the git revision the tag vendors (root Cargo.lock): third_party/rust cannot stand for it"; exit 1
+    ++          fi
+    ++          sed -i 's|^gl_generator = { git = .*$|gl_generator = { path = "../../third_party/rust/gl_generator" }|' Cargo.toml
+    ++          sed -i '/^ *"wrench",$/d' Cargo.toml
+    ++          if grep -rn --include=Cargo.toml --exclude-dir=wrench '\bgit *=' .; then
+    ++            echo "ERROR: a git dependency is left (above): cargo would clone it, submodules included"; exit 1
+    ++          fi
+     +      # Only the modules of ours (scripts/ci/cargo_oracles.py: FILTERS). The log is the verdict's input; cargo's own exit code is this step's.
+     +      - name: The unit tests of our Rust in WebRender (webrender lib tests, our module stealth_shared_fonts only)
+     +        id: cargo
     @@ .github/workflows/cargo-tests.yml (new)
      +          fi
      +          date +%s > ../../../../../.t2
@@ -325,6 +367,57 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +          [ -f gfx/wr/cargo-test.log ] || { echo "RED: cargo wrote no log"; exit 1; }
      +          python scripts/ci/cargo_oracles.py verdict gfx/wr/cargo-test.log | tee -a "$GITHUB_STEP_SUMMARY"
      +          exit "${PIPESTATUS[0]}"
+    @@ .github/workflows/checks.yml (new)
+     +              if re.match(r"^[\w./-]+\.py::\S+$", test) and sys.argv[1] in (row.get("os") or ["linux", "windows"]):
+     +                  print(test)
+     +          PY
+    -+          mapfile -t ids < <(tr -d '\r' < "$d/ids.txt")
+    -+          if [ "${#ids[@]}" = 0 ]; then
+    ++          tr -d '\r' < "$d/ids.txt" > "$d/ids.lf"
+    ++          if [ ! -s "$d/ids.lf" ]; then
+     +            echo "no pytest row of tools/regressions.json is for $ROWS_OS"
+     +            exit 0
+     +          fi
+    -+          python -m pytest "${ids[@]}" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
+    ++          # `@file`, one argument a line: the rows of a registry only grow, and a process of Windows takes 32767 characters of command line.
+    ++          python -m pytest "@$d/ids.lf" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
+     +      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+     +        if: always()
+     +        id: upload_2
+    @@ .github/workflows/checks.yml (new)
+     +              if re.match(r"^[\w./-]+\.py::\S+$", test) and sys.argv[1] in (row.get("os") or ["linux", "windows"]):
+     +                  print(test)
+     +          PY
+    -+          mapfile -t ids < <(tr -d '\r' < "$d/ids.txt")
+    -+          if [ "${#ids[@]}" = 0 ]; then
+    ++          tr -d '\r' < "$d/ids.txt" > "$d/ids.lf"
+    ++          if [ ! -s "$d/ids.lf" ]; then
+     +            echo "no pytest row of tools/regressions.json is for $ROWS_OS"
+     +            exit 0
+     +          fi
+    -+          python -m pytest "${ids[@]}" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
+    ++          # `@file`, one argument a line: the rows of a registry only grow, and a process of Windows takes 32767 characters of command line.
+    ++          python -m pytest "@$d/ids.lf" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
+     +      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+     +        if: always()
+     +        id: upload_2
+    @@ .github/workflows/checks.yml (new)
+     +        run: |
+     +          mkdir -p junit-py/checks
+     +          python3 -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
+    -+          FILES="$(python3 scripts/ci/py_junit.py list --series .series --tree .)"
+    ++          files="$RUNNER_TEMP/tree-tests.txt"
+    ++          python3 scripts/ci/py_junit.py list --series .series --tree . > "$files"
+     +          # The plan's own tests that hooks name (scripts/ci/ is left out of the list above): the step below runs them as plain scripts, its verdict; here they
+     +          # are the record, in this junit, and the `ran` step below covers them.
+    -+          FILES="$FILES scripts/ci/test_stealth_build_tools.py scripts/ci/test_stealth_download_watchdog.py scripts/ci/test_objects_first.py scripts/test_release_plan.py"
+    -+          python3 -m pytest $FILES -q -p no:cacheprovider -o addopts='' -o junit_family=xunit2 --rootdir=. --continue-on-collection-errors --junitxml=junit-py/checks/tree-tests.xml
+    ++          printf '%s\n' scripts/ci/test_stealth_build_tools.py scripts/ci/test_stealth_download_watchdog.py scripts/ci/test_objects_first.py scripts/test_release_plan.py >> "$files"
+    ++          # `@file`, one argument a line: the list is as long as the series' tests, never spelled on the command line.
+    ++          python3 -m pytest "@$files" -q -p no:cacheprovider -o addopts='' -o junit_family=xunit2 --rootdir=. --continue-on-collection-errors --junitxml=junit-py/checks/tree-tests.xml
+     +      # A junit with no test that ran (every case a collection error, or none) is a red step, here and not at the judge: nobody would read it from 200 lines
+     +      # of missing tests. The upload below runs whatever this said.
+     +      - name: The junit holds a test that ran
     @@ .github/workflows/gate.yml (new)
      +      core_ref: ${{ inputs.core_ref }}
      +      wrapper_ref: ${{ inputs.wrapper_ref }}
@@ -334,6 +427,50 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +      runners: '["ubuntu-24.04", "windows-latest"]'
      +  # THE CORE'S TEST ENVIRONMENT (ci-03), for the core's regression tests that the legs of `gate` run (THE CORE'S REGRESSION TESTS below). The core's tests need the core's own dev set
      +  # (pyyaml, responses, the pytest plugins), which is not the wrapper's: the gate's lock above is the wrapper's and has no PyYAML (the core's
+    @@ .github/workflows/gate.yml (new)
+     +                  print("not due: %s (%s)" % (test, why), file=sys.stderr)
+     +          PY
+     +          tr -d '\r' < "$home/ids.txt" > "$home/ids.lf"
+    -+          mapfile -t ids < "$home/ids.lf"
+    -+          echo "the core's regression tests for $LEG_OS that are due in the core under test: ${#ids[@]}"
+    -+          if [ "${#ids[@]}" = 0 ]; then exit 0; fi
+    ++          n="$(wc -l < "$home/ids.lf")"
+    ++          echo "the core's regression tests for $LEG_OS that are due in the core under test: $n"
+    ++          if [ "$n" = 0 ]; then exit 0; fi
+     +          cd "$home"
+    -+          python -m pytest "${ids[@]}" -c core/pyproject.toml --rootdir . -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs \
+    ++          # pytest reads the ids from the file (`@file`, one argument a line): the rows of the registry spelled on the command line passed the 32767 characters a process of
+    ++          # Windows takes (candidate 51970256450: "Argument list too long", exit 126, before any test ran).
+    ++          python -m pytest @ids.lf -c core/pyproject.toml --rootdir . -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs \
+     +            --junitxml="junit/$LEG.xml"
+     +      - name: THE CORE'S REGRESSION TESTS - keep the junit (the part of this leg)
+     +        if: always()
+    @@ .github/workflows/gate.yml (new)
+     +          ff="$(python -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$FF_EXE")"
+     +          seal="$(python -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' gate.seal.json)"
+     +          cd "$home/core"
+    -+          mapfile -t files < <(grep -l INVPW_BINARY_PATH tests/test_*.py | tr -d '\r')
+    -+          if [ "${#files[@]}" = 0 ]; then echo "::error::no test file of the core under test is given the binary (INVPW_BINARY_PATH)"; exit 1; fi
+    -+          echo "the core's test files that are given the binary: ${files[*]}"
+    ++          # One file a line, for pytest's `@file`. No match is grep's exit 1, answered below; its exit 2 (a file it could not read) still ends the step.
+    ++          { grep -l INVPW_BINARY_PATH tests/test_*.py || [ "$?" = 1 ]; } | tr -d '\r' > "$home/files.txt"
+    ++          if [ ! -s "$home/files.txt" ]; then echo "::error::no test file of the core under test is given the binary (INVPW_BINARY_PATH)"; exit 1; fi
+    ++          echo "the core's test files that are given the binary:"
+    ++          cat "$home/files.txt"
+     +          export PYTHONPATH="$home/core/src" INVPW_BINARY_PATH="$ff" STEALTHFOX_E2E_BINARY="$ff" INVISIBLE_SEAL_FILE="$seal"
+     +          PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
+     +          opts=(-m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures)
+    -+          python -m pytest "${opts[@]}" --collect-only -q "${files[@]}" > "$home/collected.txt"
+    ++          python -m pytest "${opts[@]}" --collect-only -q @../files.txt > "$home/collected.txt"
+     +          cat "$home/collected.txt"
+     +          n="$(python -c 'import sys; ids = [l.rstrip("\r\n") for l in open(sys.argv[1], encoding="utf-8", errors="replace") if l.startswith("tests/") and "::" in l]; open(sys.argv[2], "w", encoding="utf-8", newline="\n").write("".join(i + "\n" for i in ids)); print(len(ids))' "$home/collected.txt" "$home/junit/$LEG.collected")"
+     +          echo "the core's e2e tests collected: $n"
+     +          if [ "$n" -lt 1 ]; then echo "::error::the selection collected no e2e test of the core"; exit 1; fi
+    -+          "${PREFIX[@]}" python -m pytest "${opts[@]}" -v -rs --junitxml="$home/junit/$LEG.xml" "${files[@]}"
+    ++          "${PREFIX[@]}" python -m pytest "${opts[@]}" -v -rs --junitxml="$home/junit/$LEG.xml" @../files.txt
+     +      - name: THE CORE'S E2E TESTS - keep the junit and the collection (the part of this leg)
+     +        if: always()
+     +        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
     @@ .github/workflows/gate.yml (new)
      +          New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 10 | Out-Null
      +          Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
@@ -356,6 +493,29 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +        default: ''
      +    outputs:
     @@ .github/workflows/release.yml (new)
+     +        description: >
+     +          invisible_playwright ref the gate runs against. Defaults to main,
+     +          which is what will be published next and therefore the right thing to
+    -+          validate a new binary with. Set it to a published TAG while the
+    -+          wrapper is mid-rewrite: otherwise unfinished work on main blocks a
+    -+          binary release that has nothing to do with it.
+    ++          validate a new binary with. Another ref must contain the main this run
+    ++          reads, or the line engine/firefox-N of the engine it builds: the judges
+    ++          read main, and the plan job refuses a ref that lacks a commit of it.
+     +        default: 'main'
+     +      core_ref:
+     +        description: >
+    @@ .github/workflows/release.yml (new)
+     +          engine's layout (firefox-47 moved the juggler to modules/juggler):
+     +          main still reads the old one and refuses every launch. The core is
+     +          installed before the wrapper, so wrapper_ref must pin the version this
+    -+          ref builds.
+    ++          ref builds. Like wrapper_ref, a ref given here must contain the main this
+    ++          run reads, or the line of the engine it builds.
+     +        default: ''
+     +      stop_after:
+     +        description: >
+    @@ .github/workflows/release.yml (new)
      +            | sed 's#.*refs/tags/firefox-##' | grep -E '^[0-9]+$' | sort -n | tail -1)
      +          [ -n "$LAST" ] || { echo "ERROR: no firefox-N tag in ${GITHUB_REPOSITORY}: the number of the next engine is unknown"; exit 1; }
      +          echo "last_release=$LAST" | tee -a "$GITHUB_OUTPUT"
@@ -365,6 +525,80 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +      - name: Plan
      +        id: plan
      +        env:
+    @@ .github/workflows/release.yml (new)
+     +          GTEST_FILTER: ${{ inputs.gtest_filter }}
+     +          CORE_REF: ${{ inputs.core_ref }}
+     +          WRAPPER_REF: ${{ inputs.wrapper_ref }}
+    ++          SERIES_MAIN: ${{ steps.pins.outputs.series_main }}
+    ++          CORE_MAIN: ${{ steps.pins.outputs.core_main }}
+     +          WRAPPER_MAIN: ${{ steps.pins.outputs.wrapper_main }}
+     +          STOP_AFTER: ${{ inputs.stop_after }}
+     +          RUN_ID: ${{ github.run_id }}
+     +        run: |
+     +          set -e
+    ++          # The judges read main: a branch cut before the last merge to it is red on many jobs after more than an hour (candidate run 51970256450). Said here, before
+    ++          # the plan and in seconds, with the commits the branch lacks (scripts/ci/refs_hold_main.py). It reads the refs as given: empty is the plan's to resolve.
+    ++          python3 .series/platform/ci/src/scripts/ci/refs_hold_main.py --series "$GITHUB_REPOSITORY" --kind "$KIND" --ref "$GITHUB_REF" --sha "$GITHUB_SHA" \
+    ++            --core-ref "$CORE_REF" --wrapper-ref "$WRAPPER_REF" --series-main "$SERIES_MAIN" --core-main "$CORE_MAIN" --wrapper-main "$WRAPPER_MAIN"
+     +          # The wrapper main is the one this run pinned: a plan that resolved it again, a moment later, could name another commit than the jobs that read wrapper_main.
+     +          if [ -z "$WRAPPER_REF" ] || [ "$WRAPPER_REF" = main ]; then WRAPPER_REF="$WRAPPER_MAIN"; fi
+     +          python3 scripts/release_plan.py --event "$EVENT" --kind "$KIND" \
+    @@ .github/workflows/release.yml (new)
+     +          retention-days: 14
+     +          overwrite: true
+     +
+    -+  # A ROW OF tools/open-defects.json CLOSED BY A TEST OF THE WRAPPER is checked here, where the wrapper of the run is: the test is a row of its registry and
+    -+  # passed in the junit of this run (tools/wrapper_closed.py). The registry is read as DATA through the API at the commit of the plan and the wrapper is never
+    -+  # checked out here: a checkout of another repository's ref followed by a step in the same job is the shape of a poisoned cache.
+    ++  # A ROW OF tools/open-defects.json CLOSED BY A TEST OF ANOTHER REPOSITORY is checked here (tools/wrapper_closed.py). A test of the wrapper is a row of its registry and
+    ++  # passed in the junit of this run; a test of the MCP server or of the core is a row of the registry on that repository's main (each runs its own in its checks).
+    ++  # The registries are read as DATA through the API and none of those repositories is checked out here: a checkout of another repository's ref followed by a step
+    ++  # in the same job is the shape of a poisoned cache.
+     +  wrapper-closed:
+     +    name: wrapper-closed
+     +    needs: [plan, gate]
+    @@ .github/workflows/release.yml (new)
+     +          [[ "$WRAPPER_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the plan named no commit of the wrapper (got '$WRAPPER_COMMIT'). Fix: read the plan job."; exit 1; }
+     +          mkdir -p .wrapper/ci
+     +          gh api -H "Accept: application/vnd.github.raw+json" "repos/oss-invisible/playwright/contents/ci/regressions.json?ref=$WRAPPER_COMMIT" > .wrapper/ci/regressions.json
+    ++      # A registry that cannot be read is red, never skipped: a row closed by a test of the MCP server or of the core would then stand on nothing.
+    ++      - name: The registries of the MCP server and of the core
+    ++        shell: bash
+    ++        env:
+    ++          GH_TOKEN: ${{ github.token }}
+    ++        run: |
+    ++          for pair in mcp:playwright_mcp core:core; do
+    ++            dir=".${pair%%:*}/ci"
+    ++            repo="${pair#*:}"
+    ++            mkdir -p "$dir"
+    ++            for try in 1 2 3; do
+    ++              gh api -H "Accept: application/vnd.github.raw+json" "repos/oss-invisible/$repo/contents/ci/regressions.json?ref=main" > "$dir/regressions.json" && break
+    ++              [ "$try" != 3 ] || { echo "::error::ci/regressions.json of $repo could not be read from main. Fix: read the gh error above; the file must exist on main."; exit 1; }
+    ++              sleep 10
+    ++            done
+    ++          done
+     +      - name: The junit of the wrapper legs
+     +        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+     +        with:
+     +          pattern: result-*
+     +          path: results
+    -+      - name: Every defect closed by a wrapper test has that test registered and green
+    ++      - name: Every defect closed by a test of the wrapper, of the MCP server or of the core has that test registered, a wrapper test also green
+     +        shell: bash
+    -+        run: python3 .series/tools/wrapper_closed.py --file .series/tools/open-defects.json --wrapper .wrapper --results results
+    ++        run: python3 .series/tools/wrapper_closed.py --file .series/tools/open-defects.json --wrapper .wrapper --mcp .mcp --core .core --results results
+     +
+     +  # THE ONE VERDICT OF THE RUN, the last job: every job of every attempt, read from the API by the action of the core. A green verdict of a sealed run is
+     +  # signed with the sha256 of the engine's files (attest-verdict): promote.yml publishes only what that signature covers.
+    @@ .github/workflows/release.yml (new)
+     +        with: { fetch-depth: 1 }
+     +      - name: The verdict
+     +        id: verdict
+    -+        uses: oss-invisible/core/.github/actions/verdict@a5929eb5397b791668ae30641a0253862a10085b # core main
+    ++        uses: oss-invisible/core/.github/actions/verdict@c128b214d458d7b5ae14dda348c841813d7ff202 # core main
+     +        with:
+     +          needs: ${{ toJSON(needs) }}
+     +          job-name: verdict
     @@ scripts/ci/cargo_oracles.py (new)
      @@
      +r"""The verdict of the cargo job: the unit tests of OUR Rust code in WebRender ran, and passed.
@@ -401,7 +635,14 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +
      +LINE = re.compile(r"^test (\S+) \.\.\. (\S+)", re.M)
      +RESULT = re.compile(r"^test result: (\w+)\. (\d+) passed; (\d+) failed; (\d+) ignored;", re.M)
-    @@ scripts/ci/floors.json (new)
+    @@ scripts/ci/fetch_closed.py (new)
+      ## scripts/ci/floors.json (new) ##
+     @@
+     +{
+    -+  "test_release_checks": 149,
+    ++  "test_release_checks": 159,
+     +  "test_export_commit_names": 18,
+     +  "test_gate_geoip": 6,
      +  "test_gate_security_state": 10,
      +  "test_gate_protocol_mirror": 4,
      +  "test_workflow_steps_bind": 44,
@@ -418,10 +659,20 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +  "test_ab_package": 110,
      +  "test_cargo_junit": 12,
     @@ scripts/ci/floors.json (new)
+     +  "test_regressions_rounds": 34,
+     +  "test_supersede": 18,
+     +  "test_core_e2e_in_gate": 17,
+    ++  "test_lists_go_to_pytest_in_files": 19,
+    ++  "test_cargo_takes_no_git": 6,
+     +  "test_floors_judge": 46,
+     +  "test_prebuild_judge": 8,
+     +  "test_red_on_old": 55,
+    @@ scripts/ci/floors.json (new)
      +  "test_published_mode_is_apart": 9,
      +  "test_published_gate_workflow": 6,
      +  "test_main_pins": 51,
     ++  "test_next_release": 8,
+    ++  "test_refs_hold_main": 28,
      +  "test_round_set": 20,
      +  "test_linux_stdcxx": 6
      +}
@@ -1597,22 +1848,372 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       ## scripts/ci/objects_first.py (new) ##
      @@
      +"""The objects of every directory the series touches, compiled before the browser's build.
+    @@ scripts/ci/red_on_old_verdict.py (new)
+     +
+     +
+     +if __name__ == "__main__":
+    ++    sys.exit(main())
+    +
+    + ## scripts/ci/refs_hold_main.py (new) ##
+    +@@
+    ++#!/usr/bin/env python3
+    ++"""The branches a candidate is given hold the main it reads: said in seconds, not by the judges at the end of the run.
+    ++
+    ++The judges of a run read `main` (the pins of main_pins.py: the list of suites, the registry of the tests), whatever branch the run tests. A branch cut before the
+    ++last merge to main lacks what they ask for, and the run is red on many jobs after more than an hour (candidate run 51970256450: wrapper_ref was cut one minute
+    ++before a merge to the wrapper's main, 35 jobs red). So the plan job runs this script right after it pins the mains:
+    ++
+    ++  * `--wrapper-ref` and `--core-ref`, when given and not `main`: the ref must contain the pinned main of that repository;
+    ++  * the branch of the run itself, when it is not main: its commit must contain the pinned main of the series.
+    ++
+    ++A line of the candidate's engine counts as main: a ref that holds the head of `engine/firefox-<N>` (or `engine/firefox-<N>-...`) of its repository passes, N the
+    ++engine this run builds (the last firefox-N tag of the series, plus one), and the log says which commits of main it lacks. A line that has no commit of its own (it is
+    ++merged: its head is an old commit of main) is not a line, or every branch cut after it would pass.
+    ++
+    ++Nothing is judged for kind=red-on-old, which runs old code on purpose. A push to main and the schedule give no ref and run on main itself.
+    ++
+    ++Exit codes: 0 green, 1 a refusal (a FAIL line per ref, with the commits it lacks and the next thing to do), 2 a read that could not be made (never a pass).
+    ++The runners of the two reads (the compare API, `git ls-remote`) are injected, so the tests never reach the network.
+    ++"""
+    ++from __future__ import annotations
+    ++
+    ++import argparse
+    ++import json
+    ++import re
+    ++import subprocess
+    ++import sys
+    ++from typing import Callable
+    ++from urllib.parse import quote
+    ++
+    ++import git_network
+    ++import main_pins
+    ++from main_pins import CORE_REPOSITORY, WRAPPER_REPOSITORY, LookupFailed, LsRemote, Refusal, check_sha, git_ls_remote
+    ++
+    ++#: The runner of the compare API: (repository, base, head) -> the answer, which tells what `head` holds that `base` does not (`ahead_by`, `commits`).
+    ++Compare = Callable[[str, str, str], dict]
+    ++#: How many of the missing commits a FAIL line names.
+    ++NAMED = 5
+    ++ENGINE_TAG = re.compile(r"refs/tags/firefox-([0-9]+)(\^\{\})?")
+    ++
+    ++
+    ++def gh_compare(repository: str, base: str, head: str) -> dict:
+    ++    """`gh api repos/<repository>/compare/<base>...<head>`, with the run's token; a `gh` that fails (after its tries) is a LookupFailed."""
+    ++    path = "repos/%s/compare/%s...%s" % (repository, quote(base, safe="/"), quote(head, safe="/"))
+    ++    try:
+    ++        done = git_network.run(["gh", "api", path], capture_output=True, text=True, encoding="utf-8")
+    ++        return json.loads(done.stdout)
+    ++    except subprocess.CalledProcessError as exc:
+    ++        raise LookupFailed("gh api %s failed: %s" % (path, (exc.stderr or "").strip() or exc.returncode)) from None
+    ++    except (subprocess.SubprocessError, OSError, ValueError) as exc:
+    ++        raise LookupFailed("gh api %s failed: %s" % (path, exc)) from None
+    ++
+    ++
+    ++def missing(compare: Compare, repository: str, ref: str, commit: str) -> tuple:
+    ++    """(how many commits `commit` brings that `ref` does not contain, the first of them as "<sha> <subject>")."""
+    ++    answer = compare(repository, ref, commit)
+    ++    try:
+    ++        count = answer["ahead_by"]
+    ++        named = ["%s %s" % (c["sha"][:12], (c["commit"]["message"].splitlines() or [""])[0]) for c in answer["commits"][:NAMED]]
+    ++    except (KeyError, TypeError, AttributeError):
+    ++        raise LookupFailed("the answer of compare %s...%s of %s has no ahead_by and commits" % (ref, commit, repository)) from None
+    ++    if not isinstance(count, int):
+    ++        raise LookupFailed("the answer of compare %s...%s of %s has ahead_by %r" % (ref, commit, repository, count))
+    ++    return count, named
+    ++
+    ++
+    ++def said(count: int, named: list) -> str:
+    ++    return "%s%s" % ("; ".join(named), "" if count <= len(named) else "; and %d more" % (count - len(named)))
+    ++
+    ++
+    ++def engine_of_this_run(series: str, ls_remote: LsRemote) -> int:
+    ++    """N of the engine this run builds: the last firefox-N tag of the series, plus one (what the plan makes of the last release)."""
+    ++    numbers = [int(m.group(1)) for line in ls_remote(series, "refs/tags/firefox-*").splitlines()
+    ++               for m in [ENGINE_TAG.fullmatch(line.partition("\t")[2].strip())] if m]
+    ++    if not numbers:
+    ++        raise LookupFailed("git ls-remote of %s lists no firefox-N tag" % series)
+    ++    return max(numbers) + 1
+    ++
+    ++
+    ++def lines_of(repository: str, number: int, ls_remote: LsRemote) -> list:
+    ++    """[(branch, sha)] of the lines of engine `number` in `repository`."""
+    ++    name = "engine/firefox-%d" % number
+    ++    found = []
+    ++    for line in ls_remote(repository, "refs/heads/%s" % name, "refs/heads/%s-*" % name).splitlines():
+    ++        sha, _, ref = line.partition("\t")
+    ++        branch = ref.strip()[len("refs/heads/"):]
+    ++        if ref.strip().startswith("refs/heads/") and (branch == name or branch.startswith(name + "-")):
+    ++            found.append((branch, sha.strip()))
+    ++    return found
+    ++
+    ++
+    ++def judge_package(option: str, repository: str, ref: str, pinned: str, series: str, compare: Compare, ls_remote: LsRemote) -> str:
+    ++    """What to say of one ref of a package when it holds; a Refusal when it does not."""
+    ++    count, named = missing(compare, repository, ref, pinned)
+    ++    if count == 0:
+    ++        return "%s '%s' of %s holds main %s" % (option, ref, repository, pinned[:12])
+    ++    number = engine_of_this_run(series, ls_remote)
+    ++    for branch, head in lines_of(repository, number, ls_remote):
+    ++        if missing(compare, repository, pinned, head)[0] == 0:
+    ++            continue    # merged: its head is a commit of main, holding it says nothing
+    ++        if missing(compare, repository, ref, head)[0] == 0:
+    ++            return ("::warning::%s '%s' of %s holds the line %s of this candidate, not main %s: it lacks %d commit(s) of main (%s), "
+    ++                    "and the judges read main" % (option, ref, repository, branch, pinned[:12], count, said(count, named)))
+    ++    raise Refusal("%s '%s' of %s" % (option, ref, repository), "%d commit(s) of main %s it does not contain (%s)" % (count, pinned[:12], said(count, named)),
+    ++                  "a ref that contains the main this run reads", "merge main into the branch, push it and run the workflow again")
+    ++
+    ++
+    ++def judge(series: str, kind: str, ref: str, sha: str, core_ref: str, wrapper_ref: str, series_main: str, core_main: str, wrapper_main: str,
+    ++          compare: Compare = gh_compare, ls_remote: LsRemote = git_ls_remote) -> tuple:
+    ++    """(exit code, the lines to print). Every ref is judged, so one run says all that is missing."""
+    ++    if kind == "red-on-old":
+    ++        return 0, ["not judged: kind=red-on-old runs old code on purpose"]
+    ++    code, lines = 0, []
+    ++    checks = []
+    ++    if ref != main_pins.BRANCH:
+    ++        def series_branch():
+    ++            count, named = missing(compare, series, check_sha("the commit of this run", sha), check_sha("series_main", series_main))
+    ++            if count == 0:
+    ++                return "the branch of this run (%s at %s) holds series main %s" % (ref, sha[:12], series_main[:12])
+    ++            raise Refusal("the branch of this run, %s at %s of %s" % (ref, sha[:12], series),
+    ++                          "%d commit(s) of main %s it does not contain (%s)" % (count, series_main[:12], said(count, named)),
+    ++                          "a branch that contains the main this run reads", "merge main into the branch, push it and run the workflow again")
+    ++        checks.append(series_branch)
+    ++    for option, repository, given, pinned, name in (("core_ref", CORE_REPOSITORY, core_ref, core_main, "core_main"),
+    ++                                                   ("wrapper_ref", WRAPPER_REPOSITORY, wrapper_ref, wrapper_main, "wrapper_main")):
+    ++        if given not in ("", "main"):
+    ++            checks.append(lambda o=option, r=repository, g=given, m=pinned, n=name: judge_package(o, r, g, check_sha(n, m), series, compare, ls_remote))
+    ++    for check in checks:
+    ++        try:
+    ++            lines.append(check())
+    ++        except Refusal as refusal:
+    ++            code = max(code, 1)
+    ++            lines.append("::error::%s" % refusal)
+    ++        except LookupFailed as error:
+    ++            code = 2
+    ++            lines.append("::error::FAIL could not read what a ref holds (%s). Fix: check the name of the ref and run it again; a read that cannot be made "
+    ++                         "is never a pass" % error)
+    ++    return code, lines or ["nothing to judge: no ref was given and the run is on main"]
+    ++
+    ++
+    ++def main(argv=None, compare: Compare = gh_compare, ls_remote: LsRemote = git_ls_remote) -> int:
+    ++    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ++    parser.add_argument("--series", required=True, help="owner/repository of the series")
+    ++    parser.add_argument("--kind", required=True)
+    ++    parser.add_argument("--ref", required=True, help="the ref of the run (GITHUB_REF)")
+    ++    parser.add_argument("--sha", required=True, help="the commit of the run (GITHUB_SHA)")
+    ++    parser.add_argument("--core-ref", default="")
+    ++    parser.add_argument("--wrapper-ref", default="")
+    ++    parser.add_argument("--series-main", required=True)
+    ++    parser.add_argument("--core-main", required=True)
+    ++    parser.add_argument("--wrapper-main", required=True)
+    ++    a = parser.parse_args(argv)
+    ++    code, lines = judge(a.series, a.kind, a.ref, a.sha, a.core_ref.strip(), a.wrapper_ref.strip(), a.series_main, a.core_main, a.wrapper_main, compare, ls_remote)
+    ++    print("\n".join(lines))
+    ++    return code
+    ++
+    ++
+    ++if __name__ == "__main__":
+     +    sys.exit(main())
+     
+      ## scripts/ci/release_graph_before.json (new) ##
+    @@ scripts/ci/retired-cases.json (new)
+     +  {"module": "test_release_checks", "case": "provisioning: red on a step that orders a node by the API's address, a snippet, a CLI, an action or a command `latitude_node.py` does not have: one problem each", "count": 1, "reason": "il nodo Latitude non esiste più", "decided_by": "pm", "date": "2026-12-11"},
+     +  {"module": "test_release_checks", "case": "provisioning: green on `up` (a line continued with a backslash too), `off` and a comment that names the API", "count": 1, "reason": "il nodo Latitude non esiste più", "decided_by": "pm", "date": "2026-12-11"},
+     +  {"module": "test_release_checks", "case": "provisioning: a script that reaches the API outside latitude_node.py is found", "count": 1, "reason": "il nodo Latitude non esiste più", "decided_by": "pm", "date": "2026-12-11"},
+    -+  {"module": "test_gate_windows_temp", "case": "windows temp: latitude-sweeper.yml - every Windows job has TEMP and TMP on D:", "count": 1, "reason": "il nodo Latitude non esiste più", "decided_by": "pm", "date": "2026-12-11"}
+    ++  {"module": "test_gate_windows_temp", "case": "windows temp: latitude-sweeper.yml - every Windows job has TEMP and TMP on D:", "count": 1, "reason": "il nodo Latitude non esiste più", "decided_by": "pm", "date": "2026-12-11"},
+    ++  {"module": "test_gate_legs", "case": "cargo: a log without the glean-core test (the crate as vendored, without the backport: cargo says `0 passed` for the filter) is red and names it", "count": 1, "reason": "feature removed (glean-core backport: FIREFOX_162_0_2_RELEASE vendors the fix of bug 2072668)", "decided_by": "pm", "date": "2026-12-26"},
+    ++  {"module": "test_gate_legs", "case": "cargo: the glean-core test that failed is red", "count": 1, "reason": "feature removed (glean-core backport: FIREFOX_162_0_2_RELEASE vendors the fix of bug 2072668)", "decided_by": "pm", "date": "2026-12-26"},
+    ++  {"module": "test_gate_legs", "case": "cargo: the glean-core filter is the full path of the one test, a path under its module (dispatcher::test::), and the row's floor is 1", "count": 1, "reason": "feature removed (glean-core backport: FIREFOX_162_0_2_RELEASE vendors the fix of bug 2072668)", "decided_by": "pm", "date": "2026-12-26"},
+    ++  {"module": "test_gate_legs", "case": "cargo: the glean-core test named by the row is a #[test] fn of mod test in glean-core's dispatcher/mod.rs, once (the backport carries it)", "count": 1, "reason": "feature removed (glean-core backport: FIREFOX_162_0_2_RELEASE vendors the fix of bug 2072668)", "decided_by": "pm", "date": "2026-12-26"},
+    ++  {"module": "test_gate_legs", "case": "cargo: the test of the glean-core backport has its own cargo run (`--lib`, in third_party/rust/glean-core, standalone: [workspace], the unused dev-dependencies dropped and checked), after mdns_service's, even if that was red", "count": 1, "reason": "feature removed (glean-core backport: FIREFOX_162_0_2_RELEASE vendors the fix of bug 2072668)", "decided_by": "pm", "date": "2026-12-26"},
+    ++  {"module": "test_gate_legs", "case": "cargo: the sparse tree has the directory of glean-core", "count": 1, "reason": "feature removed (glean-core backport: FIREFOX_162_0_2_RELEASE vendors the fix of bug 2072668)", "decided_by": "pm", "date": "2026-12-26"}
+     +]
+     
+      ## scripts/ci/reuse_run.py (new) ##
+    @@ scripts/ci/test_cargo_junit.py (new)
+     +    print("%d/%d cases as expected" % (sum(ok for _, ok in results), len(results)))
+     +    sys.exit(0 if all(ok for _, ok in results) else 1)
+     
+    + ## scripts/ci/test_cargo_takes_no_git.py (new) ##
+    +@@
+    ++#!/usr/bin/env python3
+    ++"""cargo-tests.yml gives cargo no git repository.
+    ++
+    ++cargo clones a git crate with all its submodules. gfx/wr asks jamienicol/gl-rs (OpenGL-Registry, ANGLE, WebGL), whose clone took 14 of the 18 minutes of the Windows leg of run
+    ++51970256450 and got it cancelled. The tag holds that very revision in third_party/rust, and servo/osmesa-src is only the headless backend of wrench, which no test builds. The
+    ++step of the workflow points the runner's copy of gfx/wr at the copies and takes wrench out of the workspace: this test runs that step's own script on a copy of gfx/wr's manifests.
+    ++
+    ++    python3 scripts/ci/test_cargo_takes_no_git.py
+    ++"""
+    ++from __future__ import annotations
+    ++
+    ++import re
+    ++import shutil
+    ++import subprocess
+    ++import sys
+    ++import tempfile
+    ++import tomllib
+    ++from pathlib import Path
+    ++
+    ++ROOT = Path(__file__).resolve().parents[2]
+    ++WORKFLOW = ROOT / ".github" / "workflows" / "cargo-tests.yml"
+    ++WR = ROOT / "gfx" / "wr"
+    ++VENDORED = ROOT / "third_party" / "rust"
+    ++COPIES = "../../third_party/rust/gl_generator"
+    ++
+    ++
+    ++def git_dependencies(table: dict) -> list:
+    ++    """The names of every dependency of a manifest that carries a `git` key, in any table that names dependencies."""
+    ++    found = []
+    ++    for key, value in table.items():
+    ++        if isinstance(value, dict):
+    ++            found += [key] if "git" in value else git_dependencies(value)
+    ++    return found
+    ++
+    ++
+    ++def locked(lock: str, name: str) -> str:
+    ++    """The version a Cargo.lock has for a package (empty: none)."""
+    ++    found = re.search(r'^name = "%s"\r?\nversion = "([^"]+)"' % name, lock, re.M)
+    ++    return found.group(1) if found else ""
+    ++
+    ++
+    ++def run_step(script: str, lock: str, added: str = "") -> tuple:
+    ++    """The step's script on a copy of gfx/wr's manifests and of the root Cargo.lock: (exit code, output, the manifests the copy has after it)."""
+    ++    with tempfile.TemporaryDirectory() as raw:
+    ++        tree = Path(raw)
+    ++        copy = tree / "gfx" / "wr"
+    ++        for manifest in WR.rglob("Cargo.toml"):
+    ++            if "target" not in manifest.relative_to(WR).parts:
+    ++                (copy / manifest.relative_to(WR)).parent.mkdir(parents=True, exist_ok=True)
+    ++                (copy / manifest.relative_to(WR)).write_bytes(manifest.read_bytes())
+    ++        if added:
+    ++            with open(copy / "webrender" / "Cargo.toml", "a", encoding="utf-8") as manifest:
+    ++                manifest.write('\n%s = { git = "https://example.invalid/repository" }\n' % added)
+    ++        (tree / "Cargo.lock").write_text(lock, encoding="utf-8", newline="\n")
+    ++        done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=copy, capture_output=True, text=True, timeout=60)
+    ++        after = {p.relative_to(copy).as_posix(): p.read_text(encoding="utf-8") for p in copy.rglob("Cargo.toml")}
+    ++    return done.returncode, done.stdout + done.stderr, after
+    ++
+    ++
+    ++def cases() -> list:
+    ++    import yaml
+    ++
+    ++    out = []
+    ++
+    ++    def add(title, ok, detail=""):
+    ++        out.append(("cargo takes no git: " + title + ("" if ok or not detail else " (%s)" % detail), bool(ok)))
+    ++
+    ++    steps = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["cargo-tests"]["steps"]
+    ++    runs = [str(s.get("run", "")) for s in steps]
+    ++    mine = [i for i, run in enumerate(runs) if "gl_generator" in run and "sed -i" in run]
+    ++    tests = [i for i, run in enumerate(runs) if "cargo test" in run]
+    ++    step = steps[mine[0]] if len(mine) == 1 else {}
+    ++    script = str(step.get("run", ""))
+    ++    add("one step of cargo-tests.yml rewrites gfx/wr, before every cargo test, and cannot be skipped",
+    ++        len(mine) == 1 and bool(tests) and mine[0] < min(tests) and step.get("working-directory") == "gfx/wr" and "if" not in step and "continue-on-error" not in step)
+    ++    tree = [run for run in runs if "git sparse-checkout set" in run]
+    ++    add("the sparse tree has third_party/rust/gl_generator and khronos_api, the copies the step points at",
+    ++        len(tree) == 1 and all("'/third_party/rust/%s/'" % crate in tree[0] for crate in ("gl_generator", "khronos_api")))
+    ++
+    ++    lock = (ROOT / "Cargo.lock").read_text(encoding="utf-8")
+    ++    before = tomllib.loads((WR / "Cargo.toml").read_text(encoding="utf-8"))
+    ++    code, said, after = run_step(script, lock)
+    ++    root = tomllib.loads(after["Cargo.toml"])
+    ++    left = sorted(name for path, text in after.items() if not path.startswith("wrench/") for name in git_dependencies(tomllib.loads(text)))
+    ++    add("on gfx/wr's own manifests the step is green and leaves no git dependency: gl_generator on the copy of the tag, wrench alone out of the workspace",
+    ++        code == 0 and not left and root["patch"]["crates-io"]["gl_generator"] == {"path": COPIES}
+    ++        and root["workspace"]["members"] == [m for m in before["workspace"]["members"] if m != "wrench"] != before["workspace"]["members"],
+    ++        "exit %d, git dependencies left %s: %s" % (code, left, said[-300:]))
+    ++
+    ++    wr_lock = (WR / "Cargo.lock").read_text(encoding="utf-8")
+    ++    generator = tomllib.loads((VENDORED / "gl_generator" / "Cargo.toml").read_text(encoding="utf-8"))
+    ++    api = tomllib.loads((VENDORED / "khronos_api" / "Cargo.toml").read_text(encoding="utf-8"))
+    ++    add("the copies are the versions gfx/wr/Cargo.lock asks for, and the vendored gl_generator reaches the vendored khronos_api by path",
+    ++        generator["package"]["version"] == locked(wr_lock, "gl_generator") and api["package"]["version"] == locked(wr_lock, "khronos_api")
+    ++        and generator["dependencies"]["khronos_api"].get("path") == "../khronos_api")
+    ++
+    ++    code, said, _ = run_step(script, lock, added="newcomer")
+    ++    add("a member that gains a git dependency turns the step red, and the output names it", code != 0 and "newcomer" in said, "exit %d" % code)
+    ++    revision = before["patch"]["crates-io"]["gl_generator"].get("rev", "")
+    ++    code, said, _ = run_step(script, lock.replace(revision, "0" * 40) if revision else "")
+    ++    add("a gl_generator revision the tag does not vendor turns the step red", bool(revision) and code != 0 and "ERROR" in said, "exit %d" % code)
+    ++    return out
+    ++
+    ++
+    ++def test_cargo_tests_gives_cargo_no_git_repository():
+    ++    """The row of the registry of the regressions runs this one."""
+    ++    assert not [title for title, ok in cases() if not ok]
+    ++
+    ++
+    ++def main() -> int:
+    ++    failures = 0
+    ++    found = cases()
+    ++    for name, ok in found:
+    ++        print(("ok    " if ok else "FAIL  ") + name)
+    ++        failures += not ok
+    ++    print("%d/%d cases as expected" % (len(found) - failures, len(found)))
+    ++    return 1 if failures else 0
+    ++
+    ++
+    ++if __name__ == "__main__":
+    ++    sys.exit(main())
+    +
+      ## scripts/ci/test_ci.py (new) ##
+     @@
+     +#!/usr/bin/env python3
+    @@ scripts/ci/test_ci.py (new)
+     +    import test_core_e2e_in_gate
+     +    import test_floors_judge
+     +    import test_known_defects
+    ++    import test_lists_go_to_pytest_in_files
+    ++    import test_cargo_takes_no_git
+     +    import test_release_packages
+     +    import test_promote_rules
+     +    import test_github_lists_are_whole
     @@ scripts/ci/test_ci.py (new)
      +    import test_published_mode_is_apart
      +    import test_published_gate_workflow
      +    import test_main_pins
     ++    import test_next_release
+    ++    import test_refs_hold_main
      +    import test_round_set
      +    import test_linux_stdcxx
      +    def safe(module, brings):
+    @@ scripts/ci/test_ci.py (new)
+     +             "test_regressions_rounds": safe("test_regressions_rounds", test_regressions_rounds.cases),
+     +             "test_supersede": safe("test_supersede", test_supersede.cases),
+     +             "test_core_e2e_in_gate": safe("test_core_e2e_in_gate", test_core_e2e_in_gate.cases),
+    ++             "test_lists_go_to_pytest_in_files": safe("test_lists_go_to_pytest_in_files", test_lists_go_to_pytest_in_files.cases),
+    ++             "test_cargo_takes_no_git": safe("test_cargo_takes_no_git", test_cargo_takes_no_git.cases),
+     +             "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases),
+     +             "test_release_packages": safe("test_release_packages", test_release_packages.cases),
+     +             "test_promote_rules": safe("test_promote_rules", test_promote_rules.cases),
     @@ scripts/ci/test_ci.py (new)
      +             "test_published_mode_is_apart": safe("test_published_mode_is_apart", test_published_mode_is_apart.cases),
      +             "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases),
      +             "test_main_pins": safe("test_main_pins", test_main_pins.cases),
     ++             "test_next_release": safe("test_next_release", test_next_release.cases),
+    ++             "test_refs_hold_main": safe("test_refs_hold_main", test_refs_hold_main.cases),
      +             "test_round_set": safe("test_round_set", test_round_set.cases),
      +             "test_git_network": safe("test_git_network", test_git_network.cases),
      +             "test_linux_stdcxx": safe("test_linux_stdcxx", test_linux_stdcxx.cases)}
+    @@ scripts/ci/test_core_e2e_in_gate.py (new)
+     +        'os.path.abspath(sys.argv[1]))\' "$FF_EXE")' in run and 'INVPW_BINARY_PATH="$ff"' in run and 'STEALTHFOX_E2E_BINARY="$ff"' in run
+     +        and "gate.seal.json" in run and 'INVISIBLE_SEAL_FILE="$seal"' in run)
+     +    add("core e2e, gate: the tests are the core's e2e files that are given a binary, found in the core under test by the name INVPW_BINARY_PATH (none is written here), and none found is red",
+    -+        "grep -l INVPW_BINARY_PATH tests/test_*.py" in run and 'if [ "${#files[@]}" = 0 ]' in run and "exit 1" in run and "::test_" not in run
+    ++        '{ grep -l INVPW_BINARY_PATH tests/test_*.py || [ "$?" = 1 ]; } | tr -d \'\\r\' > "$home/files.txt"' in run and run.count('> "$home/files.txt"') == 1
+    ++        and 'if [ ! -s "$home/files.txt" ]' in run and "exit 1" in run and "::test_" not in run
+     +        and "tests/test_user_install_e2e" not in run and "test_headless" not in run)
+     +    pytests = [l.strip() for l in run.splitlines() if "python -m pytest" in l]
+     +    add("core e2e, gate: NOTHING IS DESELECTED OR NARROWED: no plugin, no --deselect, no -k, no --ignore, no mark rewritten; the collection and the run take the same options and the same files, "
+     +        "so a test that only one system can run is collected and skips on the other (%s)" % pytests,
+    -+        len(pytests) == 2 and all('"${opts[@]}"' in l and '"${files[@]}"' in l for l in pytests) and "--collect-only" in pytests[0] and "--collect-only" not in pytests[1]
+    ++        len(pytests) == 2 and all('"${opts[@]}"' in l and "@../files.txt" in l and "tests/" not in l for l in pytests) and "--collect-only" in pytests[0] and "--collect-only" not in pytests[1]
+     +        and not any(word in run for word in ("--deselect", "-k ", "--ignore", "pytest_collection_modifyitems", "core_e2e_this_os", "deselect", "-p core_", "skipif", "<<'PY'"))
+     +        and 'opts=(-m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -p no:rerunfailures)' in run)
+     +    add("core e2e, gate: Linux runs under xvfb-run like the other legs, Windows without it, and the run itself (not the collection) carries the prefix",
     @@ scripts/ci/test_gate_legs.py (new)
      +        and row_env("s.absent", "linux")[0] != 0)
      +    resolver = yaml.safe_load((WORKFLOWS / "py-deps.yml").read_text(encoding="utf-8"))
@@ -1711,6 +2312,261 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +    add("cargo: each leg uploads its part, junitpart-cargo-<leg>, from junit-cargo, whatever the tests said (if: always())",
      +        len(parts) == 1 and always(parts[0]) and parts[0]["with"]["name"] == "junitpart-cargo-${{ matrix.leg }}" and parts[0]["with"]["path"] == "junit-cargo"
      +        and steps.index(parts[0]) > steps.index(convert[0]) and paired(cargo["jobs"]["cargo-tests"], parts[0]))
+    @@ scripts/ci/test_junit_legs.py (new)
+     +    add("checks: the pytest line names the plan's four tests that hooks name (scripts/ci/ is left out of py_junit's list), in the same session as the tree's tests",
+     +        len(tree_tests) == 1 and all(n in tree_tests[0]["run"] for n in ("scripts/ci/test_stealth_build_tools.py", "scripts/ci/test_stealth_download_watchdog.py",
+     +                                                                      "scripts/ci/test_objects_first.py", "scripts/test_release_plan.py"))
+    -+        and tree_tests[0]["run"].index("scripts/ci/test_stealth_build_tools.py") < tree_tests[0]["run"].index("python3 -m pytest $FILES"))
+    ++        and 'py_junit.py list --series .series --tree . > "$files"' in tree_tests[0]["run"] and 'scripts/test_release_plan.py >> "$files"' in tree_tests[0]["run"]
+    ++        and tree_tests[0]["run"].index("scripts/ci/test_stealth_build_tools.py") < tree_tests[0]["run"].index('python3 -m pytest "@$files" '))
+     +    merge = release["jobs"].get("junit-py") or {}
+     +    dl, up = downloads(merge), uploads(merge)
+     +    add("junit-py: one job puts every junitpart-py-* together (merged) after checks and both gates, whatever they said, and uploads the one artifact junit-py",
+    @@ scripts/ci/test_linux_stdcxx.py (new)
+     +
+     +
+     +if __name__ == "__main__":
+    ++    sys.exit(main())
+    +
+    + ## scripts/ci/test_lists_go_to_pytest_in_files.py (new) ##
+    +@@
+    ++#!/usr/bin/env python3
+    ++"""No step of a workflow, and no shell script of scripts/ci, gives pytest on its command line a list read from a file or from a command: it gives it in a file (`@file`, one argument to a line).
+    ++
+    ++A process of Windows takes 32767 characters of command line. The rows of a registry only grow, so a list that fits today fails a leg later: the core's regression rows passed that
+    ++size, and the gate's Windows leg ended in "python: Argument list too long" (exit 126) before a single test ran (candidate 51970256450). pytest reads `@file` since 8.2, and the locks
+    ++of the series pin a later one. A list written out in the step, short and fixed, stays on the command line.
+    ++
+    ++The scan reads the script of a step as bash: a variable is a list from outside when mapfile, readarray or read fill it, when it is given the output of a command, or when it is given
+    ++another such variable. A line that runs pytest and expands one of them (every word of an array, or a scalar without quotes) or a command's output is a finding.
+    ++
+    ++    python3 scripts/ci/test_lists_go_to_pytest_in_files.py
+    ++"""
+    ++from __future__ import annotations
+    ++
+    ++import re
+    ++import sys
+    ++from pathlib import Path
+    ++
+    ++HERE = Path(__file__).resolve().parent
+    ++ROOT = HERE.parents[1]
+    ++WORKFLOWS = ROOT / ".github" / "workflows"
+    ++LOCKS = HERE / "locks"
+    ++AT_FILE_SINCE = (8, 2)
+    ++
+    ++NAME = r"[A-Za-z_]\w*"
+    ++HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*['\"]?(%s)['\"]?" % NAME)
+    ++FILLS = re.compile(r"(?<![\w.-])(mapfile|readarray|read)(?![\w.-])([^<;|&]*)")
+    ++GIVEN = re.compile(r"(?<![\w$\-{\[])(%s)\+?=" % NAME)
+    ++LOOP = re.compile(r"\bfor\s+(%s)\s+in\s+([^;]*)" % NAME)
+    ++PYTEST = re.compile(r"(?<![\w./=$-])pytest(?![\w./:=\[-])")
+    ++RULE = ("no step of a workflow and no shell script of scripts/ci gives pytest, on its command line, a list read from a file or from a command: a process of Windows takes 32767 characters; "
+    ++        "write the list one argument to a line in a file and give pytest `@file`")
+    ++
+    ++
+    ++def commands(script: str) -> list:
+    ++    """The logical lines of a bash script: no comment, no body of a here-document, a line that ends in a backslash joined to the next."""
+    ++    out, held, until = [], "", None
+    ++    for line in script.splitlines():
+    ++        line = line.strip()
+    ++        if until is not None:
+    ++            until = None if line == until else until
+    ++            continue
+    ++        if not held and line.startswith("#"):
+    ++            continue
+    ++        if line.endswith("\\"):
+    ++            held += line[:-1] + " "
+    ++            continue
+    ++        line, held = held + line, ""
+    ++        mark = HEREDOC.search(line)
+    ++        until = mark.group(1) if mark else None
+    ++        out.append(line)
+    ++    return out + ([held] if held else [])
+    ++
+    ++
+    ++def unquoted(line: str) -> str:
+    ++    """`line` without what stands inside quotes, where the shell does not split a word into more. A `$(` inside double quotes opens a script of its own, with its own quotes."""
+    ++    out, inside, at = [], [""], 0
+    ++    while at < len(line):
+    ++        char, context = line[at], inside[-1]
+    ++        if context == "'":
+    ++            if char == "'":
+    ++                inside.pop()
+    ++        elif char == "\\":
+    ++            at += 1
+    ++        elif char == '"':
+    ++            inside.pop() if context == '"' else inside.append('"')
+    ++        elif char == "'" and context != '"':
+    ++            inside.append("'")
+    ++        elif line.startswith("$(", at) or (char == "(" and context != '"'):
+    ++            if context != '"':
+    ++                out.append(line[at:at + (2 if char == "$" else 1)])
+    ++            inside.append("(")
+    ++            at += 1 if char == "$" else 0
+    ++        elif char == ")" and context == "(":
+    ++            inside.pop()
+    ++            out.append(char)
+    ++        elif context != '"':
+    ++            out.append(char)
+    ++        at += 1
+    ++    return "".join(out)
+    ++
+    ++
+    ++def word(text: str) -> str:
+    ++    """The shell word `text` begins with: quotes and parentheses keep their blanks."""
+    ++    quote, depth = "", 0
+    ++    for at, char in enumerate(text):
+    ++        if quote:
+    ++            quote = "" if char == quote else quote
+    ++        elif char in "\"'":
+    ++            quote = char
+    ++        elif char in "()":
+    ++            depth += 1 if char == "(" else -1
+    ++        elif depth <= 0 and (char.isspace() or char in ";&|"):
+    ++            return text[:at]
+    ++    return text
+    ++
+    ++
+    ++def refers(text: str, names: set) -> bool:
+    ++    return any(re.search(r"\$\{?%s(?!\w)" % name, text) for name in names)
+    ++
+    ++
+    ++def variables(lines: list) -> tuple:
+    ++    """(the names that hold a list from outside the step's text, the names that hold a command that runs pytest)."""
+    ++    outside, runners = set(), set()
+    ++    for _ in range(3):  # a list handed from one variable to another, and on to a third
+    ++        for line in lines:
+    ++            for filled in FILLS.finditer(line):
+    ++                names = [w for w in filled.group(2).split() if re.fullmatch(NAME, w)]
+    ++                if filled.group(1) == "read":
+    ++                    outside.update(names)
+    ++                else:
+    ++                    outside.add(names[-1] if names else "MAPFILE")
+    ++            for given in GIVEN.finditer(line):
+    ++                value = word(line[given.end():])
+    ++                if re.search(r"\$\((?!\()|`|<\(", value) or refers(value, outside):
+    ++                    outside.add(given.group(1))
+    ++                if PYTEST.search(value):
+    ++                    runners.add(given.group(1))
+    ++            for loop in LOOP.finditer(line):
+    ++                if re.search(r"\$\((?!\()|`", loop.group(2)) or refers(loop.group(2), outside):
+    ++                    outside.add(loop.group(1))
+    ++    return outside, runners
+    ++
+    ++
+    ++def findings(script: str) -> list:
+    ++    """What each line of `script` that runs pytest puts on its command line from outside the step's text."""
+    ++    lines = commands(script)
+    ++    outside, runners = variables(lines)
+    ++    out = []
+    ++    for line in lines:
+    ++        bare = unquoted(line)
+    ++        by_name = any(re.search(r"\$\{%s\[[@*]\]\}|(?<![\w.-])%s\+=\(" % (name, name), line) for name in runners)
+    ++        at = PYTEST.search(bare)
+    ++        if not at and not by_name:
+    ++            continue
+    ++        for name in sorted(outside):
+    ++            if re.search(r"\$\{%s\[[@*]\]" % name, line) or re.search(r"\$\{?%s(?![\w\[}])|\$\{%s\}" % (name, name), bare):
+    ++                out.append("the list in $%s" % name)
+    ++        if at and re.search(r"\$\((?!\()|`", bare[at.end():]) or re.search(r"pytest\b.*\$\(\s*(?:cat\s|<)", line):
+    ++            out.append("the output of a command")
+    ++        if re.search(r"(?<![\w.-])xargs(?![\w.-]).*(?<![\w.-])pytest(?![\w.-])", bare):
+    ++            out.append("what xargs reads")
+    ++    return sorted(set(out))
+    ++
+    ++
+    ++def scripts() -> list:
+    ++    """[(where, script)]: the `run` of every step of every workflow, and every shell script of scripts/ci."""
+    ++    import yaml
+    ++    out = []
+    ++    for path in sorted(WORKFLOWS.glob("*.yml")):
+    ++        for job, body in (yaml.safe_load(path.read_text(encoding="utf-8")).get("jobs") or {}).items():
+    ++            for number, step in enumerate(body.get("steps") or []):
+    ++                if "run" in step:
+    ++                    out.append(("%s, job %s, step %s" % (path.name, job, step.get("name") or number), str(step["run"])))
+    ++    return out + [(path.name, path.read_text(encoding="utf-8")) for path in sorted(HERE.glob("*.sh"))]
+    ++
+    ++
+    ++def bad_forms() -> list:
+    ++    """[(what, script)]: every one of these hands pytest a list on its command line."""
+    ++    return [
+    ++        ("the words of an array that mapfile filled", 'mapfile -t ids < ids.txt\npython -m pytest "${ids[@]}" -q'),
+    ++        ("an array that readarray filled from a command, as a star", 'readarray -t files < <(grep -l x tests/*.py)\npytest -q ${files[*]}'),
+    ++        ("an array built by a `while read` loop", 'while read -r line; do ids+=("$line"); done < ids.txt\npython -m pytest "${ids[@]}"'),
+    ++        ("an unquoted variable that holds the output of a command, extended afterwards",
+    ++         'FILES="$(python3 list.py)"\nFILES="$FILES scripts/test_x.py"\npython3 -m pytest $FILES -q'),
+    ++        ("the output of cat on the line itself", "python -m pytest $(cat ids.txt)"),
+    ++        ("the output of a file read in quotes", 'python -m pytest "$(< ids.txt)"'),
+    ++        ("what xargs reads", "xargs python -m pytest < ids.txt"),
+    ++        ("a list appended to an array that holds the pytest command", 'mapfile -t ids < ids.txt\nPYTEST=(python -m pytest -q)\nPYTEST+=("${ids[@]}")\n"${PYTEST[@]}"'),
+    ++        ("a list after an array that holds the pytest command", 'ids=($(cat ids.txt))\nPYTEST=(python -u -m pytest -q)\nenv X=1 "${PYTEST[@]}" "${ids[@]}"'),
+    ++        ("a list on the line a backslash continues onto", 'mapfile -t ids < ids.txt\npython -m pytest -q \\\n  "${ids[@]}"'),
+    ++    ]
+    ++
+    ++
+    ++def good_forms() -> list:
+    ++    """[(what, script)]: none of these does."""
+    ++    return [
+    ++        ("a list written out in the step", "python -m pytest tests/test_a.py \\\n  tests/test_b.py -q"),
+    ++        ("the list read from a file and handed to pytest as @file", 'mapfile -t ids < ids.txt\necho "${#ids[@]} rows: ${ids[*]}"\npython -m pytest @ids.lf -q'),
+    ++        ("an array of options written in the step", 'opts=(-m e2e -q)\nPREFIX=(); [ x = y ] && PREFIX=(xvfb-run -a)\n"${PREFIX[@]}" python -m pytest "${opts[@]}" @files.txt'),
+    ++        ("a command's output on the other side of pytest, and in a quoted path",
+    ++         'out="$(python -m pytest --collect-only -q)"\nhome="$(pwd)"\npython -m pytest --rootdir "$home" --junitxml="$(dirname "$out")/j.xml" tests'),
+    ++        ("a message that only names pytest", 'echo "part ${PARTS[$I]}: pytest exit $(cat exit 2>/dev/null || echo missing)"'),
+    ++        ("a comment and the body of a here-document", "# python -m pytest \"${ids[@]}\"\npython - <<'PY'\npytest $(cat ids.txt)\nPY"),
+    ++    ]
+    ++
+    ++
+    ++def old_pytest_pins() -> tuple:
+    ++    """(the pins of pytest in the locks of the series, those older than the first that reads @file)."""
+    ++    pins = [(path.name, m.group(1)) for path in sorted(LOCKS.glob("*.txt")) for m in re.finditer(r"(?m)^pytest==([\w.]+)", path.read_text(encoding="utf-8"))]
+    ++    return pins, [p for p in pins if tuple(int(x) for x in p[1].split(".")[:2]) < AT_FILE_SINCE]
+    ++
+    ++
+    ++def of_the_series() -> list:
+    ++    """One finding per step or script of the series that hands pytest such a list."""
+    ++    return ["%s: %s" % (where, ", ".join(what)) for where, script in scripts() for what in [findings(script)] if what]
+    ++
+    ++
+    ++def test_no_step_gives_pytest_a_list_from_a_file_or_a_command():
+    ++    """The function a row of the regression registry names."""
+    ++    found = of_the_series()
+    ++    assert not found, "%s (%s)" % (RULE, "; ".join(found))
+    ++
+    ++
+    ++def cases() -> list:
+    ++    out = []
+    ++
+    ++    def add(title, ok, detail=""):
+    ++        out.append((title + ("" if ok or not detail else " (%s)" % detail), bool(ok)))
+    ++
+    ++    found = of_the_series()
+    ++    add("lists to pytest: " + RULE, not found, "; ".join(found))
+    ++    ran = {where.split(",")[0] for where, script in scripts() if any(PYTEST.search(unquoted(line)) for line in commands(script))}
+    ++    add("lists to pytest: the scan reads the lines that run pytest, in the gate and in the checks of the series among the rest", {"gate.yml", "checks.yml"} <= ran, ", ".join(sorted(ran)))
+    ++    for what, script in bad_forms():
+    ++        add("lists to pytest: found, %s" % what, findings(script), script)
+    ++    for what, script in good_forms():
+    ++        add("lists to pytest: not a finding, %s" % what, not findings(script), "%s -> %s" % (script, findings(script)))
+    ++    pins, old = old_pytest_pins()
+    ++    add("lists to pytest: every lock of the series that pins pytest pins one that reads `@file` (8.2 or later)", pins and not old, "pins %s" % pins)
+    ++    return out
+    ++
+    ++
+    ++def main() -> int:
+    ++    failures = 0
+    ++    found = cases()
+    ++    for name, ok in found:
+    ++        print(("ok    " if ok else "FAIL  ") + name)
+    ++        failures += not ok
+    ++    print("%d/%d cases as expected" % (len(found) - failures, len(found)))
+    ++    return 1 if failures else 0
+    ++
+    ++
+    ++if __name__ == "__main__":
+     +    sys.exit(main())
+     
+      ## scripts/ci/test_main_pins.py (new) ##
     @@ scripts/ci/test_main_pins.py (new)
      +
      +
@@ -1816,6 +2672,289 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +    tools = {pd.norm(n): v for n, v, *_ in pd.parse_lock((pd.LOCKS / "tools.txt").read_text(encoding="utf-8"))}
      +    add("lock tools holds pytest, pyyaml and fonttools==4.51.0", {"pytest", "pyyaml"} <= set(tools) and tools.get("fonttools") == "4.51.0")
      +    # A drifted input is red: the input of lavapipe says a package the source does not.
+    @@ scripts/ci/test_red_on_old.py (new)
+     +
+     +
+     +if __name__ == "__main__":
+    ++    sys.exit(main())
+    +
+    + ## scripts/ci/test_refs_hold_main.py (new) ##
+    +@@
+    ++#!/usr/bin/env python3
+    ++"""The branches a candidate is given hold the main it reads (scripts/ci/refs_hold_main.py), and the plan job asks it before anything else is built.
+    ++
+    ++Candidate run 51970256450 was red on 35 jobs after more than an hour: its wrapper_ref was cut one minute before a merge to the wrapper's main, and the judge of the
+    ++counts reads main. A ref that lacks a commit of main is refused in the plan job, in seconds, with the commit it lacks. Held here in two parts:
+    ++
+    ++  1. the script, on repositories that are histories in memory (the compare API and `git ls-remote` are injected: no network): a ref that lacks a commit of main is
+    ++     red and the commit is named, for the core, the wrapper and the branch of the series; a ref on the line engine/firefox-N of the engine being built passes;
+    ++     a line that is merged or of another engine lets nothing pass; a read that cannot be made is never a pass;
+    ++  2. release.yml: the job `plan` runs it in the step that makes the plan, after the step that pins the mains and before the plan itself, with what it judges.
+    ++
+    ++    python3 scripts/ci/test_refs_hold_main.py
+    ++"""
+    ++from __future__ import annotations
+    ++
+    ++import contextlib
+    ++import copy
+    ++import fnmatch
+    ++import io
+    ++import json
+    ++import subprocess
+    ++import sys
+    ++from pathlib import Path
+    ++
+    ++HERE = Path(__file__).resolve().parent
+    ++sys.path.insert(0, str(HERE))
+    ++ROOT = HERE.parents[1]
+    ++WORKFLOWS = ROOT / ".github" / "workflows"
+    ++
+    ++import refs_hold_main as rhm  # noqa: E402
+    ++
+    ++SERIES, CORE, WRAPPER = "o/series", rhm.CORE_REPOSITORY, rhm.WRAPPER_REPOSITORY
+    ++
+    ++
+    ++def sha(name: str) -> str:
+    ++    """The 40 hex of a commit of the fake histories."""
+    ++    return name.encode("ascii").hex().ljust(40, "0")[:40]
+    ++
+    ++
+    ++class World:
+    ++    """Three repositories as histories in memory: a ref (or the sha of its head) is the list of the commits it contains, the oldest first."""
+    ++
+    ++    def __init__(self, line=None, line_name="engine/firefox-80", broken=False, tags=(78, 79)):
+    ++        package = {"main": ["p1", "p2", "p3"], "old": ["p1", "k1"], "fresh": ["p1", "p2", "p3", "k2"], "on-line": ["p1", "p2", "l1", "k3"]}
+    ++        series = {"main": ["s1", "s2", "s3"], "old": ["s1", "x1"], "fresh": ["s1", "s2", "s3", "x2"]}
+    ++        self.refs = {SERIES: series, CORE: dict(package), WRAPPER: dict(package)}
+    ++        if line is not None:
+    ++            for repository in (CORE, WRAPPER):
+    ++                self.refs[repository][line_name] = line
+    ++        self.broken, self.tags, self.asked = broken, tags, []
+    ++
+    ++    def history(self, repository, ref):
+    ++        refs = self.refs[repository]
+    ++        if ref in refs:
+    ++            return refs[ref]
+    ++        return next(commits for commits in refs.values() if sha(commits[-1]) == ref)
+    ++
+    ++    def head(self, repository, ref):
+    ++        return sha(self.refs[repository][ref][-1])
+    ++
+    ++    def compare(self, repository, base, head):
+    ++        self.asked.append((repository, base, head))
+    ++        if self.broken:
+    ++            raise rhm.LookupFailed("gh api gave no answer")
+    ++        have = set(self.history(repository, base))
+    ++        extra = [c for c in self.history(repository, head) if c not in have]
+    ++        return {"ahead_by": len(extra), "commits": [{"sha": sha(c), "commit": {"message": "subject of %s\n\nbody" % c}} for c in extra]}
+    ++
+    ++    def ls_remote(self, repository, *patterns):
+    ++        self.asked.append((repository, *patterns))
+    ++        names = ["refs/tags/firefox-%d" % n for n in self.tags] + ["refs/tags/firefox-%d^{}" % n for n in self.tags] if repository == SERIES else []
+    ++        heads = {"refs/heads/%s" % name: sha(commits[-1]) for name, commits in self.refs[repository].items()}
+    ++        listed = [(sha("t1"), name) for name in names] + [(head, name) for name, head in heads.items()]
+    ++        return "".join("%s\t%s\n" % (head, name) for head, name in listed if any(fnmatch.fnmatchcase(name, p) for p in patterns))
+    ++
+    ++    def judge(self, core_ref="", wrapper_ref="", ref="refs/heads/main", run="main", kind="candidate"):
+    ++        return rhm.judge(SERIES, kind, ref, self.head(SERIES, run), core_ref, wrapper_ref, self.head(SERIES, "main"), self.head(CORE, "main"),
+    ++                         self.head(WRAPPER, "main"), self.compare, self.ls_remote)
+    ++
+    ++
+    ++def has(lines: list, *texts) -> bool:
+    ++    return any(all(t in line for t in texts) for line in lines)
+    ++
+    ++
+    ++def pinned_step_problems(doc: dict) -> list:
+    ++    """What is wrong with the way the job `plan` of release.yml asks refs_hold_main.py; empty when it asks in the right place with what it must."""
+    ++    steps = (((doc.get("jobs") or {}).get("plan") or {}).get("steps")) or []
+    ++    at = [i for i, st in enumerate(steps) if "refs_hold_main.py" in str(st.get("run", ""))]
+    ++    if len(at) != 1:
+    ++        return ["the job plan has %d steps that run refs_hold_main.py, not one" % len(at)]
+    ++    step, problems = steps[at[0]], []
+    ++    pins = next((i for i, st in enumerate(steps) if st.get("id") == "pins"), None)
+    ++    if pins is None or not pins < at[0]:
+    ++        problems.append("the step does not come after the step that pins the mains")
+    ++    if step.get("id") != "plan":
+    ++        problems.append("the check is not in the step that makes the plan, which is the one reader of the refs as given")
+    ++    if "if" in step or "continue-on-error" in step:
+    ++        problems.append("the step can be skipped or can fail without stopping the job")
+    ++    wanted = {"GH_TOKEN": "${{ github.token }}", "KIND": "${{ inputs.kind }}", "CORE_REF": "${{ inputs.core_ref }}",
+    ++              "WRAPPER_REF": "${{ inputs.wrapper_ref }}", "SERIES_MAIN": "${{ steps.pins.outputs.series_main }}",
+    ++              "CORE_MAIN": "${{ steps.pins.outputs.core_main }}", "WRAPPER_MAIN": "${{ steps.pins.outputs.wrapper_main }}"}
+    ++    for name, value in wanted.items():
+    ++        if (step.get("env") or {}).get(name) != value:
+    ++            problems.append("the step is not handed %s as %s" % (name, value))
+    ++    lines = [line.strip() for line in str(step.get("run", "")).replace("\\\n", " ").splitlines()]
+    ++    command = next((i for i, line in enumerate(lines) if "refs_hold_main.py" in line and not line.startswith("#")), None)
+    ++    if command is None:
+    ++        return problems + ["the step names refs_hold_main.py and does not run it"]
+    ++    before = lines[:command]
+    ++    if "set -e" not in before:
+    ++        problems.append("the step goes on when the command fails: no set -e before it")
+    ++    if any("release_plan.py" in line and not line.startswith("#") for line in before):
+    ++        problems.append("the plan is made before the refs are judged")
+    ++    if any('WRAPPER_REF="$WRAPPER_MAIN"' in line for line in before):
+    ++        problems.append("the wrapper ref is replaced before it is judged")
+    ++    run = lines[command]
+    ++    for option, variable in (("--series", "GITHUB_REPOSITORY"), ("--kind", "KIND"), ("--ref", "GITHUB_REF"), ("--sha", "GITHUB_SHA"), ("--core-ref", "CORE_REF"),
+    ++                             ("--wrapper-ref", "WRAPPER_REF"), ("--series-main", "SERIES_MAIN"), ("--core-main", "CORE_MAIN"), ("--wrapper-main", "WRAPPER_MAIN")):
+    ++        if '%s "$%s"' % (option, variable) not in run:
+    ++            problems.append("the command does not give %s \"$%s\"" % (option, variable))
+    ++    if "||" in run or "&&" in run or ";" in run or "|" in run:
+    ++        problems.append("the command line does more than the check, and could swallow its exit code")
+    ++    return problems
+    ++
+    ++
+    ++def cases() -> list:
+    ++    out: list = []
+    ++    add = lambda name, ok: out.append((name, bool(ok)))  # noqa: E731
+    ++    lacks = (sha("p3")[:12], "subject of p3", "merge main into the branch")
+    ++
+    ++    code, lines = World().judge(wrapper_ref="old")
+    ++    add("a wrapper_ref that lacks commits of main is red, and the line names each commit and what to do",
+    ++        code == 1 and has(lines, "::error::FAIL wrapper_ref 'old'", WRAPPER, "2 commit(s)", sha("p2")[:12], *lacks))
+    ++    code, lines = World().judge(core_ref="old")
+    ++    add("a core_ref that lacks a commit of main is red and names the core", code == 1 and has(lines, "::error::FAIL core_ref 'old'", CORE, *lacks))
+    ++    world = World()
+    ++    code, lines = world.judge(core_ref="fresh", wrapper_ref="fresh")
+    ++    add("refs that hold main are green, and no line is asked for", code == 0 and not has(lines, "::") and not any(a[1].startswith("refs/") for a in world.asked))
+    ++    code, lines = World().judge(core_ref="old", wrapper_ref="old", ref="refs/heads/latitude/x", run="old")
+    ++    add("every ref is judged: three old refs give three FAIL lines", code == 1 and sum("::error::FAIL" in line for line in lines) == 3)
+    ++
+    ++    world = World()
+    ++    code, lines = world.judge(core_ref="", wrapper_ref="main")
+    ++    add("no ref, or the name main, on a run of main reads nothing", code == 0 and not world.asked)
+    ++    world = World()
+    ++    code, lines = world.judge(core_ref="old", wrapper_ref="old", ref="refs/heads/latitude/x-red-on-old", run="old", kind="red-on-old")
+    ++    add("kind=red-on-old runs old code on purpose: nothing is judged", code == 0 and not world.asked)
+    ++
+    ++    code, lines = World().judge(ref="refs/heads/latitude/x", run="old")
+    ++    add("a branch of the series that lacks a commit of series main is red and names it",
+    ++        code == 1 and has(lines, "::error::FAIL the branch of this run", "refs/heads/latitude/x", sha("s2")[:12], "subject of s3"))
+    ++    code, lines = World().judge(ref="refs/heads/latitude/x", run="fresh")
+    ++    add("a branch of the series that holds series main is green", code == 0 and has(lines, "holds series main"))
+    ++    world = World()
+    ++    code, lines = world.judge(ref="refs/heads/main", run="old")
+    ++    add("a run on main is not refused when main moved after its commit", code == 0 and not world.asked)
+    ++
+    ++    own = ["p1", "p2", "l1"]
+    ++    for name in ("engine/firefox-80", "engine/firefox-80-proof"):
+    ++        code, lines = World(line=own, line_name=name).judge(wrapper_ref="on-line", core_ref="on-line")
+    ++        add("a ref on the line %s of the engine being built passes, with the commits of main it lacks said" % name,
+    ++            code == 0 and has(lines, "::warning::wrapper_ref 'on-line'", name, *lacks[:2]) and has(lines, "::warning::core_ref 'on-line'", name))
+    ++    code, lines = World(line=own).judge(wrapper_ref="engine/firefox-80")
+    ++    add("the line itself passes", code == 0)
+    ++    code, lines = World(line=own).judge(wrapper_ref="old")
+    ++    add("a ref that does not hold the line is red as before", code == 1)
+    ++    code, lines = World(line=["p1", "p2"]).judge(wrapper_ref="on-line")
+    ++    add("a line that is merged (no commit of its own) lets nothing pass", code == 1 and has(lines, "::error::FAIL wrapper_ref 'on-line'", *lacks))
+    ++    code, lines = World(line=own, line_name="engine/firefox-79").judge(wrapper_ref="on-line")
+    ++    add("the line of another engine lets nothing pass", code == 1)
+    ++    code, lines = World(line=own, line_name="engine/firefox-801").judge(wrapper_ref="on-line")
+    ++    add("a line of an engine whose number only starts the same lets nothing pass", code == 1)
+    ++
+    ++    code, lines = World(broken=True).judge(wrapper_ref="old")
+    ++    add("a read that cannot be made is exit 2, never a pass", code == 2 and has(lines, "::error::FAIL could not read"))
+    ++    code, lines = World(tags=()).judge(wrapper_ref="old")
+    ++    add("a series whose engine tags cannot be read is exit 2 for a ref that lacks main", code == 2)
+    ++    world = World()
+    ++    world.compare = lambda *a: {"status": "ahead"}
+    ++    add("an answer of compare without ahead_by is exit 2", world.judge(wrapper_ref="old")[0] == 2)
+    ++
+    ++    world, printed = World(), io.StringIO()
+    ++    argv = ["--series", SERIES, "--kind", "candidate", "--ref", "refs/heads/main", "--sha", world.head(SERIES, "main"), "--core-ref", "", "--wrapper-ref", " old ",
+    ++            "--series-main", world.head(SERIES, "main"), "--core-main", world.head(CORE, "main"), "--wrapper-main", world.head(WRAPPER, "main")]
+    ++    with contextlib.redirect_stdout(printed):
+    ++        code = rhm.main(argv, world.compare, world.ls_remote)
+    ++    add("the command line exits 1 and prints the FAIL line as an annotation", code == 1 and printed.getvalue().startswith("::error::FAIL wrapper_ref 'old'"))
+    ++
+    ++    called = []
+    ++
+    ++    def answered(cmd, **kwargs):
+    ++        called.append(cmd)
+    ++        return subprocess.CompletedProcess(cmd, 0, stdout=json.dumps({"ahead_by": 0, "commits": []}), stderr="")
+    ++
+    ++    real = rhm.git_network.run
+    ++    rhm.git_network.run = answered
+    ++    try:
+    ++        answer = rhm.gh_compare("o/r", "latitude/80-x", "a" * 40)
+    ++    finally:
+    ++        rhm.git_network.run = real
+    ++    add("the compare API is asked with gh, the slashes of a ref kept, and what it answers is returned",
+    ++        called == [["gh", "api", "repos/o/r/compare/latitude/80-x...%s" % ("a" * 40)]] and answer == {"ahead_by": 0, "commits": []})
+    ++
+    ++    import yaml
+    ++    release = yaml.safe_load((WORKFLOWS / "release.yml").read_text(encoding="utf-8"))
+    ++    problems = pinned_step_problems(release)
+    ++    add("release.yml: the job plan refuses a ref that lacks main, after the pins and before the plan%s" % ("" if not problems else " (%s)" % "; ".join(problems)),
+    ++        not problems)
+    ++
+    ++    def mutated(change):
+    ++        doc = copy.deepcopy(release)
+    ++        steps = doc["jobs"]["plan"]["steps"]
+    ++        at = next((i for i, st in enumerate(steps) if "refs_hold_main.py" in str(st.get("run", ""))), None)
+    ++        if at is None:
+    ++            return False
+    ++        change(steps, at)
+    ++        return bool(pinned_step_problems(doc))
+    ++
+    ++    def rewritten(change):
+    ++        return mutated(lambda steps, at: steps[at].update({"run": change(steps[at]["run"])}))
+    ++
+    ++    add("release.yml without the check is red", mutated(lambda steps, at: steps.pop(at)))
+    ++    add("release.yml with the step skippable is red", mutated(lambda steps, at: steps[at].update({"if": "inputs.kind != 'candidate'"})))
+    ++    add("release.yml with a ref not handed to the step is red", mutated(lambda steps, at: steps[at]["env"].pop("CORE_REF")))
+    ++    add("release.yml with the step before the pins is red", mutated(lambda steps, at: steps.insert(0, steps.pop(at))))
+    ++    add("release.yml with the failure of the check ignored is red", rewritten(lambda run: run.replace("set -e", "set +e")))
+    ++    add("release.yml with the check after the plan is red",
+    ++        rewritten(lambda run: "set -e\npython3 scripts/release_plan.py\n" + run[len("set -e\n"):]))
+    ++    return out
+    ++
+    ++
+    ++def main() -> int:
+    ++    failures = 0
+    ++    found = cases()
+    ++    for name, ok in found:
+    ++        print(("ok    " if ok else "FAIL  ") + name)
+    ++        failures += not ok
+    ++    print("%d/%d cases as expected" % (len(found) - failures, len(found)))
+    ++    return 1 if failures else 0
+    ++
+    ++
+    ++def test_refs_hold_main():
+    ++    bad = [name for name, ok in cases() if not ok]
+    ++    assert not bad, bad
+    ++
+    ++
+    ++if __name__ == "__main__":
+     +    sys.exit(main())
+     
+      ## scripts/ci/test_regressions_rounds.py (new) ##
+    @@ scripts/ci/test_regressions_rounds.py (new)
+     +        and 'print("not due: %s (%s)" % (test, why), file=sys.stderr)' in run)
+     +    add("regressions, gate: pytest runs from a folder that has the core at core/ with the core's settings and that folder as the rootdir, so node ids and junit classnames carry core/ "
+     +        "(the folder is not the wrapper's checkout, whose conftest is not the core's)",
+    -+        'cd "$home"' in run and "-c core/pyproject.toml --rootdir ." in run and '"${ids[@]}"' in run and "-o junit_family=xunit2" in run and "-p no:rerunfailures" in run
+    ++        'cd "$home"' in run and "-c core/pyproject.toml --rootdir ." in run and "python -m pytest @ids.lf " in run and 'tr -d \'\\r\' < "$home/ids.txt" > "$home/ids.lf"' in run
+    ++        and run.index('cd "$home"') < run.index("python -m pytest @ids.lf ") and "-o junit_family=xunit2" in run and "-p no:rerunfailures" in run
+     +        and 'home="$RUNNER_TEMP/regressions-core"' in run and "$GITHUB_WORKSPACE" not in run)
+     +    add("regressions, gate: a system with no row runs no pytest (pytest with no argument would run the core's whole suite), and a row that pytest cannot run is a stop",
+    -+        'if [ "${#ids[@]}" = 0 ]; then exit 0; fi' in run and run.index('if [ "${#ids[@]}" = 0 ]; then exit 0; fi') < run.index("python -m pytest")
+    ++        'n="$(wc -l < "$home/ids.lf")"' in run and 'if [ "$n" = 0 ]; then exit 0; fi' in run and run.index('if [ "$n" = 0 ]; then exit 0; fi') < run.index("python -m pytest")
+     +        and "the core's registry has a row that is not a pytest id of the core" in run)
+     +    add("regressions, gate: the junit is kept as the part junitpart-regressions-core-<leg> (a part, not junit-*: the named hook tests judge refuses a junit-* kind it does not know), "
+     +        "whatever pytest said",
+    @@ scripts/ci/test_regressions_rounds.py (new)
+     +        return (bool(rstep) and rstep.get("env", {}).get("ROWS_OS") == os_name and rstep.get("if") == "${{ !cancelled() && steps.judge_core.outcome == 'success' }}" and "continue-on-error" not in rstep
+     +                and not upload_rule.pair_problems_of(rsteps, next((s for s in rsteps if (s.get("with") or {}).get("name") == "junitpart-regressions-series-" + os_name), {}))
+     +                and "set -euo pipefail" in rrun and 'json.load(open("tools/regressions.json"' in rrun and 'sys.argv[1] in (row.get("os") or ["linux", "windows"])' in rrun
+    -+                and 'python -m pytest "${ids[@]}"' in rrun and '--junitxml "$d/$ROWS_OS.xml"' in rrun and "-p no:rerunfailures" in rrun
+    -+                and rrun.index('if [ "${#ids[@]}" = 0 ]') < rrun.index("python -m pytest") and "::test_" not in rrun
+    ++                and 'python -m pytest "@$d/ids.lf" ' in rrun and 'tr -d \'\\r\' < "$d/ids.txt" > "$d/ids.lf"' in rrun and '--junitxml "$d/$ROWS_OS.xml"' in rrun and "-p no:rerunfailures" in rrun
+    ++                and rrun.index('if [ ! -s "$d/ids.lf" ]') < rrun.index("python -m pytest") and "::test_" not in rrun
+     +                and keep.get("if") == "always()" and (keep.get("with") or {}).get("path") == "${{ runner.temp }}/regressions-series/%s.xml" % os_name
+     +                and rsteps.index(rstep) < rsteps.index(keep))
+     +
     @@ scripts/ci/test_release_builder.py (new)
      +PRINTED = re.compile(r"\b(?:echo|printf|print|tee|cat)\b.*\b(?:%s)\b" % "|".join(SENSITIVE))
      +TRACED = re.compile(r"\bset\s+-\w*x|\bset\s+-o\s+xtrace\b|\b(?:ba)?sh\s+-\w*x\b")
@@ -1887,6 +3026,95 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +#: What makes a step a test or a judge, read from its `run` (comment lines left out) and its `uses`: a failure of it is a red, never hidden by `continue-on-error`.
      +TEST_OR_JUDGE = re.compile(r"pytest|node --test|\btest_\w+\.py|cargo test|cargo_oracles|cargo_junit|ci_verdict|hook_tests_judge|py_junit|gtest|xpcshell|verdict")
      +#: The line right above every `continue-on-error`: its reason, which is not a test.
+    @@ scripts/ci/test_release_checks.py (new)
+     +    return found
+     +
+     +
+    ++# The repositories whose closed rows are judged against the registry on their main, as the pair the loop of the job reads.
+    ++OTHER_REGISTRIES = ("mcp:playwright_mcp", "core:core")
+    ++OTHER_READ = '"repos/oss-invisible/$repo/contents/ci/regressions.json?ref=main" > "$dir/regressions.json"'
+    ++
+    ++
+    ++def other_registry_problems(doc: dict) -> list:
+    ++    """What would let a row closed by a test of the MCP server or of the core pass unchecked, from the job `wrapper-closed` of release.yml's document `doc`: one step
+    ++    reads ci/regressions.json of each from its main into .mcp and .core, authenticated, tried again, and fails the job when it cannot; the judge runs after it, is
+    ++    given --mcp .mcp and --core .core, and nothing lets either step pass."""
+    ++    found = []
+    ++    steps = (doc.get("jobs") or {}).get("wrapper-closed", {}).get("steps", [])
+    ++    reads = [n for n, st in enumerate(steps) if OTHER_READ in str(st.get("run", ""))]
+    ++    judges = [n for n, st in enumerate(steps) if "tools/wrapper_closed.py" in str(st.get("run", ""))]
+    ++    if len(reads) != 1:
+    ++        found.append("it does not read the registries from their main in one step (%d)" % len(reads))
+    ++    if len(judges) != 1:
+    ++        found.append("the judge of the closed rows does not run in one step (%d)" % len(judges))
+    ++    for n in reads + judges:
+    ++        run = str(steps[n].get("run", ""))
+    ++        if "continue-on-error" in steps[n] or "if" in steps[n] or "|| true" in run or "|| :" in run or "set +e" in run:
+    ++            found.append("the step %r may fail or is skipped" % steps[n].get("name"))
+    ++    if len(reads) == 1:
+    ++        read = steps[reads[0]]
+    ++        run = str(read.get("run", ""))
+    ++        loop = re.search(r"for pair in ([^;\n]*); do", run)
+    ++        for pair in OTHER_REGISTRIES:
+    ++            if loop is None or pair not in loop.group(1).split():
+    ++                found.append("the registry of %s is not in the loop" % pair)
+    ++        if 'dir=".${pair%%:*}/ci"' not in run or 'repo="${pair#*:}"' not in run:
+    ++            found.append("the folder and the repository are not taken from the pair")
+    ++        if (read.get("env") or {}).get("GH_TOKEN") != "${{ github.token }}":
+    ++            found.append("the registries are read with no token")
+    ++        if "for try in 1 2 3" not in run or "exit 1" not in run:
+    ++            found.append("the read is not tried again, or a failed one does not fail the job")
+    ++    if len(reads) == 1 and len(judges) == 1:
+    ++        if reads[0] > judges[0]:
+    ++            found.append("the registries are read after the judge")
+    ++        for pair in OTHER_REGISTRIES:
+    ++            name = pair.split(":")[0]
+    ++            if "--%s .%s " % (name, name) not in str(steps[judges[0]].get("run", "")):
+    ++                found.append("the judge is not given the registry (--%s .%s)" % (name, name))
+    ++    return found
+    ++
+    ++
+     +def release_closed_problems(doc: dict) -> list:
+     +    """What lets a published release stay open (main still holding rows the published engine has), from release-closed.yml's document `doc`: it runs when a release is published
+     +    and by hand, its job is not allowed to fail, it dumps the published engine of the tag (`prefs --binary`), and its last step runs `prefs-stale` of MAIN's judge
+    @@ scripts/ci/test_release_checks.py (new)
+     +        changed = copy.deepcopy(closed)
+     +        edit(changed)
+     +        out.append(("release closed: red on a copy where %s" % label, any(want in line for line in release_closed_problems(changed))))
+    ++    # --- ... and a row of the series closed by a test of the MCP server or of the core is judged against the registry on that repository's main, in `wrapper-closed`
+    ++    out.append(("other registries: wrapper-closed reads ci/regressions.json of the MCP server and of the core from their main, authenticated and tried again, and gives "
+    ++                "them to the judge of the closed rows, with nothing that skips it or lets it pass%s"
+    ++                % ("" if not other_registry_problems(doc) else " [" + "; ".join(other_registry_problems(doc)) + "]"),
+    ++                other_registry_problems(doc) == []))
+    ++
+    ++    def closed_steps(d):
+    ++        return d["jobs"]["wrapper-closed"]["steps"]
+    ++
+    ++    def closed_read(d):
+    ++        return next(st for st in closed_steps(d) if "for pair in" in str(st.get("run", "")))
+    ++
+    ++    def closed_judge(d):
+    ++        return next(st for st in closed_steps(d) if "tools/wrapper_closed.py" in str(st.get("run", "")))
+    ++
+    ++    def rewrite(step, old, new):
+    ++        step.update({"run": step["run"].replace(old, new)})
+    ++
+    ++    for label, edit, want in (
+    ++            ("the registries are not read", lambda d: closed_steps(d).remove(closed_read(d)), "does not read"),
+    ++            ("they are read from a branch", lambda d: rewrite(closed_read(d), "?ref=main", "?ref=dev"), "does not read"),
+    ++            ("the core is taken out of the loop", lambda d: rewrite(closed_read(d), " core:core", ""), "core:core is not in the loop"),
+    ++            ("the read may fail", lambda d: closed_read(d).update({"continue-on-error": True}), "may fail"),
+    ++            ("a failed read passes", lambda d: rewrite(closed_read(d), "exit 1", "exit 0"), "does not fail the job"),
+    ++            ("the read has no token", lambda d: closed_read(d).pop("env"), "no token"),
+    ++            ("the judge is not given the registry of the MCP server", lambda d: rewrite(closed_judge(d), "--mcp .mcp ", ""), "--mcp"),
+    ++            ("the judge is not given the registry of the core", lambda d: rewrite(closed_judge(d), "--core .core ", ""), "--core"),
+    ++            ("the registries are read after the judge", lambda d: closed_steps(d).append(closed_steps(d).pop(closed_steps(d).index(closed_read(d)))), "after the judge")):
+    ++        changed = copy.deepcopy(doc)
+    ++        edit(changed)
+    ++        out.append(("other registries: red on a copy where %s" % label, any(want in line for line in other_registry_problems(changed))))
+     +    # --- a sparse checkout holds every script its job runs and every module those scripts import (checks.yml core-ref ran release_plan.py, which imports scripts/ci/gtest_suites.py:
+     +    # ModuleNotFoundError, run 46606338186)
+     +    import copy
     @@ scripts/ci/xpcshell_run.py (new)
       ## scripts/ci/xpcshell_support.json (new) ##
      @@
@@ -1948,7 +3176,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +
      +`rust-version` and `pgo` (what a build runs) read only scripts/ci/locks/upstream-<mozilla_tag>.json,
      +the lock of the tag browser/config/upstream_source.txt describes, and verify every byte they
- 8:  5050f3d10b1d !  6:  ec75d2b34b86 platform/declaration-gate
+ 8:  5050f3d10b1d !  6:  aac70ab8a3fe platform/declaration-gate
     @@ gfx/thebes/StealthDeclarationGate.cpp (new)
      +     []() { return StaticPrefs::zoom_stealth_audio_max_channel_count(); }, 1},
      +    {"zoom.stealth.audio.output_latency_ms",
@@ -1964,9 +3192,25 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +};
      +
      +// The rasterisation parameters are checked here too, and they are the reason
- 9:  2b708f31f61d =  7:  3f47f9e74d4c platform/hidden-desktop
-10:  f6e54780703c =  8:  afb3ba4c01b8 platform/launch-counter
-11:  209de96f2615 !  9:  46b8a70b5fea platform/prefs
+    @@ gfx/thebes/StealthDeclarationGate.mozbuild (new)
+     +    "StealthDeclarationGate.h",
+     +    "StealthDeclaredPopup.h",
+     +    "StealthDeclaredScreenValues.h",
+    ++    "StealthDeclaredTimes.h",
+     +    "StealthEngineActive.h",
+     +    "StealthGfxFeatureStatus.h",
+     +    "StealthLibraries.h",
+    @@ gfx/thebes/gtest/moz.build (new)
+     +
+     +UNIFIED_SOURCES += [
+     +    "TestStealthCoreOwnedDisplay.cpp",
+    ++    "TestStealthDeclaredTimes.cpp",
+     +    "TestStealthGfxFeatureStatus.cpp",
+     +    "TestStealthScaleDeclaration.cpp",
+     +]
+ 9:  2b708f31f61d =  7:  d2c3c2408618 platform/hidden-desktop
+10:  f6e54780703c =  8:  c88ee60f119e platform/launch-counter
+11:  209de96f2615 !  9:  d377e6bc2f66 platform/prefs
     @@ modules/libpref/init/StealthPrefList.yaml (new)
      +  value: -1
      +  mirror: always
@@ -1999,7 +3243,32 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +# B149, rule 7-ter. Whether a toplevel X11 window that another window FULLY
      +# covers is treated as occluded, which makes its pages `hidden` and inactive
      +# (rAF and timers throttled, enumerateDevices waiting). Windows has the same
-12:  6f06fe3722ba ! 10:  1c535ff2f73f platform/release
+    @@ modules/libpref/init/StealthPrefList.yaml (new)
+     +  value: ""
+     +  mirror: always
+     +
+    ++# How long SpeechRecognition.available() takes to say that a model can be
+    ++# downloaded when a context has a road of its own and the catalog is not asked
+    ++# (StealthSpeechRoad.h): available_first_ms for a call that sets up the
+    ++# connection to the catalog (the first of the browser, and the first one after
+    ++# the idle time of an HTTP/2 connection, network.http.http2.timeout); for the
+    ++# calls after it, at each one, a time of the list available_ms drawn at random
+    ++# (whole milliseconds separated by commas). With 0 and an empty list the answer
+    ++# is not delayed; a text that is not a list counts as empty.
+    ++- name: zoom.stealth.speech.available_first_ms
+    ++  type: uint32_t
+    ++  value: 0
+    ++  mirror: always
+    ++
+    ++- name: zoom.stealth.speech.available_ms
+    ++  type: DataMutexString
+    ++  value: ""
+    ++  mirror: always
+    ++
+     +# The branding a page reads under chrome://branding/content/ and
+     +# resource://usercontext-content/branding/: a file: URI of the zip archive whose
+     +# root entries are the files. The core ships the sets (the retail brand,
+12:  6f06fe3722ba ! 10:  1b21c064444a platform/release
     @@ browser/config/upstream_source.txt (new)
      +# Every port to a new Firefox updates the three lines below.
      +# scripts/check_upstream_source.py refuses a version that is not the one this
@@ -2009,8 +3278,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +repo=https://hg.mozilla.org/releases/mozilla-release
     -+changeset=5add844c26613d7e4d84c799d6e23cf987b1240d
     ++changeset=b9752a64d66f3a56ba7c6ae2811da23650f41a50
-13:  466f50067fad = 11:  22ff8ce37bc1 platform/repo
-14:  b9962a3e7a81 ! 12:  d14b545e7d51 platform/script-cache
+13:  466f50067fad = 11:  dc5a66159de1 platform/repo
+14:  b9962a3e7a81 ! 12:  7d6169d12b9e platform/script-cache
     @@ js/xpconnect/loader/StealthScriptCache-inl.h (new)
      +#include <inttypes.h>
      +#include <string.h>
@@ -2035,7 +3304,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +
      +          auto scriptData = data + script->mOffset;
 15:  01e7f5285ed9 <  -:  ------------ platform/startup-cache
-16:  3179e7bf6d7a ! 13:  f4a9e92bd579 platform/untrusted-modules
+16:  3179e7bf6d7a ! 13:  53a75461c750 platform/untrusted-modules
     @@ toolkit/xre/dllservices/tests/gtest/TestStealthOwnBinaries.cpp (new)
      +// cannot exist, 1.26 s of CPU per launch.
      +
@@ -2053,13 +3322,13 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +    wcscpy_s(org.get(), 4, L"Org");
      +    return org;
      +  }
-17:  357176ef72d8 = 14:  cbe7411ad896 platform/webrender-memory
-18:  401832644b64 = 15:  1d8ca1d582c8 platform/windows-version
-19:  d754997ecd5d = 16:  ad3038337a6b stillborn/api-keys
-20:  adf099cb6511 = 17:  211c3896d39f stillborn/security-state
-21:  0cf491a2a9ba = 18:  562e0f188bbd stillborn/telemetry
-22:  4cede6b1bd1e = 19:  f8cd98209d47 stillborn/updater
-23:  bb1508eb7018 ! 20:  67f08bc13282 network/doh
+17:  357176ef72d8 = 14:  c4c7e30f5ea9 platform/webrender-memory
+18:  401832644b64 = 15:  a545f521ff1c platform/windows-version
+19:  d754997ecd5d = 16:  96178eaef02a stillborn/api-keys
+20:  adf099cb6511 = 17:  d54190b998a8 stillborn/security-state
+21:  0cf491a2a9ba = 18:  d295da8df41c stillborn/telemetry
+22:  4cede6b1bd1e = 19:  052e0ef089ae stillborn/updater
+23:  bb1508eb7018 ! 20:  7e8ed229e1af network/doh
     @@ juggler/TrrPrefs.js (new)
      + * empty); any other value of the pref is somebody else's and is left
      + * alone. Nothing else in the Juggler writes network.trr.mode.
@@ -3437,7 +4706,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     -     UNIFIED_SOURCES += [
     + SOURCE_HEADERS += [
     +     "nsToolkitProfileService.h",
-24:  cfdfba476f92 ! 21:  cf3747f75da8 network/file-drive-url
+24:  cfdfba476f92 ! 21:  1518f4c7753c network/file-drive-url
     @@ netwerk/base/moz.build: UNIFIED_SOURCES += [
       ]
      +EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
@@ -3449,7 +4718,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## netwerk/base/nsURLParsers.cpp ##
      @@ netwerk/base/nsURLParsers.cpp: void nsNoAuthURLParser::ParseAfterScheme(const char* spec, int32_t specLen,
-25:  3795c8bd102c ! 22:  d6b0a526fb49 network/ipv6-literal
+25:  3795c8bd102c ! 22:  73592fa0811e network/ipv6-literal
     @@ juggler/tests/ipv6_literal_fails_like_a_host_with_no_ipv6_route.test.mjs (new)
      +  // The resolver parses the host with NetAddr::InitFromString and hands the result over as it is.
      +  const resolver = read('netwerk/dns/nsHostResolver.cpp');
@@ -3515,8 +4784,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +FakeAddrRecord::GetTrrFetchDuration(double* aTime) {
      +  *aTime = 0.0;
      +  return NS_OK;
-26:  14098da599b5 = 23:  8741fe169fd0 network/proxy
-27:  b3d27e8c7ed8 ! 24:  7b606a9b5cdb network/proxy-udp
+26:  14098da599b5 = 23:  50cdfcc5ddfa network/proxy
+27:  b3d27e8c7ed8 ! 24:  a30d1fd45398 network/proxy-udp
     @@ dom/media/webrtc/jsapi/PeerConnectionImpl.cpp: nsresult PeerConnectionImpl::SetC
           // Note that this could check if PrivacyRequested() is set on the PC and
           // remove "webrtc" from the ALPN list.  But that would only work if the PC
@@ -6368,7 +7637,58 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     -     mozilla::gfx::StealthOnUserPrefsRead();  // STEALTH-HOOK(platform/declaration-gate)
     -     // Now that preferences are loaded the profile service may be able to
     -     // determine the correct startup profile.
-28:  28a09bd94bf1 ! 25:  19895549cad3 network/route
+28:  28a09bd94bf1 ! 25:  a937b8f72cc5 network/route
+    @@ netwerk/base/StealthRoute.cpp (new)
+     +  return browserWide;
+     +}
+     +
+    ++bool StealthContextHasItsOwnRoad(const nsACString& aRoads,
+    ++                                 uint32_t aUserContextId) {
+    ++  bool own = false;
+    ++  bool malformed = false;
+    ++  StealthRoadFrom(aRoads, aUserContextId, &own, &malformed);
+    ++  return own || malformed;
+    ++}
+    ++
+    ++bool StealthSomeContextHasItsOwnRoad(const nsACString& aRoads) {
+    ++  bool malformed = false;
+    ++  StealthRoadFrom(aRoads, 0, nullptr, &malformed);
+    ++  // A well formed value holds at most one "*" entry, the road of the browser as
+    ++  // a whole: any other entry is a context's.
+    ++  return malformed || (!aRoads.IsEmpty() && (aRoads.FindChar(';') != kNotFound ||
+    ++                                             !StringBeginsWith(aRoads, "*="_ns)));
+    ++}
+    ++
+     +nsCString StealthDeclaredRoads() {
+     +  auto declared = StaticPrefs::network_trr_stealth_roads();
+     +  return *declared;
+    @@ netwerk/base/StealthRoute.h (new)
+     +    bool* aMalformed = nullptr,
+     +    mozilla::Maybe<StealthRoad>* aBrowserWide = nullptr);
+     +
+    ++/**
+    ++ * Whether a context has a road of its own: an entry under its id in the
+    ++ * registry (Juggler writes one only for a context with a proxy of its own), or
+    ++ * a value that breaks the grammar, which is a fault of the writer and never
+    ++ * "none". It is for a request of Firefox itself that carries no context and
+    ++ * would go on the road of the session: the catalog of the speech models
+    ++ * (StealthSpeechRoad.h). An entry says nothing of the host, port or credentials
+    ++ * of its proxy, so a context whose proxy is the very one of the session counts
+    ++ * too: what the page reads of it is what the retail reads, at the declared
+    ++ * time. Pure, any thread.
+    ++ */
+    ++bool StealthContextHasItsOwnRoad(const nsACString& aRoads,
+    ++                                 uint32_t aUserContextId);
+    ++
+    ++/**
+    ++ * Whether any context of the browser has a road of its own, for a request that
+    ++ * cannot be told apart by context (as above). Pure, any thread.
+    ++ */
+    ++bool StealthSomeContextHasItsOwnRoad(const nsACString& aRoads);
+    ++
+     +enum class StealthRouteDestination : uint8_t {
+     +  kName,          // a host name
+     +  kAddress,       // a literal address written in the URL
     @@ netwerk/base/moz.build: UNIFIED_SOURCES += [
      +UNIFIED_SOURCES += ["StealthRoute.cpp"]  # STEALTH-HOOK(network/route)
       EXPORTS += ["StealthFileDriveURL.h"]  # STEALTH-HOOK(network/file-drive-url)
@@ -6378,8 +7698,40 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## netwerk/test/gtest/TestStealthRoute.cpp (new) ##
      @@
-29:  df089447b46f = 26:  750e8841cfe0 automation/docshell-attrs
-30:  22c07672e616 ! 27:  9fbde0afffa3 automation/downloads
+    @@ netwerk/test/gtest/TestStealthRoute.cpp (new)
+     +    EXPECT_FALSE(route.mNameToProxy) << c.mWhat;
+     +    EXPECT_FALSE(route.mHoldForLookup) << c.mWhat;
+     +  }
+    ++}
+    ++
+    ++TEST(StealthRoute, AContextHasItsOwnRoadOnlyWithAnEntryOfItsIdOrAMalformedValue)
+    ++{
+    ++  const nsLiteralCString roads("*=http,name,v4;7=socks5,name,v4");
+    ++  EXPECT_TRUE(StealthContextHasItsOwnRoad(roads, 7));
+    ++  EXPECT_FALSE(StealthContextHasItsOwnRoad(roads, 8));
+    ++  EXPECT_FALSE(StealthContextHasItsOwnRoad(roads, 0));
+    ++  EXPECT_FALSE(StealthContextHasItsOwnRoad(""_ns, 7));
+    ++  EXPECT_FALSE(StealthContextHasItsOwnRoad("*=http,name,v4"_ns, 7));
+    ++  EXPECT_TRUE(StealthContextHasItsOwnRoad("7=ftp,v4"_ns, 8));
+    ++}
+    ++
+    ++TEST(StealthRoute, SomeContextHasItsOwnRoadUnlessTheValueIsEmptyOrTheBrowsersAlone)
+    ++{
+    ++  EXPECT_FALSE(StealthSomeContextHasItsOwnRoad(""_ns));
+    ++  EXPECT_FALSE(StealthSomeContextHasItsOwnRoad("*=http,name,v4"_ns));
+    ++  EXPECT_TRUE(StealthSomeContextHasItsOwnRoad("7=socks5,name,v4"_ns));
+    ++  EXPECT_TRUE(
+    ++      StealthSomeContextHasItsOwnRoad("*=http,name,v4;7=socks5,name,v4"_ns));
+    ++  EXPECT_TRUE(
+    ++      StealthSomeContextHasItsOwnRoad("7=socks5,name,v4;*=http,name,v4"_ns));
+    ++  EXPECT_TRUE(StealthSomeContextHasItsOwnRoad("0=v4"_ns));
+    ++  EXPECT_TRUE(StealthSomeContextHasItsOwnRoad("not a road"_ns));
+     +}
+     
+      ## netwerk/test/gtest/TestStealthRouteOfAConnection.cpp (new) ##
+ -:  ------------ > 26:  c39de52e458a network/speech-recognition
+29:  df089447b46f = 27:  cc7b87958c68 automation/docshell-attrs
+30:  22c07672e616 ! 28:  083b10074e30 automation/downloads
     @@ uriloader/exthandler/nsExternalHelperAppService.cpp
       #include "mozilla/ipc/URIUtils.h"
       
@@ -6388,12 +7740,12 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       using namespace mozilla;
       using namespace mozilla::ipc;
       using namespace mozilla::dom;
-31:  bbd9a8971abd = 28:  fbf8e4a5f70e automation/element-atoms
-32:  ff5e104d9655 = 29:  1aaabaf92959 automation/file-chooser
-33:  943eb8384426 = 30:  2c221d8a457f automation/first-page-after-nimbus
-34:  0ecb74fca69a = 31:  4ff69d0158fb automation/hybrid-xrays
-35:  e43a1c71bca3 = 32:  68eef90a1e1c automation/ignore-https-errors
-36:  8dede9b270b0 ! 33:  91054b336e80 automation/input
+31:  bbd9a8971abd = 29:  df14082c5dd6 automation/element-atoms
+32:  ff5e104d9655 = 30:  9c57b31577fd automation/file-chooser
+33:  943eb8384426 = 31:  41c73114cd76 automation/first-page-after-nimbus
+34:  0ecb74fca69a = 32:  8a4b5a33cbe9 automation/hybrid-xrays
+35:  e43a1c71bca3 = 33:  0d9095f60c6d automation/ignore-https-errors
+36:  8dede9b270b0 ! 34:  3b1172099a27 automation/input
     @@ dom/base/StealthClickCount.h (new)
      +// mouse meant. An event that does not pass the window procedure gets the same
      +// count here.
@@ -6445,7 +7797,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +
      +  UniquePtr<WidgetMouseEvent> folded = data.TakeCoalescedEvent();
      +  ASSERT_TRUE(folded);
-37:  f244b9487c03 ! 34:  8fdfe5289590 automation/juggler
+37:  f244b9487c03 ! 35:  4db3f5825f9f automation/juggler
     @@ juggler/TargetRegistry.js (new)
      +const UDP_LOOKUP_HOST = 'stun.invalid';
      +
@@ -6580,7 +7932,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +});
      +
      +test('our functions keep the user context alone and read the transport, in the file of the context', () => {
-38:  0beabd842771 ! 35:  115a1a77bbd4 automation/navigation
+38:  0beabd842771 ! 36:  db1955f3bea6 automation/navigation
     @@ juggler/tests/navigation_hook_runs_only_for_a_load_that_leaves_the_document.test
      @@
      +// StealthNavigationLoad is built in nsDocShell::InternalLoad right before DoURILoad and takes only the docshell and the
@@ -6662,10 +8014,10 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +});
      +
      +test('the hook takes the docshell and the load state only', () => {
-39:  3546cad8143e = 36:  c25033627c70 automation/network-interception
-40:  fea2315ffced = 37:  2ccb73233197 automation/pipe
-41:  4694f8cd181d = 38:  1d5e4e7a48e2 automation/window-size
-42:  22039107abef ! 39:  cc4a1bb06a06 fingerprint/audio/context-values
+39:  3546cad8143e = 37:  df13c27ab6b9 automation/network-interception
+40:  fea2315ffced = 38:  e38db6de2f98 automation/pipe
+41:  4694f8cd181d = 39:  c3b5f296b964 automation/window-size
+42:  22039107abef ! 40:  2f0a5c07ff5b fingerprint/audio/context-values
     @@ dom/media/GraphDriver.cpp: TimeDuration AudioCallbackDriver::AudioOutputLatency(
         int rv = cubeb_stream_get_latency(streamLocked.ref(), &latencyFrames);
      +  if (TimeDuration stealth; StealthAudioOutputLatency(IsStarted(), rv, mAudioStreamState, mFallbackDriverState, &stealth)) return stealth;  // STEALTH-HOOK(fingerprint/audio/context-values)
@@ -6693,7 +8045,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     -     LOCAL_INCLUDES += [
     + LOCAL_INCLUDES += [
     +     "/dom/media",
-43:  5b1a652d0d90 ! 40:  13093ee5dcce fingerprint/audio/silent-output
+43:  5b1a652d0d90 ! 41:  8ae2f937629f fingerprint/audio/silent-output
     @@ dom/media/gtest/TestStealthSilentCubeb.cpp (new)
      +}
      
@@ -6713,7 +8065,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## dom/media/moz.build ##
      @@ dom/media/moz.build: UNIFIED_SOURCES += [
-44:  988c02987e83 ! 41:  ac1a9067cdcb fingerprint/canvas/color-profile
+44:  988c02987e83 ! 42:  ab7f44cd3b9a fingerprint/canvas/color-profile
     @@ gfx/thebes/gfxPlatform.cpp: static const uint32_t kDefaultGlyphCacheSize = -1;
       using namespace mozilla;
       using namespace mozilla::layers;
@@ -6732,7 +8084,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## gfx/thebes/moz.build ##
      @@ gfx/thebes/moz.build: USE_LIBS += [
-45:  9f2519659f4f ! 42:  187735ae4c44 fingerprint/fonts/bundle
+45:  9f2519659f4f ! 43:  91027bd8ac04 fingerprint/fonts/bundle
     @@ gfx/2d/ScaledFontDWrite.cpp: static bool GetFontFileName(RefPtr<IDWriteFontFace>
      +  if (StealthGetSeededDescriptor(aCb, aBaton)) return true;  // STEALTH-HOOK(fingerprint/fonts/bundle)
         MOZ_ASSERT(NS_IsMainThread());
@@ -7066,7 +8418,47 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +  entry->InitializeFrom(aFace, aFamily);
      +  return entry.forget();
      +}
-46:  ec3389cb8447 ! 43:  5b8b15e37adf fingerprint/fonts/font-list
+46:  ec3389cb8447 ! 44:  c7c133a71989 fingerprint/fonts/font-list
+    @@ Metadata
+      ## Commit message ##
+         fingerprint/fonts/font-list
+     
+    + ## dom/ipc/ContentChild.cpp ##
+    +@@
+    + #  include "mozilla/dom/MediaKeySystemAccess.h"
+    + #endif
+    + 
+    ++#include "StealthCjkOrder.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
+    ++
+    + extern mozilla::LazyLogModule gSHIPBFCacheLog;
+    + 
+    + using namespace mozilla;
+    +@@ dom/ipc/ContentChild.cpp: already_AddRefed<LoadedOriginSet> CurrentLoadedOriginSet() {
+    + 
+    + mozilla::ipc::IPCResult ContentChild::RecvSetRemoteType(
+    +     const RemoteType& aRemoteType, const nsCString& aProfile) {
+    ++  StealthCjkProcessContainer(aRemoteType);  // STEALTH-HOOK(fingerprint/fonts/font-list)
+    +   if (aRemoteType == mRemoteType) {
+    +     // Allocation of preallocated processes that are still launching can
+    +     // cause this
+    +
+      ## gfx/2d/Factory.cpp ##
+     @@
+      #endif
+    @@ gfx/tests/gtest/StealthFcFontListTests.mozbuild (new)
+     +# License, v. 2.0. If a copy of the MPL was not distributed with this
+     +# file, You can obtain one at http://mozilla.org/MPL/2.0/.
+     +
+    -+# The gtest of the fontconfig font list, and the flags it is built with. Read by gfx/tests/gtest/moz.build (one
+    -+# include line), so the platform conditions are ours and not lines of Mozilla's file.
+    ++# The gtests of the font lists (the fontconfig list on gtk, with the flags it is built with; the CJK order of a
+    ++# container on every platform). Read by gfx/tests/gtest/moz.build (one include line), so the platform conditions are
+    ++# ours and not lines of Mozilla's file.
+    ++
+    ++SOURCES += ["TestStealthCjkOrder.cpp"]
+     +
+     +if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
+     +    UNIFIED_SOURCES += ["TestStealthFcFontList.cpp"]
     @@ gfx/tests/gtest/TestStealthBundledCollection.cpp (new)
      +#include "TestStealthFontListHooks.h"
      +#include "gfxDWriteCommon.h"
@@ -7139,6 +8531,169 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     ++  const size_t bytes = (wide.Length() + 1) * sizeof(char16_t);
     ++  ASSERT_EQ(bytes, descriptor.mData.Length());
     ++  EXPECT_EQ(0, memcmp(wide.get(), descriptor.mData.Elements(), bytes));
+    ++}
+    +
+    + ## gfx/tests/gtest/TestStealthCjkOrder.cpp (new) ##
+    +@@
+    ++/* -*- Mode: C++; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 2 -*- */
+    ++/* This Source Code Form is subject to the terms of the Mozilla Public
+    ++ * License, v. 2.0. If a copy of the MPL was not distributed with this
+    ++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+    ++
+    ++// The CJK fallback order of a content process whose container has a language of
+    ++// its own (StealthCjkOrder.h): Mozilla's FontPrefs::Init computes the order of
+    ++// a Firefox of that language; a container with no list of its own keeps the
+    ++// computation from the browser's values; a list changed while the process lives
+    ++// reflows the pages only when the order changes. The expected orders are the
+    ++// language of the list first, then the default of
+    ++// font.cjk_pref_fallback_order (zh-cn, zh-hk, zh-tw, ja, ko).
+    ++
+    ++#include "gtest/gtest.h"
+    ++
+    ++#include "StealthCjkOrder.h"
+    ++#include "gfxPlatform.h"
+    ++#include "gfxPlatformFontList.h"
+    ++#include "mozilla/OriginAttributes.h"
+    ++#include "mozilla/Preferences.h"
+    ++#include "mozilla/Services.h"
+    ++#include "mozilla/dom/RemoteType.h"
+    ++#include "nsIObserver.h"
+    ++#include "nsIObserverService.h"
+    ++#include "nsTArray.h"
+    ++
+    ++using mozilla::Preferences;
+    ++using mozilla::dom::RemoteType;
+    ++
+    ++namespace {
+    ++
+    ++const char kAccept[] = "intl.accept_languages";
+    ++const char kContainers[] = "stealthfox.language.containers";
+    ++
+    ++// The order in which a CJK character of text with no `lang` asks the pref fonts.
+    ++nsTArray<eFontPrefLang> Order() {
+    ++  eFontPrefLang langs[kMaxLenPrefLangList];
+    ++  uint32_t length = 0;
+    ++  gfxPlatformFontList::PlatformFontList()->GetLangPrefs(
+    ++      langs, length, eFontPrefLang_CJKSet, eFontPrefLang_Others);
+    ++  return nsTArray<eFontPrefLang>(langs, length);
+    ++}
+    ++
+    ++void Recompute() {
+    ++  gfxPlatformFontList::PlatformFontList()->ClearLangGroupPrefFonts();
+    ++}
+    ++
+    ++// The browser's accept list for the length of a case, and the containers' lists
+    ++// given to it. Nothing of either is left after it, so the FontPrefs of the
+    ++// process follow the browser's values again.
+    ++class ScopedLanguages {
+    ++ public:
+    ++  explicit ScopedLanguages(const char* aBrowser) {
+    ++    gfxPlatform::GetPlatform();
+    ++    Preferences::ClearUser(kContainers);
+    ++    Preferences::SetCString(kAccept, aBrowser);
+    ++    Recompute();
+    ++  }
+    ++  ~ScopedLanguages() {
+    ++    Preferences::ClearUser(kContainers);
+    ++    Preferences::ClearUser(kAccept);
+    ++    Recompute();
+    ++  }
+    ++  void Containers(const char* aLists) {
+    ++    Preferences::SetCString(kContainers, aLists);
+    ++  }
+    ++};
+    ++
+    ++// What ContentChild::RecvSetRemoteType tells a process of this container.
+    ++void Serve(uint32_t aUserContextId) {
+    ++  mozilla::OriginAttributes attributes;
+    ++  attributes.mUserContextId = aUserContextId;
+    ++  StealthCjkProcessContainer(RemoteType::SharedWeb(attributes));
+    ++}
+    ++
+    ++// The pages of this process are laid out again on "font-info-updated".
+    ++class ReflowCounter final : public nsIObserver {
+    ++ public:
+    ++  NS_DECL_ISUPPORTS
+    ++  NS_IMETHOD Observe(nsISupports* aSubject, const char* aTopic,
+    ++                     const char16_t* aData) override {
+    ++    ++mCount;
+    ++    return NS_OK;
+    ++  }
+    ++  uint32_t mCount = 0;
+    ++
+    ++ private:
+    ++  ~ReflowCounter() = default;
+    ++};
+    ++
+    ++NS_IMPL_ISUPPORTS(ReflowCounter, nsIObserver)
+    ++
+    ++}  // namespace
+    ++
+    ++TEST(StealthCjkOrder, AContainerWithItsOwnListHasTheOrderOfItsLanguage)
+    ++{
+    ++  {
+    ++    ScopedLanguages languages("ja, en-US, en");
+    ++    languages.Containers("5=de-DE, de, en-US, en");
+    ++    Serve(5);
+    ++    // No CJK language in the list: the order of the fallback pref.
+    ++    const nsTArray<eFontPrefLang> german = {
+    ++        eFontPrefLang_ChineseCN, eFontPrefLang_ChineseHK,
+    ++        eFontPrefLang_ChineseTW, eFontPrefLang_Japanese,
+    ++        eFontPrefLang_Korean,    eFontPrefLang_Others};
+    ++    EXPECT_EQ(Order(), german);
+    ++  }
+    ++  {
+    ++    ScopedLanguages languages("de-DE, de, en-US, en");
+    ++    languages.Containers("7=ja, en-US, en");
+    ++    Serve(7);
+    ++    const nsTArray<eFontPrefLang> japanese = {
+    ++        eFontPrefLang_Japanese,  eFontPrefLang_ChineseCN,
+    ++        eFontPrefLang_ChineseHK, eFontPrefLang_ChineseTW,
+    ++        eFontPrefLang_Korean,    eFontPrefLang_Others};
+    ++    EXPECT_EQ(Order(), japanese);
+    ++  }
+    ++}
+    ++
+    ++TEST(StealthCjkOrder, AContainerWithoutAListKeepsTheBrowsersComputation)
+    ++{
+    ++  ScopedLanguages languages("ja, en-US, en");
+    ++  const nsTArray<eFontPrefLang> browser = Order();
+    ++  ASSERT_EQ(browser[0], eFontPrefLang_Japanese);
+    ++
+    ++  languages.Containers("5=de-DE, de, en-US, en|3=ja, en-US, en");
+    ++  // A container with no entry.
+    ++  Serve(9);
+    ++  Recompute();
+    ++  EXPECT_EQ(Order(), browser);
+    ++  // A container with the browser's own languages, as the default context.
+    ++  Serve(3);
+    ++  Recompute();
+    ++  EXPECT_EQ(Order(), browser);
+    ++}
+    ++
+    ++TEST(StealthCjkOrder, AListChangedWhileTheProcessLivesReflowsOnlyForANewOrder)
+    ++{
+    ++  ScopedLanguages languages("ja, en-US, en");
+    ++  languages.Containers("5=de-DE, de, en-US, en");
+    ++  Serve(5);
+    ++
+    ++  nsCOMPtr<nsIObserverService> observers =
+    ++      mozilla::services::GetObserverService();
+    ++  RefPtr<ReflowCounter> reflows = new ReflowCounter();
+    ++  observers->AddObserver(reflows, "font-info-updated", false);
+    ++
+    ++  // Another language with the same order.
+    ++  languages.Containers("5=fr-FR, fr, en-US, en");
+    ++  EXPECT_EQ(reflows->mCount, 0u);
+    ++  // The list of another container.
+    ++  languages.Containers("5=fr-FR, fr, en-US, en|8=ko, en-US, en");
+    ++  EXPECT_EQ(reflows->mCount, 0u);
+    ++  // Another order.
+    ++  languages.Containers("5=ko, en-US, en|8=ko, en-US, en");
+    ++  EXPECT_EQ(reflows->mCount, 1u);
+    ++  EXPECT_EQ(Order()[0], eFontPrefLang_Korean);
+    ++
+    ++  observers->RemoveObserver(reflows, "font-info-updated");
      +}
      
       ## gfx/tests/gtest/TestStealthFcDeclaredFonts.cpp (new) ##
@@ -7171,6 +8726,198 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
           ]
       
      +include("StealthFcFontListTests.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/font-list)
+    @@ gfx/tests/gtest/moz.build: if CONFIG["OS_TARGET"] != "Android":
+      if CONFIG["OS_TARGET"] == "Darwin":
+          # Not in UNIFIED_SOURCES: MacIOSurface.h includes Carbon headers (MacTypes.h)
+     
+    + ## gfx/thebes/StealthCjkOrder.cpp (new) ##
+    +@@
+    ++/* -*- Mode: C++; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 2 -*- */
+    ++/* This Source Code Form is subject to the terms of the Mozilla Public
+    ++ * License, v. 2.0. If a copy of the MPL was not distributed with this
+    ++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+    ++
+    ++#include "StealthCjkOrder.h"
+    ++
+    ++#include "gfxFont.h"
+    ++#include "gfxFontUtils.h"
+    ++#include "gfxPlatform.h"
+    ++#include "gfxPlatformFontList.h"
+    ++#include "mozilla/ClearOnShutdown.h"
+    ++#include "mozilla/Preferences.h"
+    ++#include "mozilla/StaticPrefs_stealthfox.h"
+    ++#include "mozilla/StaticPtr.h"
+    ++#include "mozilla/dom/RemoteType.h"
+    ++#include "mozilla/intl/LocaleService.h"
+    ++#include "mozilla/intl/StealthSessionPrefs.h"
+    ++
+    ++using mozilla::intl::LocaleService;
+    ++
+    ++namespace {
+    ++
+    ++// Main thread only, as FontPrefs::Init and the pref callbacks are.
+    ++bool sAssigned = false;
+    ++uint32_t sContainer = 0;
+    ++// The list of its own the FontPrefs of this process follow, empty while they
+    ++// follow the browser's values. Made when the container is first known, together
+    ++// with the callback on the pref.
+    ++mozilla::StaticAutoPtr<nsCString> sApplied;
+    ++
+    ++// The list of this process's container, when it is a list of its own. False
+    ++// while the process has no container yet (the parent, a preallocated process),
+    ++// with no entry for it, and with the very languages the browser has (the default
+    ++// context, a context that asked for the session's language): those keep the
+    ++// browser's three values.
+    ++bool OwnList(nsACString& aList) {
+    ++  if (!sAssigned) {
+    ++    return false;
+    ++  }
+    ++  {
+    ++    auto declared = mozilla::StaticPrefs::stealthfox_language_containers();
+    ++    if (!mozilla::intl::ContainerLanguage(*declared, sContainer, aList)) {
+    ++      return false;
+    ++    }
+    ++  }
+    ++  nsAutoCString browserList;
+    ++  LocaleService::GetInstance()->GetAcceptLanguages(browserList);
+    ++  AutoTArray<nsCString, 5> own;
+    ++  AutoTArray<nsCString, 5> browser;
+    ++  gfxFontUtils::ParseFontList(aList, own);
+    ++  gfxFontUtils::ParseFontList(browserList, browser);
+    ++  return own != browser;
+    ++}
+    ++
+    ++// The order in which a CJK character of text with no `lang` asks the pref fonts.
+    ++nsTArray<eFontPrefLang> CjkOrder(gfxPlatformFontList* aFontList) {
+    ++  eFontPrefLang langs[kMaxLenPrefLangList];
+    ++  uint32_t length = 0;
+    ++  aFontList->GetLangPrefs(langs, length, eFontPrefLang_CJKSet,
+    ++                          eFontPrefLang_Others);
+    ++  return nsTArray<eFontPrefLang>(langs, length);
+    ++}
+    ++
+    ++// Computes the FontPrefs again when the list they follow changed. True when a
+    ++// CJK character now asks in another order.
+    ++bool FollowContainerList() {
+    ++  nsAutoCString own;
+    ++  if (!OwnList(own)) {
+    ++    own.Truncate();
+    ++  }
+    ++  if (own.Equals(*sApplied)) {
+    ++    return false;
+    ++  }
+    ++  sApplied->Assign(own);
+    ++  gfxPlatformFontList* fontList = gfxPlatformFontList::PlatformFontList(false);
+    ++  if (!fontList) {
+    ++    return false;
+    ++  }
+    ++  const nsTArray<eFontPrefLang> before = CjkOrder(fontList);
+    ++  fontList->ClearLangGroupPrefFonts();
+    ++  return CjkOrder(fontList) != before;
+    ++}
+    ++
+    ++// A context that changes its language while it lives. Its pages are laid out
+    ++// again only when the order is another one: a page can read a reflow, and one
+    ++// with no change behind it is a difference.
+    ++void ContainerLanguagesChanged(const char* aPref, void* aData) {
+    ++  if (!FollowContainerList()) {
+    ++    return;
+    ++  }
+    ++  if (gfxFontCache* cache = gfxFontCache::GetCache()) {
+    ++    cache->Flush();
+    ++  }
+    ++  gfxPlatform::ForceGlobalReflow(gfxPlatform::GlobalReflowFlags::FontsChanged);
+    ++}
+    ++
+    ++}  // namespace
+    ++
+    ++void StealthCjkProcessContainer(const mozilla::dom::RemoteType& aRemoteType) {
+    ++  // Only the processes of web pages belong to a container: the others carry the
+    ++  // default attributes whatever context they serve, and a preallocated process
+    ++  // is told again.
+    ++  if (!aRemoteType.IsWeb()) {
+    ++    return;
+    ++  }
+    ++  sAssigned = true;
+    ++  sContainer = aRemoteType.UserContextId();
+    ++  if (!sApplied) {
+    ++    sApplied = new nsCString();
+    ++    mozilla::ClearOnShutdown(&sApplied);
+    ++    mozilla::Preferences::RegisterCallback(ContainerLanguagesChanged,
+    ++                                           "stealthfox.language.containers"_ns);
+    ++  }
+    ++  FollowContainerList();
+    ++}
+    ++
+    ++nsCString StealthCjkAcceptLanguages(const nsACString& aAcceptLanguages) {
+    ++  nsAutoCString own;
+    ++  if (OwnList(own)) {
+    ++    return nsCString(own);
+    ++  }
+    ++  return nsCString(aAcceptLanguages);
+    ++}
+    ++
+    ++nsCString StealthCjkAppLocale(const nsACString& aAppLocale) {
+    ++  nsAutoCString own;
+    ++  if (OwnList(own)) {
+    ++    return nsCString();
+    ++  }
+    ++  return nsCString(aAppLocale);
+    ++}
+    ++
+    ++nsTArray<nsCString> StealthCjkSystemLocales(
+    ++    nsTArray<nsCString>&& aSystemLocales) {
+    ++  nsAutoCString own;
+    ++  if (OwnList(own)) {
+    ++    return nsTArray<nsCString>();
+    ++  }
+    ++  return std::move(aSystemLocales);
+    ++}
+    +
+    + ## gfx/thebes/StealthCjkOrder.h (new) ##
+    +@@
+    ++/* -*- Mode: C++; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 2 -*- */
+    ++/* This Source Code Form is subject to the terms of the Mozilla Public
+    ++ * License, v. 2.0. If a copy of the MPL was not distributed with this
+    ++ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+    ++
+    ++// The CJK fallback order of text with no `lang` is computed by Mozilla, once per
+    ++// process (gfxPlatformFontList::FontPrefs::Init), from three values of the
+    ++// browser: the accept-language list, the app locale and the system locales. A
+    ++// content process serves one container, and a container with a language list of
+    ++// its own (stealthfox.language.containers) has to hand Init its own three
+    ++// values: its pages then ask the fonts in the order a Firefox of that language
+    ++// has, and Mozilla's computation runs as it is.
+    ++
+    ++#ifndef GFX_STEALTHCJKORDER_H
+    ++#define GFX_STEALTHCJKORDER_H
+    ++
+    ++#include "nsString.h"
+    ++#include "nsTArray.h"
+    ++
+    ++namespace mozilla::dom {
+    ++class RemoteType;
+    ++}
+    ++
+    ++// First thing of ContentChild::RecvSetRemoteType: the container this process
+    ++// serves, before any document. The FontPrefs computed until then are computed
+    ++// again when the container has a list of its own.
+    ++void StealthCjkProcessContainer(const mozilla::dom::RemoteType& aRemoteType);
+    ++
+    ++// The three inputs of FontPrefs::Init. Each returns its argument unless the
+    ++// container of this process has a list of its own. With one, the accept list is
+    ++// that list, and there is no app locale and no system locale: the browser's are
+    ++// of another language, and the container's languages are all in its list.
+    ++nsCString StealthCjkAcceptLanguages(const nsACString& aAcceptLanguages);
+    ++nsCString StealthCjkAppLocale(const nsACString& aAppLocale);
+    ++nsTArray<nsCString> StealthCjkSystemLocales(
+    ++    nsTArray<nsCString>&& aSystemLocales);
+    ++
+    ++#endif  // GFX_STEALTHCJKORDER_H
+    +
+      ## gfx/thebes/StealthFcEmptyConfig.cpp (new) ##
+     @@
+     +/* -*- Mode: C++; tab-width: 8; indent-tabs-mode: nil; c-basic-offset: 2 -*- */
     @@ gfx/thebes/StealthFcFontList.cpp (new)
      +  // would have kept anyone from looking - which is the whole reason a
      +  // cross-reference in a comment has to be checked against the code it
@@ -7193,8 +8940,63 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +  // sufficient: ReadCMAP still refused to publish, because it asked
      +  // `!IsUserFont()` and every bundled face is built from file data. That half
      +  // is fixed separately, by StealthPublishCharacterMap.
-47:  6bed4017aef3 = 44:  045f8a06d115 fingerprint/fonts/idwr
-48:  c7b036242806 ! 45:  d84edb069811 fingerprint/fonts/metrics
+    @@ gfx/thebes/StealthFcFontList.mozbuild (new)
+     +    "StealthFontListHooks.cpp",
+     +]
+     +
+    ++# The CJK fallback order of a process whose container has a language of its own
+    ++# (every platform): dom/ipc/ContentChild.cpp tells it the container.
+    ++EXPORTS += [
+    ++    "StealthCjkOrder.h",
+    ++]
+    ++SOURCES += [
+    ++    "StealthCjkOrder.cpp",
+    ++]
+    ++
+     +if CONFIG["MOZ_WIDGET_TOOLKIT"] == "gtk":
+     +    # Exported: widget/gtk/nsLookAndFeel.cpp calls StealthFcEmptyConfigForGtk before
+     +    # its FcInit().
+    @@ gfx/thebes/gfxPlatformFontList.cpp
+      
+      #include <numeric>
+      
+    ++#include "StealthCjkOrder.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
+     +#include "StealthFontListHooks.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
+     +
+      using namespace mozilla;
+    @@ gfx/thebes/gfxPlatformFontList.cpp: bool gfxPlatformFontList::InitializeFamily(f
+        if (aLoadCmaps && aFamily->IsInitialized()) {
+          aFamily->SetupFamilyCharMap(list);
+        }
+    +@@ gfx/thebes/gfxPlatformFontList.cpp: void gfxPlatformFontList::FontPrefs::Init() {
+    +   // order.
+    +   nsAutoCString acceptLang;
+    +   nsresult rv = LocaleService::GetInstance()->GetAcceptLanguages(acceptLang);
+    ++  acceptLang = StealthCjkAcceptLanguages(acceptLang);  // STEALTH-HOOK(fingerprint/fonts/font-list)
+    + 
+    +   // We use gfxFontUtils::ParseFontList to read the list even
+    +   // though it's not actually a list of fonts but of locale codes;
+    +@@ gfx/thebes/gfxPlatformFontList.cpp: void gfxPlatformFontList::FontPrefs::Init() {
+    +   // Try using app's locale
+    +   nsAutoCString localeStr;
+    +   LocaleService::GetInstance()->GetAppLocaleAsBCP47(localeStr);
+    ++  localeStr = StealthCjkAppLocale(localeStr);  // STEALTH-HOOK(fingerprint/fonts/font-list)
+    + 
+    +   {
+    +     Locale locale;
+    +@@ gfx/thebes/gfxPlatformFontList.cpp: void gfxPlatformFontList::FontPrefs::Init() {
+    +   AutoTArray<nsCString, 16> negLocales;
+    +   if (NS_SUCCEEDED(
+    +           OSPreferences::GetInstance()->GetSystemLocales(sysLocales))) {
+    ++    sysLocales = StealthCjkSystemLocales(std::move(sysLocales));  // STEALTH-HOOK(fingerprint/fonts/font-list)
+    +     LocaleService::GetInstance()->NegotiateLanguages(
+    +         sysLocales, prefLocales, ""_ns,
+    +         LocaleService::kLangNegStrategyFiltering, negLocales);
+     
+      ## gfx/thebes/gfxPlatformFontList.h ##
+     @@ gfx/thebes/gfxPlatformFontList.h: class gfxPlatformFontList : public gfxFontInfoLoader {
+47:  6bed4017aef3 = 45:  73a2dac964ab fingerprint/fonts/idwr
+48:  c7b036242806 ! 46:  63335e6c6263 fingerprint/fonts/metrics
     @@ gfx/tests/gtest/TestStealthFontMetrics.cpp (new)
      +#include "mozilla/gfx/2D.h"
      +#include "mozilla/gfx/StealthGlyphCoverage.h"
@@ -7738,7 +9540,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## gfx/thebes/gfxHarfBuzzShaper.h ##
      @@
-49:  72b694290dea ! 46:  0e7c0717e425 fingerprint/fonts/synthetic-bold
+49:  72b694290dea ! 47:  d9650b64fab9 fingerprint/fonts/synthetic-bold
     @@ gfx/thebes/StealthSyntheticBold.cpp (new)
      +namespace mozilla {
      +namespace gfx {
@@ -7813,7 +9615,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       ## gfx/thebes/gfxFcPlatformFontList.cpp ##
      @@
       #include FT_MULTIPLE_MASTERS_H
-50:  6e97e0fcccae ! 47:  e550f91c037f fingerprint/geolocation/no-host-provider
+50:  6e97e0fcccae ! 48:  38c04f616325 fingerprint/geolocation/no-host-provider
     @@ juggler/tests/geolocation_windows_provider_never_selected.test.mjs (new)
      +const FOLDER = 'fingerprint/geolocation/no-host-provider';
      +
@@ -7855,8 +9657,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
         }
       
         obs->AddObserver(this, "xpcom-shutdown", false);
-51:  51e5f3651cdf = 48:  f991909ac5a6 fingerprint/hardware/concurrency
-52:  e7209f6c307a ! 49:  dfed2e571f2c fingerprint/hardware/storage-quota
+51:  51e5f3651cdf = 49:  64e4900cf31a fingerprint/hardware/concurrency
+52:  e7209f6c307a ! 50:  bb4c51fcff2b fingerprint/hardware/storage-quota
     @@ dom/quota/QuotaManager.h: class QuotaManager final : public BackgroundThreadObje
         friend class SaveOriginAccessTimeOp;
      +  friend struct StealthDiskCapacityWatch;  // STEALTH-HOOK(fingerprint/hardware/storage-quota)
@@ -7867,7 +9669,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## dom/quota/StealthDiskCapacity.h (new) ##
      @@
-53:  b6273a4e1308 ! 50:  4cc09b286d24 fingerprint/input/edit-commands
+53:  b6273a4e1308 ! 51:  d031afeaab56 fingerprint/input/edit-commands
     @@ dom/events/moz.build: UNIFIED_SOURCES += [
      
       ## widget/WidgetEventImpl.cpp ##
@@ -7878,9 +9680,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       
      +#include "StealthDeclarationGate.h"  // STEALTH-HOOK(fingerprint/input/edit-commands)
      +
-54:  9ad576b61fe8 = 51:  bcbed31bda0e fingerprint/input/event-birth
-55:  c260df92951d = 52:  cd9f491c0f8d fingerprint/input/host-pointer
-56:  b2bcbccb00e4 ! 53:  2ac0175afe30 fingerprint/js-surface/branding
+54:  9ad576b61fe8 = 52:  9342f22693c4 fingerprint/input/event-birth
+55:  c260df92951d = 53:  abc2d2354496 fingerprint/input/host-pointer
+56:  b2bcbccb00e4 ! 54:  d5fc375559b5 fingerprint/js-surface/branding
     @@ chrome/nsChromeRegistryChrome.cpp: void nsChromeRegistryChrome::ManifestContent(
      
       ## chrome/nsChromeRegistryContent.cpp ##
@@ -7912,7 +9714,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       
      +#include "StealthLinuxSandboxBranding.h"  // STEALTH-HOOK(fingerprint/js-surface/branding)
      +
-57:  4c09f94db75f ! 54:  12433b195da3 fingerprint/js-surface/clipboard-html
+57:  4c09f94db75f ! 55:  1533ae289718 fingerprint/js-surface/clipboard-html
     @@ widget/tests/gtest/TestStealthHtmlClipboard.cpp (new)
      
       ## widget/tests/gtest/moz.build ##
@@ -7923,7 +9725,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
           ]
      +    UNIFIED_SOURCES += ["TestStealthHtmlClipboard.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
       
-58:  31c28c447e4a ! 55:  2d947f002aac fingerprint/js-surface/debugger
+58:  31c28c447e4a ! 56:  2a0f06695891 fingerprint/js-surface/debugger
     @@ devtools/shared/heapsnapshot/tests/gtest/moz.build: UNIFIED_SOURCES = [
      +UNIFIED_SOURCES += ["TestStealthDebugger.cpp"]  # STEALTH-HOOK(fingerprint/js-surface/debugger)
      +
@@ -7933,8 +9735,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## js/src/debugger/Debugger.cpp ##
      @@
- -:  ------------ > 56:  9844484e87c9 fingerprint/js-surface/file-types
-59:  53e4ee636361 ! 57:  2302ec0e8e95 fingerprint/js-surface/gzip-os-code
+ -:  ------------ > 57:  ead9db128262 fingerprint/js-surface/file-types
+59:  53e4ee636361 ! 58:  779edd478c2c fingerprint/js-surface/gzip-os-code
     @@ modules/zlib/src/StealthZlibOsCode.mozbuild (new)
      +TEST_DIRS += ["stealth-gtest"]
      
@@ -7950,9 +9752,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +
      +include("StealthZlibOsCode.mozbuild")  # STEALTH-HOOK(fingerprint/js-surface/gzip-os-code)
      
-60:  01f03601ba00 = 58:  6b79081768cb fingerprint/js-surface/line-endings
-61:  aeeab65c6700 = 59:  6fde523082b6 fingerprint/js-surface/opfs-names
-62:  c1724f782722 ! 60:  91872c6c1953 fingerprint/js-surface/stack-frames
+60:  01f03601ba00 = 59:  f8b4557fb014 fingerprint/js-surface/line-endings
+61:  aeeab65c6700 = 60:  c01958416f94 fingerprint/js-surface/opfs-names
+62:  c1724f782722 ! 61:  a7b24d8747e8 fingerprint/js-surface/stack-frames
     @@ js/src/vm/Realm.h: class JS::Realm : public JS::shadow::Realm {
      +  StealthStackPrincipal mStealthStack;  // STEALTH-HOOK(fingerprint/js-surface/stack-frames)
       
@@ -7963,9 +9765,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       ## js/src/vm/SavedStacks.cpp ##
      @@
 63:  1ba7c692b65d <  -:  ------------ fingerprint/js-surface/webauthn-capabilities
- -:  ------------ > 61:  5b000f829a0a fingerprint/js-surface/webauthn-capabilities
-64:  95dadfb34e68 = 62:  07bc52c9a447 fingerprint/locale-time/accept-language
-65:  6ea864214777 ! 63:  e0c8a1c36ba2 fingerprint/locale-time/language
+ -:  ------------ > 62:  67afb289cd16 fingerprint/js-surface/webauthn-capabilities
+64:  95dadfb34e68 = 63:  f0d9a2fe5c6f fingerprint/locale-time/accept-language
+65:  6ea864214777 ! 64:  42753ebcdb62 fingerprint/locale-time/language
     @@ Commit message
          fingerprint/locale-time/language
      
@@ -8007,7 +9809,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +  assert.ok(
      +    fn.endsWith(`  StealthAnnounceLanguageOfTheContext(this, aOldValue, languageOverride);  ${LANGUAGE}\n}\n`),
      +    'the announce is the last statement of the DidSet'
-66:  bda1c7da31c6 ! 64:  090027cd55df fingerprint/locale-time/session-declaration
+66:  bda1c7da31c6 ! 65:  46884edfda02 fingerprint/locale-time/session-declaration
     @@ dom/base/StealthSessionDeclaration.cpp (new)
      +#include "mozilla/dom/Event.h"
      +#include "mozilla/dom/DocumentInlines.h"
@@ -8069,7 +9871,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +// How many times StealthAnnounceDeclaredTimezone and
      +// StealthAnnounceDeclaredLanguage have walked those windows (the gtest).
      +uint32_t StealthKeptWindowWalksForTests();
-67:  37a34d1681f3 ! 65:  4e237eb594e3 fingerprint/locale-time/timezone
+67:  37a34d1681f3 ! 66:  f31870ca3803 fingerprint/locale-time/timezone
     @@ docshell/base/BrowsingContext.cpp: void BrowsingContext::Attach(bool aFromIPC, C
       }
       
@@ -8152,8 +9954,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +// T1: a worker born with no zone from its owner takes its container's.
      +
      +TEST(StealthContainerTimezone, AWorkerWithNoOwnerZoneTakesItsContainersZone)
-68:  6faa168619dc = 66:  0360259756f9 fingerprint/locale-time/workers
-69:  3ba310f3730f ! 67:  b4b7983ed50e fingerprint/media/bundled-h264-aac
+68:  6faa168619dc = 67:  6fd422de9706 fingerprint/locale-time/workers
+69:  3ba310f3730f ! 68:  d01b003dbaf2 fingerprint/media/bundled-h264-aac
     @@ dom/media/gtest/TestStealthBundledCodecs.cpp (new)
      +#endif  // Linux x86_64
      
@@ -8200,7 +10002,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## media/ffvpx/libavutil/softfloat.h (new) ##
      @@
-70:  229886c7319f ! 68:  148b38f9ce2a fingerprint/media/decode-declaration
+70:  229886c7319f ! 69:  d6a42d556166 fingerprint/media/decode-declaration
     @@ dom/media/gtest/TestStealthMediaDeclaration.cpp (new)
      +#endif  // MOZ_WEBRTC
      
@@ -8221,7 +10023,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## dom/media/mediacapabilities/MediaCapabilities.cpp ##
      @@
-71:  073e74f6d17b ! 69:  d0938ab32c1d fingerprint/media/enumeration
+71:  073e74f6d17b ! 70:  2b46aded1859 fingerprint/media/enumeration
     @@ dom/media/gtest/TestStealthMediaEnumeration.cpp (new)
      +}
      
@@ -8248,7 +10050,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       
      +#include "StealthMediaEnumeration.h"  // STEALTH-HOOK(fingerprint/media/enumeration)
       // Pipewire detection support
-72:  876e6c970955 ! 70:  2d00ab022c15 fingerprint/media/key-systems
+72:  876e6c970955 ! 71:  ed51f8b5985f fingerprint/media/key-systems
     @@ Commit message
      
       ## dom/media/eme/MediaKeySystemAccess.cpp ##
@@ -8284,7 +10086,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
       
     - if CONFIG["MOZ_WEBRTC"]:
     -     LOCAL_INCLUDES += [
-73:  ba2ed67e7f63 ! 71:  b79ab214c6e5 fingerprint/media/presentation-times
+73:  ba2ed67e7f63 ! 72:  396b40309cb5 fingerprint/media/presentation-times
     @@ dom/media/gtest/TestStealthPresentationTimes.cpp (new)
      +}
      
@@ -8342,9 +10144,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     +   RefPtr<PlatformDecoderModule::CreateDecoderPromise> InitHWDecoderIfAllowed();
         void InitCodecContext() MOZ_REQUIRES(sMutex) override;
     -   nsCString GetDescriptionName() const override {
-74:  691dfac2afd0 = 72:  6d2925a13d61 fingerprint/media/speech-voices
-75:  56bf09a017ec = 73:  0741c3a8e88a fingerprint/screen-window/focus
-76:  7524cbedaac8 ! 74:  5332f68ce655 fingerprint/screen-window/geometry
+74:  691dfac2afd0 = 73:  03290b2d384c fingerprint/media/speech-voices
+75:  56bf09a017ec = 74:  c786f1974953 fingerprint/screen-window/focus
+76:  7524cbedaac8 ! 75:  751f6b1fe1f2 fingerprint/screen-window/geometry
     @@ browser/components/genai/GenAI.sys.mjs: import { AppConstants } from "resource:/
       ChromeUtils.defineESModuleGetters(lazy, {
         AIWindow:
@@ -8654,9 +10456,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      @@ widget/gtk/nsWindow.h: class nsWindow : public nsIWidget {
                                          nsIRunnable* aCallback) override;
         already_AddRefed<mozilla::widget::Screen> GetWidgetScreen() override;
-77:  39ff93d667ea = 75:  fb2d756081f4 fingerprint/screen-window/occlusion
-78:  f627a6c4b822 = 76:  0612bded21e0 fingerprint/screen-window/orientation
-79:  3fcd60992caf ! 77:  46a1644c5977 fingerprint/screen-window/popup-position
+77:  39ff93d667ea = 76:  23c12cf0568b fingerprint/screen-window/occlusion
+78:  f627a6c4b822 = 77:  01738bfeee86 fingerprint/screen-window/orientation
+79:  3fcd60992caf ! 78:  d912ddbeb6bd fingerprint/screen-window/popup-position
     @@ gfx/thebes/StealthPopupArithmetic.cpp (new)
      +// (CSSCoord(width) * scale).Rounded(), the
      +// product in float, rounded half up.
@@ -8730,7 +10532,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +constexpr int32_t kStealthPopupMinContentCss = 100;
      +
      +/**
-80:  21deaa0c827d ! 78:  497c3d3bcb1c fingerprint/screen-window/screen
+80:  21deaa0c827d ! 79:  b17efb9cf2c7 fingerprint/screen-window/screen
     @@ widget/tests/gtest/TestStealthDeclaredScreen.cpp (new)
      +
      +// What a platform helper builds from the host: a 1920x1080 monitor at 100%,
@@ -8775,7 +10577,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +// RED on the old code: SizeOpenedWindow clamps a window a page opens to the
      +// available rectangle of the screen in CSS pixels (nsWindowWatcher.cpp:2370-2379:
      +// GetAvailRectDisplayPix over GetCSSToDesktopScale). On the host's screen at
-81:  b1fafba51407 ! 79:  a630f35ae598 fingerprint/webgl/graphics-status
+81:  b1fafba51407 ! 80:  51de5efacf0b fingerprint/webgl/graphics-status
     @@ gfx/thebes/StealthGfxFeatureStatus.cpp (new)
      +      auto pref = StaticPrefs::zoom_stealth_gfx_feature_status();
      +      declaration = *pref;
@@ -8785,9 +10587,9 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +    nsAutoCString error;
      +    if (!StealthParseGfxFeatureStatus(declaration, *table, error)) {
      +      StealthRefuse(
-82:  c1f73dca39ed = 80:  fcd67a1e298f fingerprint/webgl/interpolator-noise
-83:  daffd14c3da8 = 81:  324a523a97aa fingerprint/webgl/multisample
-84:  0febf9f99678 ! 82:  2ece79d59d0f fingerprint/webgl/own-gl
+82:  c1f73dca39ed = 81:  f27ebbe26c42 fingerprint/webgl/interpolator-noise
+83:  daffd14c3da8 = 82:  d92f90dcd271 fingerprint/webgl/multisample
+84:  0febf9f99678 ! 83:  d9c453eddabe fingerprint/webgl/own-gl
     @@ gfx/gl/GLLibraryEGL.cpp
       namespace mozilla {
       namespace gl {
@@ -8806,7 +10608,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      @@ gfx/gl/GLLibraryEGL.cpp: std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplay(
       std::shared_ptr<EglDisplay> GLLibraryEGL::CreateDisplayLocked(
           const EGLCreateDisplayFlags& aFlags, nsACString* const out_failureId,
-85:  5c00a11c8bad ! 83:  6a796f0dcd01 fingerprint/webgl/parameters
+85:  5c00a11c8bad ! 84:  6d50f2fb9d42 fingerprint/webgl/parameters
     @@ dom/canvas/WebGLContext.cpp: WebGLContext::WebGLContext(HostWebGLContext* host,
             mContextLossHandler(this),
             mRequestedSize(desc.size) {
@@ -8818,8 +10620,8 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      
       ## dom/canvas/WebGLContext.h ##
      @@ dom/canvas/WebGLContext.h: class WebGLContext : public VRefCounted, public SupportsWeakPtr {
-86:  5a6eb2c3ebe7 = 84:  2910342957fd fingerprint/webgl/shader-language
-87:  c55f9c4809e3 ! 85:  e6dee6ce3645 fingerprint/webgpu/adapter-declaration
+86:  5a6eb2c3ebe7 = 85:  afbf34b5129b fingerprint/webgl/shader-language
+87:  c55f9c4809e3 ! 86:  1257cdc3311e fingerprint/webgpu/adapter-declaration
     @@ Commit message
      
       ## dom/webgpu/Adapter.cpp ##
@@ -8984,7 +10786,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
      +        3
      +    }
      +}
-88:  803614395a71 ! 86:  3079a4dc5346 fingerprint/webgpu/external-texture-vulkan
+88:  803614395a71 ! 87:  656394f1d2c5 fingerprint/webgpu/external-texture-vulkan
     @@ Metadata
       ## Commit message ##
          fingerprint/webgpu/external-texture-vulkan
@@ -10064,7 +11866,7 @@ FIREFOX_159_0_RELEASE..FIREFOX_162_0_2_RELEASE
     - /// Describes an [`ExternalTexture`](../wgpu/struct.ExternalTexture.html).
     - ///
     - /// Note that [`width`] and [`height`] are the values that should be returned by
-89:  f025b4f8136f ! 87:  f51ef63e40cb fingerprint/webrtc/declared-network
+89:  f025b4f8136f ! 88:  8ee2c7a1dc5f fingerprint/webrtc/declared-network
     @@ dom/media/webrtc/transport/build/moz.build: EXPORTS.transport += [
           "../transportlayerloopback.h",
           "../transportlayersrtp.h",

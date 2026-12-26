@@ -213,7 +213,7 @@
  "gfx/thebes/gfxPlatform.cpp|fingerprint/canvas/color-profile": 3,
  "gfx/thebes/gfxPlatform.cpp|fingerprint/webgpu/adapter-declaration": 3,
  "gfx/thebes/gfxPlatform.cpp|platform/windows-version": 2,
- "gfx/thebes/gfxPlatformFontList.cpp|fingerprint/fonts/font-list": 8,
+ "gfx/thebes/gfxPlatformFontList.cpp|fingerprint/fonts/font-list": 12,
  "gfx/thebes/gfxPlatformFontList.h|fingerprint/fonts/font-list": 7,
  "gfx/thebes/gfxPlatformGtk.cpp|fingerprint/fonts/bundle": 3,
  "gfx/thebes/gfxTextRun.cpp|fingerprint/fonts/bundle": 3,
