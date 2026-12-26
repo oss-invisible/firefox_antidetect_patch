@@ -8,20 +8,8 @@ index 0ebf2de60f2c32f58635deaccae164c0a9b22ed5..8ef5c32c65570c7e9d5715a632202cae
      FINAL_TARGET_FILES.fonts += ["TwemojiMozilla.ttf"]
 +
 +include("StealthFonts.mozbuild")  # STEALTH-HOOK(fingerprint/fonts/bundle)
-diff --git a/gfx/2d/ScaledFontDWrite.cpp b/gfx/2d/ScaledFontDWrite.cpp
-index 6faa40b63bdb2cd2a75d340aac52e2f7e4726a82..cdeb576e034f4bc86683d538ffe2039795026840 100644
---- a/gfx/2d/ScaledFontDWrite.cpp
-+++ b/gfx/2d/ScaledFontDWrite.cpp
-@@ -270,6 +270,7 @@ static bool GetFontFileName(RefPtr<IDWriteFontFace> aFontFace,
- 
- bool UnscaledFontDWrite::GetFontDescriptor(FontDescriptorOutput aCb,
-                                            void* aBaton) {
-+  if (StealthGetSeededDescriptor(aCb, aBaton)) return true;  // STEALTH-HOOK(fingerprint/fonts/bundle)
-   MOZ_ASSERT(NS_IsMainThread());
- 
-   // We cache the font file name as it involves multiple DirectWrite calls.
 diff --git a/gfx/2d/UnscaledFontDWrite.h b/gfx/2d/UnscaledFontDWrite.h
-index 14fea8ac8725e33901e18ac1b714df2a3ca56f8a..635a4192e3b1d84298ee24c0d9aaae56ecb06062 100644
+index 14fea8ac8725e33901e18ac1b714df2a3ca56f8a..14037b0d1103b6f9672fd2c32bc66a18c22e87a9 100644
 --- a/gfx/2d/UnscaledFontDWrite.h
 +++ b/gfx/2d/UnscaledFontDWrite.h
 @@ -11,6 +11,8 @@
@@ -41,14 +29,6 @@ index 14fea8ac8725e33901e18ac1b714df2a3ca56f8a..635a4192e3b1d84298ee24c0d9aaae56
  
    bool GetFontFileData(FontFileDataOutput aDataCallback, void* aBaton) override;
  
-@@ -40,6 +43,7 @@ class UnscaledFontDWrite final : public UnscaledFont {
-       const wr::FontVariation* aVariations, uint32_t aNumVariations) override;
- 
-   bool GetFontDescriptor(FontDescriptorOutput aCb, void* aBaton) override;
-+  bool StealthGetSeededDescriptor(FontDescriptorOutput aCb, void* aBaton);  // STEALTH-HOOK(fingerprint/fonts/bundle)
- 
-   static already_AddRefed<UnscaledFont> CreateFromFontDescriptor(
-       const uint8_t* aData, uint32_t aDataLength, uint32_t aIndex);
 diff --git a/gfx/tests/gtest/moz.build b/gfx/tests/gtest/moz.build
 index c24b8a9ee604b13f7856b059cd50fe6f850fcbd6..a0979bc811fabcfadf0592f67a46074ea22082f2 100644
 --- a/gfx/tests/gtest/moz.build

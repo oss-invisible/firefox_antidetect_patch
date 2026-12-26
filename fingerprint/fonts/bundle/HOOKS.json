@@ -8,14 +8,6 @@
   "test": "wrapper:tests/test_the_font_list_is_the_bundle_e2e.py::test_the_font_list_is_the_bundle_and_nothing_else"
  },
  {
-  "file": "gfx/2d/ScaledFontDWrite.cpp",
-  "function": "bool UnscaledFontDWrite::GetFontDescriptor(FontDescriptorOutput aCb,",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthGetSeededDescriptor(aCb, aBaton)) return true;  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "wrapper:tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py::test_the_text_of_a_bundled_family_is_drawn_by_the_screenshot_as_the_content_drew_it"
- },
- {
   "file": "gfx/2d/UnscaledFontDWrite.h",
   "function": "",
   "kind": "add",
@@ -29,14 +21,6 @@
   "kind": "add",
   "form": "member",
   "line": "  void StealthSeedFilePath(const std::wstring& aPath);  // STEALTH-HOOK(fingerprint/fonts/bundle)",
-  "test": "wrapper:tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py::test_the_text_of_a_bundled_family_is_drawn_by_the_screenshot_as_the_content_drew_it"
- },
- {
-  "file": "gfx/2d/UnscaledFontDWrite.h",
-  "function": "class UnscaledFontDWrite final : public UnscaledFont {",
-  "kind": "add",
-  "form": "member",
-  "line": "  bool StealthGetSeededDescriptor(FontDescriptorOutput aCb, void* aBaton);  // STEALTH-HOOK(fingerprint/fonts/bundle)",
   "test": "wrapper:tests/test_a_screenshot_draws_the_text_of_the_bundled_fonts_as_the_content_does_e2e.py::test_the_text_of_a_bundled_family_is_drawn_by_the_screenshot_as_the_content_drew_it"
  },
  {

@@ -1,8 +1,7 @@
-"""The socket process is turned off for background tasks and nowhere else.
+"""No folder of the series declares network.process.enabled.
 
-The preference belongs to toolkit's background-task defaults, which Firefox
-reads only in a background task: a browser with the same line would do its
-networking in the parent process.
+Firefox 162 has no socket process and no preference of that name: a line that declares it does nothing, and a folder that
+carries one carries a dead hook.
 """
 import re
 import sys
@@ -14,8 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 import folders  # noqa: E402
 
-TASK_DEFAULTS = "toolkit/components/backgroundtasks/defaults/backgroundtasks.js"
-OFF = 'pref("network.process.enabled", false);'
+LINE = 'pref("network.process.enabled", false);'
 # Every way a preference file declares it, with any value: pref, lockPref, user_pref, defaultPref, sticky_pref, any quotes and spaces.
 DECLARED = re.compile(r"""(?<![\w.])(?:lockP|user_p|defaultP|sticky_p|p)ref\s*\(\s*["']network\.process\.enabled["']""")
 
@@ -39,23 +37,22 @@ def _added_lines(root):
                     yield target, line
 
 
-def _turned_off_in(root):
+def _declared_in(root):
     return [target for target, line in _added_lines(root) if DECLARED.search(line)]
 
 
-def test_only_the_background_task_defaults_turn_the_socket_process_off():
-    found = _turned_off_in(ROOT)
-    assert found == [TASK_DEFAULTS], found
-    assert any(target == TASK_DEFAULTS and OFF in line for target, line in _added_lines(ROOT))
+def test_no_folder_declares_the_socket_process_preference():
+    found = _declared_in(ROOT)
+    assert found == [], found
 
 
 @pytest.mark.parametrize("folder", ["group/folder", "group/topic/folder"])
 def test_a_second_place_is_seen_in_a_folder_of_any_depth(tmp_path, folder):
     (tmp_path / "SERIES").write_text(folder + "\n", encoding="utf-8")
     (tmp_path / folder / "src" / "dom").mkdir(parents=True)
-    (tmp_path / folder / "src" / "dom" / "StealthX.js").write_text(OFF + "\n", encoding="utf-8")
-    (tmp_path / folder / "hooks.patch").write_text("+++ b/modules/libpref/init/all.js\n+" + OFF + "\n", encoding="utf-8")
-    assert _turned_off_in(tmp_path) == ["modules/libpref/init/all.js", "dom/StealthX.js"]
+    (tmp_path / folder / "src" / "dom" / "StealthX.js").write_text(LINE + "\n", encoding="utf-8")
+    (tmp_path / folder / "hooks.patch").write_text("+++ b/modules/libpref/init/all.js\n+" + LINE + "\n", encoding="utf-8")
+    assert _declared_in(tmp_path) == ["modules/libpref/init/all.js", "dom/StealthX.js"]
 
 
 @pytest.mark.parametrize("line", [
