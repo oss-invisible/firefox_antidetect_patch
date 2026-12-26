@@ -1,7 +1,8 @@
 # A probe, not a round: how long after its own timestamp a pointer event reaches the first listener of a page, on four builds turn and turn about.
 # porto = the archives of run 52000685673, unione = the archives of run 52005967326, each with the core and the wrapper its gate built.
-# a, b = unione with only juggler/content/FrameTree.js rewritten inside omni.ja (patch_omni.py): a without the landing and click
-# listeners, b with the same listeners in the system group. Nothing is compiled.
+# a, c = unione with only juggler/content/FrameTree.js rewritten inside omni.ja (patch_omni.py): a without the landing and click
+# listeners, b with the same listeners in the system group (both measured in an earlier run), c with FrameTree.c.js in its
+# place. Three machines per system. Nothing is compiled.
 name: probe before-handlers
 
 on:
@@ -14,12 +15,14 @@ permissions:
 
 jobs:
   measure:
-    name: before-handlers (${{ matrix.leg }})
+    name: before-handlers (${{ matrix.leg }}, machine ${{ matrix.rep }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
+        leg: [linux-x86_64, win-x86_64]
+        rep: [1, 2, 3]
         include:
           - { leg: linux-x86_64, runner: ubuntu-24.04, os: linux, exe: firefox }
           - { leg: win-x86_64, runner: windows-latest, os: windows, exe: firefox.exe }
@@ -62,12 +65,12 @@ jobs:
             esac
             chmod +x "ff/$s/${{ matrix.exe }}" 2>/dev/null || true
           done
-          for v in a b; do
+          for v in a c; do
             cp -a ff/unione "ff/$v"
             python probe/before-handlers/patch_omni.py "ff/$v" "$v" "FrameTree.$v.mjs"
             node --check "FrameTree.$v.mjs"
           done
-          for s in porto unione a b; do
+          for s in porto unione a c; do
             deps=unione; [ "$s" = porto ] && deps=porto
             PY="v-$deps/bin/python"; [ -e "v-$deps/Scripts/python.exe" ] && PY="v-$deps/Scripts/python.exe"
             INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow "$PY" -m invisible_core seal --binary "ff/$s/${{ matrix.exe }}" --tag firefox-80 -o "seal-$s.json"
@@ -82,8 +85,8 @@ jobs:
           mkdir -p out
           i=0
           # two Williams squares of four: every build follows every other one the same number of times
-          for order in "porto unione b a" "unione a porto b" "a b unione porto" "b porto a unione" \
-                       "porto unione b a" "unione a porto b" "a b unione porto" "b porto a unione"; do
+          for order in "porto unione c a" "unione a porto c" "a c unione porto" "c porto a unione" \
+                       "porto unione c a" "unione a porto c" "a c unione porto" "c porto a unione"; do
             i=$((i+1))
             for s in $order; do
               deps=unione; [ "$s" = porto ] && deps=porto
@@ -99,6 +102,6 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: before-handlers-${{ matrix.leg }}
+          name: before-handlers-${{ matrix.leg }}-${{ matrix.rep }}
           path: out/*.json
           if-no-files-found: warn

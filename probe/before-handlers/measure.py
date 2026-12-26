@@ -28,14 +28,29 @@ window.times = {};
 """
 
 
+CHECK = b"""<!doctype html><meta charset="utf-8"><title>a button that takes its icon away</title><body><script>
+window.clicks = {pointerdown: 0, mousedown: 0};
+for (const type of ["pointerdown", "mousedown"]) {
+  const button = document.body.appendChild(document.createElement("button"));
+  button.id = type;
+  const icon = button.appendChild(document.createElement("span"));
+  icon.style.cssText = "display:block;width:200px;height:60px";
+  button.addEventListener(type, function () { icon.remove(); });
+  button.addEventListener("click", function () { window.clicks[type]++; });
+}
+</script></body>
+"""
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        body = CHECK if self.path == "/check" else PAGE
         self.send_response(200)
-        for name, value in (("Content-Type", "text/html"), ("Content-Length", str(len(PAGE))),
+        for name, value in (("Content-Type", "text/html"), ("Content-Length", str(len(body))),
                             ("Cross-Origin-Opener-Policy", "same-origin"), ("Cross-Origin-Embedder-Policy", "require-corp")):
             self.send_header(name, value)
         self.end_headers()
-        self.wfile.write(PAGE)
+        self.wfile.write(body)
 
     def log_message(self, *args):
         pass
@@ -51,7 +66,15 @@ def turn(binary, url):
         for i in range(100):
             page.mouse.click(60 + i % 40 * 10, 60)
         times = page.evaluate("() => window.times")
-    out = {}
+        page.goto(url + "check")
+        said = {}
+        for kind in ("pointerdown", "mousedown"):
+            try:
+                page.click("#" + kind, timeout=5000)
+                said[kind] = "clicks=%d" % page.evaluate("kind => window.clicks[kind]", kind)
+            except Exception as error:
+                said[kind] = str(error).splitlines()[0][:120]
+    out = {"check": said}
     for kind in TYPES:
         values = sorted(times[kind])
         out[kind] = {"n": len(values), "median_ms": round(statistics.median(values), 3), "p90_ms": round(values[int(len(values) * 0.9)], 3)}
