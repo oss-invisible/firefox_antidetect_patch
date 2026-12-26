@@ -1,0 +1,72 @@
+name: content types of a Windows image
+on:
+  push:
+    branches: [probe/80-windows-content-types]
+permissions:
+  contents: read
+jobs:
+  image:
+    name: content types of a Windows image
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - name: read the image
+        shell: powershell
+        run: ./probe_content_types.ps1 -Image -Out out/types-image.tsv
+      - name: read this machine
+        shell: powershell
+        run: ./probe_content_types.ps1 -Out out/types-live-windows-2025.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: types-windows-2025
+          path: out/*.tsv
+          if-no-files-found: error
+  arm:
+    name: content types of a Windows on Arm machine
+    runs-on: windows-11-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - name: read this machine
+        shell: powershell
+        run: ./probe_content_types.ps1 -Out out/types-live-windows-11-arm.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: types-windows-11-arm
+          path: out/*.tsv
+          if-no-files-found: error
+  linux:
+    name: content types of a Linux machine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-gi shared-mime-info media-types
+      - run: mkdir -p out && /usr/bin/python3 probe_linux_types.py out/types-linux.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: types-linux
+          path: out/*.tsv
+          if-no-files-found: error
+  compare:
+    needs: [image, arm]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { fetch-depth: 1 }
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: types-windows-*
+          path: in
+          merge-multiple: true
+      - run: mkdir -p out && python3 probe_compare.py in out/differences.tsv
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: differences
+          path: out/differences.tsv
+          if-no-files-found: error
