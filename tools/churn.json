@@ -3715,7 +3715,7 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|f79086853c81",
+   "key": "H|fingerprint/screen-window/geometry|docshell/base/CanonicalBrowsingContext.h|class CanonicalBrowsingContext final : public BrowsingContext {|34e0985990ca",
    "folder": "fingerprint/screen-window/geometry",
    "file": "docshell/base/CanonicalBrowsingContext.h",
    "hunk": 2,
@@ -3723,7 +3723,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|dom/chrome-webidl/BrowsingContext.webidl|interface CanonicalBrowsingContext : BrowsingContext {|51fe3073f8d0",
+   "key": "H|fingerprint/screen-window/geometry|dom/chrome-webidl/BrowsingContext.webidl|interface CanonicalBrowsingContext : BrowsingContext {|2700edbd2562",
    "folder": "fingerprint/screen-window/geometry",
    "file": "dom/chrome-webidl/BrowsingContext.webidl",
    "hunk": 1,

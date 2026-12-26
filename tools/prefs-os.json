@@ -57,7 +57,6 @@
    "dom.w3c_pointer_events.dispatch_by_pointer_messages",
    "dom.w3c_pointer_events.dispatch_by_pointer_messages.touch",
    "dom.w3c_pointer_events.scroll_by_pen.enabled",
-   "font.name-list.cursive.x-math",
    "geo.provider.ms-windows-location",
    "geo.provider.use_winrt",
    "gfx.canvas.remote.use-draw-image-fast-path-d3d",
@@ -227,7 +226,6 @@
    "dom.forms.select.customstyling",
    "dom.webgpu.enabled",
    "dom.webgpu.service-workers.enabled",
-   "font.minimum-size.th",
    "full-screen-api.transition-duration.enter",
    "full-screen-api.transition-duration.leave",
    "general.autoScroll",
@@ -413,110 +411,6 @@
   ]
  },
  {
-  "why": "lists behind the generic font families: the engine picks a page's generic fonts from the declared list (emoji, math and cursive still to be verified)",
-  "names": [
-   "font.name-list.cursive.ar",
-   "font.name-list.cursive.el",
-   "font.name-list.cursive.he",
-   "font.name-list.cursive.ko",
-   "font.name-list.cursive.th",
-   "font.name-list.cursive.x-cyrillic",
-   "font.name-list.cursive.x-ethi",
-   "font.name-list.cursive.x-unicode",
-   "font.name-list.cursive.x-western",
-   "font.name-list.cursive.zh-CN",
-   "font.name-list.cursive.zh-HK",
-   "font.name-list.cursive.zh-TW",
-   "font.name-list.emoji",
-   "font.name-list.monospace.ar",
-   "font.name-list.monospace.el",
-   "font.name-list.monospace.he",
-   "font.name-list.monospace.ja",
-   "font.name-list.monospace.ko",
-   "font.name-list.monospace.th",
-   "font.name-list.monospace.x-armn",
-   "font.name-list.monospace.x-beng",
-   "font.name-list.monospace.x-cans",
-   "font.name-list.monospace.x-cyrillic",
-   "font.name-list.monospace.x-devanagari",
-   "font.name-list.monospace.x-ethi",
-   "font.name-list.monospace.x-geor",
-   "font.name-list.monospace.x-gujr",
-   "font.name-list.monospace.x-guru",
-   "font.name-list.monospace.x-khmr",
-   "font.name-list.monospace.x-knda",
-   "font.name-list.monospace.x-math",
-   "font.name-list.monospace.x-mlym",
-   "font.name-list.monospace.x-orya",
-   "font.name-list.monospace.x-sinh",
-   "font.name-list.monospace.x-tamil",
-   "font.name-list.monospace.x-telu",
-   "font.name-list.monospace.x-tibt",
-   "font.name-list.monospace.x-unicode",
-   "font.name-list.monospace.x-western",
-   "font.name-list.monospace.zh-CN",
-   "font.name-list.monospace.zh-HK",
-   "font.name-list.monospace.zh-TW",
-   "font.name-list.sans-serif.ar",
-   "font.name-list.sans-serif.el",
-   "font.name-list.sans-serif.he",
-   "font.name-list.sans-serif.ja",
-   "font.name-list.sans-serif.ko",
-   "font.name-list.sans-serif.th",
-   "font.name-list.sans-serif.x-armn",
-   "font.name-list.sans-serif.x-beng",
-   "font.name-list.sans-serif.x-cans",
-   "font.name-list.sans-serif.x-cyrillic",
-   "font.name-list.sans-serif.x-devanagari",
-   "font.name-list.sans-serif.x-ethi",
-   "font.name-list.sans-serif.x-geor",
-   "font.name-list.sans-serif.x-gujr",
-   "font.name-list.sans-serif.x-guru",
-   "font.name-list.sans-serif.x-khmr",
-   "font.name-list.sans-serif.x-knda",
-   "font.name-list.sans-serif.x-math",
-   "font.name-list.sans-serif.x-mlym",
-   "font.name-list.sans-serif.x-orya",
-   "font.name-list.sans-serif.x-sinh",
-   "font.name-list.sans-serif.x-telu",
-   "font.name-list.sans-serif.x-tibt",
-   "font.name-list.sans-serif.x-unicode",
-   "font.name-list.sans-serif.x-western",
-   "font.name-list.sans-serif.zh-CN",
-   "font.name-list.sans-serif.zh-HK",
-   "font.name-list.sans-serif.zh-TW",
-   "font.name-list.serif.ar",
-   "font.name-list.serif.el",
-   "font.name-list.serif.he",
-   "font.name-list.serif.ja",
-   "font.name-list.serif.ko",
-   "font.name-list.serif.th",
-   "font.name-list.serif.x-armn",
-   "font.name-list.serif.x-beng",
-   "font.name-list.serif.x-cans",
-   "font.name-list.serif.x-cyrillic",
-   "font.name-list.serif.x-devanagari",
-   "font.name-list.serif.x-ethi",
-   "font.name-list.serif.x-geor",
-   "font.name-list.serif.x-gujr",
-   "font.name-list.serif.x-guru",
-   "font.name-list.serif.x-khmr",
-   "font.name-list.serif.x-knda",
-   "font.name-list.serif.x-math",
-   "font.name-list.serif.x-mlym",
-   "font.name-list.serif.x-orya",
-   "font.name-list.serif.x-sinh",
-   "font.name-list.serif.x-tamil",
-   "font.name-list.serif.x-telu",
-   "font.name-list.serif.x-tibt",
-   "font.name-list.serif.x-unicode",
-   "font.name-list.serif.x-western",
-   "font.name-list.serif.zh-CN",
-   "font.name-list.serif.zh-HK",
-   "font.name-list.serif.zh-TW"
-  ]
- },
- {
   "why": "false in the Windows dump and true in the Linux one while the build files say true: where the Windows value comes from is not established (open)",
   "names": [
    "general.smoothScroll"
@@ -526,12 +420,6 @@
   "why": "the declared screen has no HDR and Linux has no video HDR: a page reads the same on both",
   "names": [
    "gfx.color_management.hdr"
-  ]
- },
- {
-  "why": "Math.sin, cos and tan use another library in the two builds: a page can read it (open)",
-  "names": [
-   "javascript.options.use_fdlibm_for_sin_cos_tan"
   ]
  },
  {
@@ -552,12 +440,6 @@
   "why": "hardware decode of VP8 and VP9: what MediaCapabilities.powerEfficient reads is still to be checked (open)",
   "names": [
    "media.ffvpx-hw.enabled"
-  ]
- },
- {
-  "why": "which generic family is the default for Devanagari text: a page can read it (open)",
-  "names": [
-   "font.default.x-devanagari"
   ]
  }
 ]

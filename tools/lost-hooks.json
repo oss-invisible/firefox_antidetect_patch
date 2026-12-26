@@ -1,5 +1,11 @@
 [
  {
+  "folder": "automation/input",
+  "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
+  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aBirthMs, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)",
+  "why": "Rewritten: the same method takes one more optional argument, aSentAgain, for a press or a release the content process turned away and Juggler sends once more (dom/base/StealthJugglerInput.h)."
+ },
+ {
   "folder": "fingerprint/fonts/bundle",
   "file": "gfx/2d/ScaledFontDWrite.cpp",
   "line": "  if (StealthGetSeededDescriptor(aCb, aBaton)) return true;  // STEALTH-HOOK(fingerprint/fonts/bundle)",
@@ -28,6 +34,12 @@
   "file": "gfx/thebes/gfxFT2FontBase.cpp",
   "line": "  StealthSyntheticBoldMetrics(*this, mMetrics);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
   "why": "At 162 gfxFont::InitMetrics widens the metrics for synthetic bold for every font class (at 159 only gfxDWriteFont::ComputeMetrics did): the FreeType copy of that widening would widen twice."
+ },
+ {
+  "folder": "fingerprint/screen-window/geometry",
+  "file": "dom/chrome-webidl/BrowsingContext.webidl",
+  "line": "  [ChromeOnly] undefined stealthWindowFollowsViewport(boolean aClientChose, boolean aCompact);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "why": "Rewritten: the same method takes a third argument, aResizes, so that a client viewport that resizes a maximized popup ends its maximized state."
  },
  {
   "folder": "fingerprint/screen-window/geometry",
