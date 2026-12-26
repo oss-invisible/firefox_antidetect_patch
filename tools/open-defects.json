@@ -56,5 +56,8 @@
   {"id": "F429", "area": "automation", "since": "2026-12-26"},
   {"id": "F430", "area": "automation", "since": "2026-12-26"},
   {"id": "F431", "area": "network", "since": "2026-12-24"},
-  {"id": "F432", "area": "network", "since": "2026-12-25"}
+  {"id": "F432", "area": "network", "since": "2026-12-25"},
+  {"id": "F433", "area": "automation", "since": "2026-12-26"},
+  {"id": "F434", "area": "automation", "since": "2026-12-26"},
+  {"id": "F435", "area": "automation", "since": "2026-12-26"}
 ]
