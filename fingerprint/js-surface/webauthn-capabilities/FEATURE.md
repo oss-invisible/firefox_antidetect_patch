@@ -1,8 +1,8 @@
 # fingerprint/js-surface/webauthn-capabilities
 
 Category: spoof
-Prefs: zoom.stealth.fpp.hw_seed (the engine is on)
-Test: the wrapper's e2e tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py (`PublicKeyCredential.getClientCapabilities()` against the record of retail Firefox for Windows)
+Prefs: zoom.stealth.fpp.hw_seed (the engine is on), zoom.stealth.webauthn.platform_authenticator, zoom.stealth.webauthn.uvpaa_first_ms, zoom.stealth.webauthn.uvpaa_ms
+Test: the wrapper's e2e tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py (`PublicKeyCredential.getClientCapabilities()` against the record of retail Firefox for Windows, the declared answer and times of `isUserVerifyingPlatformAuthenticatorAvailable()`, and a `create()`/`get()` that waits), and the gtests StealthWebAuthnCapabilities.* and StealthWaitingWebAuthnService.*
 
 ## What it does
 
@@ -14,6 +14,30 @@ Firefox 159 for Windows answers true on a runner with no platform authenticator.
 declared machine on a Linux build answers as the Windows build. Without a seed the
 build answers as Firefox.
 
+`PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()` says whether
+Windows Hello is set up on the machine. A declared machine answers what the core
+declares (`platform_authenticator`, 1 or 0) on Windows and on Linux, and
+`webauthn.dll` is not asked. The launch gate refuses an engine that is on with the
+value undeclared.
+
+It also takes the time a page reads on that machine: `uvpaa_first_ms` for the first
+call of the browser, and for the calls after it the times of the list `uvpaa_ms` in
+turn (whole milliseconds separated by commas). The core draws them from the times
+measured on a retail Firefox for Windows. The list is taken in turn, so it repeats
+after its last entry, and two launches of one seed read the same sequence. A call
+made while the first one is still out ends with it. The clock is one for the whole
+browser, on the parent's main thread; the answer waits in a delayed runnable and no
+thread sleeps. A machine without Windows Hello declares 0 and an empty list, and a
+text that is not a list counts as empty: nothing is delayed.
+
+A declared machine that cannot show the Windows Hello dialog (a hidden Windows
+session, and Linux) holds a `create()` or `get()` pending until the page cancels it,
+as retail does while the user has not answered. Cancelling takes 6 ms: a request
+made before the cancel of the one before is over ends with `UnknownError` when it is
+over. On Linux the requests a security key can answer also go to authrs, Firefox's
+service for the keys. Limit: on Linux, when authrs times out, a key inserted
+afterwards is no longer served, while the page stays pending as in retail.
+
 ## Hooks in Mozilla files
 
 `dom/webauthn/PublicKeyCredential.cpp`, function `GetClientCapabilities`: in the
@@ -22,14 +46,37 @@ in `StealthWindowsBuildCapability(false)`. The include of our header.
 
 There are four hooks and not one before `MaybeResolve` because each sits where a value of `GetClientCapabilities` is born; a single hook at the end would correct the values downstream of their birth.
 
+`dom/webauthn/WebAuthnService.cpp`, function `GetIsUVPAA`:
+`StealthDeclaredPlatformAuthenticator` answers before the platform service is asked.
+The include of our header.
+
+`dom/webauthn/WebAuthnService.h`, function `DefaultService`: the platform service
+Firefox returns goes through `StealthWebAuthnServiceForSession`, which answers the
+waiting service when the session cannot show the dialog. Every call of that
+transaction, its cancellation included, reaches the same object. The include of our
+header.
+
+`dom/webauthn/WebAuthnTransactionParent.cpp`, function `RecvRequestIsUVPAA`: the
+resolver is wrapped in `StealthDeclaredUvpaaTime` when the request arrives, so that
+what the host takes to answer is inside the declared time. The include of our header.
+
+`dom/webauthn/moz.build`: the waiting service is compiled.
+`dom/webauthn/tests/gtest/moz.build`: the two gtest sources and the include path they
+need.
+
 ## Our own files
 
-`dom/webauthn/StealthWebAuthnCapabilities.h`: the answer of the build at hand, or
-true when the engine is on.
+`dom/webauthn/StealthWebAuthnCapabilities.h`: the answer of the build at hand or true
+when the engine is on, the declared authenticator, and the clock of its times.
+`dom/webauthn/StealthWaitingWebAuthnService.{h,cpp}`: the service that holds a
+request.
+
+The preferences are declared in `platform/prefs`, and the launch gate that checks
+`platform_authenticator` is `platform/declaration-gate`'s.
 
 ## Shape
 
-chosen: hooks=5 files=1 removed=4 conflicts=0; one hook that rewrites the answer before the promise resolves: hooks=2 files=1 removed=0 conflicts=0; why it would rewrite values after they are born.
+chosen: hooks=15 files=6 removed=5 conflicts=0; one hook that rewrites the answer of getClientCapabilities before the promise resolves: hooks=12 files=6 removed=1 conflicts=0; hooks on create(), get() and cancel in WebAuthnTransactionParent instead of the choice of the service: hooks=17 files=5 removed=4 conflicts=0; why the first corrects values after they are born, and the second puts one choice in three places that a new request type of the next version has to join.
 
-The other shape would add one call before `promise->MaybeResolve(capabilities)` in PublicKeyCredential::GetClientCapabilities (dom/webauthn/PublicKeyCredential.cpp) and rewrite four entries, found again by their names.
+The first other shape would add one call before `promise->MaybeResolve(capabilities)` in PublicKeyCredential::GetClientCapabilities (dom/webauthn/PublicKeyCredential.cpp) and rewrite four entries, found again by their names.
 The platform branches of that function would still append their own `false` entries first.
