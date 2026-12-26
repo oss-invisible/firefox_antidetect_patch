@@ -1,7 +1,11 @@
-// A navigation of the client stops the page's navigation in flight before it loads.
+// A load of the client stops the navigation in flight of the top before it loads: the page's, or one of the client (a
+// goto that timed out, a goBack, goForward or reload still on its way).
 //
-// The parent cancels the page's navigation only when the content process gets the client's load. Answered before that,
-// it changes the process of the tab under that load, which dies: NS_BINDING_ABORTED, told to the client.
+// The parent cancels a navigation only when the content process gets the next load. Answered before that, it changes
+// the process of the tab under that load, which dies: NS_BINDING_ABORTED, told to the client. The address bar of retail
+// Firefox stops nothing either (RemoteWebNavigation.sys.mjs, loadURI) and has the same race; the stop done here is the
+// one of the Stop button, in the parent (CanonicalBrowsingContext::Stop). Only a navigation handed to the download
+// handler is left.
 //
 // Run: node --test juggler/tests/*.test.mjs
 
@@ -94,7 +98,7 @@ test('2 with nothing in flight nothing is stopped', async () => {
   assert.deepEqual(calls, ['load']);
 });
 
-test('3 a navigation of the client in flight is left as it was', async () => {
+test('3 a navigation of the client in flight is stopped too', async () => {
   for (const command of ['Page.navigate', 'Page.goBack', 'Page.goForward', 'Page.reload']) {
     const { h, calls, commit, request } = pageHandler();
     commit();
@@ -105,11 +109,11 @@ test('3 a navigation of the client in flight is left as it was', async () => {
     calls.length = 0;
     goto(h);
     await flush();
-    assert.deepEqual(calls, ['load'], command);
+    assert.deepEqual(calls, ['stop 1', 'load'], command);
   }
 });
 
-test('4 a load of the client that no request has named yet is its own too', async () => {
+test('4 a load of the client that no request has named yet is stopped too', async () => {
   const { h, calls, commit } = pageHandler();
   commit();
   goto(h);
@@ -119,7 +123,7 @@ test('4 a load of the client that no request has named yet is its own too', asyn
   calls.length = 0;
   goto(h);
   await flush();
-  assert.deepEqual(calls, ['load']);
+  assert.deepEqual(calls, ['stop 1', 'load']);
 });
 
 test('5 a navigation handed to the download handler is left', async () => {

@@ -86,6 +86,7 @@ function handler(code) {
   let chain = Promise.resolve();
   Object.assign(object, {
     _awaitFirstPaint: async () => {},
+    _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _ownEventIds: new Set(),
     _chromeHandledEvents: new Set(),
     _dragGestureWatcher: null,

@@ -53,15 +53,26 @@ namespace mozilla {
  * renderer will never see it (an open popup of the browser window takes the
  * event). The parent's Juggler answers a "chrome" event at once, since no
  * content ack will come.
+ *
+ * An event that PresShell::CanHandleUserInputEvents turned away (a document
+ * too young for user input) was heard by nothing in the page. The second
+ * argument of the constructor is that answer, and the string is then
+ * "<type> <id> refused <browsing context id>", the context being the one the
+ * process received the event for: the parent waits for its gate and sends the
+ * event again. An event that was dispatched all the same (the gate opened
+ * between the two reads) is acked as any other.
  */
 class MOZ_RAII StealthJugglerMouseAck final {
  public:
   // Reads the id the event carries now (0 when it is not a mouse event).
-  explicit StealthJugglerMouseAck(WidgetGUIEvent* aGUIEvent)
+  // aAllowed is the answer of the gate of user input for this event.
+  explicit StealthJugglerMouseAck(WidgetGUIEvent* aGUIEvent,
+                                  bool aAllowed = true)
       : mGUIEvent(aGUIEvent),
         mJugglerEventId(aGUIEvent->AsMouseEvent()
                             ? aGUIEvent->AsMouseEvent()->mJugglerEventId
-                            : 0) {}
+                            : 0),
+        mAllowed(aAllowed) {}
 
   // Does the ack, if the event still carries the id read in the constructor.
   ~StealthJugglerMouseAck() {
@@ -113,7 +124,11 @@ class MOZ_RAII StealthJugglerMouseAck final {
       info.AppendASCII(type);
       info.Append(' ');
       info.AppendInt(mJugglerEventId);
-      if (XRE_IsParentProcess()) {
+      if (!mAllowed && !mGUIEvent->mFlags.mDispatchedAtLeastOnce) {
+        dom::BrowsingContext* context = ReceivingContext(mGUIEvent);
+        info.AppendLiteral(" refused ");
+        info.AppendInt(context ? context->Id() : uint64_t(0));
+      } else if (XRE_IsParentProcess()) {
         info.AppendASCII(mGUIEvent->HasBeenPostedToRemoteProcess() ? " remote"
                                                                    : " chrome");
       }
@@ -126,6 +141,14 @@ class MOZ_RAII StealthJugglerMouseAck final {
   StealthJugglerMouseAck& operator=(const StealthJugglerMouseAck&) = delete;
 
  private:
+  // The browsing context whose process received the event: the root of the
+  // widget's BrowserChild, null without one.
+  static dom::BrowsingContext* ReceivingContext(const WidgetGUIEvent* aEvent) {
+    dom::BrowserChild* child =
+        aEvent->mWidget ? aEvent->mWidget->GetOwningBrowserChild() : nullptr;
+    return child ? child->GetBrowsingContext() : nullptr;
+  }
+
   // A wheel in lines is a notch of a mouse wheel, and the CSS pixels it is worth depend on the box under the point
   // (its line height, and the system's speed on the root): the client asks for pixels, so the content process says
   // "wheel 0 <pixels> <browser id>" (the observer is heard by every page of the process: the id says whose the
@@ -140,10 +163,7 @@ class MOZ_RAII StealthJugglerMouseAck final {
         wheel->mDeltaMode != dom::WheelEvent_Binding::DOM_DELTA_LINE) {
       return;
     }
-    dom::BrowserChild* child =
-        wheel->mWidget ? wheel->mWidget->GetOwningBrowserChild() : nullptr;
-    dom::BrowsingContext* context =
-        child ? child->GetBrowsingContext() : nullptr;
+    dom::BrowsingContext* context = ReceivingContext(wheel);
     if (!context) {
       return;
     }
@@ -170,6 +190,7 @@ class MOZ_RAII StealthJugglerMouseAck final {
 
   WidgetGUIEvent* const mGUIEvent;
   const uint32_t mJugglerEventId;
+  const bool mAllowed;
 };
 
 }  // namespace mozilla

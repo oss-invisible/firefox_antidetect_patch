@@ -224,6 +224,35 @@ DEMO = False
 PASSING = "task test_one PASS\ntask test_two PASS\n"
 
 
+def prefs_os_problems(doc: dict) -> list:
+    """What lets a candidate pass with a preference that differs between its two builds and has no true reason, from xpcshell.yml: the job `prefs-os` takes the candidate dump of
+    every leg of the job `prefs` and holds tools/prefs-os.json of the run's commit against them with tools/prefs_os.py (main's: test_judges_read_from_main.py)."""
+    job = doc["jobs"].get("prefs-os")
+    if job is None:
+        return ["xpcshell.yml has no job prefs-os: no run holds tools/prefs-os.json against the candidate's dumps"]
+    found = []
+    if "prefs" not in (job.get("needs") or []) or "continue-on-error" in job or "inputs." in str(job.get("if", "")):
+        found.append("prefs-os does not wait for the dumps, or is skipped or may fail (needs %r, if %r)" % (job.get("needs"), job.get("if")))
+    steps = job.get("steps") or []
+    judges = [s for s in steps if "tools/prefs_os.py" in str(s.get("run", "")) and "--windows" in str(s.get("run", ""))]
+    if len(judges) != 1:
+        return found + ["prefs-os has %d judging steps, not one" % len(judges)]
+    judge, run = judges[0], str(judges[0]["run"])
+    if judge.get("if") != "inputs.release_tag == ''" or "continue-on-error" in judge or "||" in run:
+        found.append("the judging step is not the candidate's, or cannot fail (if %r, run %r)" % (judge.get("if"), run))
+    downloads = {s["with"].get("name"): s["with"].get("path") for s in steps if "download-artifact" in str(s.get("uses", "")) and "if" not in s}
+    for leg in [entry["leg"] for entry in doc["jobs"]["prefs"]["strategy"]["matrix"]["include"]]:
+        option = {"linux-x86_64": "--linux", "win-x86_64": "--windows"}.get(leg)
+        path = downloads.get("prefs-%s" % leg)
+        if not option or not path or "%s %s/candidate.json" % (option, path) not in run:
+            found.append("the candidate dump of the leg %s is not downloaded and given to the judge (%r)" % (leg, option))
+    data = [s for s in steps if (s.get("with") or {}).get("path") == "engine-series"]
+    if ("--declared engine-series/tools/prefs-os.json" not in run or len(data) != 1 or data[0]["with"].get("ref") != "${{ github.sha }}"
+            or "/tools/prefs-os.json" not in str(data[0]["with"].get("sparse-checkout", ""))):
+        found.append("the judge does not read tools/prefs-os.json of the run's commit")
+    return found
+
+
 def cases() -> list:
     out = []
 
@@ -714,6 +743,28 @@ def cases() -> list:
             and x.locate_test(base, "chrome/test/unit/test_stealth_deep.js").is_file())
     xw = (Path(__file__).resolve().parents[2] / ".github" / "workflows" / "xpcshell.yml").read_text(encoding="utf-8")
     add("xpcshell.yml: the checkout of the series takes the tests of the folders three deep too", "/*/*/*/src/**/tests/" in xw and "/*/*/*/src/**/test/" in xw)
+    import copy
+    import yaml
+    real = yaml.safe_load(xw)
+    add("xpcshell.yml: the job prefs-os holds tools/prefs-os.json against the candidate dumps of both builds", prefs_os_problems(real) == [])
+
+    def judging(doc):
+        return next(s for s in doc["jobs"]["prefs-os"]["steps"] if "tools/prefs_os.py --windows" in str(s.get("run", "")))
+
+    breaks = {
+        "the job is gone": lambda d: d["jobs"].pop("prefs-os"),
+        "it does not wait for the dumps": lambda d: d["jobs"]["prefs-os"].update(needs=["mains"]),
+        "the judging step cannot fail": lambda d: judging(d).update(run=judging(d)["run"] + " || true"),
+        "the judging step may fail": lambda d: judging(d).update({"continue-on-error": True}),
+        "the judging step never runs": lambda d: judging(d).update({"if": "inputs.release_tag != ''"}),
+        "the two dumps are swapped": lambda d: judging(d).update(run=judging(d)["run"].replace("--windows", "--w").replace("--linux", "--windows").replace("--w ", "--linux ")),
+        "the Linux dump is not downloaded": lambda d: d["jobs"]["prefs-os"]["steps"].remove(next(s for s in d["jobs"]["prefs-os"]["steps"] if (s.get("with") or {}).get("name") == "prefs-linux-x86_64")),
+        "the rows are not the run's": lambda d: judging(d).update(run=judging(d)["run"].replace("engine-series/", ".series-main/")),
+    }
+    for what, broken in breaks.items() if "prefs-os" in real["jobs"] else ():
+        doc = copy.deepcopy(real)
+        broken(doc)
+        add("xpcshell.yml, prefs-os red when %s" % what, prefs_os_problems(doc) != [])
     tmp, base = series_with([])
     with tmp:
         add("discover: a series with no feature has none", x.discover(base) == [])
@@ -1369,7 +1420,7 @@ def cases() -> list:
             pj["env"]["PREFS_PY"] == ".series-main/platform/ci/src/scripts/ci/xpcshell_run.py"
             and any((st.get("with") or {}).get("ref") == "${{ needs.mains.outputs.series_main }}" and (st.get("with") or {}).get("path") == ".series-main"
                     and (st.get("with") or {}).get("sparse-checkout") == "platform/ci/src/scripts/ci" for st in ps))
-        add("xpcshell.yml prefs: the existing xpcshell job is still the one the cases above read (three jobs: the prefs job does not replace it, and the junit job only puts the legs' junit together)", set(doc["jobs"]) == {"xpcshell", "prefs", "junit", "linux-deps", "mains"})
+        add("xpcshell.yml prefs: the existing xpcshell job is still the one the cases above read (the prefs job does not replace it, the junit job only puts the legs' junit together, and prefs-os only reads the dumps)", set(doc["jobs"]) == {"xpcshell", "prefs", "prefs-os", "junit", "linux-deps", "mains"})
     except Exception as exc:  # noqa: BLE001
         add("xpcshell.yml reads as the cases above expect: %s" % exc, False)
     return out

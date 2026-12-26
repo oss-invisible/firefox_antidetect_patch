@@ -883,6 +883,11 @@ class NetworkRequest {
       }
       this._sendOnRequestFinished();
     } else {
+      // A synthesized answer with an error status and no body is refused before its first byte (nsURILoader): neither a
+      // datum nor a clean stop came to tell it, and the answer was given all the same.
+      if ((this._fulfilled || this._fulfilledByServiceWorker) &&
+          (aStatusCode === Cr.NS_ERROR_NET_EMPTY_RESPONSE || aStatusCode === Cr.NS_ERROR_NET_ERROR_RESPONSE))
+        this._sendOnResponse(false);
       this._sendOnRequestFailed(aStatusCode);
     }
     this._letGoOfTheChain();

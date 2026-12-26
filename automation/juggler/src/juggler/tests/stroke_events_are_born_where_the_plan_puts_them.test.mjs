@@ -96,6 +96,7 @@ function agent(w, services = Services) {
   const frame = {textInputProcessor: () => tip, domWindow: () => ({KeyboardEvent, browsingContext: {top: {id: 7}}})};
   const object = new Function('Services', 'return {\n' + [TASK_HELPER, keySource, textSource].join(',\n') + '\n};')(services);
   object._frameTree = {mainFrame: () => frame};
+  object._takesNoUserInput = () => 0;   // every document here takes user input
   const parent = new Function('return {\n' + parentSource().join(',\n') + '\n};')();
   parent._inputGate = () => w.gate;
   const door = {_window: {windowUtils: {jugglerKeyBirth: at => at}}};

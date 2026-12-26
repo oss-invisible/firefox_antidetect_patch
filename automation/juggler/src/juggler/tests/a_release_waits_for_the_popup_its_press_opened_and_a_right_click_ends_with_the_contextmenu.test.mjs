@@ -88,6 +88,7 @@ function handler(code, ids) {
   const page = {contains: () => true, browser: {}, inBrowser: (x, y) => ({x, y})};
   Object.assign(object, {
     _awaitFirstPaint: async () => {},
+    _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,
     _isDragging: false,

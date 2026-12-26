@@ -1034,5 +1034,15 @@
   "decided_by": "the pm 26/12, in the port to 162",
   "date": "2026-12-26",
   "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage"
+ },
+ {
+  "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
+  "from": 5,
+  "to": 6,
+  "folder": "automation/input",
+  "reason": "the question to Firefox's gate of user input has to be asked in the process of the page and in the turn that sends; the alternative, an interface of ours, costs more lines in files of Mozilla",
+  "decided_by": "the engine lead 26/12 (design and diff read)",
+  "date": "2026-12-26",
+  "test": "wrapper:tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be"
  }
 ]

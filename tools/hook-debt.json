@@ -140,13 +140,6 @@
   "text": "StealthCoalesceJugglerEventId(*mCoalescedInputEvent, aMouseOrPointerEvent); // STEALTH-HOOK(automation/input)"
  },
  {
-  "key": "C22|automation/input|layout/base/PresShell.cpp|nsresult PresShell::HandleEvent(nsIFrame* aFrameForPresShell,|28fdfbca63e7",
-  "rule": "C22",
-  "folder": "automation/input",
-  "file": "layout/base/PresShell.cpp",
-  "text": "StealthJugglerMouseAck jugglerMouseAck(aGUIEvent); // STEALTH-HOOK(automation/input)"
- },
- {
   "key": "C22|automation/input|layout/xul/nsMenuPopupFrame.cpp|ConsumeOutsideClicksResult nsMenuPopupFrame::ConsumeOutsideClicks() {|92cc62fdd3c0",
   "rule": "C22",
   "folder": "automation/input",

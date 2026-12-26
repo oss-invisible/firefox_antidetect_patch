@@ -54,6 +54,7 @@ FINAL_TARGET_FILES.modules.juggler.content += [
     "content/hidden-scrollbars.css",
     "content/main.js",
     "content/PageAgent.js",
+    "content/quiet-throbber.css",
     "content/Runtime.js",
     "content/WorkerMain.js",
 ]

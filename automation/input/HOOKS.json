@@ -101,7 +101,15 @@
   "function": "interface nsIDOMWindowUtils : nsISupports {",
   "kind": "add",
   "form": "member",
-  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aBirthMs, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)",
+  "line": "  [implicit_jscontext] Promise jugglerUserInputOpening();  // STEALTH-HOOK(automation/input)",
+  "test": "wrapper:tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be"
+ },
+ {
+  "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
+  "function": "interface nsIDOMWindowUtils : nsISupports {",
+  "kind": "add",
+  "form": "member",
+  "line": "  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aBirthMs, [optional] in boolean aBeginsDrag, [optional] in boolean aSentAgain);  // STEALTH-HOOK(automation/input)",
   "test": "wrapper:tests/test_a_mouse_has_no_pressure_as_a_real_mouse_e2e.py::test_the_events_of_a_click_and_of_a_drag_carry_the_pressure_of_a_real_mouse"
  },
  {
@@ -175,8 +183,9 @@
   "function": "nsresult PresShell::HandleEvent(nsIFrame* aFrameForPresShell,",
   "kind": "add",
   "form": "scope",
-  "line": "  StealthJugglerMouseAck jugglerMouseAck(aGUIEvent);  // STEALTH-HOOK(automation/input)",
-  "test": "gtest:StealthJugglerMouseAck.AnEventWithAnIdIsAckedOnceWhenTheScopeEnds"
+  "line": "  StealthJugglerMouseAck jugglerMouseAck(aGUIEvent, CanHandleUserInputEvents(aGUIEvent));  // STEALTH-HOOK(automation/input)",
+  "test": "wrapper:tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be[born-click]",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51955623393"
  },
  {
   "file": "layout/base/gtest/moz.build",
