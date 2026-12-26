@@ -3,8 +3,8 @@
 // Upstream creates it with the system principal and copies into its origin attributes only the
 // first party domain and the private browsing id (nsNSSCallbacks.cpp, OCSPRequest::Run), so it
 // leaves in the default user context (userContextId 0), outside the proxy of the page's context.
-// The attributes travel unchanged from the socket to that line (the whole struct goes over IPC
-// from the socket process), and the hook adds the userContextId there.
+// The attributes travel unchanged from the socket to that line, and the hook adds the
+// userContextId there.
 //
 // Second place where the context is born wrong: the TLS layered over a tunnel (HTTPS proxy,
 // HTTP/2 tunnel) is created by TLSTransportLayer::Init with `OriginAttributes()`, so its socket

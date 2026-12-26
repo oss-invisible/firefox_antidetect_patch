@@ -190,18 +190,19 @@ index 3396706d0e9c0bebfdaac65b97df450b04c57a6c..13ef42adc248737813ded920ca78d3ad
               uint32_t recvBufferSize, uint32_t sendBufferSize);
    async Connect(UDPAddressInfo addressInfo);
 diff --git a/dom/network/UDPSocketChild.cpp b/dom/network/UDPSocketChild.cpp
-index fa90695fd1720e58f0b5bac30d84486bd84fe8e6..6fe955be1455bdf1be0a57e1d32e93a27c8acb14 100644
+index fa90695fd1720e58f0b5bac30d84486bd84fe8e6..5e2dfdeeca8f9d892d8f3d5c5b3aa6416b0bcd6d 100644
 --- a/dom/network/UDPSocketChild.cpp
 +++ b/dom/network/UDPSocketChild.cpp
-@@ -13,6 +13,7 @@
- #include "mozilla/ipc/PBackgroundChild.h"
+@@ -14,6 +14,8 @@
  #include "mozilla/ipc/PBackgroundSharedTypes.h"
  #include "mozilla/net/NeckoChild.h"
-+#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
  
++#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
++
  using mozilla::net::gNeckoChild;
  
-@@ -52,6 +53,7 @@ nsresult UDPSocketChild::Bind(nsIUDPSocketInternal* aSocket,
+ namespace mozilla::dom {
+@@ -52,6 +54,7 @@ nsresult UDPSocketChild::Bind(nsIUDPSocketInternal* aSocket,
  
    mSocket = aSocket;
  
@@ -210,18 +211,19 @@ index fa90695fd1720e58f0b5bac30d84486bd84fe8e6..6fe955be1455bdf1be0a57e1d32e93a2
             recvBufferSize, sendBufferSize);
    return NS_OK;
 diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
-index 34d941a37e899cb7e4240e19540ec26ed19533b0..aa463cf69b5df71a136e22f490f9e723f2240dca 100644
+index 34d941a37e899cb7e4240e19540ec26ed19533b0..8c9b5be50c313b53de1f775b411bffdb75f12687 100644
 --- a/dom/network/UDPSocketParent.cpp
 +++ b/dom/network/UDPSocketParent.cpp
-@@ -19,6 +19,7 @@
- #include "nsProxyRelease.h"
+@@ -20,6 +20,8 @@
  #include "nsThreadUtils.h"
  #include "transport/runnable_utils.h"
-+#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
  
++#include "StealthPcUdpProxy.h"  // STEALTH-HOOK(network/proxy-udp)
++
  namespace mozilla {
  
-@@ -131,6 +132,8 @@ nsresult UDPSocketParent::BindInternal(const nsCString& aHost,
+ using namespace net;
+@@ -131,6 +133,8 @@ nsresult UDPSocketParent::BindInternal(const nsCString& aHost,
      return rv;
    }
  

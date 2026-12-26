@@ -84,16 +84,10 @@
  * empty); any other value of the pref is somebody else's and is left
  * alone. Nothing else in the Juggler writes network.trr.mode.
  *
- * Ordering towards the socket process (where the lookups run): a pref set in
- * the parent reaches it as a PreferenceUpdate message on the PSocketProcess
- * channel (nsIOService::NotifySocketProcessPrefsChanged, prefix "network.trr.",
- * called synchronously by the pref set). Name resolution of a socket-process
- * transaction (PHttpTransaction, PDNSRequest) goes over the same channel, which
- * is in order, so a lookup started after the Juggler wrote the prefs cannot
- * overtake them on the wire. The only slack is inside the socket process, where
- * the update is applied on its main thread and a transaction starts on the
- * socket thread: microseconds, against the milliseconds the client needs to open
- * the first page after the command. No sync point is added.
+ * Ordering towards the lookups: DNS runs in the parent process, the one that
+ * sets the pref (nsDNSService::GetSingleton asserts it), and the mirror of
+ * network.trr.stealth.roads is updated before the set returns. So a lookup
+ * started after the Juggler wrote the prefs reads them. No sync point is added.
  *
  * Known limit: a name the system resolver already answered before a context
  * proxy arrived stays in the DNS cache (nsHostResolver, not cleared by this

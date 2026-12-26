@@ -71,6 +71,10 @@ int nr_stealth_declared_has_ipv6(const char* decl, int* has);
 /* R1: the interface list, from STEALTHFOX_WEBRTC_NETWORK. */
 int nr_stealth_declared_addrs(struct nr_local_addr_* addrs, int maxaddrs, int* count);
 
+/* 1 when the address of `addr` (the port apart) is the IPv4 the machine is declared to have, 0 otherwise, and for a missing
+ * or malformed declaration. */
+int nr_stealth_is_declared_ipv4(const struct nr_transport_addr_* addr);
+
 /* R2: the default address of `ip_version` is the first declared entry of that family among `addrs`; R_NOT_FOUND when
  * the declaration has none (the machine has no route in that family). No socket. */
 int nr_stealth_default_local_address(int ip_version, struct nr_local_addr_* addrs, int addr_ct,

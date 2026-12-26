@@ -522,12 +522,6 @@ FakeAddrRecord::IsTRR(bool* aRetval) {
 }
 
 NS_IMETHODIMP
-FakeAddrRecord::ResolvedInSocketProcess(bool* aRetval) {
-  *aRetval = false;
-  return NS_OK;
-}
-
-NS_IMETHODIMP
 FakeAddrRecord::GetTrrFetchDuration(double* aTime) {
   *aTime = 0.0;
   return NS_OK;

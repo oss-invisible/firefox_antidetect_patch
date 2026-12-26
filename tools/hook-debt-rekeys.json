@@ -20,11 +20,6 @@
   "why": "The hook line is the same: Mozilla 162 changed the signature of the function it is in (GLLibraryEGL::Init takes LibraryType type)."
  },
  {
-  "old": "C22|fingerprint/webgpu/adapter-declaration|dom/webgpu/ipc/WebGPUParent.cpp|extern void wgpu_parent_get_compositor_device_luid(|af8574e251f5",
-  "new": "C22|fingerprint/webgpu/adapter-declaration|dom/webgpu/ipc/WebGPUParent.cpp|extern bool wgpu_parent_get_compositor_device_luid(|af8574e251f5",
-  "why": "The hook line is the same: Mozilla 162 changed the signature of the function it is in (wgpu_parent_get_compositor_device_luid returns bool, was void)."
- },
- {
   "old": "C22|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|mozilla::ipc::IPCResult BrowserParent::RecvSetDimensions(|ac45affe687c",
   "new": "C22|fingerprint/screen-window/geometry|dom/ipc/BrowserParent.cpp|mozilla::ipc::IPCResult BrowserParent::RecvSetDimensions(|cb4107c0237d",
   "why": "Mozilla 162 renamed the object the wrapped call is made on (webBrowserChrome to treeOwnerAsWin): the same hook on the same expression."
@@ -38,5 +33,15 @@
   "old": "C22|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|db79f7b4c28a",
   "new": "C22|network/doh|netwerk/protocol/http/nsHttpChannel.cpp|nsresult nsHttpChannel::BeginConnect() {|d6cf5592f993",
   "why": "Changed hook, not only renamed: Mozilla 162 has its own pref for Happy Eyeballs behind a proxy (network.http.happy_eyeballs.proxy_enabled), so our condition takes it in AND: with that pref on, Firefox decides as retail does and ours turns nothing off."
+ },
+ {
+  "old": "C22|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp|bool HttpBaseChannel::Http3Allowed() const {|035f6b7de472",
+  "new": "C22|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp|bool HttpBaseChannel::Http3Allowed() const {|85f0b27ffc89",
+  "why": "The hook wraps the same call: Mozilla 162 holds the proxy info in a local (proxyInfo), so the expression around it changed."
+ },
+ {
+  "old": "C22|network/proxy-udp|netwerk/base/nsUDPSocket.cpp|nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,|c5055fb682c8",
+  "new": "C22|network/proxy-udp|netwerk/base/nsUDPSocket.cpp|nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,|5491229b02bd",
+  "why": "Changed hook, not only renamed: with no socket process in 162 the socket of a PeerConnection is born in the parent, so the same guard hands our layer the context of the socket too (mStealthPcContext)."
  }
 ]

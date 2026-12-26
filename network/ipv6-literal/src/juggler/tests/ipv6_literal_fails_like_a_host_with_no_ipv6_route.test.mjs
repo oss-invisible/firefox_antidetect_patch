@@ -300,10 +300,9 @@ test('the fact of the exit is read by one file, from the roads of the registry a
   assert.match(body(impl, 'bool StealthContextHasIPv6(uint32_t aUserContextId) {'), /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, nullptr\),\s+&StealthRoad::mV6, StealthLaunchExitHasIPv6\(\)\);/);
   assert.match(body(impl, 'bool StealthExitHasIPv4ForTests(uint32_t aUserContextId,'), /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, &aRoads\),\s+&StealthRoad::mV4, aLaunchHasIPv4\);/);
   assert.match(body(impl, 'bool StealthContextHasIPv4(uint32_t aUserContextId) {'), /StealthFamilyOfContext\(StealthOwnProxyRoadOf\(aUserContextId, nullptr\),\s+&StealthRoad::mV4, StealthLaunchExitHasIPv4\(\)\);/);
-  // The pref: the one registry of the roads, in the file of ours, with the prefix the socket process follows.
+  // The pref: the one registry of the roads, in the file of ours.
   const yaml = read('modules/libpref/init/StealthPrefList.yaml');
   assert.match(yaml, /- name: network\.trr\.stealth\.roads\n  type: DataMutexString\n  value: ""\n  mirror: always\n/);
-  assert.match(read('netwerk/base/nsIOService.cpp'), /static const char\* gCallbackPrefsForSocketProcess\[\] = \{[\s\S]*?"network\.trr\.",/);
 });
 
 test('the order of the answer of a lookup of the session is made where the answer enters the resolver, before preferIPv6: the IPv4 addresses first on an exit with no IPv6, and every consumer reads it from there', () => {

@@ -1,16 +1,16 @@
 diff --git a/dom/media/eme/MediaKeySystemAccess.cpp b/dom/media/eme/MediaKeySystemAccess.cpp
-index b654e54858e771844b879ba043a8d5aed0be72fc..c4d6af6112292c90ca8a9c68f3716aa6d003028b 100644
+index b654e54858e771844b879ba043a8d5aed0be72fc..ae0072c16c6714404e33149a08eadf156cb866d1 100644
 --- a/dom/media/eme/MediaKeySystemAccess.cpp
 +++ b/dom/media/eme/MediaKeySystemAccess.cpp
-@@ -36,6 +36,8 @@
- #  include "mozilla/gfx/gfxVars.h"
- #endif
+@@ -4,6 +4,8 @@
+ 
+ #include "mozilla/dom/MediaKeySystemAccess.h"
  
 +#include "StealthPlayReadyNames.h"  // STEALTH-HOOK(fingerprint/media/key-systems)
 +
- namespace mozilla::dom {
- 
- #ifdef MOZ_WMF_CDM
+ #include "DecoderDoctorDiagnostics.h"
+ #include "DecoderTraits.h"
+ #include "MP4Decoder.h"
 @@ -129,6 +131,7 @@ static MediaKeySystemStatus EnsureCDMInstalled(const nsAString& aKeySystem,
  /* static */
  MediaKeySystemStatus MediaKeySystemAccess::GetKeySystemStatus(

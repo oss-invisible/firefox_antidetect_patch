@@ -67,11 +67,10 @@ test('in the C++ sources outside tests no code of ours names the pref and nothin
   const out = execFileSync('git', ['grep', '-lF', 'network.dns.disableIPv6', '--',
     '*.cpp', '*.h', '*.mm', '*.js', '*.mjs', '*.sys.mjs', '*.yaml', ':!*/test/*', ':!*/tests/*', ':!*test*.js'],
   { cwd: TREE, encoding: 'utf8' });
-  // The declaration of the pref and the list of prefs the socket process follows: Mozilla's. The header of the lookups of the CONNECT names
+  // The declaration of the pref: Mozilla's. The header of the lookups of the CONNECT names
   // it in a comment only (below): the lookups ask the families the prefetch of the channel asks, and that one leaves IPv6 out when the pref is on.
   assert.deepEqual(out.trim().split('\n').sort(), [
     'modules/libpref/init/StaticPrefList.yaml',
-    'netwerk/base/nsIOService.cpp',
     'netwerk/protocol/http/StealthConnectTarget.h',
   ]);
   // A writer is a SetBool of THIS pref: its literal name, or a kPref variable, in a file that names the pref (the list just

@@ -84,18 +84,7 @@ bool Declare(AddressLayerData* aData, const nr_transport_addr* aDeclared) {
  * known context, the IPv6 of the exit of that context. */
 bool IsDeclaredAddress(const nr_transport_addr* aAddr, int64_t aContext) {
   if (aAddr->ip_version == NR_IPV4) {
-    nr_local_addr declared[2];
-    int count = 0;
-    if (nr_stealth_declared_addrs(declared, 2, &count)) {
-      return false;
-    }
-    for (int i = 0; i < count; ++i) {
-      if (declared[i].addr.ip_version == NR_IPV4 &&
-          !nr_transport_addr_cmp(&declared[i].addr, aAddr, NR_TRANSPORT_ADDR_CMP_MODE_ADDR)) {
-        return true;
-      }
-    }
-    return false;
+    return nr_stealth_is_declared_ipv4(aAddr) != 0;
   }
   nsAutoCString text;
   nr_transport_addr exit;

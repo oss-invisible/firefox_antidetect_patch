@@ -3276,11 +3276,8 @@
    "folder": "fingerprint/media/key-systems",
    "file": "dom/media/eme/MediaKeySystemAccess.cpp",
    "hunk": 1,
-   "churn": 2,
-   "which": [
-    "159",
-    "160"
-   ]
+   "churn": 0,
+   "which": []
   },
   {
    "key": "H|fingerprint/media/key-systems|dom/media/eme/MediaKeySystemAccess.cpp|static MediaKeySystemStatus EnsureCDMInstalled(const nsAString& aKeySystem,|df7fff906e8c",
@@ -7013,7 +7010,7 @@
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|dom/network/UDPSocketChild.cpp||4932c7fb09dc",
+   "key": "H|network/proxy-udp|dom/network/UDPSocketChild.cpp||7a399df67648",
    "folder": "network/proxy-udp",
    "file": "dom/network/UDPSocketChild.cpp",
    "hunk": 1,
@@ -7029,7 +7026,7 @@
    "which": []
   },
   {
-   "key": "H|network/proxy-udp|dom/network/UDPSocketParent.cpp||4932c7fb09dc",
+   "key": "H|network/proxy-udp|dom/network/UDPSocketParent.cpp||7a399df67648",
    "folder": "network/proxy-udp",
    "file": "dom/network/UDPSocketParent.cpp",
    "hunk": 1,

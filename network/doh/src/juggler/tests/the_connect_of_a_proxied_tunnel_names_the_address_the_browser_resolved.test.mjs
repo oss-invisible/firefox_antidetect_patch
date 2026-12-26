@@ -380,7 +380,7 @@ test('the literal lives in the connection info, which is neither in the hash key
   assert.match(header, /  void SetEchConfig\(const nsACString& aEchConfig\) \{ mEchConfig = StealthConnectEchConfig\(this, aEchConfig\); \}  \/\/ STEALTH-HOOK\(network\/doh\)/);
   assert.equal(header.match(/StealthConnect/g).length, 7, 'the include, the accessor, the member and the setter of the ECH configuration');
   // Not in the key (two transactions of one key share their connections whatever address each resolved), not copied by a clone or
-  // by the serialization to the socket process: a connection info that did not pass the manager's guard has no literal.
+  // by a serialization: a connection info that did not pass the manager's guard has no literal.
   // The two lines in the cpp are the clone and the host the ban on local addresses tests. The clone: a transaction told to leave HTTP/2
   // replaces its connection info by a Mutate() clone after the guard (nsHttpTransaction::DisableSpdy), and the clone keeps a finished
   // lookup. The ban: HostIsLocalIPLiteral reads the origin of the site, never the host of the proxy.

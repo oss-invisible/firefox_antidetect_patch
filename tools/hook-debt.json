@@ -2184,6 +2184,13 @@
   "text": "if (StealthSocksUdpHasNoHandle(mFD)) return -1; // STEALTH-HOOK(network/proxy-udp)"
  },
  {
+  "key": "C22|network/proxy-udp|netwerk/base/nsUDPSocket.cpp|nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,|5491229b02bd",
+  "rule": "C22",
+  "folder": "network/proxy-udp",
+  "file": "netwerk/base/nsUDPSocket.cpp",
+  "text": "if (StealthSocksUdpLayerFailed(mFD, mSocksProxy, mStealthPcContext)) goto fail; // STEALTH-HOOK(network/proxy-udp)"
+ },
+ {
   "key": "C22|network/proxy-udp|netwerk/base/nsUDPSocket.cpp|nsUDPSocket::InitWithAddress(const NetAddr* aAddr, nsIPrincipal* aPrincipal,|d1702cc433af",
   "rule": "C22",
   "folder": "network/proxy-udp",
@@ -2231,6 +2238,13 @@
   "folder": "network/proxy-udp",
   "file": "netwerk/protocol/http/Http3Session.cpp",
   "text": "StealthUseNsprForSocksUdp(aConnInfo, StaticPrefs::network_http_http3_use_nspr_for_io() || aIsTunnel); // STEALTH-HOOK(ne"
+ },
+ {
+  "key": "C22|network/proxy-udp|netwerk/protocol/http/HttpBaseChannel.cpp|bool HttpBaseChannel::Http3Allowed() const {|85f0b27ffc89",
+  "rule": "C22",
+  "folder": "network/proxy-udp",
+  "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+  "text": "mProxyInfo ? (proxyInfo->IsDirect() || StealthSocksProxyIsHttp3Capable(mProxyInfo.get(), proxyInfo->IsHttp3Proxy()) || /"
  },
  {
   "key": "C22|network/proxy-udp|netwerk/protocol/http/TRRServiceChannel.cpp|nsresult TRRServiceChannel::SetupTransaction() {|42a3210dda04",

@@ -6,7 +6,7 @@
 // hands the service of the engine (nsIJugglerExitReflex) the nsIProxyInfo the lookup of that PeerConnection would have been given, and the
 // command answers after the service has delivered it. What is asserted here is the answer (the same nsIProxyInfo object the filter gives
 // a channel for https://stun.invalid/ of that context), the cases where no record applies, and the wait; the kind computed from it and
-// its delivery to the process that makes the sockets are the gtests of dom/media/webrtc/transport/test/gtest/TestStealthPcUdpRoadDeclared.cpp.
+// its being kept in the parent, where the sockets are made, are the gtests of dom/media/webrtc/transport/test/gtest/TestStealthPcUdpRoadDeclared.cpp.
 //
 // The real TargetRegistry, BrowserContext and SessionRoute run here on stubs of the engine.
 //

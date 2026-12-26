@@ -1,9 +1,7 @@
-// The DoH request of a process that is not the socket process.
+// The DoH request on the main thread.
 //
-// DNS (and with it TRR) runs in the socket process when there is one, and in the
-// parent when there is none (nsDNSService2.cpp GetSingleton asserts exactly that:
-// MOZ_DISABLE_SOCKET_PROCESS, too many socket process crashes, or the pref off).
-// There TRR::SendHTTPRequest runs on the TRR thread, where
+// DNS (and with it TRR) runs in the parent process (nsDNSService2.cpp
+// GetSingleton asserts exactly that). There TRR::SendHTTPRequest runs on the TRR thread, where
 // DNSUtils::CreateChannelHelper makes a TRRServiceChannel, and on the MAIN thread
 // after a proxy 401/407 (TRRService::DontUseTRRThread), where it makes a real
 // nsHttpChannel. That channel's own OnProxyAvailable failed over to DIRECT when
@@ -75,19 +73,19 @@ test('premise: TRR.cpp marks the channel it sends as a TRR service channel, OHTT
   assert.ok(send.indexOf('SetIsTRRServiceChannel(true)') > send.indexOf('CreateChannelHelper'));
 });
 
-test('premise: only the main thread of a process that is not the socket process gets a real nsHttpChannel', () => {
+test('premise: only the main thread gets a real nsHttpChannel', () => {
   const text = read('netwerk/dns/DNSUtils.cpp');
   const body = section(text, 'nsresult DNSUtils::CreateChannelHelper(', 1400);
-  assert.match(body, /if \(NS_IsMainThread\(\) && !XRE_IsSocketProcess\(\)\) \{[\s\S]*NS_NewChannel\(/);
+  assert.match(body, /if \(NS_IsMainThread\(\)\) \{[\s\S]*NS_NewChannel\(/);
   assert.match(body, /new TRRLoadInfo\(/);
   assert.match(body, /CreateTRRServiceChannel\(/);
 });
 
-test('premise: DNS runs in the socket process whenever there is one', () => {
+test('premise: DNS runs in the parent process, and the lookups leave the TRR thread only after a proxy asked for credentials', () => {
   const text = read('netwerk/dns/nsDNSService2.cpp');
-  assert.match(text, /MOZ_ASSERT_IF\(nsIOService::UseSocketProcess\(\), XRE_IsSocketProcess\(\)\);\n\s+MOZ_ASSERT_IF\(!nsIOService::UseSocketProcess\(\), XRE_IsParentProcess\(\)\);/);
+  assert.match(text, /already_AddRefed<nsDNSService> nsDNSService::GetSingleton\(\) \{\n  MOZ_ASSERT\(XRE_IsParentProcess\(\)\);/);
   const service = read('netwerk/dns/TRRService.cpp');
-  assert.match(service, /if \(XRE_IsSocketProcess\(\) \|\| mDontUseTRRThread\) \{\n\s+nsCOMPtr<nsIEventTarget> mainThread = do_GetMainThread\(\);/);
+  assert.match(service, /if \(mDontUseTRRThread\) \{\n\s+nsCOMPtr<nsIEventTarget> mainThread = do_GetMainThread\(\);/);
 });
 
 test('premise: the callers of CreateChannelHelper are known (a new one needs the same analysis)', () => {
@@ -103,13 +101,10 @@ test('premise: the callers of CreateChannelHelper are known (a new one needs the
   };
   walk('netwerk');
   assert.deepEqual(callers.sort(), [
-    'netwerk/base/NetworkConnectivityService.cpp',  // only under XRE_IsSocketProcess(): the parent uses NS_NewChannel
     'netwerk/dns/StealthTRRWarm.cpp',  // the warm of the DoH connection of a context (StealthTRRWarmAccess::CreateDoHChannel, the one friend of DNSUtils): only on the thread of the lookups, never on the main thread (it returns before the call when the target is the current thread); its gtest goes through the same function
     'netwerk/dns/TRR.cpp',
     'netwerk/protocol/http/ObliviousHttpService.cpp',  // network.trr.use_ohttp, off by default
   ]);
-  const connectivity = read('netwerk/base/NetworkConnectivityService.cpp');
-  assert.match(connectivity, /if \(XRE_IsSocketProcess\(\)\) \{\n\s+rv = DNSUtils::CreateChannelHelper\(uri, getter_AddRefs\(channel\)\);/);
   const prefs = read('modules/libpref/init/StaticPrefList.yaml');
   assert.match(prefs, /- name: network\.trr\.use_ohttp\n\s+type: RelaxedAtomicBool\n\s+value: false/);
 });

@@ -184,6 +184,21 @@ extern "C" int nr_stealth_declared_addrs(nr_local_addr* aAddrs, int aMaxAddrs, i
   return nr_stealth_parse_network(getenv("STEALTHFOX_WEBRTC_NETWORK"), aAddrs, aMaxAddrs, aCount);
 }
 
+extern "C" int nr_stealth_is_declared_ipv4(const nr_transport_addr* aAddr) {
+  nr_local_addr addrs[kMaxDeclared];
+  int count = 0;
+  if (nr_stealth_declared_addrs(addrs, kMaxDeclared, &count)) {
+    return 0;
+  }
+  for (int i = 0; i < count; ++i) {
+    if (addrs[i].addr.ip_version == NR_IPV4 &&
+        !nr_transport_addr_cmp(&addrs[i].addr, aAddr, NR_TRANSPORT_ADDR_CMP_MODE_ADDR)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 extern "C" int nr_stealth_default_local_address(int aIpVersion, nr_local_addr* aAddrs, int aAddrCt,
                                                 nr_local_addr* aOut) {
   for (int i = 0; i < aAddrCt; ++i) {

@@ -1,8 +1,8 @@
 // A DNS-over-HTTPS request leaves by the proxy of the browser context whose
 // lookup caused it. The context (userContextId of the origin attributes of the
-// lookup's record) travels TRR -> the channel's load info -> the proxy lookup
-// (PProxyConfigLookup in the socket process case) -> the stand-in channel, and
-// Juggler's channel filter answers per userContextId of that channel's load info.
+// lookup's record) travels TRR -> the channel's load info -> the proxy lookup ->
+// the stand-in channel, and Juggler's channel filter answers per userContextId of
+// that channel's load info.
 //
 // Source guards: the C++ cannot run here. The behaviour is in
 // netwerk/test/gtest/TestStealthTRRContext.cpp.
@@ -25,43 +25,14 @@ test('the filter answers per userContextId of the load info of the channel', () 
   assert.match(text, /originAttributes \? originAttributes\.userContextId : 0;/);
 });
 
-test('the context of the lookup travels in a message of ours; the message of Mozilla keeps its parameters', () => {
-  const ipdl = read('netwerk/ipc/PSocketProcess.ipdl');
-  assert.match(ipdl, /async PProxyConfigLookup\(nullable nsIURI aUri, uint32_t aFlags,\n\s+bool aIsTRRServiceChannel\);\n/);
-  assert.match(ipdl,
-      /\n  async StealthProxyLookupOrigin\(OriginAttributes\? aOriginAttributes\);  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
-});
-
-test('no signature of Mozilla carries the context: it is set, taken, sent, parked and taken again, one line of ours each', () => {
+test('no signature of Mozilla carries the context: it is set before Create and taken by its first statements', () => {
   // The signatures of the lookup are Mozilla's text: no parameter of ours in them.
-  for (const file of ['netwerk/ipc/ProxyConfigLookup.h', 'netwerk/ipc/ProxyConfigLookup.cpp',
-    'netwerk/ipc/ProxyConfigLookupChild.h', 'netwerk/ipc/ProxyConfigLookupChild.cpp',
-    'netwerk/ipc/ProxyConfigLookupParent.h', 'netwerk/ipc/ProxyConfigLookupParent.cpp'])
+  for (const file of ['netwerk/ipc/ProxyConfigLookup.h', 'netwerk/ipc/ProxyConfigLookup.cpp'])
     assert.doesNotMatch(read(file), /OriginAttributes/, file);
   // The caller sets it on the statement before Create; nothing is passed to Create.
   // The first statement of Create takes it.
   const create = read('netwerk/ipc/ProxyConfigLookup.cpp');
   assert.match(create, /\nnsresult ProxyConfigLookup::Create\(\n[^{]*\) \{\n  StealthEnterLookupLoadInfo\(\);  \/\/ STEALTH-HOOK\(network\/proxy-udp\)\n  StealthEnterTRRLookupContext\(\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  MOZ_ASSERT\(NS_IsMainThread\(\)\);\n/);
-  // The socket process sends it on the one path that sends the constructor, the line right before it.
-  assert.match(read('netwerk/ipc/ProxyConfigLookupChild.cpp'),
-      /\n  StealthSendLookupLoadInfo\(socketChild\);  \/\/ STEALTH-HOOK\(network\/proxy-udp\)\n  StealthSendTRRLookupContext\(socketChild\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  return socketChild->SendPProxyConfigLookupConstructor\(\n      child, aURI, aProxyResolveFlags, aIsTRRServiceChannel\);\n/);
-  const senders = [];
-  const walk = dir => {
-    for (const entry of fs.readdirSync(path.join(TREE, dir), { withFileTypes: true })) {
-      const rel = dir + '/' + entry.name;
-      if (entry.isDirectory()) { if (entry.name !== 'gtest') walk(rel); }  // a gtest names the function in its own stand-in actor
-      else if (/\.(cpp|h)$/.test(entry.name) && read(rel).includes('SendPProxyConfigLookupConstructor(')) senders.push(rel);
-    }
-  };
-  for (const dir of ['netwerk', 'dom/media/webrtc']) walk(dir);
-  assert.deepEqual(senders, ['netwerk/ipc/ProxyConfigLookupChild.cpp'], 'every constructor has its message: one sender');
-  // The parent keeps what arrives (our file) and the constructor takes it, as its first statement.
-  assert.match(read('netwerk/ipc/SocketProcessParent.h'),
-      /\n  mozilla::ipc::IPCResult RecvStealthProxyLookupOrigin\(const Maybe<OriginAttributes>& aOriginAttributes\);  \/\/ STEALTH-HOOK\(network\/doh\)\n/);
-  assert.match(read('netwerk/ipc/SocketProcessParent.cpp'),
-      /RecvPProxyConfigLookupConstructor\(\n    PProxyConfigLookupParent\* aActor, nsIURI\* aURI,\n    const uint32_t& aProxyResolveFlags, const bool& aIsTRRServiceChannel\) \{\n  StealthTakeParkedLookupLoadInfo\(this\);  \/\/ STEALTH-HOOK\(network\/proxy-udp\)\n  StealthTakeParkedTRRLookupContext\(this\);  \/\/ STEALTH-HOOK\(network\/doh\)\n  mozilla::ipc::ActorCast<ProxyConfigLookupParent>\(aActor\)->DoProxyLookup\(\);\n/);
-  const own = read('netwerk/ipc/StealthTRRContext.cpp');
-  assert.match(own, /IPCResult SocketProcessParent::RecvStealthProxyLookupOrigin\(\n    const Maybe<OriginAttributes>& aOriginAttributes\) \{\n  StealthParkTRRLookupContext\(this, aOriginAttributes\);\n  return IPC_OK\(\);/);
 });
 
 test('the stand-in channel of the lookup is given the context before the proxy is asked', () => {
