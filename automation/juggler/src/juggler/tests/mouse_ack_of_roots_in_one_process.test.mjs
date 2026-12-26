@@ -148,7 +148,7 @@ function agent() {
   const methods = names.map(name => methodText(agentSource, name)).join(',\n');
   const object = new Function('return {\n' + methods + '\n};')();
   const doc = {defaultView: {}};
-  const node = {ownerDocument: doc, contains: () => false};
+  const node = {ownerDocument: doc, isConnected: true, isSameNode: other => other === node};
   const landings = new Map();
   Object.assign(object, {
     _armedLandings: new Map(),
@@ -160,7 +160,8 @@ function agent() {
     },
   });
   // a pointer event of `type` reaches the tree, on the node itself or on another document
-  const land = (type, on = node) => landings.set(type, {target: on, document: on.ownerDocument, seen: (landings.get(type)?.seen || 0) + 1});
+  const land = (type, on = node) => landings.set(type, {target: new WeakRef(on), document: new WeakRef(on.ownerDocument), chain: [new WeakRef(on)],
+                                                      seen: (landings.get(type)?.seen || 0) + 1});
   return {a: object, node, land};
 }
 
@@ -174,7 +175,6 @@ test('a landing counts only a pointer event that reached the tree after it was a
   assert.equal(stale.landed, false, 'the mousedown on record is the one before');
   assert.match(stale.on, /since the landing was armed/);
   // the event reaches this tree: it is the answer
-  node.contains = () => true;
   land('mousedown');
   assert.equal(a._landingVerdictsFor()[armed.token].mousedown.landed, true);
 });

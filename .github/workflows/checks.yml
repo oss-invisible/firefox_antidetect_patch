@@ -416,12 +416,13 @@ jobs:
               if re.match(r"^[\w./-]+\.py::\S+$", test) and sys.argv[1] in (row.get("os") or ["linux", "windows"]):
                   print(test)
           PY
-          mapfile -t ids < <(tr -d '\r' < "$d/ids.txt")
-          if [ "${#ids[@]}" = 0 ]; then
+          tr -d '\r' < "$d/ids.txt" > "$d/ids.lf"
+          if [ ! -s "$d/ids.lf" ]; then
             echo "no pytest row of tools/regressions.json is for $ROWS_OS"
             exit 0
           fi
-          python -m pytest "${ids[@]}" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
+          # `@file`, one argument a line: the rows of a registry only grow, and a process of Windows takes 32767 characters of command line.
+          python -m pytest "@$d/ids.lf" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         id: upload_2
@@ -553,12 +554,13 @@ jobs:
               if re.match(r"^[\w./-]+\.py::\S+$", test) and sys.argv[1] in (row.get("os") or ["linux", "windows"]):
                   print(test)
           PY
-          mapfile -t ids < <(tr -d '\r' < "$d/ids.txt")
-          if [ "${#ids[@]}" = 0 ]; then
+          tr -d '\r' < "$d/ids.txt" > "$d/ids.lf"
+          if [ ! -s "$d/ids.lf" ]; then
             echo "no pytest row of tools/regressions.json is for $ROWS_OS"
             exit 0
           fi
-          python -m pytest "${ids[@]}" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
+          # `@file`, one argument a line: the rows of a registry only grow, and a process of Windows takes 32767 characters of command line.
+          python -m pytest "@$d/ids.lf" -q -p no:cacheprovider -o addopts= -p no:rerunfailures -o junit_family=xunit2 --junitxml "$d/$ROWS_OS.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         id: upload_2
@@ -1007,11 +1009,13 @@ jobs:
         run: |
           mkdir -p junit-py/checks
           python3 -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
-          FILES="$(python3 scripts/ci/py_junit.py list --series .series --tree .)"
+          files="$RUNNER_TEMP/tree-tests.txt"
+          python3 scripts/ci/py_junit.py list --series .series --tree . > "$files"
           # The plan's own tests that hooks name (scripts/ci/ is left out of the list above): the step below runs them as plain scripts, its verdict; here they
           # are the record, in this junit, and the `ran` step below covers them.
-          FILES="$FILES scripts/ci/test_stealth_build_tools.py scripts/ci/test_stealth_download_watchdog.py scripts/ci/test_objects_first.py scripts/test_release_plan.py"
-          python3 -m pytest $FILES -q -p no:cacheprovider -o addopts='' -o junit_family=xunit2 --rootdir=. --continue-on-collection-errors --junitxml=junit-py/checks/tree-tests.xml
+          printf '%s\n' scripts/ci/test_stealth_build_tools.py scripts/ci/test_stealth_download_watchdog.py scripts/ci/test_objects_first.py scripts/test_release_plan.py >> "$files"
+          # `@file`, one argument a line: the list is as long as the series' tests, never spelled on the command line.
+          python3 -m pytest "@$files" -q -p no:cacheprovider -o addopts='' -o junit_family=xunit2 --rootdir=. --continue-on-collection-errors --junitxml=junit-py/checks/tree-tests.xml
       # A junit with no test that ran (every case a collection error, or none) is a red step, here and not at the judge: nobody would read it from 200 lines
       # of missing tests. The upload below runs whatever this said.
       - name: The junit holds a test that ran

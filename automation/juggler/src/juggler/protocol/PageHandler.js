@@ -305,6 +305,12 @@ export class PageHandler {
     // The watch for the paint that follows the rollup of the select dropdown (see _watchRollupOfPress), or null.
     this._rollupPaint = null;
     this._landingVerdicts = new Map();   // rootId + ':' + rootToken -> {id, perType}
+    // The deliveries of the input of this page, one at a time (_deliver), the count of those that went, the actor of the
+    // top whose document is known to take the input of a user (_awaitInputOpen), and the events a document turned away.
+    this._delivering = Promise.resolve();
+    this._inputSent = 0;
+    this._openDocument = -1;
+    this._refusedEvents = new Map();
     this._eventListeners = [
       helper.on(this._pageTarget, PageTarget.Events.DialogOpened, this._onDialogOpened.bind(this)),
       helper.on(this._pageTarget, PageTarget.Events.DownloadStarted,
@@ -539,10 +545,8 @@ export class PageHandler {
     if (navigation) {
       const client = this._clientNavigates === frameId ||
           (this._clientNavigates === '*' && String(frameId).startsWith('mainframe-'));
-      if (client) {
+      if (client)
         this._clientNavigates = undefined;
-        this._leaveNavigation(eventDetails.navigationId);
-      }
       if (!client && this._clientNavigates !== '*' && !eventDetails.isIntercepted) {
         if (held)
           return this._holdRequest(held, protocolEventName, eventDetails);
@@ -1361,6 +1365,10 @@ export class PageHandler {
     return await this._contentPage.send('selectOptions', options);
   }
 
+  async ['Page.clickLandedOn'](options) {
+    return await this._contentPage.send('clickLandedOn', options);
+  }
+
   async ['Page.setEmulatedMedia']({colorScheme, type, reducedMotion, forcedColors, contrast}) {
     // Stealthfox: reduced motion, forced colors and contrast are NOT imposed
     // from here any more. Their declarations live in invisible_core as prefs,
@@ -1598,7 +1606,7 @@ export class PageHandler {
     return top && helper.browsingContextToFrameId(top);
   }
 
-  // A navigation that is not the page's to lose: one of the client, or one handed to the download handler.
+  // A navigation that no load of the client stops: one handed to the download handler.
   _leaveNavigation(navigationId) {
     if (!navigationId)
       return;
@@ -1608,11 +1616,12 @@ export class PageHandler {
       left.delete(left.values().next().value);
   }
 
-  // The page's own navigation in flight is stopped before ours is loaded. Left alone, the parent cancels it only when
-  // the content process gets our load; answered before that, it changes the process of the tab under our load, which
-  // dies (NS_BINDING_ABORTED, DocumentLoadListener::MaybeTriggerProcessSwitch). Not when a document of the page listens
-  // to beforeunload: the content process asks it inside our load, after this stop, and a page that says no must keep
-  // its navigation. For those the race stays.
+  // The navigation in flight, the page's or one of the client, is stopped before ours is loaded, as the Stop button does
+  // (CanonicalBrowsingContext::Stop). Left alone, the parent cancels it only when the content process gets our load;
+  // answered before that, it changes the process of the tab under our load, which dies (NS_BINDING_ABORTED,
+  // DocumentLoadListener::MaybeTriggerProcessSwitch). Not when a document of the page listens to beforeunload: the
+  // content process asks it inside our load, after this stop, and a page that says no must keep its navigation. For
+  // those the race stays.
   _stopThePagesNavigation(frameId, browsingContext) {
     const pending = this._frameNavigations.pendingNavigationId(frameId);
     if (pending === undefined || this._navigationsToLeave?.has(pending))
@@ -1684,7 +1693,6 @@ export class PageHandler {
         hasValidUserGestureActivation: true,
       });
       unsubscribe();
-      this._leaveNavigation(navigationId);
     };
     if (sameDocumentNavigation)
       load();
@@ -1845,7 +1853,7 @@ export class PageHandler {
     // frame that had the focus when it was sent.
     // A release brings nothing to the front.
     const release = type === 'keyup';
-    return await this._pageTarget.activateAndRun(async (broughtForward, cameForward) => {
+    await this._deliver(ticket, () => this._pageTarget.activateAndRun(async (broughtForward, cameForward) => {
       // The release stays behind only when another page of the client really is in front: with none there (a window
       // just born, no active window for a moment) this page gets its keyup as ever.
       // Who had the front at the instant of the release; with no instant, or before every turn known, who has it now.
@@ -1859,7 +1867,7 @@ export class PageHandler {
       const born = this._keyBirth(this._pageTarget, ticket, latency);
       return this._contentChannel.sendTo(root, 'page', 'dispatchKeyEvent',
           this._heldKey(code, root, {type, keyCode, code, key, repeat, location, text, born}));
-    }, {goesOn: release});
+    }, {goesOn: release}));
   }
 
   // Stealthfox [F418]: the birth of a key or of an inserted text, decided here as that of a mouse event. The door of the
@@ -1897,7 +1905,10 @@ export class PageHandler {
       const root = this._focusedRootId(front, channel);
       // The key belongs to the window of the page in front, and is born in its order.
       const born = this._keyBirth(front, ticket, latency);
-      await channel.sendTo(root, 'page', 'dispatchKeyEvent', {type, keyCode, code, key, repeat, location, born});
+      const said = await channel.sendTo(root, 'page', 'dispatchKeyEvent', {type, keyCode, code, key, repeat, location, born});
+      // The page in front takes no input yet: the release waits for it (_deliver), and is asked again.
+      if (said?.closed)
+        return {closed: said.closed, channel, page: front};
     } catch (e) {
       tracePageHandler('page-handler', 'the page in front took no release', {error: String(e)});
     }
@@ -2243,6 +2254,15 @@ export class PageHandler {
     // (the notification is the process's, and each root hears it): a page with several iframes of one site has them
     // all in one process. The first ack to arrive is the first root's to answer, not the owner's, so the id stays
     // the page's, with the processes that acked it, for the acks still to come.
+    // An event a document too young for user input turned away (StealthJugglerAck.h): kept until the command that sent
+    // it has sent it again or let it go (_sendAgain). Its release waits for that (_pressAckOf).
+    if (event.refused && this._ownEventIds.has(event.jugglerEventId)) {
+      let done;
+      const over = new Promise(resolve => { done = resolve; });
+      (this._refusedEvents ||= new Map()).set(event.jugglerEventId, {by: event.refused, over, done});
+      if (this._refusedEvents.size > 256)        // the same bound as the ids sent
+        this._refusedEvents.delete(this._refusedEvents.keys().next().value);
+    }
     this._ackedEvents = this._ackedEvents || new Map();
     if (event.jugglerEventId && (this._ownEventIds.has(event.jugglerEventId) || this._ackedEvents.has(event.jugglerEventId))) {
       if (event.jugglerEventId > this._lastHitEventId)
@@ -2387,8 +2407,9 @@ export class PageHandler {
 
   /**
    * The press of a click and its release are tied in the order they ARRIVE, not in the order they pass the gate. The
-   * press makes the record of its own ack here, on arrival, before any await: {handled, settle, rollup}. `handled` is
-   * the promise that its ack has come, `settle` fills it (idempotent: the first value stays), `rollup` is the watch of
+   * press makes the record of its own ack here, on arrival, before any await: {sent, handled, settle, rollup}. `sent` is
+   * the promise that the press has gone, or never will; `handled` that its ack has come; `settle` ends the first and
+   * fills the second (idempotent: the first value stays), `rollup` is the watch of
    * _watchRollupOfPress. The release takes the record of the press that arrived before it, and detaches it, so a second
    * release does not wait for the same press. A client that sends a click as one stroke does not wait for the reply of
    * the press, so the release is at the gate while the press is still on its way to the page; and in a double click the
@@ -2398,9 +2419,10 @@ export class PageHandler {
    */
   _pressOnArrival(type) {
     if (type === 'mousedown') {
-      let settle;
-      const handled = new Promise(resolve => { settle = resolve; });
-      this._lastPress = {handled, settle, rollup: null};
+      let went, settle;
+      const sent = new Promise(resolve => { went = resolve; });
+      const handled = new Promise(resolve => { settle = value => { went(); resolve(value); }; });
+      this._lastPress = {sent, handled, settle, rollup: null};
       return this._lastPress;
     }
     if (type === 'mouseup') {
@@ -2488,7 +2510,8 @@ export class PageHandler {
     rollup?.stop();
     if (this._chromeHandledEvents.has(id) && this._pageTarget.linkedBrowser()?.isRemoteBrowser)
       return undefined;
-    return this._whenInputHit(id);
+    // A press that was turned away is not handled yet: `refused` ends when its command has sent it again, or let it go.
+    return this._whenInputHit(id).then(() => { press.refused = this._refusedEvents?.get(id)?.over; });
   }
 
   /**
@@ -2503,6 +2526,9 @@ export class PageHandler {
   async _holdReleaseForItsPress(press) {
     const handled = press?.handled;
     if (handled) {
+      // A press still held for its document has not gone: its release waits as long as the press's own command lasts,
+      // which always ends it (_endPress). The 5 s below are those of the first ack of a press that went.
+      await press.sent;
       try {
         await this._awaitBounded(handled, 'the press of this release', {ms: 5000});
       } catch (e) {
@@ -2511,11 +2537,15 @@ export class PageHandler {
 `);
         tracePageHandler('page-handler', what, {});
       }
+      // The 5 s are those of its first ack. A press that was turned away waits for its document and is sent again or
+      // let go, and its command always says which (done): a release that went first would lose the click.
+      await press.refused;
     }
     await this._waitForPopupOfPress();
   }
 
   async _awaitInputHandled(eventId, type, landingToken) {
+    let refused;
     try {
       // A popup of the browser window took the event: the content process never gets it and no ack comes, so the
       // answer is now. Only an armed landing has an answer to give; a plain event answers null, as ever.
@@ -2527,12 +2557,129 @@ export class PageHandler {
       // The root that owns the landing is the one whose ack is waited for (not read: the verdict is taken after).
       const owner = landingToken ? this._contentChannel.armedEntry(landingToken) : undefined;
       const outcome = await this._awaitBounded(this._whenInputHit(eventId, owner), 'mouse event ' + eventId);
-      return outcome !== 'done' ? null : this._landingVerdict(eventId, type, landingToken);
+      if (outcome !== 'done')
+        return null;
+      // Turned away by a document too young: the landing stays armed for the event sent again.
+      refused = this._refusedEvents?.get(eventId)?.by;
+      return refused ? {refused} : this._landingVerdict(eventId, type, landingToken);
     } finally {
       // A wait that ended on a dialog or on its bound read no verdict: the landing is not left in the mux.
-      if (landingToken)
+      if (landingToken && !refused)
         this._contentChannel.takeArmed(landingToken);
     }
+  }
+
+  // No input of the client reaches a page before Firefox would let a person give it one (Stealthfox [F426]): the inputs
+  // of a page go one at a time, in the order they passed the gate. `turn` sends in one activation and answers
+  // {closed: rootId}, having sent nothing, while the document of that root takes no input (`paint`: its first paint is
+  // wanted before). The wait is here, outside the activation, which is one chain for every page (a paint that did not
+  // come here is waited for inside the turn, _notOpenYet); `again` runs before each turn that follows a wait. ticket.sentAt is the place of what went among the inputs of the page.
+  async _deliver(ticket, turn, again) {
+    const before = this._delivering;
+    let done;
+    this._delivering = new Promise(resolve => { done = resolve; });
+    try {
+      await before;
+      const until = ChromeUtils.now() + 30000;
+      for (let waits = 0, unknown = false; ; waits++) {
+        // A wait that ended moved the plan of the stroke (held): the gate is asked again.
+        if (ticket.mustWait())
+          await ticket.due();
+        if (waits && again)
+          await again();
+        const outcome = await turn({waits, unknown});
+        if (!outcome?.closed || unknown) {
+          if (!outcome?.closed && !outcome?.abandoned)
+            ticket.sentAt = this._inputSent = (this._inputSent || 0) + 1;
+          return outcome;
+        }
+        if (ChromeUtils.now() > until)
+          throw new Error('the page took no input of a user within 30 s');
+        if (outcome.paint) {
+          await this._awaitFirstPaint();
+          // The document of the top is known to take input: only its paint was missing.
+          if (this._openDocument === this._pageTarget._mainActorNumber)
+            continue;
+        }
+        let answer;
+        try {
+          answer = await this._awaitInputOpen(outcome.closed, outcome.channel, outcome.page);
+        } catch (e) {
+          // The page in front that was to take a release does not: the release of this page has not failed.
+          if (outcome.channel)
+            return outcome;
+          throw e;
+        }
+        if (answer === 'waited' || answer === 'open')
+          ticket.held(ChromeUtils.now());
+        unknown = answer === 'dialog' || answer === 'closed';
+      }
+    } finally {
+      done();
+    }
+  }
+
+  // Until the process of `root` takes the input of a user, asked to Firefox there: 'open', 'waited' (it did not before),
+  // 'left' (that document is gone: the turn is asked again), 'dialog' or 'closed' (nothing left to wait for).
+  async _awaitInputOpen(root, channel = this._contentChannel, page = this._pageTarget) {
+    // A send to a root that has no endpoint would make one that nothing answers.
+    if (root !== channel.mainRootId() && !channel.endpointFor(root))
+      return 'left';
+    const document = this._pageTarget._mainActorNumber;
+    let answer = 'left';
+    const asked = channel.sendTo(root, 'page', 'awaitUserInput', {}).then(said => {
+      if (!said?.open)
+        return;
+      answer = said.waited ? 'waited' : 'open';
+      if (channel === this._contentChannel && root === channel.mainRootId())
+        this._openDocument = document;
+    }, () => {});
+    const offs = [];
+    const gone = new Promise(resolve => {
+      offs.push(helper.on(page, PageTarget.Events.Crashed, resolve));
+      offs.push(helper.on(page, PageTarget.Events.ContentDetached,
+          ({isMain, rootId}) => (isMain ? root === channel.mainRootId() : rootId === root) && resolve()));
+    });
+    try {
+      const outcome = await this._awaitBounded(Promise.race([asked, gone]), 'an input (its document takes none from a user yet)');
+      return outcome === 'done' ? answer : outcome;
+    } finally {
+      helper.removeListeners(offs);
+    }
+  }
+
+  // Do the mouse and the wheel give their turn back before they go: the document of the top is not known to take input,
+  // or has not painted. The paint is waited for outside the activation once: a turn that still finds none waits inside it
+  // (a tab behind another of its window never paints, and another page's command takes the front at every wait outside).
+  _notOpenYet(waits) {
+    return this._openDocument !== this._pageTarget._mainActorNumber
+        || (!waits && !this._paintedFrameLoaders.has(this._pageTarget._linkedBrowser.frameLoader));
+  }
+
+  // The events of a command that a document too young turned away (by: the context that did): sent once more when it
+  // takes input, if nothing newer of the page has gone meanwhile (else it is lost, as the move of a person is). `sent`
+  // gets the ids of what goes; `unknown` in the answer: a dialog or a close ended the wait.
+  async _sendAgain(ticket, by, types, {x, y, button, clickCount, modifiers, buttons, latency}, goesOn, sent) {
+    const win = this._pageTarget._window;
+    const sentAt = ticket.sentAt;
+    let page;
+    return await this._deliver(ticket, gate => {
+      if (gate.unknown)
+        return {abandoned: true, unknown: true};
+      if (this._inputSent !== sentAt)
+        return {abandoned: true};
+      if (!gate.waits)
+        return {closed: by};
+      return this._pageTarget.activateAndRun(async () => {
+        if (this._inputSent !== sentAt)
+          return {abandoned: true};
+        const point = page.inBrowser(x, y);
+        for (const type of types) {
+          sent.push(this._sendMouseEvent(win, type, page.browser, point.x, point.y, button, clickCount, modifiers,
+              buttons, ticket.birthToDeclare(latency), false /* aBeginsDrag */, true /* aSentAgain */));
+        }
+      }, { muteNotificationsPopup: true, goesOn });
+    }, async () => { page = await this._pagePixels(); });
   }
 
   /**
@@ -2784,6 +2931,9 @@ export class PageHandler {
     // True for a move the door dropped because the pointer stays on its pixel:
     // nothing will reach the page, so there is nothing to wait for or to judge.
     let dropped = false;
+    // The events of this command the door sent, to send them again if the document turns them away.
+    const own = [];
+    const ownTypes = [];
     const sendEvents = async (types, {beginsDrag = false} = {}) => {
       // ⛔ NO APZ FLUSH HERE, AND NO SCROLL OF THE <browser> BEFORE IT. Upstream
       // Juggler scrolled the <browser> into the chrome window
@@ -2817,6 +2967,8 @@ export class PageHandler {
         // Id 0: the door consumed the press (an open popup took it); the events that follow it in this call are not sent.
         if (!lastEventId)
           break;
+        own.push(lastEventId);
+        ownTypes.push(type);
       }
     };
 
@@ -2827,7 +2979,10 @@ export class PageHandler {
     // put behind (activateAndRun). The held button keeps the mouse on the window it was pressed in, so they are still
     // sent to it.
     const goesOn = type === 'mouseup' || (type === 'mousemove' && !!buttons);
-    const activated = this._pageTarget.activateAndRun(async () => {
+    const activated = this._deliver(ticket, gate => this._pageTarget.activateAndRun(async () => {
+      if (!gate.unknown && this._notOpenYet(gate.waits))
+        return {closed: this._contentChannel.mainRootId(), paint: true};
+      // Painted already, unless the wait outside did not get it: then this turn keeps the activation while it waits.
       await this._awaitFirstPaint();
       // The popups of the browser window are not closed here. The door (jugglerSendMouseEvent) runs the decision of
       // the platform's own rollup for a press (nsWindow::DealWithPopups): a press outside the open popup closes it
@@ -3000,18 +3155,42 @@ export class PageHandler {
         }
         return;
       }
-    }, { muteNotificationsPopup: true, goesOn });
+    }, { muteNotificationsPopup: true, goesOn }), async () => { page = await this._pagePixels(); });
     // However the press's turn of the activation ended (a return, an error), its release is not left waiting for it.
     if (type === 'mousedown')
       activated.then(() => this._endPress(press), () => this._endPress(press));
-    await activated;
-    if (!lastEventId || !landsInPage) {
-      if (!armed || dropped)
-        return {};
-      return { landing: { type, landed: false, seen: 0,
-                          on: landsInPage ? 'no mouse event was dispatched' : 'a point outside the page' } };
+    let landing;
+    try {
+      await activated;
+      if (!lastEventId || !landsInPage) {
+        if (!armed || dropped)
+          return {};
+        return { landing: { type, landed: false, seen: 0,
+                            on: landsInPage ? 'no mouse event was dispatched' : 'a point outside the page' } };
+      }
+      landing = await this._awaitInputHandled(lastEventId, type, armed ? armed.token : 0);
+      if (landing?.refused) {
+        // Only a command the page heard nothing of is sent again, and once.
+        const by = landing.refused;
+        landing = null;
+        // Let go, unless a dialog or a close ended the wait, which the client reads from the bare reply as ever.
+        let letGo = true;
+        if (!this._isDragging && own.includes(lastEventId) && own.every(id => this._refusedEvents.has(id))) {
+          const sent = [];
+          const again = await this._sendAgain(ticket, by, [...ownTypes],
+              {x, y, button, clickCount, modifiers, buttons, latency}, goesOn, sent);
+          if (sent.length)
+            landing = await this._awaitInputHandled(sent[sent.length - 1], type, armed ? armed.token : 0);
+          letGo = sent.length ? !!landing?.refused : !again?.unknown;
+        }
+        // Never a bare reply for a command that asked where it landed: the client would read a click that was made.
+        if (letGo)
+          landing = armed ? {type, landed: false, seen: 0, on: 'a document that takes no input of a user yet'} : null;
+      }
+    } finally {
+      for (const id of own)
+        this._refusedEvents?.get(id)?.done();
     }
-    const landing = await this._awaitInputHandled(lastEventId, type, armed ? armed.token : 0);
     return landing ? { landing } : {};
   }
 
@@ -3061,7 +3240,10 @@ export class PageHandler {
     const answers = !ticket.tagged && !!page.browser.isRemoteBrowser;
     let consumed = false;
     try {
-      await this._pageTarget.activateAndRun(async () => {
+      await this._deliver(ticket, gate => this._pageTarget.activateAndRun(async () => {
+        if (!gate.unknown && this._notOpenYet(gate.waits))
+          return {closed: this._contentChannel.mainRootId(), paint: true};
+        // As for the mouse: inside the activation only what the wait outside did not get.
         await this._awaitFirstPaint();
         // The point relative to the <browser>; the door makes the point of the window. No scroll and no APZ flush
         // before it: see Page.dispatchMouseEvent.
@@ -3091,7 +3273,7 @@ export class PageHandler {
           win.windowUtils.WHEEL_EVENT_ASYNC_ENABLED /* the APZ hit test: an iframe of another process gets the wheel */,
           delivered /* called once the process the event went to has dispatched it */,
           ticket.birthToDeclare(latency) /* [B301] born at this instant */);
-      }, { muteNotificationsPopup: true });
+      }, { muteNotificationsPopup: true }), async () => { page = await this._pagePixels(); });
       if (consumed)
         return {pixels};
       // Outside the activation, as the ack of a mouse event: the chain of inputs is not held while the page scrolls.
@@ -3111,11 +3293,11 @@ export class PageHandler {
   // input reaching the page, so it must find the window focused.
   async ['Page.insertText']({text, latency, stroke, at}) {
     const ticket = await this._passInputGate({stroke, at, latency});
-    return await this._pageTarget.activateAndRun(async (activated, cameForward) => {
+    await this._deliver(ticket, () => this._pageTarget.activateAndRun(async (activated, cameForward) => {
       const root = await this._rootForInput(cameForward);
       const born = this._keyBirth(this._pageTarget, ticket, latency);
       return this._contentChannel.sendTo(root, 'page', 'insertText', {text, born});
-    });
+    }));
   }
 
   async ['Page.handleDialog']({dialogId, accept, promptText}) {

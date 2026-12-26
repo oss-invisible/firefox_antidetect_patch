@@ -205,3 +205,31 @@ TEST(StealthJugglerMouseAck, NegativeControlTheOldStringHasNoThirdToken)
   EXPECT_GE(secondSpace, 0) << "the string carries no third token";
   EXPECT_TRUE(info.EqualsLiteral("mousedown 14 chrome"));
 }
+
+TEST(StealthJugglerMouseAck, AnEventTheGateTurnedAwayIsAckedAsRefused)
+{
+  // Without a widget there is no receiving context to name: 0.
+  StealthScopedAckObserver observer;
+  WidgetMouseEvent event(true, eMouseDown, nullptr);
+  event.mJugglerEventId = 15;
+  { StealthJugglerMouseAck ack(&event, false); }
+  ASSERT_EQ(observer->mNotifications.Length(), 1u);
+  EXPECT_TRUE(
+      observer->mNotifications[0].EqualsLiteral("mousedown 15 refused 0"));
+  EXPECT_EQ(event.mJugglerEventId, 0u);
+}
+
+TEST(StealthJugglerMouseAck, AnEventThatWasDispatchedIsNotCalledRefused)
+{
+  // The gate can open between the answer given to the constructor and the one
+  // HandleEvent acts on: what the page heard is never sent again.
+  StealthScopedAckObserver observer;
+  WidgetMouseEvent event(true, eMouseUp, nullptr);
+  event.mJugglerEventId = 16;
+  {
+    StealthJugglerMouseAck ack(&event, false);
+    event.mFlags.mDispatchedAtLeastOnce = true;
+  }
+  ASSERT_EQ(observer->mNotifications.Length(), 1u);
+  EXPECT_TRUE(observer->mNotifications[0].EqualsLiteral("mouseup 16 chrome"));
+}

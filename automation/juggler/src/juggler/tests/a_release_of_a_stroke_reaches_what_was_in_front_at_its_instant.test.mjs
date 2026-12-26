@@ -65,6 +65,7 @@ function client() {
     Object.assign(object, {_isDragging: false, _keyRoots: new Map(), _pageTarget: target,
       // The plan of the client is the clock of this test.
       _passInputGate: async ({stroke, at}) => ({born: () => stroke ? at : null, birthToDeclare: () => 0}),
+      _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
       _focusedRootId: () => name,
       _rootForInput: async () => name,
       _contentChannel: {mainRootId: () => name, sendTo: async (root, namespace, method, event) => {

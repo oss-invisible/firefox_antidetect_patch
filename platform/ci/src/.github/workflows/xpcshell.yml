@@ -706,3 +706,57 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           overwrite: true
+
+  # THE PREFERENCES THE TWO BUILDS GIVE DIFFERENTLY. tools/prefs-os.json says why each preference name differs between the Windows and the Linux build, and
+  # tools/prefs_os.py holds that file against the two candidate dumps of the job `prefs`: a name that differs with no row, a row whose name no longer differs, a
+  # reason that says only which build has the name. The tool is main's and the file is the run's commit. A candidate's gate only: the file of a published release
+  # was judged when that release was the candidate.
+  prefs-os:
+    name: prefs-os
+    needs: [prefs, mains]
+    # also when the comparison with the published engine is red: the dumps are uploaded all the same, and both verdicts come out of one run.
+    if: ${{ !cancelled() && needs.mains.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout the series (the rows of the preferences that differ between the builds)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ github.sha }}
+          path: engine-series
+          fetch-depth: 1
+          sparse-checkout: /tools/prefs-os.json
+          sparse-checkout-cone-mode: false
+      - name: The series on main (the judge)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: ${{ github.repository }}
+          ref: ${{ needs.mains.outputs.series_main }}
+          path: .series-main
+          fetch-depth: 1
+          sparse-checkout: /tools/prefs_os.py
+          sparse-checkout-cone-mode: false
+      - name: The judge exists on main
+        shell: bash
+        run: |
+          if [ ! -f .series-main/tools/prefs_os.py ]; then
+            echo "::error::main of ${GITHUB_REPOSITORY} has no tools/prefs_os.py: the preferences that differ between the builds cannot be judged, and the branch's own copy does not judge itself"
+            exit 1
+          fi
+      - name: The candidate's Linux dump
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        timeout-minutes: 5
+        with:
+          name: prefs-linux-x86_64
+          path: dumps/linux-x86_64
+      - name: The candidate's Windows dump
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        timeout-minutes: 5
+        with:
+          name: prefs-win-x86_64
+          path: dumps/win-x86_64
+      - name: Every preference that differs between the builds has its reason
+        if: inputs.release_tag == ''
+        shell: bash
+        run: python3 .series-main/tools/prefs_os.py --windows dumps/win-x86_64/candidate.json --linux dumps/linux-x86_64/candidate.json --declared engine-series/tools/prefs-os.json

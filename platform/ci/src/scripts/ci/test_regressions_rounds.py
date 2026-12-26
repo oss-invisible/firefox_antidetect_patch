@@ -119,10 +119,11 @@ def cases() -> list:
         and 'print("not due: %s (%s)" % (test, why), file=sys.stderr)' in run)
     add("regressions, gate: pytest runs from a folder that has the core at core/ with the core's settings and that folder as the rootdir, so node ids and junit classnames carry core/ "
         "(the folder is not the wrapper's checkout, whose conftest is not the core's)",
-        'cd "$home"' in run and "-c core/pyproject.toml --rootdir ." in run and '"${ids[@]}"' in run and "-o junit_family=xunit2" in run and "-p no:rerunfailures" in run
+        'cd "$home"' in run and "-c core/pyproject.toml --rootdir ." in run and "python -m pytest @ids.lf " in run and 'tr -d \'\\r\' < "$home/ids.txt" > "$home/ids.lf"' in run
+        and run.index('cd "$home"') < run.index("python -m pytest @ids.lf ") and "-o junit_family=xunit2" in run and "-p no:rerunfailures" in run
         and 'home="$RUNNER_TEMP/regressions-core"' in run and "$GITHUB_WORKSPACE" not in run)
     add("regressions, gate: a system with no row runs no pytest (pytest with no argument would run the core's whole suite), and a row that pytest cannot run is a stop",
-        'if [ "${#ids[@]}" = 0 ]; then exit 0; fi' in run and run.index('if [ "${#ids[@]}" = 0 ]; then exit 0; fi') < run.index("python -m pytest")
+        'n="$(wc -l < "$home/ids.lf")"' in run and 'if [ "$n" = 0 ]; then exit 0; fi' in run and run.index('if [ "$n" = 0 ]; then exit 0; fi') < run.index("python -m pytest")
         and "the core's registry has a row that is not a pytest id of the core" in run)
     add("regressions, gate: the junit is kept as the part junitpart-regressions-core-<leg> (a part, not junit-*: the named hook tests judge refuses a junit-* kind it does not know), "
         "whatever pytest said",
@@ -472,8 +473,8 @@ def cases() -> list:
         return (bool(rstep) and rstep.get("env", {}).get("ROWS_OS") == os_name and rstep.get("if") == "${{ !cancelled() && steps.judge_core.outcome == 'success' }}" and "continue-on-error" not in rstep
                 and not upload_rule.pair_problems_of(rsteps, next((s for s in rsteps if (s.get("with") or {}).get("name") == "junitpart-regressions-series-" + os_name), {}))
                 and "set -euo pipefail" in rrun and 'json.load(open("tools/regressions.json"' in rrun and 'sys.argv[1] in (row.get("os") or ["linux", "windows"])' in rrun
-                and 'python -m pytest "${ids[@]}"' in rrun and '--junitxml "$d/$ROWS_OS.xml"' in rrun and "-p no:rerunfailures" in rrun
-                and rrun.index('if [ "${#ids[@]}" = 0 ]') < rrun.index("python -m pytest") and "::test_" not in rrun
+                and 'python -m pytest "@$d/ids.lf" ' in rrun and 'tr -d \'\\r\' < "$d/ids.txt" > "$d/ids.lf"' in rrun and '--junitxml "$d/$ROWS_OS.xml"' in rrun and "-p no:rerunfailures" in rrun
+                and rrun.index('if [ ! -s "$d/ids.lf" ]') < rrun.index("python -m pytest") and "::test_" not in rrun
                 and keep.get("if") == "always()" and (keep.get("with") or {}).get("path") == "${{ runner.temp }}/regressions-series/%s.xml" % os_name
                 and rsteps.index(rstep) < rsteps.index(keep))
 

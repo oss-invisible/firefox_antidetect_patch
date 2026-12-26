@@ -72,6 +72,7 @@ function page(code) {
   const object = new Function('Services',
       'return {\n' + TASK_HELPER + ',\n' + bodyOf(code, 'async _dispatchKeyEvent(') + '\n};')(Services);
   object._frameTree = {mainFrame: () => frameOf(world.generation)};
+  object._takesNoUserInput = () => 0;   // every document here takes user input
   world.agent = object;
   // The gate is the parent's (PageHandler._passInputGate, then _keyBirth at the door of the window): a command reaches
   // the content once it has passed it.

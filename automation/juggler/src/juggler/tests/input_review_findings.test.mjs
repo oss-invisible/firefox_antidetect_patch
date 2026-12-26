@@ -149,11 +149,13 @@ test('an armed node of a document that was replaced is let go, one of the curren
   const pruneText = methodText(agentSource, '_pruneArmedLandings');
   const object = new Function('return {\n' + pruneText + '\n};')();
   const win = {};
+  // held weakly, as the agent holds them
   object._armedLandings = new Map([
-    [1, {ownerDocument: {defaultView: win}}],              // in its window
-    [2, {ownerDocument: {defaultView: null}}],              // a navigation replaced the document: it has no window
-    [3, {ownerDocument: null}],                              // not a document's node any more
-    [4, {get ownerDocument() { throw new Error('dead object'); }}],
+    [1, new WeakRef({ownerDocument: {defaultView: win}})],  // in its window
+    [2, new WeakRef({ownerDocument: {defaultView: null}})], // a navigation replaced the document: it has no window
+    [3, new WeakRef({ownerDocument: null})],                 // not a document's node any more
+    [4, new WeakRef({get ownerDocument() { throw new Error('dead object'); }})],
+    [5, {deref: () => undefined}],                           // the node is gone
   ]);
   object._pruneArmedLandings();
   assert.deepEqual([...object._armedLandings.keys()], [1]);

@@ -31,6 +31,7 @@ REGISTRY = {
     "xpcshell_run.py": (CI_DIR, frozenset({"check", "verify-asset", "run", "prefs", "prefs-compare", "prefs-stale", "prefs-summary"})),
     "hook_tests_judge.py": (MAIN_CHECKOUT + "/tools/", None),
     "hooks_list.py": (MAIN_CHECKOUT + "/tools/", frozenset({"wrapper-refs"})),
+    "prefs_os.py": (MAIN_CHECKOUT + "/tools/", None),
 }
 
 #: The ref of a checkout of main: the commit the run pinned once (an input of the workflow, or an output of the job that pinned it), never the name `main`.

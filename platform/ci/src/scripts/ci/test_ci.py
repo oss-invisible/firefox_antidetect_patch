@@ -825,6 +825,7 @@ def main() -> int:
     import test_core_e2e_in_gate
     import test_floors_judge
     import test_known_defects
+    import test_lists_go_to_pytest_in_files
     import test_release_packages
     import test_promote_rules
     import test_github_lists_are_whole
@@ -834,6 +835,7 @@ def main() -> int:
     import test_published_mode_is_apart
     import test_published_gate_workflow
     import test_main_pins
+    import test_refs_hold_main
     import test_round_set
     import test_linux_stdcxx
     def safe(module, brings):
@@ -866,6 +868,7 @@ def main() -> int:
              "test_regressions_rounds": safe("test_regressions_rounds", test_regressions_rounds.cases),
              "test_supersede": safe("test_supersede", test_supersede.cases),
              "test_core_e2e_in_gate": safe("test_core_e2e_in_gate", test_core_e2e_in_gate.cases),
+             "test_lists_go_to_pytest_in_files": safe("test_lists_go_to_pytest_in_files", test_lists_go_to_pytest_in_files.cases),
              "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases),
              "test_release_packages": safe("test_release_packages", test_release_packages.cases),
              "test_promote_rules": safe("test_promote_rules", test_promote_rules.cases),
@@ -876,6 +879,7 @@ def main() -> int:
              "test_published_mode_is_apart": safe("test_published_mode_is_apart", test_published_mode_is_apart.cases),
              "test_published_gate_workflow": safe("test_published_gate_workflow", test_published_gate_workflow.cases),
              "test_main_pins": safe("test_main_pins", test_main_pins.cases),
+             "test_refs_hold_main": safe("test_refs_hold_main", test_refs_hold_main.cases),
              "test_round_set": safe("test_round_set", test_round_set.cases),
              "test_git_network": safe("test_git_network", test_git_network.cases),
              "test_linux_stdcxx": safe("test_linux_stdcxx", test_linux_stdcxx.cases)}

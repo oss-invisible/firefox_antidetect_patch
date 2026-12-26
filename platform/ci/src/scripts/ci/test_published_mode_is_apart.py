@@ -54,7 +54,8 @@ PREVIOUS = {
         },
         "wrapper-e2e": {"Download asset": None, "Seal of the binary under test": None},
     },
-    "xpcshell.yml": {"prefs": {"Checkout the series (the resolver and the declared rows)": None, "The latest published engine": None}},
+    "xpcshell.yml": {"prefs": {"Checkout the series (the resolver and the declared rows)": None, "The latest published engine": None},
+                     "prefs-os": {"Every preference that differs between the builds has its reason": None}},
     "hook-tests-judge.yml": {"judge": {"The series (this repository, this commit), with the list of named tests": None,
                                        "The series at this commit (its history, for the rows that are due)": None}},
 }
@@ -73,7 +74,8 @@ PIN_JOBS = {"xpcshell.yml": {"mains": 2}, "package-ab.yml": {"mains": 2}}
 # of a step that had to be split in two (ADDED_FOR_THE_CANDIDATE), and nothing else; a published-only step that lost its condition would be one more step here
 STEPS_BEFORE = {
     "gate.yml": {"playwright-firefox": 4, "gate": 31, "wrapper-e2e": 48, "wrapper-e2e-complete": 5, "host-gate": 5},
-    "xpcshell.yml": {"xpcshell": 24, "junit": 2, "prefs": 15},
+    # prefs-os: written after the published mode, with six steps of which the judging one is candidate-only (PREVIOUS)
+    "xpcshell.yml": {"xpcshell": 24, "junit": 2, "prefs": 15, "prefs-os": 6},
     "package-ab.yml": {"package-ab": 16},
     "hook-tests-judge.yml": {"judge": 17},
 }

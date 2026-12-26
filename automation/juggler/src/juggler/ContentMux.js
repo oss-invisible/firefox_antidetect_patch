@@ -83,6 +83,9 @@ export const ROUTES = {
   setUserInput: byFrame,
   selectOptions: byFrame,
   armLanding: byFrame,
+  clickLandedOn: byFrame,
+  // never routed: takeArmed() sends it, with sendTo(), to the root that holds the landing
+  disarmLanding: toMain,
   // nothing but its answer, which leaves after what the root had queued: a held cut waits for it (PageHandler._confirmCut),
   // and so does the `load` of a frame, for each process below it (PageHandler._holdLoadBehindBarrier)
   barrier: retryingOnRootGone(byFrame),
@@ -94,6 +97,7 @@ export const ROUTES = {
   dispatchKeyEvent: toMain,
   insertText: toMain,
   focusHere: toMain,
+  awaitUserInput: toMain,
   effectiveZoom: toMain,
   // the document of the top, which the first gesture on a frameLoader waits to be painted (PageHandler._awaitFirstPaint)
   firstPaint: toMain,
@@ -395,6 +399,12 @@ export class ContentMux {
   takeArmed(muxToken) {
     const armed = this._armed.get(muxToken);
     this._armed.delete(muxToken);
+    // and the root that holds the landing lets go of it: nothing asks about it again. A root that is gone
+    // took it along.
+    if (armed) {
+      new Promise(resolve => resolve(this.sendTo(armed.rootId, 'page', 'disarmLanding', {token: armed.rootToken})))
+          .catch(() => {});
+    }
     return armed;
   }
 

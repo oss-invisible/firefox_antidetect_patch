@@ -212,8 +212,11 @@ export class PageAgent {
         frameViewport: this._frameViewport.bind(this),
         elementAtom: this._elementAtom.bind(this),
         focusHere: this._focusHere.bind(this),
+        awaitUserInput: this._awaitUserInput.bind(this),
         dispatchKeyEvent: this._dispatchKeyEvent.bind(this),
         armLanding: this._armLanding.bind(this),
+        clickLandedOn: this._clickLandedOn.bind(this),
+        disarmLanding: this._disarmLanding.bind(this),
         getFrameQuads: this._getFrameQuads.bind(this),
         insertText: this._insertText.bind(this),
         scrollIntoViewIfNeeded: this._scrollIntoViewIfNeeded.bind(this),
@@ -222,7 +225,7 @@ export class PageAgent {
         selectOptions: this._selectOptions.bind(this),
         effectiveZoom: this._effectiveZoom.bind(this),
         evaluate: this._runtime.evaluate.bind(this._runtime),
-        callFunction: this._runtime.callFunction.bind(this._runtime),
+        callFunction: this._callFunction.bind(this),
         getObjectProperties: this._runtime.getObjectProperties.bind(this._runtime),
         disposeObject: this._runtime.disposeObject.bind(this._runtime),
       }),
@@ -749,21 +752,31 @@ export class PageAgent {
       if (probe.value !== value)
         throw new Error('Malformed value');
     }
-    if (element.value === value)
-      return { changed: false };
-    if (type === 'range') {
-      element.value = value;
-      this._fireAsFirefoxDoes(element, 'input');
-      this._fireAsFirefoxDoes(element, 'change');
+    const commit = () => {
+      if (element.value === value)
+        return { changed: false };
+      if (type === 'range') {
+        element.value = value;
+        this._fireAsFirefoxDoes(element, 'input');
+        this._fireAsFirefoxDoes(element, 'change');
+        return { changed: true };
+      }
+      element.setUserInput(value);
+      if (type === 'color') {
+        this._fireAsFirefoxDoes(element, 'change');
+      } else if (isInput && element.dateTimeBoxElement) {
+        element.dateTimeBoxElement.dispatchEvent(new win.Event('MozDateTimeValueChanged'));
+      }
       return { changed: true };
-    }
-    element.setUserInput(value);
-    if (type === 'color') {
-      this._fireAsFirefoxDoes(element, 'change');
-    } else if (isInput && element.dateTimeBoxElement) {
-      element.dateTimeBoxElement.dispatchEvent(new win.Event('MozDateTimeValueChanged'));
-    }
-    return { changed: true };
+    };
+    // A user's color and range reach the page from C++ with no script below (nsColorPickerShownCallback of
+    // HTMLInputElement.cpp, the drag of the slider): a checkpoint runs between two listeners, so these are committed in a
+    // task of their own, `input` and `change` in the same one. The other values are committed here, as a user's are: the
+    // datetime box commits a date from the engine's own script (datetimebox.js), inside a level of microtasks, and the
+    // page gets no checkpoint between its listeners there.
+    if (type === 'color' || type === 'range')
+      return await this._inATaskOfItsOwn(commit);
+    return commit();
   }
 
   /**
@@ -776,6 +789,10 @@ export class PageAgent {
    * keyboard and the dropdown all end in that same call. Nothing is fired
    * when the selection did not change, as for a user picking the option that
    * was already selected.
+   *
+   * Not in a task of its own: SelectChild makes that call from its own message
+   * handler, inside a level of microtasks, so a user's page gets no checkpoint
+   * between its listeners there either.
    *
    * `indices` are positions in `select.options`, resolved by the caller: which
    * option a label or a value names is the caller's matching, not ours.
@@ -839,8 +856,12 @@ export class PageAgent {
     } else {
       nsFiles = await Promise.all(files.map(filePath => win.File.createFromFileName(filePath)));
     }
-    input.ownerDocument.notifyUserGestureActivation();
-    input.mozSetDndFilesAndDirectories(nsFiles);
+    // The picker's `Done` is called from C++ with no script below: so are the activation and the files, in a task of their
+    // own, so that the page's listeners get `input` and `change` with a checkpoint between them.
+    await this._inATaskOfItsOwn(() => {
+      input.ownerDocument.notifyUserGestureActivation();
+      input.mozSetDndFilesAndDirectories(nsFiles);
+    });
   }
 
   /**
@@ -981,17 +1002,40 @@ export class PageAgent {
    * the event. A call made from the handler of a command (a message of the actor, or the continuation of a promise) is
    * inside a level of microtasks already, and no checkpoint runs until it returns: the page read that. A function
    * handed to the thread manager is called through XPCWrappedJS, which opens no such level.
+   *
+   * The same holds for what the client does to the page with a script: the focus it gives, a selection, the files of an
+   * input, the value of a color or of a range. Answers with what `send` returns.
    */
   _inATaskOfItsOwn(send) {
     return new Promise((resolve, reject) => {
       Services.tm.dispatchToMainThread(() => {
         try {
-          send();
-          resolve();
+          resolve(send());
         } catch (e) {
           reject(e);
         }
       });
+    });
+  }
+
+  /**
+   * A call of the client that gives the focus, blurs or selects says so (`inATaskOfItsOwn`): the listeners of the page get
+   * its events as from a user, with a checkpoint between one listener and the next. The function is applied before the
+   * first await of `callFunction`, so inside the task. Only for the utility world, which is where the client's calls of
+   * that kind run: an evaluation of the page's world stays where it is.
+   *
+   * The task runs after what is already queued when the call arrives, and a command served from its own handler overtakes
+   * it: whoever asks for a task of its own waits for the answer before the next command, as the client does (its calls of
+   * this kind are synchronous).
+   */
+  async _callFunction({inATaskOfItsOwn, ...options}) {
+    if (!inATaskOfItsOwn)
+      return await this._runtime.callFunction(options);
+    return await this._inATaskOfItsOwn(() => {
+      const context = this._runtime.findExecutionContext(options.executionContextId);
+      if (context && !context._isIsolatedWorldContext())
+        throw new Error('Only a call of the utility world runs in a task of its own');
+      return this._runtime.callFunction(options);
     });
   }
 
@@ -1003,6 +1047,7 @@ export class PageAgent {
     // none): nothing is computed or waited for here, and the order of the commands is that of their arrival. It is set
     // inside the text input processor (chrome only: setNextKeyBirth, taken by the next key), not by a timer: a timer
     // moves the delivery itself, and under load the page saw gaps and dwells of the timer, not of the declared timing.
+    let closed = 0;
     await this._inATaskOfItsOwn(() => {
       // The page is read here, at the key's birth, never when the command arrived: a key held at the gate beyond a
       // navigation (the keyup of an Enter that navigates) is for the document that is alive now, and the window, the
@@ -1013,6 +1058,12 @@ export class PageAgent {
       // The page the key is for: its top-level browsing context. The engine keeps one order of births per page, and
       // this process cannot tell two pages of it apart by itself (setNextKeyBirth, chrome only).
       const pageId = frame.domWindow().browsingContext.top.id;
+      // A document that takes no user input yet hears nothing of a key: none is made, the answer says so, and the
+      // parent waits for the gate and sends it again (PageHandler._deliver). Read in the task that makes the key.
+      if (!behind)
+        closed = this._takesNoUserInput(frame);
+      if (closed)
+        return;
       const keyEvent = new (frame.domWindow().KeyboardEvent)("", {
         key,
         code,
@@ -1052,6 +1103,27 @@ export class PageAgent {
         tip.setNextKeyBirth(0);
       }
     });
+    return closed ? {closed} : undefined;
+  }
+
+  /**
+   * The context of the document this process is the root of when that document takes no user input yet, else 0: what a
+   * person could not do yet, a command does not do either. A page under a modal dialog is left to the dialog.
+   */
+  _takesNoUserInput(frame) {
+    const win = frame.domWindow();
+    const utils = win.windowUtils;
+    return utils?.jugglerUserInputOpening() && !utils.isInModalState() ? win.browsingContext.id : 0;
+  }
+
+  /**
+   * `{open}` once the document this process is the root of takes user input, as Firefox answers it for a person
+   * (nsIDOMWindowUtils.jugglerUserInputOpening, nsPresContext::UserInputEventsAllowed). `{open: false}` when the
+   * document stops being shown first: the parent asks again. `waited`: it was not already so.
+   */
+  async _awaitUserInput() {
+    const opening = this._frameTree.mainFrame().domWindow().windowUtils.jugglerUserInputOpening();
+    return opening ? {open: await opening, waited: true} : {open: true, waited: false};
   }
 
   /**
@@ -1116,9 +1188,10 @@ export class PageAgent {
       throw new Error('Object not found for id = ' + objectId);
     this._pruneArmedLandings();
     const token = ++this._lastLandingToken;
-    this._armedLandings.set(token, node);
+    this._armedLandings.set(token, new WeakRef(node));
     const seenOf = type => this._frameTree.pointerLanding(type)?.seen || 0;
-    this._armedSeen.set(token, {mousemove: seenOf('mousemove'), mousedown: seenOf('mousedown'), mouseup: seenOf('mouseup')});
+    this._armedSeen.set(token, {mousemove: seenOf('mousemove'), mousedown: seenOf('mousedown'), mouseup: seenOf('mouseup'),
+                                click: seenOf('click')});
     // An armed landing that no ack ever reads (the event went to another document) does not stay for good.
     if (this._armedLandings.size > 8) {
       const oldest = this._armedLandings.keys().next().value;
@@ -1129,12 +1202,19 @@ export class PageAgent {
     return { token, pid: Services.appinfo.processID };
   }
 
+  /** The parent has read the verdict of an armed landing: it is not asked about again. */
+  _disarmLanding({token}) {
+    this._armedLandings.delete(token);
+    this._armedSeen.delete(token);
+  }
+
   /**
-   * The armed nodes of a document that is not the current one of its window any more are let go: a navigation replaced
-   * the document, and the node would keep the whole old document alive until the page closes.
+   * The armed landings of a node that is gone, or whose document is not the current one of its window any more (a
+   * navigation replaced it), are let go. The node is held weakly: this only drops the entry.
    */
   _pruneArmedLandings() {
-    for (const [token, node] of [...this._armedLandings]) {
+    for (const [token, ref] of [...this._armedLandings]) {
+      const node = ref.deref();
       let stale = true;
       try {
         // A document that left its window (a navigation replaced it) has no `defaultView`. (Not compared with
@@ -1160,15 +1240,51 @@ export class PageAgent {
       if (!this._armedLandings.has(token))
         this._armedSeen.delete(token);
     }
-    for (const [rootToken, node] of this._armedLandings) {
+    for (const [rootToken, ref] of this._armedLandings) {
+      const node = ref.deref();
+      if (!node)
+        continue;
       const since = this._armedSeen.get(rootToken) || {};
+      const mouseup = this._landingOn(node, 'mouseup', since.mouseup);
+      // What the release did besides landing, told with it: whether the page had a click since the landing was armed
+      // (of any element: a page that had one is not clicked again), and whether the press itself had taken the point
+      // from the node, which stayed in its document, at the first frame after it. Without a frame before the release
+      // there is nothing to say.
+      mouseup.clickBase = since.click || 0;
+      mouseup.clicked = (this._frameTree.pointerLanding('click')?.seen || 0) > mouseup.clickBase;
+      const press = this._frameTree.pointerLanding('mousedown');
+      // The press of this gesture, and no older one. It is the one seen since the landing was armed, or, as a client
+      // writes the release right behind its press and the arm can reach this process after the press did, the one
+      // with no release between it and the release this verdict is about.
+      const ofThisGesture = press?.seen > (since.mousedown || 0) ||
+          (mouseup.seen > (since.mouseup || 0) && press?.releases === mouseup.seen - 1);
+      if (ofThisGesture && press.atFirstFrame && press.document.deref() === node.ownerDocument) {
+        const isNode = element => !!element.deref()?.isSameNode(node);
+        mouseup.covered = press.atFirstFrame.stayed.some(isNode) && !press.atFirstFrame.top.some(isNode);
+      }
       verdicts[rootToken] = {
         mousemove: this._landingOn(node, 'mousemove', since.mousemove),
         mousedown: this._landingOn(node, 'mousedown', since.mousedown),
-        mouseup: this._landingOn(node, 'mouseup', since.mouseup),
+        mouseup,
       };
     }
     return verdicts;
+  }
+
+  /**
+   * Has a click the page had since `since` (the `clickBase` of a release) reached the element? For the driver after a
+   * click whose element the page rebuilt: the element the selector names now may be the one the page's click reached.
+   */
+  _clickLandedOn({frameId, objectId, since}) {
+    const frame = this._frameTree.frame(frameId);
+    if (!frame)
+      throw new Error('Failed to find frame with id = ' + frameId);
+    const node = frame.unsafeObject(objectId);
+    if (!node)
+      throw new Error('Object not found for id = ' + objectId);
+    const recent = this._frameTree.pointerLanding('click')?.recent || [];
+    return {landed: recent.some(click => click.seen > since && click.document.deref() === node.ownerDocument &&
+                                         click.chain.some(element => !!element.deref()?.isSameNode(node)))};
   }
 
   /**
@@ -1178,10 +1294,11 @@ export class PageAgent {
    * target BEFORE it acts and, deliberately, never re-reads the geometry after:
    * a read after the event cannot distinguish a miss from a hit whose target
    * moved by its own effect. What it can be told instead is where the event
-   * itself landed, recorded at dispatch by `FrameTree`. A text node counts
-   * through its parent; anything inside the element counts as the element,
-   * which is also how the DOM `click` composes from `mousedown` and `mouseup`.
-   * [B217]
+   * itself landed, recorded at dispatch by `FrameTree` with the elements that
+   * show it: anything inside the element counts as the element, in a shadow
+   * tree or a slot too, which is also how the DOM `click` composes from
+   * `mousedown` and `mouseup`. `kept` says whether the element is still in its
+   * document when the event has been handled. [B217]
    */
   _landingOn(node, type, since = 0) {
     const describe = (t) => {
@@ -1196,30 +1313,33 @@ export class PageAgent {
       return t.tagName.toLowerCase() + id + cls;
     };
     const landing = this._frameTree.pointerLanding(type);
+    const kept = node.isConnected;
     if (!landing)
-      return { type, landed: false, seen: 0, on: 'no ' + type + ' has reached the page' };
+      return { type, landed: false, kept, seen: 0, on: 'no ' + type + ' has reached the page' };
     // An ack is heard by every root of the process, so this tree may be answering an event that went to a root next to
     // it: the last pointer event of the type it holds is then an older one (the click before), and it is not the event's.
     if (landing.seen <= since)
-      return { type, landed: false, seen: landing.seen,
+      return { type, landed: false, kept, seen: landing.seen,
                on: 'no ' + type + ' has reached this document since the landing was armed' };
-    if (landing.document !== node.ownerDocument)
-      return { type, landed: false, seen: landing.seen,
+    if (landing.document.deref() !== node.ownerDocument)
+      return { type, landed: false, kept, seen: landing.seen,
                on: 'a previous document; none has reached this one' };
-    const target = landing.target;
-    const t = target && target.nodeType === 3 ? target.parentNode : target;
-    const landed = !!t && (t === node || node.contains(t));
-    return { type, landed, seen: landing.seen, on: landed ? '' : describe(t) };
+    const landed = landing.chain.some(element => !!element.deref()?.isSameNode(node));
+    return { type, landed, kept, seen: landing.seen, on: landed ? '' : describe(landing.target.deref()) };
   }
 
 
   async _insertText({text, born = 0}) {
     // The text is born as a key is, with the birth the parent decided: its composition events are born with it.
-    // As a key: the page is read and the text is committed in one task of its own.
+    // As a key: the page is read and the text is committed in one task of its own, if the document takes user input.
+    let closed = 0;
     await this._inATaskOfItsOwn(() => {
       const frame = this._frameTree.mainFrame();
       const tip = frame.textInputProcessor();
       const pageId = frame.domWindow().browsingContext.top.id;
+      closed = this._takesNoUserInput(frame);
+      if (closed)
+        return;
       try {
         tip.setNextKeyBirth(born, pageId);
         tip.commitCompositionWith(text);
@@ -1227,6 +1347,7 @@ export class PageAgent {
         tip.setNextKeyBirth(0);
       }
     });
+    return closed ? {closed} : undefined;
   }
 }
 
