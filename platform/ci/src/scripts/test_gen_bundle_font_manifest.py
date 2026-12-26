@@ -26,7 +26,9 @@ FONTS = os.path.normpath(os.path.join(os.path.dirname(__file__), "..",
 MANIFEST = os.path.join(FONTS, "bundle-fonts.list")
 
 # The families of the list: one per face's Windows name, one per nameID 1 that
-# differs from it, and Firefox's own Twemoji Mozilla.
+# differs from it, of a variable font one per optical size, and Firefox's own
+# Twemoji Mozilla. "Sitka" and "Segoe UI Variable" are not families: the engine
+# reads them from the name table.
 #
 # SOURCE: the retail Firefox 159 on the reference Windows, read side by side
 # with a browser holding this list (2026-12-22/23): the same names resolve. It
@@ -53,8 +55,10 @@ EXPECTED = {
     "Segoe Fluent Icons", "Segoe MDL2 Assets", "Segoe Print", "Segoe Script",
     "Segoe UI", "Segoe UI Black", "Segoe UI Emoji", "Segoe UI Historic",
     "Segoe UI Light", "Segoe UI Semibold", "Segoe UI Semilight",
-    "Segoe UI Symbol", "Segoe UI Variable", "SimSun", "SimSun-ExtB",
-    "SimSun-ExtG", "Sitka", "Sitka Text", "Sylfaen", "Symbol", "Tahoma",
+    "Segoe UI Symbol", "Segoe UI Variable Display", "Segoe UI Variable Small",
+    "Segoe UI Variable Text", "SimSun", "SimSun-ExtB", "SimSun-ExtG",
+    "Sitka Banner", "Sitka Display", "Sitka Heading", "Sitka Small",
+    "Sitka Subheading", "Sitka Text", "Sylfaen", "Symbol", "Tahoma",
     "Times New Roman", "Trebuchet MS", "Twemoji Mozilla", "Verdana",
     "Webdings", "Wingdings", "Yu Gothic", "Yu Gothic Light",
     "Yu Gothic Medium", "Yu Gothic UI", "Yu Gothic UI Light",
@@ -65,6 +69,32 @@ EXPECTED = {
 #            |upem|ascent|descent|lineGap|xHeight|capHeight
 #            |underlineOffset|underlineSize|strikeoutOffset|strikeoutSize
 FACE_FIELDS = 19
+
+# The weights of the faces DirectWrite lists for Segoe UI Variable and
+# Bahnschrift.
+RETAIL_WEIGHTS = (300, 350, 400, 600, 700)
+
+
+def test_the_variable_families_have_the_faces_of_retail():
+    """The faces of the variable fonts, against the font list log of a retail
+    Firefox 159.0.1 on Windows 11 26300 (26/12): one per named instance, each
+    with its own weight, width and slope."""
+    families = {
+        f["name"]: sorted((tuple(fc["weight"]), tuple(fc["stretch"]),
+                           fc["style"]) for fc in f["faces"])
+        for f in build_manifest(FONTS)["families"]}
+
+    def faces(weights, widths=(100.0,), styles=("normal",)):
+        return sorted(((w, w), (s, s), style) for w in weights
+                      for s in widths for style in styles)
+
+    for size in ("Display", "Small", "Text"):
+        assert families["Segoe UI Variable " + size] == faces(RETAIL_WEIGHTS)
+    for size in ("Banner", "Display", "Heading", "Small", "Subheading", "Text"):
+        assert families["Sitka " + size] == faces(
+            (400, 600, 700), styles=("italic", "normal")), size
+    assert families["Bahnschrift"] == faces(RETAIL_WEIGHTS,
+                                            (75.0, 87.5, 100.0))
 
 
 def test_manifest_family_set_equals_the_expected():
@@ -104,8 +134,13 @@ def test_a_static_face_has_the_weight_directwrite_gives_it():
         weights = {r["file"]: r["weights"] for r in json.load(f)["files"]}
     with open(MANIFEST, "r", encoding="utf-8") as f:
         faces = [line.split("|")[1:5] for line in f if line.startswith("f|")]
+    # The faces of a variable font have the weight of their fvar instance.
+    from fontTools.ttLib import TTFont
+    variable = {n for n in weights
+                if "fvar" in TTFont(os.path.join(FONTS, n), fontNumber=0,
+                                    lazy=True)}
     static = [(name, index, int(w)) for name, index, w, top in faces
-              if w == top and name in weights]
+              if w == top and name in weights and name not in variable]
     assert [(n, i, w) for n, i, w in static if weights[n][i] != w] == []
     assert ("Candaral.ttf", "0", 300) in static
 
@@ -202,20 +237,18 @@ def test_alias_table_is_present_and_canonical():
     there: they are why this exists (raw_fonts_n was 8 on Windows and 6 on
     Linux, measured 2026-08-07 on the shipped firefox-18).
 
-    55 rows: the 17 localized names of the bundled fonts, and 38 of the
-    FontSubstitutes of the reference registry, sDirectWriteSubs and the optical
-    sizes, the set the retail comparison of 2026-12-22 ran on. The
-    22 rows written by hand are gone: a name that is now a family of its own
-    ("Sitka Text") is not an alias.
+    47 rows: the 17 localized names of the bundled fonts, and 30 of the
+    FontSubstitutes of the reference registry and sDirectWriteSubs, the set the
+    retail comparison of 2026-12-22 ran on. The optical names are families, as
+    DirectWrite lists them, and a name that is a family is not an alias.
     """
     manifest = build_manifest(FONTS)
     aliases = dict((a.lower(), t) for a, t in manifest["aliases"])
     families = {f["name"].lower() for f in manifest["families"]}
-    assert len(aliases) == 55, f"{len(aliases)} aliases"
+    assert len(aliases) == 47, f"{len(aliases)} aliases"
     assert aliases.get("helv") == "Microsoft Sans Serif"
     assert aliases.get("tms rmn") == "Times New Roman"
     assert aliases.get("small fonts") == "Arial"
-    assert aliases.get("sitka banner") == "Sitka"
     for a, t in aliases.items():
         # Never at itself, never a declared family, never a chain.
         assert a != t.lower(), f"self-referencing alias: {a}"
@@ -241,9 +274,10 @@ def test_alias_records_round_trip_through_the_manifest():
         assert parts[1] and parts[2], f"empty field: {line}"
 
 
-def _synthetic(path, family, *, legacy=None, sizes=()):
+def _synthetic(path, family, *, legacy=None, sizes=(), unnamed=None):
     """A small real font: Windows name records, and with `sizes` a variable font
-    whose STAT axis `opsz` names them."""
+    with a regular and a bold instance per (name, value, STAT flags) of its axis
+    `opsz`; `unnamed` adds an instance at a size STAT does not name."""
     from fontTools.fontBuilder import FontBuilder
     from fontTools.pens.ttGlyphPen import TTGlyphPen
 
@@ -262,10 +296,17 @@ def _synthetic(path, family, *, legacy=None, sizes=()):
                 usWinDescent=200)
     fb.setupPost()
     if sizes:
-        fb.setupFvar([("opsz", 8, 12, 72, "Optical Size")], [])
+        at = [v for _, v, _ in sizes] + ([unnamed] if unnamed else [])
+        fb.setupFvar(
+            [("wght", 400, 400, 700, "Weight"),
+             ("opsz", 8, 12, 72, "Optical Size")],
+            [{"location": {"wght": w, "opsz": v},
+              "stylename": "%d %d" % (v, w)} for v in at for w in (400, 700)])
         fb.setupStat(
             [{"tag": "opsz", "name": "Optical Size",
-              "values": [{"value": v, "name": n} for n, v in sizes]}])
+              "values": [{"value": v, "name": n, "flags": flags}
+                         for n, v, flags in sizes]},
+             {"tag": "wght", "name": "Weight", "values": []}])
     fb.save(path)
 
 
@@ -298,8 +339,10 @@ def test_families_and_aliases_come_from_the_files_and_the_registry():
         # nameID 1 differs from the typographic family: two families.
         _synthetic(os.path.join(d, "semi.ttf"), "Probe Sans",
                    legacy="Probe Sans Semibold")
+        # "Text" is elidable: that instance is the family of the base name.
         _synthetic(os.path.join(d, "var.ttf"), "Probe Flow",
-                   sizes=(("Small", 8), ("Text", 12), ("Banner", 72)))
+                   legacy="Probe Flow Text",
+                   sizes=(("Small", 8, 0), ("Text", 12, 2), ("Banner", 72, 0)))
         source = _source(d, ["base.ttf", "semi.ttf", "var.ttf"],
                          substitutes=[["Probe Old,0", "Probe Middle"],
                                       ["Probe Middle", "Probe Sans,186"],
@@ -310,13 +353,32 @@ def test_families_and_aliases_come_from_the_files_and_the_registry():
                 for f in manifest["families"]}
     assert families == {"Probe Sans": ["base.ttf", "semi.ttf"],
                         "Probe Sans Semibold": ["semi.ttf"],
-                        "Probe Flow": ["var.ttf"]}, families
+                        "Probe Flow": ["var.ttf"] * 2,
+                        "Probe Flow Small": ["var.ttf"] * 2,
+                        "Probe Flow Banner": ["var.ttf"] * 2}, families
+    weights = [fc["weight"] for f in manifest["families"]
+               if f["name"] == "Probe Flow Small" for fc in f["faces"]]
+    assert weights == [[400, 400], [700, 700]], weights
     aliases = dict(manifest["aliases"])
     assert aliases["Probe Old"] == "Probe Sans", "the chain is not followed"
-    assert aliases["Probe Flow Small"] == "Probe Flow"
-    assert aliases["Probe Flow Banner"] == "Probe Flow"
     assert "Probe Sans" not in aliases, "a declared family was aliased"
     assert "@Probe Vertical" not in aliases
+
+
+def test_an_instance_stat_does_not_name_is_refused():
+    """No family name is made up for a value of the axis STAT leaves unnamed."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as d:
+        _synthetic(os.path.join(d, "var.ttf"), "Probe Flow",
+                   sizes=(("Small", 8, 0),), unnamed=20)
+        source = _source(d, ["var.ttf"])
+        try:
+            build_manifest(d, GFX, source_path=source)
+        except SystemExit as exc:
+            assert "STAT names no value of opsz" in str(exc), exc
+        else:
+            raise AssertionError("the generator made up a name")
 
 
 def test_a_bundle_that_is_not_the_source_is_refused():

@@ -706,6 +706,175 @@ TEST(StealthWindowGeometry, AMaximizedPopupOfNoSizeIsTheMaximizedWindow)
   }
 }
 
+// A popup still maximized reads the maximized window, as it did when it was born
+// with that position and outer size: whatever its record holds beside the mark,
+// and whatever its real inner size is. Fullscreen comes before it.
+TEST(StealthWindowGeometry, AMaximizedPopupReadsTheMaximizedWindowAtTheFourScales)
+{
+  for (size_t i = 0; i < std::size(kRetail); i++) {
+    const RetailScale& r = kRetail[i];
+    SCOPED_TRACE(r.mScale);
+    gfx::StealthDeclaredWindowState born = Sized(r.mInner);
+    born.mPopup = true;
+    born.mPopupPosition = Some(r.mMaximized.TopLeft());
+    born.mPopupOuter = Some(r.mMaximized.Size());
+    const gfx::StealthDeclaredDimensions want = Declared(r, born, i);
+
+    gfx::StealthDeclaredWindowState state = Sized(r.mInner);
+    state.mPopup = true;
+    state.mMaximized = true;
+    state.mPopupPosition = Some(LayoutDeviceIntPoint(100, 80));
+    state.mPopupOuter = Some(LayoutDeviceIntSize(600, 500));
+    const gfx::StealthDeclaredDimensions d = Declared(r, state, i);
+    EXPECT_EQ(d.mRect, r.mMaximized);
+    EXPECT_EQ(d.mClientOffset, want.mClientOffset);
+    EXPECT_EQ(d.mChromeOffset, want.mChromeOffset);
+
+    state.mFullscreen = true;
+    EXPECT_EQ(Declared(r, state, i).mRect,
+              LayoutDeviceIntRect(LayoutDeviceIntPoint(0, 0), kScreenDevice[i]));
+  }
+}
+
+// A page that moves or sizes its maximized popup leaves the maximized state,
+// the position or size it already has included: Windows restores a maximized
+// window before it moves or sizes it. The window is then the requested position,
+// or the markup's (4, 4), with its real inner size plus the declared frame.
+// Retail Firefox 162.0.2 on Windows, measured: moveTo(100, 100) reads the new
+// position and the outer size of the restored content, resizeTo and resizeBy
+// read the new size at (4, 4).
+TEST(StealthWindowGeometry, APageThatMovesOrSizesAMaximizedPopupLeavesTheMaximizedState)
+{
+  for (size_t i = 0; i < std::size(kRetail); i++) {
+    const RetailScale& r = kRetail[i];
+    SCOPED_TRACE(r.mScale);
+    gfx::StealthDeclaredPopup maximized;
+    maximized.mMaximized = true;
+    const LayoutDeviceIntPoint markup(4, 4);
+    const LayoutDeviceIntPoint to = r.mExplicitPopup.TopLeft();
+    const struct {
+      gfx::StealthOuterRequest mRequest;
+      LayoutDeviceIntPoint mPosition;
+    } cases[] = {
+        // moveTo(left, top), and moveBy(0, 0): the position it has.
+        {{Some(to.x), Some(to.y), Nothing(), Nothing()}, to},
+        {{Some(r.mMaximized.x), Some(r.mMaximized.y), Nothing(), Nothing()},
+         r.mMaximized.TopLeft()},
+        // resizeTo(width, height), and resizeTo at the size it has.
+        {{Nothing(), Nothing(), Some(800), Some(600)}, markup},
+        {{Nothing(), Nothing(), Some(r.mMaximized.width),
+          Some(r.mMaximized.height)},
+         markup},
+    };
+    for (const auto& c : cases) {
+      const gfx::StealthPopupRequestResult result =
+          gfx::StealthPopupAfterPageRequest(maximized, r.mMaximized,
+                                            c.mRequest);
+      EXPECT_TRUE(result.mChanged);
+      EXPECT_TRUE(result.mResized);
+      EXPECT_FALSE(result.mPopup.mMaximized);
+      EXPECT_EQ(result.mPopup.mPosition, Some(c.mPosition));
+      EXPECT_TRUE(result.mPopup.mOuterSize.isNothing());
+
+      // The restored window, with the content Windows restored it to.
+      gfx::StealthDeclaredWindowState state = Sized(r.mInner);
+      state.mPopup = true;
+      state.mMaximized = result.mPopup.mMaximized;
+      state.mPopupPosition = result.mPopup.mPosition;
+      state.mPopupOuter = result.mPopup.mOuterSize;
+      EXPECT_EQ(Declared(r, state, i).mRect,
+                LayoutDeviceIntRect(c.mPosition, r.mDefaultPopup.Size()));
+    }
+
+    // A request that asks for nothing leaves it maximized.
+    const gfx::StealthPopupRequestResult none =
+        gfx::StealthPopupAfterPageRequest(
+            maximized, r.mMaximized,
+            {Nothing(), Nothing(), Nothing(), Nothing()});
+    EXPECT_FALSE(none.mChanged);
+    EXPECT_FALSE(none.mResized);
+    EXPECT_TRUE(none.mPopup.mMaximized);
+  }
+}
+
+// A popup that is not maximized keeps the coordinates it has as they are: a
+// move sets its position, a resize its outer size, and the ones it already has
+// change nothing.
+TEST(StealthWindowGeometry, APageRequestOnANormalPopupKeepsTheCoordinatesItHas)
+{
+  const gfx::StealthDeclaredPopup normal;
+  const LayoutDeviceIntRect declared(4, 4, 516, 480);
+  const gfx::StealthPopupRequestResult same =
+      gfx::StealthPopupAfterPageRequest(normal, declared,
+                                        {Some(4), Some(4), Some(516),
+                                         Some(480)});
+  EXPECT_FALSE(same.mChanged);
+  EXPECT_FALSE(same.mResized);
+
+  const gfx::StealthPopupRequestResult moved =
+      gfx::StealthPopupAfterPageRequest(
+          normal, declared, {Some(100), Some(80), Nothing(), Nothing()});
+  EXPECT_TRUE(moved.mChanged);
+  EXPECT_FALSE(moved.mResized);
+  EXPECT_EQ(moved.mPopup.mPosition, Some(LayoutDeviceIntPoint(100, 80)));
+  EXPECT_TRUE(moved.mPopup.mOuterSize.isNothing());
+
+  const gfx::StealthPopupRequestResult sized =
+      gfx::StealthPopupAfterPageRequest(
+          normal, declared, {Nothing(), Nothing(), Some(800), Some(600)});
+  EXPECT_TRUE(sized.mChanged);
+  EXPECT_TRUE(sized.mResized);
+  EXPECT_TRUE(sized.mPopup.mPosition.isNothing());
+  EXPECT_EQ(sized.mPopup.mOuterSize, Some(LayoutDeviceIntSize(800, 600)));
+}
+
+// A viewport the client sets drops the outer size the page asked for. One that
+// resizes a maximized popup restores it; one that leaves its content as it is
+// does not.
+TEST(StealthWindowGeometry, AViewportThatResizesAMaximizedPopupRestoresIt)
+{
+  gfx::StealthDeclaredPopup maximized;
+  maximized.mMaximized = true;
+  const gfx::StealthDeclaredPopup resized =
+      gfx::StealthPopupAfterViewport(maximized, true);
+  EXPECT_FALSE(resized.mMaximized);
+  EXPECT_EQ(resized.mPosition, Some(LayoutDeviceIntPoint(4, 4)));
+  EXPECT_TRUE(gfx::StealthPopupAfterViewport(maximized, false).mMaximized);
+
+  gfx::StealthDeclaredPopup sized;
+  sized.mPosition = Some(LayoutDeviceIntPoint(100, 80));
+  sized.mOuterSize = Some(LayoutDeviceIntSize(600, 500));
+  for (const bool resizes : {false, true}) {
+    const gfx::StealthDeclaredPopup after =
+        gfx::StealthPopupAfterViewport(sized, resizes);
+    EXPECT_EQ(after.mPosition, sized.mPosition);
+    EXPECT_TRUE(after.mOuterSize.isNothing());
+    EXPECT_FALSE(after.mMaximized);
+  }
+}
+
+// A browser window is restored by a viewport the client chose that resizes it,
+// and by nothing else: one of the content it has leaves a maximized window
+// maximized and a restored one restored, with the bar it had.
+TEST(StealthWindowGeometry, AViewportThatResizesAMaximizedBrowserWindowRestoresIt)
+{
+  const gfx::StealthDeclaredPopup maximized;
+  EXPECT_FALSE(gfx::StealthWindowAfterViewport(maximized, true, false, false)
+                   .mRestored);
+  EXPECT_FALSE(gfx::StealthWindowAfterViewport(maximized, false, false, true)
+                   .mRestored);
+
+  const gfx::StealthDeclaredPopup restored =
+      gfx::StealthWindowAfterViewport(maximized, true, true, true);
+  EXPECT_TRUE(restored.mRestored);
+  EXPECT_TRUE(restored.mWasCompact);
+
+  const gfx::StealthDeclaredPopup again =
+      gfx::StealthWindowAfterViewport(restored, true, false, false);
+  EXPECT_TRUE(again.mRestored);
+  EXPECT_TRUE(again.mWasCompact);
+}
+
 // The store a maximized main window leaves, read through the prefs of the
 // declaration: sizemode maximized, the restored size S and the position (4, 4);
 // nothing with the engine off. Retail Firefox 159 on Windows, measured: S is

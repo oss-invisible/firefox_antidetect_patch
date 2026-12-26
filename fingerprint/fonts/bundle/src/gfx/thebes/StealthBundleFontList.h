@@ -224,6 +224,18 @@ class StealthBundleFontList final {
   // would remove a signal rather than make it uniform.
   bool HasAliases() const { return !mAliases.IsEmpty(); }
 
+  // Whether aFace is one of the faces of the primary family whose name is
+  // aFamily's display name: the only family in which
+  // gfxDWriteFontList::CreateFontEntry looks for an installed face. An alias
+  // family carries the display name of ONE of the families its faces come from
+  // (the last one the name loader read), so on retail the faces of the others
+  // give no entry when they are asked through the alias, and the font list
+  // keeps that answer for the face, for every family that holds it. The two
+  // back ends ask this before they make an entry.
+  static bool IsFaceOfNamedFamily(mozilla::fontlist::FontList* aList,
+                                  const mozilla::fontlist::Face* aFace,
+                                  const mozilla::fontlist::Family* aFamily);
+
   // The common-fallback font names, in gfxWindowsPlatform's order, for EVERY
   // host. Appends to aOut:
   //   [prefix if aPrefersColor] + per-script + tail + [symbolish] + tailAfter

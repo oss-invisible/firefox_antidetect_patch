@@ -240,6 +240,11 @@ StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult 
   if (NS_SUCCEEDED(aStatus) || StealthTheDoHAnswered(aReason)) {
     return StealthConfirmationStep::kConfirmed;
   }
+  // A cancelled attempt is read from the status of its channel, never from the state of the browser: an attempt that failed by itself while the
+  // browser closes is still a failure.
+  if (aChannelStatus == NS_ERROR_ABORT || aChannelStatus == NS_BINDING_ABORTED) {
+    return StealthConfirmationStep::kCancelled;
+  }
   // The one new attempt is the rule of every lookup of the session (StealthSessionRetryTRR): the lookup is the session's (TRR-only, no server
   // of its own, a context that has a proxy: all three are what the confirmation is), the first attempt failed to connect or to shake hands and
   // the time did not run out. The A family is the one whose reason is read; the NS request has one reason only.
@@ -262,7 +267,7 @@ class StealthDoHConfirmation final : public AHostResolver {
 
  public:
   StealthDoHConfirmation(uint32_t aUserContextId, const nsACString& aOriginSuffix, const nsACString& aConfirmationNS,
-                         uint32_t aTimeoutMs, nsIEventTarget* aTarget, std::function<void(bool)>&& aDone)
+                         uint32_t aTimeoutMs, nsIEventTarget* aTarget, std::function<void(Maybe<bool>)>&& aDone)
       : mUserContextId(aUserContextId),
         mOriginSuffix(aOriginSuffix),
         mConfirmationNS(aConfirmationNS),
@@ -284,10 +289,10 @@ class StealthDoHConfirmation final : public AHostResolver {
   }
 
   // The answer for the caller, once, on the main thread.
-  void Deliver(bool aConfirmed) {
+  void Deliver(Maybe<bool> aConfirmed) {
     RefPtr<StealthDoHConfirmation> self(this);
     (void)NS_DispatchToMainThread(NS_NewRunnableFunction("StealthDoHConfirmation::Deliver", [self, aConfirmed]() {
-      std::function<void(bool)> done = std::move(self->mDone);
+      std::function<void(Maybe<bool>)> done = std::move(self->mDone);
       self->mDone = nullptr;
       if (done) {
         done(aConfirmed);
@@ -301,15 +306,18 @@ class StealthDoHConfirmation final : public AHostResolver {
     const uint32_t attempt = mAttempt;
     switch (StealthConfirmationStepAfter(aStatus, channelStatus, aReason, mUserContextId, attempt)) {
       case StealthConfirmationStep::kConfirmed:
-        Deliver(true);
+        Deliver(Some(true));
         break;
       case StealthConfirmationStep::kTryAgain:
         if (NS_FAILED(StartAttempt(attempt + 1))) {
-          Deliver(false);
+          Deliver(Some(false));
         }
         break;
       case StealthConfirmationStep::kNotConfirmed:
-        Deliver(false);
+        Deliver(Some(false));
+        break;
+      case StealthConfirmationStep::kCancelled:
+        Deliver(Nothing());
         break;
     }
     return LOOKUP_OK;
@@ -322,11 +330,11 @@ class StealthDoHConfirmation final : public AHostResolver {
 
  private:
   // A request that was dropped before it reported (the thread of the lookups was shut down with it queued) leaves the caller with no answer:
-  // nothing is known of the server, so it is given the one that changes nothing.
+  // nothing is known of the server, so there is no answer to give.
   ~StealthDoHConfirmation() {
     if (mDone) {
-      std::function<void(bool)> done = std::move(mDone);
-      (void)NS_DispatchToMainThread(NS_NewRunnableFunction("StealthDoHConfirmation::Dropped", [done]() { done(true); }));
+      std::function<void(Maybe<bool>)> done = std::move(mDone);
+      (void)NS_DispatchToMainThread(NS_NewRunnableFunction("StealthDoHConfirmation::Dropped", [done]() { done(Nothing()); }));
     }
   }
 
@@ -337,17 +345,17 @@ class StealthDoHConfirmation final : public AHostResolver {
   nsCOMPtr<nsIEventTarget> mTarget;
   Atomic<uint32_t> mAttempt{0};
   // Set on the main thread, given back on the main thread.
-  std::function<void(bool)> mDone;
+  std::function<void(Maybe<bool>)> mDone;
 };
 
 }  // namespace
 
 void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aTimeoutMs,
-                                  const nsACString& aConfirmationNS, std::function<void(bool)>&& aDone) {
+                                  const nsACString& aConfirmationNS, std::function<void(Maybe<bool>)>&& aDone) {
   MOZ_ASSERT(NS_IsMainThread());
   TRRService* service = TRRService::Get();
   if (!service || aConfirmationNS.IsEmpty()) {
-    aDone(true);
+    aDone(Some(true));
     return;
   }
   nsCOMPtr<nsIEventTarget> target(aTarget);
@@ -365,30 +373,30 @@ void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarg
       new StealthDoHConfirmation(aUserContextId, suffix, aConfirmationNS, aTimeoutMs, target, std::move(aDone));
   if (NS_FAILED(confirmation->StartAttempt(1))) {
     // No request left: nothing is known of the server.
-    confirmation->Deliver(true);
+    confirmation->Deliver(Nothing());
   }
 }
 
-void StealthConfirmTheDoHOfAContext(uint32_t aUserContextId, std::function<void(bool)>&& aDone) {
+void StealthConfirmTheDoHOfAContext(uint32_t aUserContextId, std::function<void(Maybe<bool>)>&& aDone) {
   MOZ_ASSERT(NS_IsMainThread());
   // The cases Mozilla has nothing to confirm in, as the warm has nothing to open: the answer is the one that changes nothing.
   TRRService* service = TRRService::Get();
   if (!XRE_IsParentProcess() || !service || StaticPrefs::network_trr_use_ohttp()) {
-    aDone(true);
+    aDone(Some(true));
     return;
   }
   // Mozilla confirms with no name to confirm for "skip" (TRRService::ConfirmationContext, resetConfirmation).
   nsAutoCString confirmationNS;
   if (NS_FAILED(Preferences::GetCString("network.trr.confirmationNS", confirmationNS)) || confirmationNS.IsEmpty() ||
       confirmationNS.EqualsLiteral("skip")) {
-    aDone(true);
+    aDone(Some(true));
     return;
   }
   // The decision of the resolver for the lookup of a name of a page of this context: only a context whose road has a proxy confirms.
   OriginAttributes attributes;
   attributes.mUserContextId = aUserContextId;
   if (!StealthLookupGoesToSessionDoH(""_ns, attributes, nsIDNSService::RESOLVE_DEFAULT_FLAGS)) {
-    aDone(true);
+    aDone(Some(true));
     return;
   }
   nsAutoCString uri;
@@ -396,7 +404,7 @@ void StealthConfirmTheDoHOfAContext(uint32_t aUserContextId, std::function<void(
   nsCOMPtr<nsIEventTarget> target = StealthTRRWarmAccess::LookupTarget(service);
   // The lookups run on the main thread (the service has no thread, or has given it up): the warm is not made there either.
   if (uri.IsEmpty() || !target || target->IsOnCurrentThread()) {
-    aDone(true);
+    aDone(Some(true));
     return;
   }
   // The TLS of the connection needs the security service, as for the warm: the connection manager initialises it for a speculative connection

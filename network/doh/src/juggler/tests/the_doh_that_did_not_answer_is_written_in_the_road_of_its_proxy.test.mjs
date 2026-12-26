@@ -120,6 +120,8 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
   prefs.user.set('network.trr.retry-timeout-ms', 100);
   prefs.user.set('network.trr.max-retry-timeout-ms', 300);
   const clock = { now: 1000 };
+  // Services.startup.shuttingDown, which a test turns on as the browser begins to close.
+  const app = { closing: false };
   prefs.user.set('network.trr.uri', URI);
   prefs.user.set('network.trr.bootstrapAddr', '162.159.61.4');
   const reported = [];
@@ -169,6 +171,7 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
       prefs,
       obs: { notifyObservers() {} },
       ppmm: { sharedData: { has: () => false, set() {}, delete() {}, flush() {} } },
+      startup: { get shuttingDown() { return app.closing; } },
     },
     NetUtil: {},
     dump: () => {},
@@ -187,7 +190,7 @@ function session({ confirm = () => true, engine = 'present' } = {}) {
   const newContext = id => new BrowserContext(registry, id, false);
   const tellsTheName = record => !!(route.newProxyInfoFor(record).flags & RESOLVES_HOST);
   const tellsTheNameTo = (record, host) => !!(route.proxyInfoForChannel(record, { URI: { asciiHost: host } }).flags & RESOLVES_HOST);
-  return { clock, registry, prefs, service, reported, certificateExceptions, newContext, tellsTheName, tellsTheNameTo, roads: () => prefs.user.get(ROADS) };
+  return { app, clock, registry, prefs, service, reported, certificateExceptions, newContext, tellsTheName, tellsTheNameTo, roads: () => prefs.user.get(ROADS) };
 }
 
 // The confirmations of a test, one deferred per ask, in the order they are asked.
@@ -879,4 +882,80 @@ test('a lookup that failed on a road whose DoH answered at birth asks the confir
     await tick();
     assert.equal(s.service.confirmed.length, before + (doh ? 1 : 2), `answer ${later}`);
   }
+});
+
+// A session whose roads were born with their DoH as `answers` says, the launch and one context, and the default context on the road of
+// the launch.
+async function born(answers) {
+  const g = gates();
+  const s = session({ confirm: g.confirm });
+  const launch = s.registry.setBrowserProxy(proxy('gw.example'));
+  await tick();
+  g.asked[0].resolve(answers[0]);
+  await launch;
+  const context = s.newContext('ctx-1');
+  const own = context.setProxy(proxy('ctx.example'));
+  await tick();
+  g.asked[1].resolve(answers[1]);
+  await own;
+  s.registry._defaultContext = s.newContext(undefined);
+  s.clock.now += 1000;
+  return { ...s, g, context };
+}
+
+// The close of the browser cancels the attempt that is out, and that is no answer about the DoH: a `doh-none` written then would send by
+// name the requests the closing browser still makes.
+test('a lookup that fails as the browser closes writes no token: the answer of the attempt comes while Firefox shuts down', async () => {
+  const s = await born([true, true]);
+  s.registry.confirmTheDoHOfARoadThatFailed(s.context.userContextId);
+  s.registry.confirmTheDoHOfARoadThatFailed(0);
+  await tick();
+  assert.equal(s.g.asked.length, 4, 'both roads are asked again');
+  s.app.closing = true;
+  s.g.asked[2].resolve(false);
+  s.g.asked[3].resolve(false);
+  await tick();
+  assert.equal(s.roads(), `${entry('*')};${entry(s.context.userContextId)}`);
+});
+
+test('a command whose confirmation the close cuts writes no token and still answers', async () => {
+  const g = gates();
+  const s = session({ confirm: g.confirm });
+  const launch = s.registry.setBrowserProxy(proxy('gw.example'));
+  const context = s.newContext('ctx-1');
+  const own = context.setProxy(proxy('ctx.example'));
+  await tick();
+  s.app.closing = true;
+  g.asked[0].resolve(false);
+  g.asked[1].resolve(false);
+  await launch;
+  await own;
+  assert.equal(s.roads(), `${entry('*')};${entry(context.userContextId)}`);
+});
+
+// `undefined` from the engine: the attempt was cancelled, or the request for it was dropped. Not `true`, which takes a token away.
+test('an attempt the engine gives no answer for leaves the road as it was, and the step of the next one where it was', async () => {
+  const s = await born([false, false]);
+  const both = `${entry('*', { doh: true })};${entry(s.context.userContextId, { doh: true })}`;
+  assert.equal(s.roads(), both);
+  await navigate(s, s.context);
+  assert.equal(s.g.asked.length, 3);
+  s.g.asked[2].resolve(undefined);
+  await tick();
+  assert.equal(s.roads(), both, 'the token stays');
+  await navigate(s, s.context);
+  assert.equal(s.g.asked.length, 4, 'the next navigation asks at once: nothing was learnt about the DoH');
+  s.g.asked[3].resolve(undefined);
+  await tick();
+  assert.equal(s.roads(), both);
+});
+
+test('no answer writes no token on a road that had none', async () => {
+  const s = await born([true, true]);
+  s.registry.confirmTheDoHOfARoadThatFailed(s.context.userContextId);
+  await tick();
+  s.g.asked[2].resolve(undefined);
+  await tick();
+  assert.equal(s.roads(), `${entry('*')};${entry(s.context.userContextId)}`);
+  assert.deepEqual(s.reported, []);
 });

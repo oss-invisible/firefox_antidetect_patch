@@ -138,6 +138,116 @@ TEST(StealthFontListHooks, ABundleFaceIsAnInstalledFont)
   EXPECT_TRUE(variable->HasVariations());
 }
 
+// Retail on Windows answers an optical name by the order of the asks, in each
+// process. "Sitka" is an alias over the faces of every Sitka family, and
+// DirectWrite makes an entry only for the faces of the family the alias is named
+// after ("Sitka Text"). The others get none, and the list keeps that answer:
+// "Sitka Small" asked afterwards falls back.
+TEST(StealthFontListHooks, AFamilyAliasMakesOnlyTheFacesOfItsFamily)
+{
+  gfxPlatform::GetPlatform();
+  gfxPlatformFontList* list = gfxPlatformFontList::PlatformFontList();
+  ASSERT_TRUE(list);
+  mozilla::fontlist::FontList* shared = list->SharedFontList();
+  ASSERT_TRUE(shared);
+  // Reads the names of every face: the aliases come from the name tables.
+  ASSERT_TRUE(list->InitOtherFamilyNames(false));
+  auto familyOf = [list](const nsCString& aName) -> mozilla::fontlist::Family* {
+    nsTArray<FamilyAndGeneric> families;
+    if (!list->FindAndAddFamilies(
+            nullptr, mozilla::StyleGenericFontFamily::None, aName, &families,
+            gfxPlatformFontList::FindFamiliesFlags(0))) {
+      return nullptr;
+    }
+    mozilla::fontlist::Family* family = families[0].mFamily.mShared;
+    if (family && !family->IsInitialized() && !list->InitializeFamily(family)) {
+      return nullptr;
+    }
+    return family;
+  };
+
+  mozilla::fontlist::Family* alias = familyOf("Sitka"_ns);
+  ASSERT_TRUE(alias);
+  mozilla::fontlist::Family* named = familyOf("Sitka Text"_ns);
+  ASSERT_TRUE(named);
+  auto isOfNamed = [named, shared](const mozilla::fontlist::Face* aFace) {
+    mozilla::fontlist::Pointer* faces = named->Faces(shared);
+    for (uint32_t i = 0; i < named->NumFaces(); ++i) {
+      if (faces[i].ToPtr<mozilla::fontlist::Face>(shared) == aFace) {
+        return true;
+      }
+    }
+    return false;
+  };
+  gfxFontStyle regular;
+  AutoTArray<mozilla::fontlist::Face*, 8> asked;
+  // As a font group does: every face that matches the style equally well.
+  alias->FindAllFacesForStyle(shared, regular, asked);
+  uint32_t made = 0;
+  uint32_t refused = 0;
+  for (auto* face : asked) {
+    gfxFontEntry* entry = list->GetOrCreateFontEntry(face, alias);
+    EXPECT_EQ(isOfNamed(face), entry != nullptr);
+    (entry ? made : refused)++;
+  }
+  EXPECT_EQ(1u, made);
+  EXPECT_GT(refused, 0u);
+
+  mozilla::fontlist::Family* smallFamily = familyOf("Sitka Small"_ns);
+  ASSERT_TRUE(smallFamily);
+  mozilla::fontlist::Face* face = smallFamily->FindFaceForStyle(shared, regular);
+  ASSERT_TRUE(face);
+  EXPECT_FALSE(list->GetOrCreateFontEntry(face, smallFamily));
+  // Its bold face was not asked: it is made as usual.
+  gfxFontStyle bold;
+  bold.weight = mozilla::FontWeight::FromInt(700);
+  face = smallFamily->FindFaceForStyle(shared, bold);
+  ASSERT_TRUE(face);
+  EXPECT_TRUE(list->GetOrCreateFontEntry(face, smallFamily));
+
+  // A face of an optical family has one weight, as DirectWrite lists an
+  // instance: 500 is answered by the 400 face, and drawn at 400.
+  gfxFontStyle medium;
+  medium.weight = mozilla::FontWeight::FromInt(500);
+  face = named->FindFaceForStyle(shared, medium);
+  ASSERT_TRUE(face);
+  gfxFontEntry* entry = list->GetOrCreateFontEntry(face, named);
+  ASSERT_TRUE(entry);
+  EXPECT_EQ(400.0f, entry->Weight().Min().ToFloat());
+  EXPECT_EQ(400.0f, entry->Weight().Max().ToFloat());
+}
+
+// IsFaceOfNamedFamily looks for the face in the family the alias is named after
+// without listing that family first: no alias may be asked before it is listed,
+// on a list just built and after the names are read.
+TEST(StealthFontListHooks, AnAliasNamesAListedFamily)
+{
+  gfxPlatform::GetPlatform();
+  gfxPlatformFontList* list = gfxPlatformFontList::PlatformFontList();
+  ASSERT_TRUE(list);
+  // A list just built: no name has been read.
+  list->UpdateFontList();
+  auto unlisted = [list] {
+    mozilla::fontlist::FontList* shared = list->SharedFontList();
+    nsCString found;
+    mozilla::fontlist::Family* aliases = shared->AliasFamilies();
+    for (uint32_t i = 0; i < shared->NumAliases(); ++i) {
+      nsAutoCString key(aliases[i].DisplayName().AsString(shared));
+      ToLowerCase(key);
+      mozilla::fontlist::Family* named = shared->FindFamily(key, true);
+      if (!named || !named->IsInitialized()) {
+        found.Append(aliases[i].Key().AsString(shared));
+        found.Append(';');
+      }
+    }
+    return found;
+  };
+  EXPECT_STREQ("", unlisted().get());
+  ASSERT_TRUE(list->InitOtherFamilyNames(false));
+  ASSERT_GT(list->SharedFontList()->NumAliases(), 0u);
+  EXPECT_STREQ("", unlisted().get());
+}
+
 TEST(StealthFontListHooks, SkipsHostCollection)
 {
   int system = 0;

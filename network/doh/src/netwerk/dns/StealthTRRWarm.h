@@ -44,6 +44,9 @@
 // the TRR-only mode (TRRService::GetRequestTimeout is not asked: the request carries its own timeout, TRR.cpp, SendHTTPRequest), and the
 // context waits for the verdict before it opens. One new attempt when the CONNECT or the handshake is refused or broken, the rule of
 // every lookup of the session (StealthSessionShouldRetryTRR), and none when the time ran out or the server answered with an error.
+//
+// NO ANSWER. An attempt that was cancelled (the browser closing with the request in flight) says nothing of the server: the confirmation is
+// over with no answer, neither confirmed nor not confirmed, and the caller writes nothing.
 
 #ifndef mozilla_net_StealthTRRWarm_h
 #define mozilla_net_StealthTRRWarm_h
@@ -52,6 +55,7 @@
 #include <functional>
 
 #include "mozilla/AlreadyAddRefed.h"
+#include "mozilla/Maybe.h"
 #include "nsError.h"
 #include "nsITRRSkipReason.h"
 #include "nsStringFwd.h"
@@ -107,10 +111,10 @@ void StealthWarmTheDoHOfAContext(uint32_t aUserContextId);
 bool StealthTRRWarmIsSpeculation(SpeculativeTransaction* aTransaction);
 
 /**
- * What the confirmation does after an attempt ended: it is over and the DoH answered (kConfirmed), it makes one new attempt (kTryAgain), or
- * it is over and the DoH did not answer (kNotConfirmed).
+ * What the confirmation does after an attempt ended: it is over and the DoH answered (kConfirmed), it makes one new attempt (kTryAgain), it
+ * is over and the DoH did not answer (kNotConfirmed), or it is over with no answer because the attempt was cancelled (kCancelled).
  */
-enum class StealthConfirmationStep : uint8_t { kConfirmed, kTryAgain, kNotConfirmed };
+enum class StealthConfirmationStep : uint8_t { kConfirmed, kTryAgain, kNotConfirmed, kCancelled };
 
 /**
  * The one decision after an attempt of the confirmation of the context aUserContextId, which ended with aStatus (the status Mozilla's TRR
@@ -119,6 +123,9 @@ enum class StealthConfirmationStep : uint8_t { kConfirmed, kTryAgain, kNotConfir
  *  - A success confirms, and so does any DNS answer that decoded whole, with any rcode (aReason TRR_NXDOMAIN, TRR_RCODE_FAIL or TRR_NO_ANSWERS:
  *    TRR::HandleDecodeError): the DoH answered, and the token doh-none says it was mute. What the server said about the name of the
  *    confirmation (a resolver or a lab with no zone for it answers NXDOMAIN) is not what the confirmation asks.
+ *  - An attempt whose channel ended cancelled (aChannelStatus NS_ERROR_ABORT or NS_BINDING_ABORTED, the first attempt or the second), with no
+ *    answer of the server, is no answer: kCancelled. The server was not heard and did not fail to answer. Mozilla does not count a request
+ *    cancelled with NS_ERROR_ABORT as a failure of its server either (TRR::ReportStatus).
  *  - A failure of the first attempt is tried once more when it is the failure the lookups of the session try once more
  *    (StealthSessionShouldRetryTRR, StealthSessionResolver.h: the connection to the proxy or to the server failed, the time did not run out,
  *    the server did not answer with an error) and the container was not removed meanwhile (StealthContextIsClosed).
@@ -133,25 +140,27 @@ StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult 
  * The confirmation itself, with everything it reads given: one NS request for aConfirmationNS to the DoH server of the TRR service, through
  * the road of the context aUserContextId (0: the default context), on aTarget (null: the target of the lookups of the service, the main
  * thread when it has none). An attempt ends after aTimeoutMs.
- * aDone(true) is called, once, on the main thread, when the server answered (or an attempt
- * could not even be started: nothing is known of the server then); aDone(false) when it did not (the time ran out, the handshake or the CONNECT
- * failed on the second attempt too, or the HTTP answer was not a 200 with a DNS message). Main thread. A TRR service that does not exist: aDone(true).
+ * aDone is called, once, on the main thread: with Some(true) when the server answered; with Some(false) when it did not (the time ran out, the
+ * handshake or the CONNECT failed on the second attempt too, or the HTTP answer was not a 200 with a DNS message); with Nothing() when there is
+ * no answer to give: the attempt was cancelled, the first one could not even be started, or the request was dropped with the thread of the
+ * lookups. Main thread. A TRR service that does not exist, or no name to confirm: Some(true).
  */
 void StealthRunTheDoHConfirmation(uint32_t aUserContextId, nsIEventTarget* aTarget, uint32_t aTimeoutMs,
-                                  const nsACString& aConfirmationNS, std::function<void(bool)>&& aDone);
+                                  const nsACString& aConfirmationNS, std::function<void(mozilla::Maybe<bool>)>&& aDone);
 
 /**
  * Whether the DoH of the road of the context aUserContextId (0: the default context) answers
  * through its proxy: the confirmation of Mozilla in mode 2 (StealthRunTheDoHConfirmation) with network.trr.confirmationNS and
- * network.trr.confirmation_timeout_ms, read from the prefs. The answer is aDone(true), on the main thread, exactly once, also when the
+ * network.trr.confirmation_timeout_ms, read from the prefs. The answer is aDone(Some(true)), on the main thread, exactly once, also when the
  * confirmation is not applicable, which is Mozilla's own "nothing to confirm": no TRR service, the requests by oblivious HTTP, the lookups
  * of the service on the main thread (the target TRR::DefaultTarget gives), no server, network.trr.confirmationNS empty or "skip", and a
- * context whose lookups do not go to the DoH of the session (StealthLookupGoesToSessionDoH: no proxy on its road). aDone(false) means the
- * DoH did not answer: Juggler writes it in the road. Parent process, main thread; the call returns at once.
+ * context whose lookups do not go to the DoH of the session (StealthLookupGoesToSessionDoH: no proxy on its road). aDone(Some(false)) means
+ * the DoH did not answer: Juggler writes it in the road. aDone(Nothing()) is no answer (StealthRunTheDoHConfirmation): Juggler writes nothing.
+ * Parent process, main thread; the call returns at once.
  * `userContextId` 0 is the road of the default context (its own entry `0` of network.trr.stealth.roads when it has a proxy, the entry `*` of
  * the launch when it has none), N the road of the context N.
  */
-void StealthConfirmTheDoHOfAContext(uint32_t aUserContextId, std::function<void(bool)>&& aDone);
+void StealthConfirmTheDoHOfAContext(uint32_t aUserContextId, std::function<void(mozilla::Maybe<bool>)>&& aDone);
 
 }  // namespace mozilla::net
 

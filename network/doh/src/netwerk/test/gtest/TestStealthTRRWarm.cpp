@@ -39,6 +39,7 @@
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/Services.h"
 #include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/StaticPrefs_network.h"
 #include "mozilla/TimeStamp.h"
@@ -56,6 +57,7 @@
 #include "nsIHttpChannelInternal.h"
 #include "nsIInputStream.h"
 #include "nsIInterfaceRequestor.h"
+#include "nsIObserverService.h"
 #include "nsIProtocolHandler.h"
 #include "nsIProtocolProxyFilter.h"
 #include "nsIProtocolProxyService.h"
@@ -910,10 +912,23 @@ class ConfirmationLab {
   bool mReady = false;
 };
 
+// The answer of the confirmation, in the form of the engine or in the one it had before it could give no answer (a bool), so that these tests
+// compile against that engine and are red on it.
+[[maybe_unused]] inline Maybe<bool> AsAnswer(bool aConfirmed) { return Some(aConfirmed); }
+[[maybe_unused]] inline Maybe<bool> AsAnswer(const Maybe<bool>& aConfirmed) { return aConfirmed; }
+
 // The answer of a confirmation, given on the main thread, and how long it took.
 struct Answer {
   bool mGiven = false;
   bool mConfirmed = false;
+  bool mNotConfirmed = false;
+  bool mNoAnswer = false;
+  void Take(const Maybe<bool>& aAnswer) {
+    mConfirmed = aAnswer == Some(true);
+    mNotConfirmed = aAnswer == Some(false);
+    mNoAnswer = aAnswer.isNothing();
+    mGiven = true;
+  }
   // True when the answer came before the time of a request of the TRR-only mode had passed.
   bool mBeforeTrrOnly = false;
 };
@@ -938,10 +953,9 @@ Answer ConfirmAndWait(uint32_t aTimeoutMs) {
   }
   nsCOMPtr<nsITimer> boundTimer = bound.unwrap();
   nsCOMPtr<nsITimer> netTimer = net.unwrap();
-  StealthRunTheDoHConfirmation(0, nullptr, aTimeoutMs, "example.com"_ns, [state](bool aConfirmed) {
-    state->mAnswer.mConfirmed = aConfirmed;
+  StealthRunTheDoHConfirmation(0, nullptr, aTimeoutMs, "example.com"_ns, [state](const auto& aConfirmed) {
     state->mAnswer.mBeforeTrrOnly = !state->mTrrOnlyPassed;
-    state->mAnswer.mGiven = true;
+    state->mAnswer.Take(AsAnswer(aConfirmed));
   });
   SpinEventLoopUntil("TestStealthTRRWarm: the confirmation of the DoH answers"_ns,
                      [&]() { return state->mAnswer.mGiven || state->mStuck; });
@@ -1052,7 +1066,7 @@ TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseDoHIsMuteEndsAtTheConfirmatio
   const uint32_t timeout = StaticPrefs::network_trr_request_timeout_ms();
   ASSERT_LT(timeout, trrOnly) << "the premise: the timeout of a request is shorter than the one of the TRR-only mode";
   const Answer answer = ConfirmAndWait(timeout);
-  EXPECT_FALSE(answer.mConfirmed) << "a DoH that never answers is not confirmed";
+  EXPECT_TRUE(answer.mNotConfirmed) << "a DoH that never answers is not confirmed";
   EXPECT_TRUE(answer.mBeforeTrrOnly) << "the confirmation waited for the timeout of the TRR-only mode";
   EXPECT_GE(lab.Server()->Accepted(), 1u) << "the premise: the request reached the server";
   // The control, with a server that closes, is the test below: the same lab, and the answer comes with the handshake, not with the timeout.
@@ -1067,7 +1081,7 @@ TEST(StealthTRRWarm, TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
   ASSERT_TRUE(lab.Ready());
   const uint32_t trrOnly = StaticPrefs::network_trr_request_timeout_mode_trronly_ms();
   const Answer answer = ConfirmAndWait(trrOnly);
-  EXPECT_FALSE(answer.mConfirmed) << "a handshake that breaks is not a DoH that answers";
+  EXPECT_TRUE(answer.mNotConfirmed) << "a handshake that breaks is not a DoH that answers";
   EXPECT_TRUE(answer.mBeforeTrrOnly) << "the confirmation ended at its timeout and not at the handshake";
   EXPECT_GE(lab.Server()->Accepted(), 2u) << "the first attempt and the new one reached the server";
 }
@@ -1104,17 +1118,16 @@ TEST(StealthTRRWarm, TheConfirmationOfAContextWaitsItsOwnTimeAndNoAnswerInItDoes
   ASSERT_TRUE(half.isOk() && net.isOk());
   nsCOMPtr<nsITimer> halfTimer = half.unwrap();
   nsCOMPtr<nsITimer> netTimer = net.unwrap();
-  StealthConfirmTheDoHOfAContext(kContext, [order](bool aConfirmed) {
-    order->mAnswer.mConfirmed = aConfirmed;
+  StealthConfirmTheDoHOfAContext(kContext, [order](const auto& aConfirmed) {
     order->mAfterHalf = order->mOwnTimeHalfPassed;
-    order->mAnswer.mGiven = true;
+    order->mAnswer.Take(AsAnswer(aConfirmed));
   });
   SpinEventLoopUntil("TestStealthTRRWarm: the confirmation of the context answers"_ns,
                      [&]() { return order->mAnswer.mGiven || order->mStuck; });
   halfTimer->Cancel();
   netTimer->Cancel();
   ASSERT_TRUE(order->mAnswer.mGiven) << "stuck: waiting for the confirmation of the context to answer";
-  EXPECT_FALSE(order->mAnswer.mConfirmed) << "a DoH that never answers is not confirmed";
+  EXPECT_TRUE(order->mAnswer.mNotConfirmed) << "a DoH that never answers is not confirmed";
   EXPECT_GE(lab.Server()->Accepted(), 1u) << "the premise: the request reached the server";
   EXPECT_TRUE(order->mAfterHalf) << "the confirmation was not given its own time";
 }
@@ -1128,13 +1141,67 @@ TEST(StealthTRRWarm, AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequest
   ASSERT_TRUE(lab.Ready());
   bool given = false;
   bool confirmed = false;
-  StealthConfirmTheDoHOfAContext(kContext, [&](bool aConfirmed) {
-    confirmed = aConfirmed;
+  StealthConfirmTheDoHOfAContext(kContext, [&](const auto& aConfirmed) {
+    confirmed = AsAnswer(aConfirmed) == Some(true);
     given = true;
   });
   EXPECT_TRUE(given) << "the answer of a confirmation that is not applicable is given before the call returns";
   EXPECT_TRUE(confirmed);
   EXPECT_EQ(lab.Server()->Accepted(), 0u);
+}
+
+// An attempt that was cancelled is no answer, on the first attempt as on the second: neither confirmed, nor tried once more, nor not confirmed
+// (the three other steps, so that this compiles against the engine that had no fourth and is red on it). The controls: an answer of the server
+// still confirms, whatever the channel says after it, and a connection that failed by itself is still a failure.
+TEST(StealthTRRWarm, AnAttemptThatWasCancelledIsNoAnswer)
+{
+  const nsresult kLookupFailed = NS_ERROR_UNKNOWN_HOST;
+  for (nsresult cancelled : {NS_ERROR_ABORT, NS_BINDING_ABORTED}) {
+    for (uint32_t attempt : {1u, 2u}) {
+      const StealthConfirmationStep step =
+          StealthConfirmationStepAfter(kLookupFailed, cancelled, TRRSkippedReason::TRR_FAILED, kContext, attempt);
+      EXPECT_NE(step, StealthConfirmationStep::kNotConfirmed) << "a cancelled attempt read as a DoH that did not answer, attempt " << attempt;
+      EXPECT_NE(step, StealthConfirmationStep::kTryAgain) << "attempt " << attempt;
+      EXPECT_NE(step, StealthConfirmationStep::kConfirmed) << "attempt " << attempt;
+    }
+  }
+  EXPECT_EQ(StealthConfirmationStepAfter(NS_OK, NS_BINDING_ABORTED, TRRSkippedReason::TRR_OK, kContext, 1), StealthConfirmationStep::kConfirmed);
+  EXPECT_EQ(StealthConfirmationStepAfter(kLookupFailed, NS_ERROR_NET_RESET, TRRSkippedReason::TRR_NET_RESET, kContext, 2),
+            StealthConfirmationStep::kNotConfirmed);
+}
+
+// The same on the real path: the connections of the browser are all cancelled, as when it closes, with the request of the confirmation in flight
+// to a server that holds the handshake. The answer is no answer. The time of the confirmation is the one of the TRR-only mode, so that the
+// timeout of the request is not what ends it.
+TEST(StealthTRRWarm, AConfirmationWhoseRequestIsCancelledGivesNoAnswer)
+{
+  ConfirmationLab lab(FakeDoHServer::Mode::kHold);
+  ASSERT_TRUE(lab.Ready());
+  struct State {
+    Answer mAnswer;
+    bool mStuck = false;
+  };
+  auto state = std::make_shared<State>();
+  const uint32_t bound = StaticPrefs::network_trr_request_timeout_mode_trronly_ms();
+  auto net = NS_NewTimerWithCallback([state](nsITimer*) { state->mStuck = true; }, bound, nsITimer::TYPE_ONE_SHOT,
+                                     "TestStealthTRRWarm cancel net"_ns);
+  ASSERT_TRUE(net.isOk());
+  nsCOMPtr<nsITimer> netTimer = net.unwrap();
+  StealthRunTheDoHConfirmation(0, nullptr, 2 * bound, "example.com"_ns,
+                               [state](const auto& aConfirmed) { state->mAnswer.Take(AsAnswer(aConfirmed)); });
+  SpinEventLoopUntil("TestStealthTRRWarm: the request of the confirmation reaches the server"_ns,
+                     [&]() { return lab.Server()->Accepted() >= 1u || state->mAnswer.mGiven || state->mStuck; });
+  ASSERT_GE(lab.Server()->Accepted(), 1u) << "the premise: the request reached the server";
+  ASSERT_FALSE(state->mAnswer.mGiven) << "the premise: the confirmation is in flight";
+  nsCOMPtr<nsIObserverService> observers = mozilla::services::GetObserverService();
+  ASSERT_TRUE(observers);
+  observers->NotifyObservers(nullptr, "net:cancel-all-connections", nullptr);
+  SpinEventLoopUntil("TestStealthTRRWarm: the cancelled confirmation answers"_ns,
+                     [&]() { return state->mAnswer.mGiven || state->mStuck; });
+  netTimer->Cancel();
+  ASSERT_TRUE(state->mAnswer.mGiven) << "stuck: waiting for the cancelled confirmation to answer";
+  EXPECT_TRUE(state->mAnswer.mNoAnswer) << "a cancelled request was given as an answer of the server: confirmed " << state->mAnswer.mConfirmed
+                                        << ", not confirmed " << state->mAnswer.mNotConfirmed;
 }
 
 #else  // STEALTH_DOH_CONFIRMATION
@@ -1151,5 +1218,7 @@ STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseDoHIsMuteEndsAtTheCon
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWhoseTLSBreaksFailsAtTheHandshake)
 STEALTH_NO_CONFIRMATION_TEST(AContextWithNoProxyOnItsRoadHasNothingToConfirmAndNoRequestIsMade)
 STEALTH_NO_CONFIRMATION_TEST(TheConfirmationOfAContextWaitsItsOwnTimeAndNoAnswerInItDoesNotConfirm)
+STEALTH_NO_CONFIRMATION_TEST(AnAttemptThatWasCancelledIsNoAnswer)
+STEALTH_NO_CONFIRMATION_TEST(AConfirmationWhoseRequestIsCancelledGivesNoAnswer)
 
 #endif  // STEALTH_DOH_CONFIRMATION

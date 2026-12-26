@@ -26,14 +26,15 @@ for byte, plus the one Firefox ships by itself; anything else is refused.
 
 WHICH NAMES. Every name comes from a rule, never from a list written here:
   * a family per face, from the Windows name records (nameID 21, 16, else 1);
+  * of a variable font, a face per named instance, as DirectWrite's font set
+    lists them: the family is nameID 16 (else 1) followed by the STAT names of
+    the instance's axes other than weight, width and slope (an elidable name is
+    left out), and the face has the weight, width and slope of the instance
+    ("Sitka Small", "Segoe UI Variable Display", "Bahnschrift");
   * a family per nameID 1 that differs from it, with only its own faces, which
-    is what a page gets for "Segoe UI Semibold" or "Calibri Light";
+    is what a page gets for "Segoe UI Semibold" or "Calibri Light"; a variable
+    font has none, Windows lists none for it;
   * an alias per FontSubstitutes entry and per Mozilla's sDirectWriteSubs;
-  * an alias per optical size of a variable font (STAT axis `opsz`):
-    "<family> <optical size name>" resolves to the family. Retail Firefox
-    resolves such a name in a page that asks for it before the family, and
-    draws the fallback in a page that asked for the family first (159.0 on
-    Windows 11 26200); the alias answers it in both;
   * an alias per localized family name: every nameID 1 or 16 record of the
     Windows platform that is not ASCII, the names Mozilla's
     ReadOtherFamilyNamesForFace gives a face once the font loader has read its
@@ -219,22 +220,14 @@ def _face_style(os2, head):
     return "italic" if italic else "normal"
 
 
-def _weight_range(tt, os2, index, directwrite):
-    """The axis of a variable face; of a static one, the weight DirectWrite
-    gives it (the source records it; OS/2 only for the fonts a test builds)."""
-    if "fvar" in tt:
-        for axis in tt["fvar"].axes:
-            if axis.axisTag == "wght":
-                return [int(round(axis.minValue)), int(round(axis.maxValue))]
+def _weight_range(os2, index, directwrite):
+    """The weight DirectWrite gives a face (the source records it; OS/2 only
+    for the fonts a test builds)."""
     w = int(os2.usWeightClass) if directwrite is None else directwrite[str(index)]
     return [w, w]
 
 
-def _stretch_range(tt, os2):
-    if "fvar" in tt:
-        for axis in tt["fvar"].axes:
-            if axis.axisTag == "wdth":
-                return [float(axis.minValue), float(axis.maxValue)]
+def _stretch_range(os2):
     pct = WIDTH_CLASS_TO_PERCENT.get(int(os2.usWidthClass), 100.0)
     return [pct, pct]
 
@@ -398,7 +391,7 @@ def _parse_substitute_table(path: str, table_name: str) -> list[tuple[str, str]]
     return [(a, b) for a, b in pairs]
 
 
-def build_aliases(substitutes, gfx_dir: str, opsz=(), families=()):
+def build_aliases(substitutes, gfx_dir: str, families=()):
     """The alias table, the same on every OS.
 
     WHY THIS IS DATA AND NOT A LOOKUP. A font name that is not a family can
@@ -408,8 +401,7 @@ def build_aliases(substitutes, gfx_dir: str, opsz=(), families=()):
     declared here instead.
 
     Sources, the first that names an alias wins: the FontSubstitutes of the
-    reference Windows (`substitutes`), Mozilla's sDirectWriteSubs, and the
-    optical sizes of the bundled variable fonts (`opsz`). A target that is
+    reference Windows (`substitutes`) and Mozilla's sDirectWriteSubs. A target that is
     itself an alias is followed to its end (Helv -> MS Sans Serif -> Microsoft
     Sans Serif). A name that is a declared family is not aliased. A target we do
     not declare stays: it falls back exactly as if the row were not there.
@@ -422,7 +414,6 @@ def build_aliases(substitutes, gfx_dir: str, opsz=(), families=()):
             pairs.append((name.split(",")[0], value.split(",")[0]))
     dwrite = os.path.join(gfx_dir, "gfxDWriteFontList.cpp")
     pairs += _parse_substitute_table(dwrite, "sDirectWriteSubs[]")
-    pairs += list(opsz)
 
     declared = {n.lower() for n in families}
     table = {}
@@ -446,25 +437,70 @@ def build_aliases(substitutes, gfx_dir: str, opsz=(), families=()):
     return sorted(out, key=lambda p: p[0].lower())
 
 
-def _optical_size_aliases(tt, family):
-    """("<family> <value name>", family) for every value of the STAT axis
-    `opsz` of a variable font with that axis."""
-    if "fvar" not in tt or "STAT" not in tt:
-        return []
-    if "opsz" not in [a.axisTag for a in tt["fvar"].axes]:
-        return []
-    stat = tt["STAT"].table
-    if not stat.AxisValueArray:
-        return []
-    tags = [a.AxisTag for a in stat.DesignAxisRecord.Axis]
-    out = []
-    for value in stat.AxisValueArray.AxisValue:
-        if value.Format == 4 or tags[value.AxisIndex] != "opsz":
+# The axes DirectWrite folds into a face's weight, stretch and style; the others
+# name the family.
+_WWS_AXES = ("wght", "wdth", "ital", "slnt")
+# STAT axis value flag: the name is left out of a composed name.
+_ELIDABLE = 0x0002
+
+
+def _refuse(file_name, why):
+    raise SystemExit("gen_bundle_font_manifest: %s: %s" % (file_name, why))
+
+
+def _stat_name(tt, axis_index, value):
+    """(name, flags) STAT gives `value` on its design axis `axis_index`, or
+    None."""
+    values = tt["STAT"].table.AxisValueArray
+    for record in values.AxisValue if values else ():
+        if record.Format == 4 or record.AxisIndex != axis_index:
             continue
-        name = _windows_name(tt["name"], value.ValueNameID)
-        if name:
-            out.append(("%s %s" % (family, name), family))
-    return out
+        if record.Format == 2:
+            covers = record.RangeMinValue <= value <= record.RangeMaxValue
+        else:
+            covers = record.Value == value
+        if covers:
+            return _windows_name(tt["name"], record.ValueNameID), record.Flags
+    return None
+
+
+def _instance_faces(tt, file_name, face):
+    """(family, face) for every named instance of a variable font, as
+    DirectWrite's font set lists them. `face` is the face of the file."""
+    name_table = tt["name"]
+    base = _windows_name(name_table, 16) or _windows_name(name_table, 1)
+    defaults = {a.axisTag: a.defaultValue for a in tt["fvar"].axes}
+    design = tt["STAT"].table.DesignAxisRecord.Axis if "STAT" in tt else []
+    naming = sorted((a.AxisOrdering, i, a.AxisTag) for i, a in enumerate(design)
+                    if a.AxisTag not in _WWS_AXES)
+    unnamed = set(defaults) - set(_WWS_AXES) - {tag for _, _, tag in naming}
+    if unnamed:
+        _refuse(file_name, "STAT does not have the axes %s" % sorted(unnamed))
+
+    for instance in [i.coordinates for i in tt["fvar"].instances] or [{}]:
+        at = dict(defaults, **instance)
+        words = [base]
+        for _, axis_index, tag in naming:
+            found = _stat_name(tt, axis_index, at[tag]) if tag in at else None
+            if not found:
+                _refuse(file_name, "STAT names no value of %s for %s"
+                        % (tag, instance))
+            if not found[1] & _ELIDABLE:
+                words.append(found[0])
+        one = dict(face)
+        if "wght" in at:
+            one["weight"] = [int(round(at["wght"]))] * 2
+        if "wdth" in at:
+            # A width between two of the nine stretches is DirectWrite's to
+            # round, and no bundled font has one.
+            if at["wdth"] not in WIDTH_CLASS_TO_PERCENT.values():
+                _refuse(file_name, "width %s is not a stretch" % at["wdth"])
+            one["stretch"] = [at["wdth"]] * 2
+        if at.get("slnt", 0) != 0:
+            _refuse(file_name, "a slanted instance has no rule here")
+        if at.get("ital", 0) >= 0.5:
+            one["style"] = "italic"
+        yield " ".join(words), one
 
 
 def _localized_names(tt, name_id):
@@ -658,7 +694,6 @@ def build_manifest(fonts_dir: str, gfx_dir: str | None = None,
     families: dict[str, list[dict]] = {}
     # nameID 1 -> the faces that carry it and are filed under another family.
     legacy: dict[str, list[dict]] = {}
-    opsz: dict[str, str] = {}
     localized: list[tuple[str, str]] = []
 
     def add_face(name, face):
@@ -682,12 +717,20 @@ def build_manifest(fonts_dir: str, gfx_dir: str | None = None,
         face = {
             "file": file_name,
             "index": index,
-            "weight": _weight_range(tt, os2, index, weights.get(file_name)),
-            "stretch": _stretch_range(tt, os2),
+            "weight": _weight_range(os2, index, weights.get(file_name)),
+            "stretch": _stretch_range(os2),
             "style": _face_style(os2, head),
             "psname": psname,
             "vmetrics": _vertical_metrics(tt, os2, head),
         }
+
+        if "fvar" in tt:
+            if _localized_names(tt, 1) or _localized_names(tt, 16):
+                _refuse(file_name, "a localized name of a variable font has "
+                        "no rule here")
+            for family, one in _instance_faces(tt, file_name, face):
+                add_face(family, one)
+            continue
 
         family = gdi_name
         if wws_name and wws_name != gdi_name:
@@ -696,7 +739,6 @@ def build_manifest(fonts_dir: str, gfx_dir: str | None = None,
             family = typo_name
 
         add_face(family, face)
-        opsz.update(_optical_size_aliases(tt, family))
         if file_name not in _FIREFOX_SUPPLIED_FILES:
             localized += [(n, gdi_name) for n in _localized_names(tt, 1)]
             localized += [(n, family) for n in _localized_names(tt, 16)]
@@ -729,7 +771,6 @@ def build_manifest(fonts_dir: str, gfx_dir: str | None = None,
         os.path.join(gfx_dir, "..", "..", "intl", "components", "src"))
     return {"families": result_families,
             "aliases": build_aliases(source["substitutes"], gfx_dir,
-                                     sorted(opsz.items()),
                                      [f["name"] for f in result_families])
             + _localized_aliases(localized, declared | {n.lower() for n in families}),
             "script_fallback": build_script_fallback(gfx_dir, intl_dir)}
@@ -746,9 +787,8 @@ def emit_manifest(manifest: dict) -> str:
         "#   well would have been a second copy of a value with one owner.",
         "# A|alias|target  - Windows font substitutes, applied on EVERY OS in place of",
         "#   the per-host lookup of HKLM\\...\\FontSubstitutes. Sources: that table of the",
-        "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs,",
-        "#   the optical sizes of the bundled variable fonts and their localized names",
-        "#   (name table, UTF-8).",
+        "#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs",
+        "#   and the localized names of the bundled fonts (name table, UTF-8).",
         "# f|file|index|w_min|w_max|stretch_min|stretch_max|style|psname"
         "|upem|ascent|descent|lineGap|xHeight|capHeight"
         "|underlineOffset|underlineSize|strikeoutOffset|strikeoutSize",

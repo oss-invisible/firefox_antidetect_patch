@@ -90,7 +90,7 @@ function updateViewportBody() {
 
 test('the viewport code moves after the resize has taken effect, so d is read from the restored window', () => {
   const body = updateViewportBody();
-  const resize = body.search(/this\._window\.resizeBy\(/);
+  const resize = body.search(/this\._followViewport\(dw, dh\)/);
   const awaited = body.search(/await this\._awaitContentSize\(width, height\);/);
   const moved = body.search(/this\._moveOntoDeclaredOrigin\(\)/);
   assert.ok(resize !== -1 && awaited !== -1 && moved !== -1, 'resize, wait and move are all there');

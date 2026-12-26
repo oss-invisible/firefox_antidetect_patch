@@ -5,6 +5,7 @@
 #ifndef GFX_STEALTHWINDOWARITHMETIC_H
 #define GFX_STEALTHWINDOWARITHMETIC_H
 
+#include "StealthDeclaredPopup.h"
 #include "Units.h"
 #include "mozilla/Maybe.h"
 
@@ -188,6 +189,9 @@ struct StealthDeclaredWindowState {
   // The popup's declared outer size, device px; Nothing() until it is declared
   // (the guard: the top's inner size plus the declared frame).
   Maybe<LayoutDeviceIntSize> mPopupOuter;
+  // Is the popup still the maximized window it was born as? Its declared window
+  // is the maximized one, and mPopupPosition and mPopupOuter are not read.
+  bool mMaximized = false;
   // Was the browser window restored from the maximized state? Read for a main
   // window only: a popup has a declared rect of its own.
   bool mRestored = false;
@@ -292,6 +296,52 @@ LayoutDeviceIntSize StealthRequestedOuterSize(
 Maybe<LayoutDeviceIntPoint> StealthRequestedPosition(
     const StealthOuterRequest& aRequest,
     const LayoutDeviceIntPoint& aDeclaredPosition);
+
+/**
+ * What a page's request leaves of its popup's record.
+ */
+struct StealthPopupRequestResult {
+  StealthDeclaredPopup mPopup;
+  // The record is not the one it was: it is kept and the window is sent again.
+  bool mChanged = false;
+  // The window takes another size: the content follows the window again.
+  bool mResized = false;
+};
+
+/**
+ * aPopup after a window.moveTo/moveBy/resizeTo/resizeBy of its page, where
+ * aDeclared is the window the page reads now. A maximized popup leaves the
+ * maximized state with any position or size it asks for, the same ones
+ * included, because Windows restores a maximized window before it moves or
+ * sizes it: it is a normal window at the requested position, or at the markup's
+ * (4, 4), and its outer size follows its real inner size (retail Firefox 162.0.2
+ * on Windows, measured). Any other popup takes the requested coordinates over
+ * the current ones. Pure.
+ */
+StealthPopupRequestResult StealthPopupAfterPageRequest(
+    const StealthDeclaredPopup& aPopup, const LayoutDeviceIntRect& aDeclared,
+    const StealthOuterRequest& aRequest);
+
+/**
+ * aPopup after the client sets a viewport on its window. The outer size the
+ * page asked for is gone, the window following the client again. A maximized
+ * popup that the viewport resizes (aResizes) is a normal window at the markup's
+ * (4, 4); one it leaves as it is stays maximized. Pure.
+ */
+StealthDeclaredPopup StealthPopupAfterViewport(
+    const StealthDeclaredPopup& aPopup, bool aResizes);
+
+/**
+ * aWindow, a browser window's own record, after the client sets a viewport on
+ * one of its tabs. A viewport the client chose that resizes the window
+ * (aResizes) leaves it restored, with the bar it showed before the resize
+ * (aCompact). Any other changes nothing: a maximized window stays maximized
+ * and a restored one stays as it was. Nothing sets the window back to
+ * maximized. Pure.
+ */
+StealthDeclaredPopup StealthWindowAfterViewport(
+    const StealthDeclaredPopup& aWindow, bool aClientChose, bool aCompact,
+    bool aResizes);
 
 }  // namespace gfx
 }  // namespace mozilla

@@ -167,10 +167,13 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
   // every popup whose window it can see), or, as a guard, Firefox's own
   // markup position with no other window to stagger from. Never a position
   // that anything real decided.
+  // A popup still maximized is where the maximized window is.
   const Maybe<LayoutDeviceIntPoint> popup =
       aState.mPopup
-          ? Some(aState.mPopupPosition.valueOr(LayoutDeviceIntPoint(
-                kStealthPopupXulPosition, kStealthPopupXulPosition)))
+          ? Some(aState.mMaximized
+                     ? aMaximized.TopLeft()
+                     : aState.mPopupPosition.valueOr(LayoutDeviceIntPoint(
+                           kStealthPopupXulPosition, kStealthPopupXulPosition)))
           : Nothing();
   LayoutDeviceIntPoint client =
       StealthDeclaredClientOrigin(aFrame, popup, aState.mFullscreen);
@@ -179,6 +182,8 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
   LayoutDeviceIntRect rect;
   if (aState.mFullscreen) {
     rect = LayoutDeviceIntRect(LayoutDeviceIntPoint(0, 0), aScreen);
+  } else if (popup && aState.mMaximized) {
+    rect = aMaximized;
   } else if (popup) {
     // The outer size declared at birth (StealthDeclaredPopupOuterSize), or, as
     // a guard, the top's inner size plus the declared frame.
@@ -270,6 +275,58 @@ Maybe<LayoutDeviceIntPoint> StealthRequestedPosition(
   }
   return Some(LayoutDeviceIntPoint(aRequest.mX.valueOr(aDeclaredPosition.x),
                                    aRequest.mY.valueOr(aDeclaredPosition.y)));
+}
+
+StealthPopupRequestResult StealthPopupAfterPageRequest(
+    const StealthDeclaredPopup& aPopup, const LayoutDeviceIntRect& aDeclared,
+    const StealthOuterRequest& aRequest) {
+  StealthPopupRequestResult result{aPopup};
+  const Maybe<LayoutDeviceIntPoint> moved =
+      StealthRequestedPosition(aRequest, aDeclared.TopLeft());
+  if (aPopup.mMaximized) {
+    if (moved || aRequest.mWidth || aRequest.mHeight) {
+      result.mPopup.mMaximized = false;
+      result.mPopup.mPosition = Some(moved.valueOr(LayoutDeviceIntPoint(
+          kStealthPopupXulPosition, kStealthPopupXulPosition)));
+      result.mChanged = result.mResized = true;
+    }
+    return result;
+  }
+  if (moved && *moved != aDeclared.TopLeft()) {
+    result.mPopup.mPosition = moved;
+    result.mChanged = true;
+  }
+  // A resize asks for a declared outer size: it is the popup's new one.
+  const LayoutDeviceIntSize resized =
+      StealthRequestedOuterSize(aRequest, aDeclared.Size());
+  if (resized != aDeclared.Size()) {
+    result.mPopup.mOuterSize = Some(resized);
+    result.mChanged = result.mResized = true;
+  }
+  return result;
+}
+
+StealthDeclaredPopup StealthPopupAfterViewport(
+    const StealthDeclaredPopup& aPopup, bool aResizes) {
+  StealthDeclaredPopup popup = aPopup;
+  popup.mOuterSize = Nothing();
+  if (popup.mMaximized && aResizes) {
+    popup.mMaximized = false;
+    popup.mPosition = Some(LayoutDeviceIntPoint(kStealthPopupXulPosition,
+                                                kStealthPopupXulPosition));
+  }
+  return popup;
+}
+
+StealthDeclaredPopup StealthWindowAfterViewport(
+    const StealthDeclaredPopup& aWindow, bool aClientChose, bool aCompact,
+    bool aResizes) {
+  StealthDeclaredPopup window = aWindow;
+  if (aClientChose && aResizes) {
+    window.mRestored = true;
+    window.mWasCompact = aCompact;
+  }
+  return window;
 }
 
 }  // namespace gfx

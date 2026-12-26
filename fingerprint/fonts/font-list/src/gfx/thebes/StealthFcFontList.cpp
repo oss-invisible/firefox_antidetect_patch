@@ -264,6 +264,11 @@ already_AddRefed<gfxFontEntry> StealthCreateBundleFontEntry(
 already_AddRefed<gfxFontEntry> StealthCreateBundleFontEntry(
     fontlist::Face* aFace, const fontlist::Family* aFamily,
     fontlist::FontList* aList) {
+  // None when the face is not in the family aFamily names, as DirectWrite
+  // gives none for an installed face.
+  if (!StealthBundleFontList::IsFaceOfNamedFamily(aList, aFace, aFamily)) {
+    return nullptr;
+  }
   // Instantiate the face straight from its bundle file via FreeType, over the
   // bytes of the ONE mapping of that file.
   const nsCString file(aFace->mDescriptor.AsString(aList));

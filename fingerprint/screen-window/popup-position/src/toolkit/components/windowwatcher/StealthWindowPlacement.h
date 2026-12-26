@@ -41,7 +41,8 @@ struct StealthPopupFeatures {
  *
  * A popup the page gave no size and no position opens maximized, as the window
  * store has it (gfx::StealthPopupOpensMaximized): its declared window is the
- * maximized one, and aLeft, aTop and aPositionSpecified stay Mozilla's, so
+ * maximized one until something moves or sizes it, with no position and no
+ * size of its own, and aLeft, aTop and aPositionSpecified stay Mozilla's, so
  * SizeOpenedWindow neither sizes nor moves it (a move would restore the
  * headless window to its normal size mode).
  *

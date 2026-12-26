@@ -6,8 +6,8 @@
 // Mozilla asks for one kind of resize only, the outer one (widget/DimensionRequest.h), so the parent has one place to
 // say it. A second kind would be a second place: the first test turns red if Mozilla brings it back.
 //
-// What this test does, from the tree and without a browser: it reads TargetRegistry.js, StealthWindowOrigin.h and
-// DimensionRequest.h. What a page reads is the wrapper's end-to-end test.
+// What this test does, from the tree and without a browser: it reads TargetRegistry.js, StealthWindowOrigin.h,
+// StealthWindowArithmetic.cpp and DimensionRequest.h. What a page reads is the wrapper's end-to-end test.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -69,16 +69,19 @@ test('a popup that resizes itself releases its own pinned viewport, not another 
   assert.deepEqual(targets.map(t => t._resizedByPage), [false, true, false, false]);
 });
 
-// A request for the size the popup has already is no resize: no notice, and the pinned viewport stays.
+// A request for the size the popup has already is no resize: no notice, and the pinned viewport stays. The parent
+// decides it in StealthPopupAfterPageRequest (the gtests run it): a normal popup is resized only by another size. A
+// maximized popup leaves that mode with any position or size it asks for, and its content takes the normal window's.
 test('a request for the size the popup already has says nothing', () => {
   const header = read('dom/ipc/StealthWindowOrigin.h');
-  const calls = [...header.matchAll(/TellResizedByPage\(top\);/g)];
-  assert.equal(calls.length, 1);
-  for (const call of calls) {
-    const before = header.slice(0, call.index);
-    const guard = before.lastIndexOf('if (resized != ');
-    assert.ok(guard >= 0, 'the call is under the size comparison');
-    const between = before.slice(guard);
-    assert.equal(between.match(/\{/g).length - (between.match(/\}/g)?.length ?? 0), 1, 'directly in that block');
-  }
+  assert.equal(header.match(/TellResizedByPage\(top\);/g)?.length, 1);
+  assert.match(header, /if \(result\.mResized\) \{\s*TellResizedByPage\(top\);\s*\}/);
+  const code = read('gfx/thebes/StealthWindowArithmetic.cpp');
+  const at = code.indexOf('StealthPopupRequestResult StealthPopupAfterPageRequest(');
+  assert.ok(at >= 0, 'the pure function of a page request');
+  const body = code.slice(at, code.indexOf('\n}', at));
+  assert.match(body, /if \(aPopup\.mMaximized\) \{\s*if \(moved \|\| aRequest\.mWidth \|\| aRequest\.mHeight\) \{/);
+  const normal = body.slice(body.indexOf('return result;'));
+  assert.equal(normal.match(/mResized = true/g)?.length, 1);
+  assert.match(normal, /if \(resized != aDeclared\.Size\(\)\) \{[^}]*mResized = true;/, 'under the size comparison');
 });

@@ -553,3 +553,38 @@ TEST(StealthPopupSizing, WhatIsKeptForAContextEndsWithTheContext)
   EXPECT_TRUE(gfx::StealthPopupOfContext(id).mPosition.isNothing());
   EXPECT_FALSE(gfx::StealthPopupOfContext(id).mRestored);
 }
+
+// The maximized state is one window's, not the browser's: of two popups, the
+// page of the maximized one moves it and the other keeps what it had.
+TEST(StealthPopupSizing, TwoPopupsKeepTheirOwnMaximizedState)
+{
+  const uint64_t maximizedId = (uint64_t(1) << 52) + 1;
+  const uint64_t sizedId = (uint64_t(1) << 52) + 2;
+  gfx::StealthDeclaredPopup maximized;
+  maximized.mMaximized = true;
+  gfx::StealthKeepPopup(maximizedId, maximized);
+  gfx::StealthDeclaredPopup sized;
+  sized.mPosition = Some(LayoutDeviceIntPoint(4, 4));
+  sized.mOuterSize = Some(LayoutDeviceIntSize(516, 480));
+  gfx::StealthKeepPopup(sizedId, sized);
+  EXPECT_TRUE(gfx::StealthPopupOfContext(maximizedId).mMaximized);
+  EXPECT_FALSE(gfx::StealthPopupOfContext(sizedId).mMaximized);
+
+  const gfx::StealthPopupRequestResult result =
+      gfx::StealthPopupAfterPageRequest(
+          gfx::StealthPopupOfContext(maximizedId),
+          LayoutDeviceIntRect(-8, -8, 1936, 1048),
+          {Some(100), Some(100), Nothing(), Nothing()});
+  gfx::StealthKeepPopup(maximizedId, result.mPopup);
+  EXPECT_FALSE(gfx::StealthPopupOfContext(maximizedId).mMaximized);
+  EXPECT_EQ(gfx::StealthPopupOfContext(maximizedId).mPosition,
+            Some(LayoutDeviceIntPoint(100, 100)));
+  EXPECT_EQ(gfx::StealthPopupOfContext(sizedId).mPosition, sized.mPosition);
+  EXPECT_EQ(gfx::StealthPopupOfContext(sizedId).mOuterSize, sized.mOuterSize);
+
+  nsCOMPtr<nsIObserverService> observers = services::GetObserverService();
+  ASSERT_TRUE(observers);
+  observers->NotifyObservers(nullptr, "browsing-context-discarded", nullptr);
+  EXPECT_FALSE(gfx::StealthPopupOfContext(maximizedId).mMaximized);
+  EXPECT_TRUE(gfx::StealthPopupOfContext(sizedId).mPosition.isNothing());
+}

@@ -124,6 +124,11 @@ using namespace mozilla;
 // the friend declaration in gfxDWriteFontEntry.
 already_AddRefed<gfxFontEntry> gfxDWriteFontList::CreateStealthBundleFontEntry(
     fontlist::Face* aFace, const fontlist::Family* aFamily) {
+  // As for an installed face: none when it is not in the family aFamily names.
+  if (!StealthBundleFontList::IsFaceOfNamedFamily(SharedFontList(), aFace,
+                                                  aFamily)) {
+    return nullptr;
+  }
   auto* bundle = StealthBundleFontList::Get();  // never null; it crashes first
   const nsCString file(aFace->mDescriptor.AsString(SharedFontList()));
   // Stealth: ONE copy of the file - the bundle cache's - lent to every face.

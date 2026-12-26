@@ -330,6 +330,37 @@ bool StealthBundleFontList::Load() {
   return !mFamilies.IsEmpty();
 }
 
+// STEALTH-MIRROR(face-in-named-family) gfxDWriteFontList::CreateFontEntry, gfxDWriteFontList.cpp at FIREFOX_162_0_2_RELEASE
+// That function takes the DirectWrite family named aFamily->DisplayName() and
+// looks for the face in it by PostScript name, giving no entry when it is not
+// there. Each PostScript name of the bundle is one Face of one primary family,
+// so the face itself is the thing to look for.
+//
+// The named family is not listed here first and never has to be: an alias is
+// recorded only by RecordFaceNamesFromTable, from a family whose faces
+// gfxPlatformFontList::ReadFaceNamesForFamily (below) lists before it reads
+// their names; it takes that family's name (AliasData::InitFromFamily), and a
+// listed family stays listed for the life of the list (Family::AddFaces). The
+// other maker of aliases, gfxDWriteFontList::ReadFaceNamesForFamily, reads
+// installed fonts only. Held by StealthFontListHooks.AnAliasNamesAListedFamily.
+bool StealthBundleFontList::IsFaceOfNamedFamily(
+    mozilla::fontlist::FontList* aList, const mozilla::fontlist::Face* aFace,
+    const mozilla::fontlist::Family* aFamily) {
+  nsAutoCString key(aFamily->DisplayName().AsString(aList));
+  ToLowerCase(key);
+  mozilla::fontlist::Family* named = aList->FindFamily(key, true);
+  if (!named || !named->IsInitialized()) {
+    return false;
+  }
+  const mozilla::fontlist::Pointer* faces = named->Faces(aList);
+  for (uint32_t i = 0; faces && i < named->NumFaces(); ++i) {
+    if (faces[i].ToPtr<mozilla::fontlist::Face>(aList) == aFace) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void StealthBundleFontList::GetFaces(const nsACString& aFamilyName,
                                      nsTArray<Face::InitData>& aFaces) {
   nsAutoCString key(aFamilyName);

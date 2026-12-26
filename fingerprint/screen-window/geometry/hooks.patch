@@ -63,7 +63,7 @@ index 6058ca1a89fff38d39c9dbcd63e59f26a4a0748b..59d59bc1b7a129e7721bd8bbe657e749
            delay: data.delay,
            selection: data.selection.length,
 diff --git a/docshell/base/CanonicalBrowsingContext.h b/docshell/base/CanonicalBrowsingContext.h
-index 1fe3432849e9c17de5d60d1b55b75e6d3b4203d4..3b5c8310367e98151bcfbe6d0aaba02fa117c38a 100644
+index 1fe3432849e9c17de5d60d1b55b75e6d3b4203d4..50bddc3f7b3617d361fe83206d7d354bc6fe6a9e 100644
 --- a/docshell/base/CanonicalBrowsingContext.h
 +++ b/docshell/base/CanonicalBrowsingContext.h
 @@ -52,6 +52,7 @@ namespace dom {
@@ -81,12 +81,12 @@ index 1fe3432849e9c17de5d60d1b55b75e6d3b4203d4..3b5c8310367e98151bcfbe6d0aaba02f
 +  already_AddRefed<DOMRectReadOnly> StealthScreenRectToReal(DOMRectReadOnly& aRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  double StealthScreenXDevPxToReal(double aXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  double StealthScreenYDevPxToReal(double aYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+  void StealthWindowFollowsViewport(bool aClientChose, bool aCompact);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  void StealthWindowFollowsViewport(bool aClientChose, bool aCompact, bool aResizes);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
  
    // Return the number of unique site origins by iterating all given BCs,
    // including their subtrees.
 diff --git a/dom/chrome-webidl/BrowsingContext.webidl b/dom/chrome-webidl/BrowsingContext.webidl
-index db52d07d98f59473d2978dd256e1a1b3a0da69ff..489591e683a95f1eed861e41aa6c8b0b537cd875 100644
+index db52d07d98f59473d2978dd256e1a1b3a0da69ff..8569619d4ca7a8cdcd70870fdc70606582d48caa 100644
 --- a/dom/chrome-webidl/BrowsingContext.webidl
 +++ b/dom/chrome-webidl/BrowsingContext.webidl
 @@ -355,6 +355,10 @@ interface CanonicalBrowsingContext : BrowsingContext {
@@ -96,7 +96,7 @@ index db52d07d98f59473d2978dd256e1a1b3a0da69ff..489591e683a95f1eed861e41aa6c8b0b
 +  [ChromeOnly] DOMRectReadOnly stealthScreenRectToReal(DOMRectReadOnly aRect);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  [ChromeOnly] double stealthScreenXDevPxToReal(double aXDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
 +  [ChromeOnly] double stealthScreenYDevPxToReal(double aYDevPx);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
-+  [ChromeOnly] undefined stealthWindowFollowsViewport(boolean aClientChose, boolean aCompact);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
++  [ChromeOnly] undefined stealthWindowFollowsViewport(boolean aClientChose, boolean aCompact, boolean aResizes);  // STEALTH-HOOK(fingerprint/screen-window/geometry)
  
    // XXX(nika): This feels kinda hacky, but will do for now while we don't
    // synchronously create WindowGlobalParent. It can throw if somehow the

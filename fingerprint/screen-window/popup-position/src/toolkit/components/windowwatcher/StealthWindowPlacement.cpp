@@ -90,6 +90,25 @@ gfx::StealthPopupRequest RequestOf(
   return request;
 }
 
+// Declares that the popup being opened is the maximized window, until something
+// moves or sizes it: it has no position and no size of its own. Nothing kept
+// when the window's browsing context is not there yet, the guard of
+// DeclarePopupPosition.
+void DeclareMaximizedPopup(nsIBaseWindow* aTreeOwnerAsWin) {
+  nsCOMPtr<nsIDocShellTreeOwner> owner = do_QueryInterface(aTreeOwnerAsWin);
+  if (!owner) {
+    return;
+  }
+  RefPtr<dom::BrowsingContext> own;
+  owner->GetPrimaryContentBrowsingContext(getter_AddRefs(own));
+  if (!own) {
+    return;
+  }
+  gfx::StealthDeclaredPopup popup;
+  popup.mMaximized = true;
+  gfx::StealthKeepPopup(own->Top()->Id(), popup);
+}
+
 // Declares the popup's position and outer size, stores it on its top browsing context and
 // returns it. Everything read here is declared: the frame, the work area, the
 // scale, and the positions the other browser windows were declared at. The
@@ -241,7 +260,7 @@ void StealthPlacePopup(bool aIsCallerChrome, nsIBaseWindow* aTreeOwnerAsWin,
   // left and top are kept, because a move would restore the headless window
   // to its normal size mode (HeadlessWidget::Move).
   if (gfx::StealthPopupOpensMaximized(request)) {
-    DeclarePopupPosition(aTreeOwnerAsWin, request, *stealthFrame);
+    DeclareMaximizedPopup(aTreeOwnerAsWin);
     return;
   }
   const LayoutDeviceIntPoint at =

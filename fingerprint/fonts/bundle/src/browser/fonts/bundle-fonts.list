@@ -5,9 +5,8 @@
 #   well would have been a second copy of a value with one owner.
 # A|alias|target  - Windows font substitutes, applied on EVERY OS in place of
 #   the per-host lookup of HKLM\...\FontSubstitutes. Sources: that table of the
-#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs,
-#   the optical sizes of the bundled variable fonts and their localized names
-#   (name table, UTF-8).
+#   reference Windows (windows-font-source.json), Mozilla's sDirectWriteSubs
+#   and the localized names of the bundled fonts (name table, UTF-8).
 # f|file|index|w_min|w_max|stretch_min|stretch_max|style|psname|upem|ascent|descent|lineGap|xHeight|capHeight|underlineOffset|underlineSize|strikeoutOffset|strikeoutSize
 # v2 adds the vertical metrics, in FONT UNITS (scale by size/upem).
 # They exist so no platform backend (DWrite/FreeType/CoreText) computes
@@ -191,14 +190,6 @@ A|MS Shell Dlg|Microsoft Sans Serif
 A|MS Shell Dlg 2|Tahoma
 A|Roman|Times New Roman
 A|Script|Mistral
-A|Segoe UI Variable Display|Segoe UI Variable
-A|Segoe UI Variable Small|Segoe UI Variable
-A|Segoe UI Variable Text|Segoe UI Variable
-A|Sitka Banner|Sitka
-A|Sitka Display|Sitka
-A|Sitka Heading|Sitka
-A|Sitka Small|Sitka
-A|Sitka Subheading|Sitka
 A|Small Fonts|Arial
 A|Tahoma Armenian|Tahoma
 A|Times|Times New Roman
@@ -234,7 +225,21 @@ f|ariblk.ttf|0|900|900|100|100|normal|Arial-Black|2048|2254|634|0|1062|1466|-256
 F|Arial Black
 f|ariblk.ttf|0|900|900|100|100|normal|Arial-Black|2048|2254|634|0|1062|1466|-256|123|530|102
 F|Bahnschrift
-f|bahnschrift.ttf|0|300|700|75|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|300|300|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|350|350|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|400|400|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|600|600|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|700|700|100|100|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|300|300|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|350|350|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|400|400|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|600|600|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|700|700|87.5|87.5|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|300|300|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|350|350|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|400|400|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|600|600|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
+f|bahnschrift.ttf|0|700|700|75|75|normal|Bahnschrift|2048|1626|422|410|1038|1454|-100|50|622|102
 F|Calibri
 f|calibri.ttf|0|400|400|100|100|normal|Calibri|2048|1950|550|0|951|1294|-232|134|512|134
 f|calibrib.ttf|0|700|700|100|100|normal|Calibri-Bold|2048|1950|550|0|960|1294|-232|134|512|186
@@ -457,20 +462,72 @@ f|segoeuisl.ttf|0|350|350|100|100|normal|SegoeUI-Semilight|2048|2210|514|0|1024|
 f|seguisli.ttf|0|350|350|100|100|italic|SegoeUI-SemilightItalic|2048|2210|514|0|1024|1434|-178|119|530|102
 F|Segoe UI Symbol
 f|seguisym.ttf|0|400|400|100|100|normal|SegoeUISymbol|2048|2210|514|0|1024|1434|-178|119|530|102
-F|Segoe UI Variable
-f|SegUIVar.ttf|0|300|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+F|Segoe UI Variable Display
+f|SegUIVar.ttf|0|300|300|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|350|350|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|400|400|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|600|600|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|700|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+F|Segoe UI Variable Small
+f|SegUIVar.ttf|0|300|300|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|350|350|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|400|400|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|600|600|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|700|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+F|Segoe UI Variable Text
+f|SegUIVar.ttf|0|300|300|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|350|350|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|400|400|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|600|600|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
+f|SegUIVar.ttf|0|700|700|100|100|normal|SegoeUIVariable|2048|2210|514|0|1024|1434|-178|119|530|102
 F|SimSun
 f|simsun.ttc|0|400|400|100|100|normal|SimSun|256|220|36|36|116|175|-22|12|65|12
 F|SimSun-ExtB
 f|simsunb.ttf|0|400|400|100|100|normal|SimSun-ExtB|256|220|36|0|0|0|-18|12|65|12
 F|SimSun-ExtG
 f|SimsunExtG.ttf|0|400|400|100|100|normal|SimSun-ExtG|256|220|36|0|117|176|-25|15|65|12
-F|Sitka
-f|SitkaVF-Italic.ttf|0|400|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
-f|SitkaVF.ttf|0|400|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Banner
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Display
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Heading
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Small
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+F|Sitka Subheading
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
 F|Sitka Text
-f|SitkaVF-Italic.ttf|0|400|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
-f|SitkaVF.ttf|0|400|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF-Italic.ttf|0|400|400|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|600|600|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF-Italic.ttf|0|700|700|100|100|italic|SitkaTextItalic|2250|1703|547|563|1134|1484|-162|106|562|112
+f|SitkaVF.ttf|0|400|400|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|600|600|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
+f|SitkaVF.ttf|0|700|700|100|100|normal|SitkaText|2250|1703|547|563|1076|1434|-154|102|562|112
 F|Sylfaen
 f|sylfaen.ttf|0|400|400|100|100|normal|Sylfaen|2048|2062|635|0|889|1378|-184|95|530|102
 F|Symbol

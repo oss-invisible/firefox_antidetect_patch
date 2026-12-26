@@ -85,7 +85,7 @@
   "function": "class CanonicalBrowsingContext final : public BrowsingContext {",
   "kind": "add",
   "form": "member",
-  "line": "  void StealthWindowFollowsViewport(bool aClientChose, bool aCompact);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "line": "  void StealthWindowFollowsViewport(bool aClientChose, bool aCompact, bool aResizes);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_the_client_resizes_keeps_its_frame"
  },
  {
@@ -117,7 +117,7 @@
   "function": "interface CanonicalBrowsingContext : BrowsingContext {",
   "kind": "add",
   "form": "registration",
-  "line": "  [ChromeOnly] undefined stealthWindowFollowsViewport(boolean aClientChose, boolean aCompact);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "line": "  [ChromeOnly] undefined stealthWindowFollowsViewport(boolean aClientChose, boolean aCompact, boolean aResizes);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
   "test": "wrapper:tests/test_a_popup_is_never_smaller_than_the_declared_minimum_e2e.py::test_a_popup_the_client_resizes_keeps_its_frame"
  },
  {

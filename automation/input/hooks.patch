@@ -82,24 +82,25 @@ index fbebbb0eb663fd5978532ed14050cb1a7924c820..c3d19bb15f54b6b389fa59aadca5a043
    AutoTArray<LastMouseButtonPressInfo, 5> mLastButtonPressInfo = {
        {}, {}, {}, {}, {}};
 diff --git a/dom/interfaces/base/nsIDOMWindowUtils.idl b/dom/interfaces/base/nsIDOMWindowUtils.idl
-index 719734ad53b5ceba201709ddadb1e68d7f8d015c..408abbc205ba2cd51de30a0ff533a5909f188033 100644
+index 719734ad53b5ceba201709ddadb1e68d7f8d015c..3657f28e951caa97399d95b4d9c1fbe4398251ed 100644
 --- a/dom/interfaces/base/nsIDOMWindowUtils.idl
 +++ b/dom/interfaces/base/nsIDOMWindowUtils.idl
-@@ -119,6 +119,9 @@ interface nsIDOMWindowUtils : nsISupports {
+@@ -119,6 +119,10 @@ interface nsIDOMWindowUtils : nsISupports {
     * Get the last used layer transaction id for this window's refresh driver.
     */
    readonly attribute unsigned long long lastTransactionId;
 +  readonly attribute boolean stealthEngineActive;  // STEALTH-HOOK(automation/input)
 +  boolean jugglerSendWheelEvent(in Element aBrowser, in float aX, in float aY, in double aDeltaX, in double aDeltaY, in double aDeltaZ, in unsigned long aDeltaMode, in long aModifiers, in long aLineOrPageDeltaX, in long aLineOrPageDeltaY, in unsigned long aOptions, [optional] in nsISynthesizedEventCallback aCallback, [optional] in double aBirthMs);  // STEALTH-HOOK(automation/input)
 +  double jugglerKeyBirth(in double aBirthMs);  // STEALTH-HOOK(automation/input)
++  [implicit_jscontext] Promise jugglerUserInputOpening();  // STEALTH-HOOK(automation/input)
  
    /**
     * Information retrieved from the <meta name="viewport"> tag.
-@@ -455,11 +458,13 @@ interface nsIDOMWindowUtils : nsISupports {
+@@ -455,11 +459,13 @@ interface nsIDOMWindowUtils : nsISupports {
                              in Element aElementOnWidget,
                              [optional] in nsISynthesizedEventCallback aCallback);
  
-+  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aBirthMs, [optional] in boolean aBeginsDrag);  // STEALTH-HOOK(automation/input)
++  [can_run_script] unsigned long jugglerSendMouseEvent(in AString aType, in Element aBrowser, in float aX, in float aY, in long aButton, in long aClickCount, in long aModifiers, in long aButtons, in double aBirthMs, [optional] in boolean aBeginsDrag, [optional] in boolean aSentAgain);  // STEALTH-HOOK(automation/input)
    /**
     * Suppress animations that are applied to a window by OS when
     * resizing, moving, changing size mode, ...
@@ -150,7 +151,7 @@ index da147bc747b8672d8af11e8b5881f24e798eb819..b84b8964afcb4dc7e228f5cc462b2f79
 +LOCAL_INCLUDES += ["/dom/events"]  # STEALTH-HOOK(automation/input)
 +LOCAL_INCLUDES += ["/dom/base"]  # STEALTH-HOOK(automation/input)
 diff --git a/layout/base/PresShell.cpp b/layout/base/PresShell.cpp
-index e43aa8d11a477835de10bd031bdaae7ea5402c1a..9e8abbc5a740d78340a85c536381ebeb6b8ff2e3 100644
+index e43aa8d11a477835de10bd031bdaae7ea5402c1a..5af1a9286ec9c23db4c9e90c8e1ca78d4da3b618 100644
 --- a/layout/base/PresShell.cpp
 +++ b/layout/base/PresShell.cpp
 @@ -230,6 +230,8 @@
@@ -166,7 +167,7 @@ index e43aa8d11a477835de10bd031bdaae7ea5402c1a..9e8abbc5a740d78340a85c536381ebeb
                                  WidgetGUIEvent* aGUIEvent,
                                  bool aDontRetargetEvents,
                                  nsEventStatus* aEventStatus) {
-+  StealthJugglerMouseAck jugglerMouseAck(aGUIEvent);  // STEALTH-HOOK(automation/input)
++  StealthJugglerMouseAck jugglerMouseAck(aGUIEvent, CanHandleUserInputEvents(aGUIEvent));  // STEALTH-HOOK(automation/input)
    MOZ_ASSERT(aGUIEvent);
  
    RecordModifiers(aGUIEvent);

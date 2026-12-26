@@ -60,7 +60,8 @@ function warmTheDoH(userContextId) {
 // (nsIJugglerExitReflex.confirmTheDoHOfAContext; the rules, what answers and how long it waits, are the engine's, in netwerk/dns/
 // StealthTRRWarm.h: Juggler holds no timer and no number of the attempt; when one more is asked is retryTheDoHOfTheRoad below). `userContextId` 0 is the road of the default context (its own entry `0`
 // when it has a proxy, the entry `*` of the launch when it has none), N the road of the context N. The promise settles with true when the DoH is confirmed OR the confirmation does not apply (no service, a
-// context that has no DoH of the session), and with false only when the engine says the DoH did not answer. It never rejects, and
+// context that has no DoH of the session), with false only when the engine says the DoH did not answer, and with undefined when the
+// engine has no answer (the attempt was cancelled: nothing is known of the server, and nothing is written). It never rejects, and
 // it is no failure of the command that asked: with no service, or for an error of the service (reported), the answer is true: on a road
 // with no outcome it writes nothing, and from a road that kept one it takes it away; either way the road is Mozilla's.
 function confirmTheDoH(userContextId) {
@@ -74,7 +75,7 @@ function confirmTheDoH(userContextId) {
     Components.utils.reportError(e);
     return Promise.resolve(true);
   }
-  return Promise.resolve(confirmed).then(answer => answer !== false, e => {
+  return Promise.resolve(confirmed).then(answer => answer === undefined ? undefined : answer !== false, e => {
     Components.utils.reportError(e);
     return true;
   });
@@ -734,6 +735,10 @@ export class TargetRegistry {
     attempt.inFlight = true;
     return attempt.answer = confirmTheDoH(userContextId).then(confirmed => {
       attempt.inFlight = false;
+      // No answer leaves the road and the step of the next attempt as they were. A lookup that failed while the browser closes is no answer
+      // either: the engine may have lost the request before its channel was there to be cancelled.
+      if (confirmed === undefined || (!confirmed && Services.startup.shuttingDown))
+        return undefined;
       attempt.interval = confirmed ? 0 : !attempt.interval ? Services.prefs.getIntPref('network.trr.retry-timeout-ms') :
           Math.min(attempt.interval * 2, Services.prefs.getIntPref('network.trr.max-retry-timeout-ms'));
       attempt.notBefore = attempt.interval ? ChromeUtils.now() + attempt.interval : 0;
@@ -781,6 +786,8 @@ export class TargetRegistry {
   // longer the browser's.
   _confirmTheDoHOfTheLaunch(proxy) {
     return this._attemptTheDoH(0, proxy).then(confirmed => {
+      if (confirmed === undefined)
+        return;
       const state = this._dohRoads();
       const outcome = confirmed ? undefined : 'none';
       if (this._browserProxy !== proxy || state.launch === outcome)
@@ -1507,32 +1514,21 @@ export class PageTarget {
         this._linkedBrowser.browsingContext.inRDMPane = true;
       }
 
-      // The declared window follows the client the resize below gives it: a popup's outer size, and a browser
-      // window the client chose a viewport for is a restored one from now on.
-      this._linkedBrowser.browsingContext.stealthWindowFollowsViewport(
-          !!this._viewportSize || !this._browserContext.defaultViewportIsDeclared,
-          this._window.document.documentElement.getAttribute('uidensity') === 'compact');
       const stackRect = this._linkedBrowser.closest('.browserStack').getBoundingClientRect();
       const toolbarTop = stackRect.y;
       // A resize of nothing is not nothing: it leaves the maximized mode, and a window of the maximized size in
       // the normal mode has another declared frame (juggler/tests/a_viewport_of_the_window_size_keeps_it_maximized.test.mjs).
       const dw = Math.trunc(width - this._window.innerWidth);
       const dh = Math.trunc(height + toolbarTop - this._window.innerHeight);
-      let resized = false;
-      if (dw || dh) {
-        this._window.resizeBy(dw, dh);
-        resized = true;
-      }
+      let resized = this._followViewport(dw, dh);
 
       await this._awaitContentSize(width, height);
       // Firefox picks the UI density from the window's height (browser.js gUIDensity), so the bar above the
       // content may have changed with the resize: the window is sized again around the same content.
       const barChange = Math.trunc(height + this._linkedBrowser.closest('.browserStack').getBoundingClientRect().y -
           this._window.innerHeight);
-      if (barChange) {
-        this._window.resizeBy(0, barChange);
-        resized = true;
-      }
+      if (barChange)
+        resized = this._followViewport(0, barChange);
       // The restore that the size-only resize made is over: the real window goes onto the declared origin. Only a
       // maximized window that nothing resized is there already, and a move would restore it. After a resize the
       // state can still read maximized for a while (an X11 window manager answers later), so it moves.
@@ -1544,6 +1540,20 @@ export class PageTarget {
       const actualSize = this._linkedBrowser.getBoundingClientRect();
       await this._awaitContentSize(actualSize.width, actualSize.height);
     }
+  }
+
+  // RULE: Juggler resizes a browser window here and nowhere else. The parent is told BEFORE whether a resize happens,
+  // so the declared window follows the real one: a popup's outer size follows the client, a popup born maximized and a
+  // maximized browser window leave that mode only when the resize happens, and the density recorded is the one of the
+  // bar the window shows then. (juggler/tests/every_resize_of_the_window_is_told_to_the_parent.test.mjs)
+  _followViewport(dw, dh) {
+    this._linkedBrowser.browsingContext.stealthWindowFollowsViewport(
+        !!this._viewportSize || !this._browserContext.defaultViewportIsDeclared,
+        this._window.document.documentElement.getAttribute('uidensity') === 'compact', !!(dw || dh));
+    if (!dw && !dh)
+      return false;
+    this._window.resizeBy(dw, dh);
+    return true;
   }
 
   _releaseViewport() {
@@ -2188,6 +2198,8 @@ class BrowserContext {
     if (this.forceOffline || this._registry._onTheRoadOfTheLaunch(this.userContextId, proxy))
       return Promise.resolve();
     return this._registry._attemptTheDoH(this.userContextId, proxy).then(confirmed => {
+      if (confirmed === undefined)
+        return;
       const dohOfTheContexts = this._registry._dohRoads().contexts;
       const before = dohOfTheContexts.get(this.userContextId);
       const outcome = confirmed ? undefined : 'none';

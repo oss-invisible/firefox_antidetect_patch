@@ -70,9 +70,9 @@ function updateViewportBody(text) {
   return body[0];
 }
 
-test('updateViewportSize keeps resizeBy and moves only after the size is awaited, with the declared screen on', () => {
+test('updateViewportSize resizes and moves only after the size is awaited, with the declared screen on', () => {
   const body = updateViewportBody(source);
-  const resize = body.search(/this\._window\.resizeBy\(/);
+  const resize = body.search(/this\._followViewport\(dw, dh\)/);
   const awaited = body.search(/await this\._awaitContentSize\(width, height\);/);
   const moved = body.search(/if \(stealthW > 0 && \(resized \|\| this\._window\.windowState !== this\._window\.STATE_MAXIMIZED\)\)\s*this\._moveOntoDeclaredOrigin\(\);/);
   assert.ok(resize !== -1 && awaited !== -1 && moved !== -1);
@@ -94,7 +94,7 @@ test('a copy that moves before the resize is found', () => {
     .replace(/      if \(stealthW > 0 && [^\n]*\)\n        this\._moveOntoDeclaredOrigin\(\);\n/, '')
     .replace(/(      const dw = )/, '      if (stealthW > 0)\n        this._moveOntoDeclaredOrigin();\n$1');
   const body = updateViewportBody(bad);
-  const resize = body.search(/this\._window\.resizeBy\(/);
+  const resize = body.search(/this\._followViewport\(dw, dh\)/);
   const moved = body.search(/this\._moveOntoDeclaredOrigin\(\)/);
   assert.ok(moved !== -1 && moved < resize, 'the mutated copy moves first');
 });

@@ -18,21 +18,29 @@ import { fileURLToPath } from 'node:url';
 const JUGGLER = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const source = fs.readFileSync(path.join(JUGGLER, 'TargetRegistry.js'), 'utf8');
 
-async function run({ inner, viewport, bar = 85, barAfter = bar, maximized = true, stealthW = 1920 }) {
+async function run({ inner, viewport, bar = 85, barAfter = bar, maximized = true, stealthW = 1920, told = [] }) {
   const m = source.match(/\n {6}const dw = [\s\S]*?this\._moveOntoDeclaredOrigin\(\);\n/);
   assert.ok(m, 'the resize and the move are gone from TargetRegistry.updateViewportSize');
   const AsyncFunction = (async () => {}).constructor;
   const statements = new AsyncFunction('width', 'height', 'toolbarTop', 'stealthW', m[0]);
+  const follow = source.match(/\n {2}_followViewport\(dw, dh\) \{[\s\S]*?\n {2}\}\n/);
+  assert.ok(follow, '_followViewport not found');
   const resizes = [];
   let moved = false;
   // The state stays what it was: a window manager that has not answered yet.
   const win = {
     innerWidth: inner[0], innerHeight: inner[1], STATE_MAXIMIZED: 1, windowState: maximized ? 1 : 3,
+    document: { documentElement: { getAttribute: () => null } },
     resizeBy(x, y) { resizes.push([x, y]); this.innerWidth += x; this.innerHeight += y; },
   };
   const target = {
+    _followViewport: new Function(`return ({${follow[0]}})._followViewport;`)(),
     _window: win,
-    _linkedBrowser: { closest: () => ({ getBoundingClientRect: () => ({ y: barAfter }) }) },
+    _browserContext: { defaultViewportIsDeclared: true },
+    _linkedBrowser: {
+      closest: () => ({ getBoundingClientRect: () => ({ y: barAfter }) }),
+      browsingContext: { stealthWindowFollowsViewport: (chose, compact, resizes) => told.push(resizes) },
+    },
     _awaitContentSize: async () => {},
     _moveOntoDeclaredOrigin: () => { moved = true; },
   };
@@ -59,6 +67,14 @@ test('a viewport the client chose resizes by the difference, on either axis', as
   assert.deepEqual(await at([1280, 720]), [[-640, -227]]);
   assert.deepEqual(await at([1920, 720]), [[0, -227]]);
   assert.deepEqual(await at([1280, 947]), [[-640, 0]]);
+});
+
+test('the window is told whether the viewport resizes it', async () => {
+  const told = [];
+  await run({ inner: [1920, 1032], viewport: [1920, 947], told });
+  await run({ inner: [1920, 1032], viewport: [1280, 720], told });
+  await run({ inner: [1920, 1032], viewport: [1920, 720], told });
+  assert.deepEqual(told, [false, true, true]);
 });
 
 test('after a resize the window moves, even while its state still reads maximized', async () => {

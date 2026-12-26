@@ -66,7 +66,8 @@ interface nsIJugglerExitReflex : nsISupports
    * holds the rules). Juggler asks after it has written the road of the context in network.trr.stealth.roads, when the road is born: the
    * commands that give the browser or a context a proxy.
    *
-   * The promise is resolved always and never rejected, with a boolean: true when the DoH answered, and also when there is nothing to
+   * The promise is resolved always and never rejected, with a boolean or with undefined. Undefined is no answer: the attempt was cancelled
+   * (the browser closing) or could not be made, and nothing is known of the server. True when the DoH answered, and also when there is nothing to
    * confirm (no TRR service, oblivious HTTP, the lookups on the main thread, a context whose lookups do not go to the DoH of the session,
    * a road with no proxy, network.trr.confirmationNS empty or "skip"); false when it did not answer: the time of
    * network.trr.request_timeout_ms ran out, the handshake with the server failed, or the CONNECT of the proxy was refused on the second
