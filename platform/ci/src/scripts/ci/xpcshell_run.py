@@ -61,6 +61,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import configparser
 import hashlib
 import json
 import os
@@ -68,12 +69,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import tomllib
 import urllib.error
 import urllib.request
-from pathlib import Path
+import zipfile
+from pathlib import Path, PurePosixPath
 from xml.sax.saxutils import escape, quoteattr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the sibling modules, however this file is loaded (tools/tests loads it by its path)
@@ -590,12 +593,92 @@ def apply_declared(baseline: dict, rows: list) -> dict:
     return applied
 
 
-def prefs_compare(path_a: Path, path_b: Path, out: Path | None = None, control: bool = False, declared: Path | None = None) -> int:
+# ----------------------------------------------------------------------------------------------------------------------------------------------
+# the base of a port: Firefox itself changed between the engine that is published and the candidate
+# ----------------------------------------------------------------------------------------------------------------------------------------------
+# A candidate built on another Firefox than the published engine holds Mozilla's new defaults and the published dump the old ones: compared as they are,
+# every preference that Mozilla added, removed or changed reads as a difference of ours. The base is then the published dump with Mozilla's own change
+# written into it, measured on the two official builds (published + official new - official old): what is left to explain is ours.
+def _same(a, b) -> bool:
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+
+
+def rebase_dump(published: dict, stock_old: dict, stock_new: dict):
+    """(base, both): `published` with every difference between the official build of its Firefox (`stock_old`) and the official build of the candidate's
+    (`stock_new`) written into it. A preference that Mozilla changed and whose published entry is not Mozilla's old one is changed by us too: it keeps the
+    published entry, so a candidate that lost our value is red, and it is returned in `both` to be named."""
+    base, both = json.loads(json.dumps(published)), []
+    for item in prefs_diff(stock_old, stock_new):
+        branch, name, old, new = item["branch"], item["name"], item["a"], item["b"]
+        have = published.get(branch, {}).get(name)
+        if not _same(have, old):
+            both.append({"branch": branch, "name": name, "published": have, "old": old, "new": new})
+        elif new is None:
+            base.get(branch, {}).pop(name, None)
+        else:
+            base.setdefault(branch, {})[name] = new
+    return base, both
+
+
+def _shown(entry) -> str:
+    return "absent" if entry is None else _show(entry)
+
+
+def archive_version(archive: Path) -> str:
+    """The Firefox version of an engine archive (the zip of Windows, the tar of Linux): [App] Version of the application.ini nearest its root."""
+    def nearest(names):
+        found = [n for n in names if PurePosixPath(n).name == "application.ini"]
+        if not found:
+            raise ValueError("no application.ini in %s" % archive.name)
+        return min(found, key=lambda n: len(PurePosixPath(n).parts))
+
+    if zipfile.is_zipfile(archive):
+        with zipfile.ZipFile(archive) as box:
+            data = box.read(nearest(box.namelist()))
+    else:
+        with tarfile.open(archive) as box:
+            data = box.extractfile(nearest([m.name for m in box.getmembers() if m.isfile()])).read()
+    ini = configparser.ConfigParser(interpolation=None, strict=False)
+    ini.read_string(data.decode("utf-8-sig"))
+    version = ini.get("App", "Version", fallback="")
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+){1,2}", version):
+        raise ValueError("the application.ini of %s has no Firefox version: %r" % (archive.name, version))
+    return version
+
+
+def prefs_versions(published: Path, candidate: Path, leg: str, env_file: Path) -> int:
+    """Reads the Firefox version of the one archive of `leg` in each folder. When they differ, appends PREFS_STOCK_OLD and PREFS_STOCK_NEW to env_file:
+    the job then dumps the official builds of those two versions and compares with --stock. 1 when a version cannot be read."""
+    versions = []
+    for folder in (published, candidate):
+        found = sorted(Path(folder).glob("firefox-*-stealth-%s.*" % leg))
+        if len(found) != 1:
+            print("RED prefs-versions: expected one archive of %s in %s, found %s" % (leg, Path(folder).name, [p.name for p in found]))
+            return 1
+        try:
+            versions.append(archive_version(found[0]))
+        except (OSError, ValueError, KeyError, configparser.Error, tarfile.TarError, zipfile.BadZipFile) as exc:
+            print("RED prefs-versions: %s" % exc)
+            return 1
+    old, new = versions
+    if old == new:
+        print("prefs-versions: both engines are Firefox %s: the published dump is the base as it is" % old)
+        return 0
+    with open(env_file, "a", encoding="utf-8", newline="\n") as handle:
+        handle.write("PREFS_STOCK_OLD=%s\nPREFS_STOCK_NEW=%s\n" % (old, new))
+    print("prefs-versions: the published engine is Firefox %s and the candidate %s: the base is the published dump with Mozilla's change between the "
+          "two official builds" % (old, new))
+    return 0
+
+
+def prefs_compare(path_a: Path, path_b: Path, out: Path | None = None, control: bool = False, declared: Path | None = None, stock: tuple | None = None) -> int:
     """0 when the two dumps have no difference at all; 1 for any difference (every one is printed: pref name, both values) or a dump that is not
     usable; with `control` (one engine dumped twice) a difference or an unusable dump is a BROKEN CONTROL and the exit is EXIT_CONTROL.
     `declared` is the series' file of declared changes: its rows (value rows and removed rows) are checked against both dumps (declared_row_problems: red on
     a stale row, red on a value row that the candidate does not have as declared, red on a removed row that the candidate still holds) and applied to the
-    baseline `path_a` before the comparison (apply_declared: a removed name is deleted from every branch); a file that is not a list of rows is red."""
+    baseline `path_a` before the comparison (apply_declared: a removed name is deleted from every branch); a file that is not a list of rows is red.
+    `stock` is (official old, official new), the dumps of the official builds of the published engine's Firefox and of the candidate's, given only when
+    they differ: Mozilla's change is written into the baseline first (rebase_dump), and the rows are judged against that base."""
     red = EXIT_CONTROL if control else 1
     label = "BROKEN CONTROL (the same engine dumped twice differs: the dump is not repeatable, nothing measured with it can be read)" if control else "RED"
     dumps = []
@@ -609,6 +692,31 @@ def prefs_compare(path_a: Path, path_b: Path, out: Path | None = None, control: 
             print("%s prefs-compare: %s is not usable: %s" % (label, Path(path).name, "; ".join(problems[:10])))
             return red
         dumps.append(dump)
+    mozilla = None
+    if stock is not None:
+        official = []
+        for path in stock:
+            try:
+                dump = json.loads(Path(path).read_text(encoding="utf-8"))
+                problems = dump_problems(dump)
+            except (OSError, ValueError) as exc:
+                problems, dump = ["unreadable: %s" % exc], None
+            if problems:
+                print("%s prefs-compare: the official dump %s is not usable: %s" % (label, Path(path).name, "; ".join(problems[:10])))
+                return red
+            official.append(dump)
+        systems = [d.get("meta", {}).get("os") for d in [dumps[0]] + official]
+        if len(set(systems)) != 1:
+            print("%s prefs-compare: the published dump and the two official ones are not of one system: %s" % (label, systems))
+            return red
+        changed = len(prefs_diff(*official))
+        dumps[0], both = rebase_dump(dumps[0], *official)
+        mozilla = {"changed": changed, "both": both}
+        print("prefs-compare: the base is the published dump with the %d changes of Mozilla between the two official builds; %d of those prefs are "
+              "changed by us too and keep the published entry" % (changed, len(both)))
+        for item in both:
+            print("  changed by Mozilla and by us: %s %s: published=%s official old=%s official new=%s"
+                  % (item["branch"], item["name"], _shown(item["published"]), _shown(item["old"]), _shown(item["new"])))
     rows, row_problems = [], []
     if declared is not None:
         try:
@@ -634,6 +742,8 @@ def prefs_compare(path_a: Path, path_b: Path, out: Path | None = None, control: 
               "declared": [{"branch": r["branch"], "name": r["name"], "type": r["type"], "value": r["value"]} for r in rows if not _is_removed(r)],
               "removed": [{"name": r["name"]} for r in rows if _is_removed(r)], "declared_problems": row_problems,
               "count": {branch: len(dumps[0][branch]) for branch in PREFS_BRANCHES}}
+    if mozilla is not None:
+        result["mozilla"] = mozilla
     if out:
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         write_lf(Path(out), json.dumps(result, sort_keys=True, indent=1, ensure_ascii=True) + "\n")
@@ -674,6 +784,11 @@ def prefs_summary(directory: Path, title: str) -> int:
             continue
         data = json.loads(path.read_text(encoding="utf-8"))
         print("- %s: %s, %d differences (%d default prefs)" % (name, data["verdict"], len(data["differences"]), data["count"]["default"]))
+        if "mozilla" in data:
+            print("  - Mozilla changed %d prefs between the two official builds (they are in the base)" % data["mozilla"]["changed"])
+            for item in data["mozilla"]["both"]:
+                print("  - changed by Mozilla and by us `%s %s`: published=`%s` official old=`%s` official new=`%s`"
+                      % (item["branch"], item["name"], json.dumps(item["published"]), json.dumps(item["old"]), json.dumps(item["new"])))
         for row in data.get("declared", []):
             print("  - declared `%s %s` = `%s:%s` (applied to the baseline)" % (row["branch"], row["name"], row["type"], json.dumps(row["value"])))
         for row in data.get("removed", []):
@@ -1356,6 +1471,13 @@ def main(argv=None) -> int:
     pc.add_argument("--out", type=Path, default=None)
     pc.add_argument("--control", action="store_true", help="a and b are one engine dumped twice: a difference is a broken control (exit 2)")
     pc.add_argument("--declared", type=Path, default=None, help="the series' tools/prefs-declared.json: rows applied to the baseline a (not with --control)")
+    pc.add_argument("--stock", nargs=2, type=Path, default=None, metavar=("OLD", "NEW"),
+                    help="the dumps of the official builds of the published engine's Firefox and of the candidate's, when they differ (not with --control)")
+    pv = sub.add_parser("prefs-versions")
+    pv.add_argument("--published", required=True, type=Path)
+    pv.add_argument("--candidate", required=True, type=Path)
+    pv.add_argument("--leg", required=True)
+    pv.add_argument("--env", required=True, type=Path, help="the job's environment file: PREFS_STOCK_OLD and PREFS_STOCK_NEW when the versions differ")
     pt = sub.add_parser("prefs-stale")
     pt.add_argument("published", type=Path, help="the dump of the engine just published")
     pt.add_argument("--declared", required=True, type=Path, help="the series' tools/prefs-declared.json on main")
@@ -1379,7 +1501,11 @@ def main(argv=None) -> int:
     if args.cmd == "prefs-compare":
         if args.declared and args.control:
             parser.error("--declared is not used with --control: the control is one engine dumped twice")
-        return prefs_compare(args.a, args.b, args.out, args.control, args.declared)
+        if args.stock and args.control:
+            parser.error("--stock is not used with --control: the control is one engine dumped twice")
+        return prefs_compare(args.a, args.b, args.out, args.control, args.declared, args.stock)
+    if args.cmd == "prefs-versions":
+        return prefs_versions(args.published, args.candidate, args.leg, args.env)
     if args.cmd == "prefs-stale":
         return prefs_stale(args.published, args.declared)
     if args.cmd == "prefs-summary":
