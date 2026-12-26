@@ -122,7 +122,7 @@ index 47332372f34482172ce0801dd8e16520d365e64d..279ca62ee88a7f145ac48bc81e864e2e
   private:
    // dom::ProxyConfig includes stuff that conflicts with nICEr includes.
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.cpp b/dom/media/webrtc/transport/nr_socket_prsock.cpp
-index 2f7c342cdf32c62a594c3e007a803f51894e997c..0ad287e2a040ec011a4549bd1a7aad52a7746890 100644
+index 2f7c342cdf32c62a594c3e007a803f51894e997c..5741fa5250659662b8cef639ca2db858efd2e6f5 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.cpp
 +++ b/dom/media/webrtc/transport/nr_socket_prsock.cpp
 @@ -159,6 +159,8 @@ nrappkit copyright:
@@ -151,20 +151,6 @@ index 2f7c342cdf32c62a594c3e007a803f51894e997c..0ad287e2a040ec011a4549bd1a7aad52
    if (status != PR_SUCCESS) {
      r_log(LOG_GENERIC, LOG_CRIT, "Couldn't bind socket to address %s",
            addr->as_string);
-@@ -1596,11 +1599,12 @@ int NrSocketBase::CreateSocket(
-   // create IPC bridge for content process
-   if (XRE_IsParentProcess()) {
-     // TODO: Make NrTcpSocket work on the parent process
--    *sock = new NrSocket();
-+    *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)
-   } else {
-     if (addr->protocol == IPPROTO_TCP) {
-       *sock = new NrTcpSocket(config);
-     } else {
-+      StealthNotePcSocketContext(config);  // STEALTH-HOOK(network/proxy-udp)
-       *sock = new NrUdpSocketIpc();
-     }
-   }
 diff --git a/dom/media/webrtc/transport/nr_socket_prsock.h b/dom/media/webrtc/transport/nr_socket_prsock.h
 index 929c68ce81478894578ad2dca1fb2e7b73ca19af..835c28cae6cd5764442c4465caa82c46e019aafb 100644
 --- a/dom/media/webrtc/transport/nr_socket_prsock.h
@@ -190,7 +176,7 @@ index 3396706d0e9c0bebfdaac65b97df450b04c57a6c..13ef42adc248737813ded920ca78d3ad
               uint32_t recvBufferSize, uint32_t sendBufferSize);
    async Connect(UDPAddressInfo addressInfo);
 diff --git a/dom/network/UDPSocketChild.cpp b/dom/network/UDPSocketChild.cpp
-index fa90695fd1720e58f0b5bac30d84486bd84fe8e6..5e2dfdeeca8f9d892d8f3d5c5b3aa6416b0bcd6d 100644
+index fa90695fd1720e58f0b5bac30d84486bd84fe8e6..ee444745772bf6fad2f22b6834d045695cfb0212 100644
 --- a/dom/network/UDPSocketChild.cpp
 +++ b/dom/network/UDPSocketChild.cpp
 @@ -14,6 +14,8 @@
@@ -202,16 +188,8 @@ index fa90695fd1720e58f0b5bac30d84486bd84fe8e6..5e2dfdeeca8f9d892d8f3d5c5b3aa641
  using mozilla::net::gNeckoChild;
  
  namespace mozilla::dom {
-@@ -52,6 +54,7 @@ nsresult UDPSocketChild::Bind(nsIUDPSocketInternal* aSocket,
- 
-   mSocket = aSocket;
- 
-+  mozilla::net::StealthPcSocketContextSend(this, mFilterName);  // STEALTH-HOOK(network/proxy-udp)
-   SendBind(UDPAddressInfo(nsCString(aHost), aPort), aAddressReuse, aLoopback,
-            recvBufferSize, sendBufferSize);
-   return NS_OK;
 diff --git a/dom/network/UDPSocketParent.cpp b/dom/network/UDPSocketParent.cpp
-index 34d941a37e899cb7e4240e19540ec26ed19533b0..8c9b5be50c313b53de1f775b411bffdb75f12687 100644
+index 34d941a37e899cb7e4240e19540ec26ed19533b0..5452488919f75fed648a8386b1293c3cc5fd1f39 100644
 --- a/dom/network/UDPSocketParent.cpp
 +++ b/dom/network/UDPSocketParent.cpp
 @@ -20,6 +20,8 @@
@@ -223,15 +201,6 @@ index 34d941a37e899cb7e4240e19540ec26ed19533b0..8c9b5be50c313b53de1f775b411bffdb
  namespace mozilla {
  
  using namespace net;
-@@ -131,6 +133,8 @@ nsresult UDPSocketParent::BindInternal(const nsCString& aHost,
-     return rv;
-   }
- 
-+  StealthUdpSocketOfContent(sock, mPrincipal, mStealthContext);  // STEALTH-HOOK(network/proxy-udp)
-+
-   if (aHost.IsEmpty()) {
-     rv = sock->Init(aPort, false, mPrincipal, aAddressReuse,
-                     /* optional_argc = */ 1);
 diff --git a/dom/network/UDPSocketParent.h b/dom/network/UDPSocketParent.h
 index db3324aa1fbc8eca9dec8dd0c02e3d6fda71d263..2b00efb69f82f7c27accc2dca8799b51d9fa2868 100644
 --- a/dom/network/UDPSocketParent.h

@@ -323,7 +323,7 @@ index 59ecbb40eacef7b48ddfa29f080eeb2ad03c36bc..65ae9c0b818239499a1d0842e28a5bc9
   public:
    gfxFcPlatformFontList();
 diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList.cpp
-index ccf9705d6d7135510b2224eabed708c2de695386..8ae22e600ba5ee916a5440d935d09ed71cbd7131 100644
+index ccf9705d6d7135510b2224eabed708c2de695386..d529a65949b62ce2b1d20651f9dba91aeb688745 100644
 --- a/gfx/thebes/gfxPlatformFontList.cpp
 +++ b/gfx/thebes/gfxPlatformFontList.cpp
 @@ -49,6 +49,9 @@
@@ -386,30 +386,6 @@ index ccf9705d6d7135510b2224eabed708c2de695386..8ae22e600ba5ee916a5440d935d09ed7
    if (aLoadCmaps && aFamily->IsInitialized()) {
      aFamily->SetupFamilyCharMap(list);
    }
-@@ -3363,6 +3370,7 @@ void gfxPlatformFontList::FontPrefs::Init() {
-   // order.
-   nsAutoCString acceptLang;
-   nsresult rv = LocaleService::GetInstance()->GetAcceptLanguages(acceptLang);
-+  acceptLang = StealthCjkAcceptLanguages(acceptLang);  // STEALTH-HOOK(fingerprint/fonts/font-list)
- 
-   // We use gfxFontUtils::ParseFontList to read the list even
-   // though it's not actually a list of fonts but of locale codes;
-@@ -3390,6 +3398,7 @@ void gfxPlatformFontList::FontPrefs::Init() {
-   // Try using app's locale
-   nsAutoCString localeStr;
-   LocaleService::GetInstance()->GetAppLocaleAsBCP47(localeStr);
-+  localeStr = StealthCjkAppLocale(localeStr);  // STEALTH-HOOK(fingerprint/fonts/font-list)
- 
-   {
-     Locale locale;
-@@ -3423,6 +3432,7 @@ void gfxPlatformFontList::FontPrefs::Init() {
-   AutoTArray<nsCString, 16> negLocales;
-   if (NS_SUCCEEDED(
-           OSPreferences::GetInstance()->GetSystemLocales(sysLocales))) {
-+    sysLocales = StealthCjkSystemLocales(std::move(sysLocales));  // STEALTH-HOOK(fingerprint/fonts/font-list)
-     LocaleService::GetInstance()->NegotiateLanguages(
-         sysLocales, prefLocales, ""_ns,
-         LocaleService::kLangNegStrategyFiltering, negLocales);
 diff --git a/gfx/thebes/gfxPlatformFontList.h b/gfx/thebes/gfxPlatformFontList.h
 index 80fc7968c78cdcec431e516d43a29e2774f01933..ed49d9603bfed15398c1cb6ff577b9c6c7b0c5a3 100644
 --- a/gfx/thebes/gfxPlatformFontList.h

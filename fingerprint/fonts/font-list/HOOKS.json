@@ -382,30 +382,6 @@
   "why": "it runs after BOTH branches of Mozilla's `if (!aFamily->IsInitialized())` and before SetupFamilyCharMap, which reads the cmaps it loads; the locals list and aFamily exist only there"
  },
  {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "void gfxPlatformFontList::FontPrefs::Init() {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  acceptLang = StealthCjkAcceptLanguages(acceptLang);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage"
- },
- {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "void gfxPlatformFontList::FontPrefs::Init() {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  localeStr = StealthCjkAppLocale(localeStr);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage"
- },
- {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "void gfxPlatformFontList::FontPrefs::Init() {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "    sysLocales = StealthCjkSystemLocales(std::move(sysLocales));  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage"
- },
- {
   "file": "gfx/thebes/gfxPlatformFontList.h",
   "function": "class gfxPlatformFontList : public gfxFontInfoLoader {",
   "kind": "add",

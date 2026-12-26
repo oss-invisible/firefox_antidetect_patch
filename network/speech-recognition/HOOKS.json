@@ -8,29 +8,11 @@
   "test": "wrapper:tests/test_speech_recognition_as_retail_e2e.py::test_a_context_with_a_road_of_its_own_downloads_nothing_when_the_download_is_allowed"
  },
  {
-  "file": "dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp",
-  "function": "void ShowSpeechModelDownloadConsent(const SpeechModelIdentifier& aModel,",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  aResolver = StealthNoDownloadBehindARoad(std::move(aResolver), aBrowsingContext->OriginAttributesRef().mUserContextId);  // STEALTH-HOOK(network/speech-recognition)",
-  "test": "wrapper:tests/test_speech_recognition_as_retail_e2e.py::test_a_context_with_a_road_of_its_own_downloads_nothing_when_the_download_is_allowed"
- },
- {
   "file": "toolkit/components/ml/ipc/HWInferenceParent.cpp",
   "function": "",
   "kind": "add",
   "form": "registration",
   "line": "#include \"../../../../dom/media/webspeech/recognition/StealthSpeechRoad.h\"  // STEALTH-HOOK(network/speech-recognition)",
   "test": "wrapper:tests/test_speech_recognition_as_retail_e2e.py::test_a_context_with_a_road_of_its_own_answers_without_asking_the_catalogue"
- },
- {
-  "file": "toolkit/components/ml/ipc/HWInferenceParent.cpp",
-  "function": "mozilla::ipc::IPCResult HWInferenceParent::RecvIsModelAvailable(",
-  "kind": "add",
-  "form": "anchor",
-  "line": "  if (dom::StealthAnswerAvailableBehindARoad(aResolver)) return IPC_OK();  // STEALTH-HOOK(network/speech-recognition)",
-  "test": "wrapper:tests/test_speech_recognition_as_retail_e2e.py::test_a_context_with_a_road_of_its_own_answers_without_asking_the_catalogue",
-  "anchor": "if (StaticPrefs::browser_ml_modelHub_testing()) {",
-  "why": "After the two answers Mozilla gives without the model hub (an id that does not resolve, and the testing mock) and before the hub service is taken: a context with a road of its own is answered before the catalogue is asked, and every other context runs Mozilla's code unchanged."
  }
 ]

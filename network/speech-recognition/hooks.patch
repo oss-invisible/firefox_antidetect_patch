@@ -1,5 +1,5 @@
 diff --git a/dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp b/dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp
-index 941daa75e8916ef01c8310dbdefee2c138cce011..766f252f21292d88fdedb9fba367068b72245abe 100644
+index 941daa75e8916ef01c8310dbdefee2c138cce011..50f769ede78f0f93428748b75cb7a95a0a3a725f 100644
 --- a/dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp
 +++ b/dom/media/webspeech/recognition/SpeechModelDownloadPermissionRequest.cpp
 @@ -15,6 +15,7 @@
@@ -10,16 +10,8 @@ index 941daa75e8916ef01c8310dbdefee2c138cce011..766f252f21292d88fdedb9fba367068b
  namespace mozilla::dom {
  
  // The parent-process permission doorhanger for a model download. Reuses the
-@@ -102,6 +103,7 @@ void ShowSpeechModelDownloadConsent(const SpeechModelIdentifier& aModel,
-                                     CanonicalBrowsingContext* aBrowsingContext,
-                                     const nsString& aProgressToken,
-                                     std::function<void(bool)>&& aResolver) {
-+  aResolver = StealthNoDownloadBehindARoad(std::move(aResolver), aBrowsingContext->OriginAttributesRef().mUserContextId);  // STEALTH-HOOK(network/speech-recognition)
-   // Testing shortcut: decide from media.navigator.permission.disabled without
-   // showing UI.
-   if (Preferences::GetBool(
 diff --git a/toolkit/components/ml/ipc/HWInferenceParent.cpp b/toolkit/components/ml/ipc/HWInferenceParent.cpp
-index 7cd887b02e5f8c426ed125152c1fad9d3a18d1ef..bd16d269299b8c262b8eb7363e0594fa75b4b176 100644
+index 7cd887b02e5f8c426ed125152c1fad9d3a18d1ef..644f9032a2d0f3a6fe42d35d90fccd49ac8a3477 100644
 --- a/toolkit/components/ml/ipc/HWInferenceParent.cpp
 +++ b/toolkit/components/ml/ipc/HWInferenceParent.cpp
 @@ -41,6 +41,7 @@
@@ -30,12 +22,3 @@ index 7cd887b02e5f8c426ed125152c1fad9d3a18d1ef..bd16d269299b8c262b8eb7363e0594fa
  #ifdef XP_WIN
  #  include <windows.h>
  #endif
-@@ -256,6 +257,8 @@ mozilla::ipc::IPCResult HWInferenceParent::RecvIsModelAvailable(
-     return IPC_OK();
-   }
- 
-+  if (dom::StealthAnswerAvailableBehindARoad(aResolver)) return IPC_OK();  // STEALTH-HOOK(network/speech-recognition)
-+
-   nsCOMPtr<nsIMLModelHub> modelHubService =
-       do_GetService("@mozilla.org/ml-modelhub;1");
- 

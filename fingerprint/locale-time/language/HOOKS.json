@@ -27,14 +27,6 @@
   "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/51533639075"
  },
  {
-  "file": "docshell/base/BrowsingContext.cpp",
-  "function": "static bool IsValidLanguageOverride(const nsACString& aLanguageOverride) {",
-  "kind": "add",
-  "form": "guard",
-  "line": "  if (StealthIsLanguageList(aLanguageOverride)) return true;  // STEALTH-HOOK(fingerprint/locale-time/language)",
-  "test": "gtest:StealthLanguageChange.AContextTakesAListOfLanguagesAndRefusesABrokenOne"
- },
- {
   "file": "dom/base/nsGlobalWindowInner.cpp",
   "function": "",
   "kind": "add",

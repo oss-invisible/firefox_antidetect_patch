@@ -192,9 +192,9 @@
    "prefs": [
     "gfx.font_rendering.fallback.async"
    ],
-   "added": 12,
+   "added": 9,
    "removed": 2,
-   "hunks": 10,
+   "hunks": 7,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "gfxPlatformFontList::MemoryReporter::CollectReports; gfxPlatformFontList::gfxPlatformFontList (constructor); gfxPlatformFontList::RecordFaceNamesFromTable (new); gfxPlatformFontList::ReadFaceNamesForFamily (new); gfxPlatformFontList::ReadFaceNames (new); gfxPlatformFontList::CommonFontFallback; gfxPlatformFontList::GlobalFontFallback; gfxPlatformFontList::FindAndAddFamiliesLocked; gfxPlatformFontList::MayDeferCmapLoading (new); gfxPlatformFontList::InitializeFamily; StealthDeclaredGenericFont (new static); gfxPlatformFontList::ResolveGenericFontNames; gfxPlatformFontList::ResolveEmojiFontNames; gfxPlatformFontList::FontPrefs::Init",
