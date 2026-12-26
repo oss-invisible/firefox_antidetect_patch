@@ -77,5 +77,6 @@
   {"id": "F450", "area": "automation", "since": "2026-12-26"},
   {"id": "F451", "area": "storage", "since": "2026-12-26"},
   {"id": "F452", "area": "automation", "since": "2026-12-26"},
-  {"id": "F453", "area": "navigation", "since": "2026-12-26"}
+  {"id": "F453", "area": "navigation", "since": "2026-12-26"},
+  {"id": "F454", "area": "input", "since": "2026-12-26"}
 ]
