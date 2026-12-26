@@ -387,7 +387,8 @@
   "kind": "add",
   "form": "rewire",
   "line": "  acceptLang = StealthCjkAcceptLanguages(acceptLang);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage"
+  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.cpp",
@@ -395,7 +396,8 @@
   "kind": "add",
   "form": "rewire",
   "line": "  localeStr = StealthCjkAppLocale(localeStr);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage"
+  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.cpp",
@@ -403,7 +405,8 @@
   "kind": "add",
   "form": "rewire",
   "line": "    sysLocales = StealthCjkSystemLocales(std::move(sysLocales));  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage"
+  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.h",

@@ -47,9 +47,12 @@
   "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
   "function": "gfxFontconfigFont::gfxFontconfigFont(",
   "kind": "add",
-  "form": "rewire",
-  "line": "  mApplySyntheticBold = mozilla::gfx::StealthMultistrikeBoldApplied(aPattern, mApplySyntheticBold);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
-  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows"
+  "form": "anchor",
+  "line": "  if (mozilla::gfx::StealthSyntheticBoldLeavesTheMeasureToTheEntry(aPattern, &mApplySyntheticBold)) return;  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
+  "test": "gtest:StealthSyntheticBoldFont.WebfontBoldIsMultistruckAsOnWindows",
+  "anchor": "mAdjustedSize = aAdjustedSize;",
+  "why": "the constructor measures the font on its last line, after mAdjustedSize: the guard follows that assignment and leaves Mozilla's InitMetrics() to the font entry, which from 162 calls it on the new font too",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52000685673"
  },
  {
   "file": "gfx/thebes/moz.build",

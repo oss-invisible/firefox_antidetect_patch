@@ -27,7 +27,7 @@
   "gfx/thebes/StealthDeclarationGate.mozbuild": "8b3de4a785f6a7718580fd750bd78a08a1cb75ff5dd3304802dd08a66c78726a",
   "gfx/thebes/StealthDeclaredPopup.h": "eb41bb9d67c926bbf6998297c6c92363ccd6c559d811d1245c1181b951ebb6e2",
   "gfx/thebes/StealthEngineActive.h": "f6b1525cd9a765238a75a2a73522b255999f80aa093732003571c58a8669d2ca",
-  "gfx/thebes/gtest/StealthTestDeclarations.h": "3c1e3275d0f2cc0f08b418a468f1eb958cde3aa6ab464bb7e2c25b9d20fbe4f6",
+  "gfx/thebes/gtest/StealthTestDeclarations.h": "47380a5ea45dd17776f4548550542d2c6a27450425e188fbf8380ace034050c8",
   "gfx/thebes/gtest/TestStealthCoreOwnedDisplay.cpp": "f9c81836d23c7192fe654352d058782082485595d845fca4531037bf6af07f38",
   "gfx/thebes/gtest/TestStealthScaleDeclaration.cpp": "e3ebe2c90a7f1a1861376badbd4a25530a79631463e3e2d8227d4ea39ba1c474",
   "gfx/thebes/gtest/moz.build": "4c7655b3b2b02d7a587e0b1fb71aafec05f4c8b441f28c6b3d31f5552d678802"

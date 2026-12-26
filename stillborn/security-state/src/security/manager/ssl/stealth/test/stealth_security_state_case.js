@@ -62,7 +62,8 @@
 //                security-state collections and that one. The case reports; the runner, which owns the
 //                server, judges the requests: none touches a collection of security-state, and the
 //                one for the other bucket is made (the poller is alive). A release build honours
-//                services.settings.server only with MOZ_REMOTE_SETTINGS_DEVTOOLS, which the runner sets.
+//                services.settings.server only with MOZ_REMOTE_SETTINGS_DEVTOOLS, which the runner sets. The
+//                hand-back, called at the end, reaches init() through the module's own import.
 //
 // Environment: ST_CASE, ST_OUT (result file), ST_PROFILE (empty directory),
 // ST_FIXTURE (JSON, see run_stealth_security_state_gate.py), ST_SERVER (poller), and, to test a module
@@ -586,7 +587,7 @@ async function caseReadySettles() {
 async function casePoller() {
   Services.prefs.setStringPref("services.settings.server", env("ST_SERVER"));
   const { RemoteSecuritySettings } = ChromeUtils.importESModule(
-    "resource://gre/modules/psm/RemoteSecuritySettings.sys.mjs"
+    "moz-src:///security/manager/ssl/RemoteSecuritySettings.sys.mjs"
   );
   const { RemoteSettings } = ChromeUtils.importESModule(
     "resource://services-settings/remote-settings.sys.mjs"
@@ -610,10 +611,21 @@ async function casePoller() {
   }
   // Whatever the poll-end observers started is on its way.
   await new Promise(resolve => Services.tm.dispatchToMainThread(resolve));
+  // The hand-back reaches Mozilla's object through the module's own import of its file: a path Mozilla has moved
+  // throws here. init() itself is a spy, so the clients are not made and nothing is asked of the server.
+  const { StealthSecurityState } = stateModule();
+  const realInit = RemoteSecuritySettings.init;
+  let reached = 0;
+  RemoteSecuritySettings.init = () => {
+    reached++;
+  };
+  StealthSecurityState._handBack();
+  RemoteSecuritySettings.init = realInit;
   const out = judge([
     step("init() answers the object", returned === RemoteSecuritySettings, true),
     step("OneCRLBlocklistClient, IntermediatePreloadsClient, CRLiteFiltersClient", clients.join(","), "null,null,null"),
     step("the client of the other bucket is registered", !!probe, true),
+    step("the hand-back calls init() of Mozilla's object", reached, 1),
   ]);
   out.evidence = { pollError };
   return out;
@@ -702,7 +714,7 @@ async function caseNeverAsked(fixture) {
     "resource://services-settings/remote-settings.sys.mjs",
     "resource://services-settings/RemoteSettingsClient.sys.mjs",
     "resource://services-settings/Utils.sys.mjs",
-    "resource://gre/modules/psm/RemoteSecuritySettings.sys.mjs",
+    "moz-src:///security/manager/ssl/RemoteSecuritySettings.sys.mjs",
   ].filter(url => Cu.isESModuleLoaded(url));
   return {
     ok: owned && watched && stillOwned && status === 0 && result.ok && !requests.length && !loaded.length,

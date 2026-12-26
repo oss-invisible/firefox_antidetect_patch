@@ -32,7 +32,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (StealthIsLanguageList(aLanguageOverride)) return true;  // STEALTH-HOOK(fingerprint/locale-time/language)",
-  "test": "gtest:StealthLanguageChange.AContextTakesAListOfLanguagesAndRefusesABrokenOne"
+  "test": "gtest:StealthLanguageChange.AContextTakesAListOfLanguagesAndRefusesABrokenOne",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
  },
  {
   "file": "dom/base/nsGlobalWindowInner.cpp",

@@ -29,7 +29,8 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (mozilla::gfx::StealthEngineActive()) return StealthContentTypeOfExtension(aExtension, aMIMEType);  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
  },
  {
   "file": "uriloader/exthandler/tests/gtest/moz.build",
@@ -61,6 +62,7 @@
   "kind": "add",
   "form": "guard",
   "line": "  if (mozilla::gfx::StealthEngineActive()) return StealthContentTypeOfExtension(aExtension, aMIMEType);  // STEALTH-HOOK(fingerprint/js-surface/file-types)",
-  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead"
+  "test": "gtest:StealthContentTypes.TheTablesOfTheHostAreNotRead",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
  }
 ]

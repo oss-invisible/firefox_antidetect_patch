@@ -350,7 +350,7 @@ index 5adc2c7ea26401e9108117758848ef0cbdf06477..16ba7c26665c19a65ca8e2f787d5cae3
  EXPORTS.mozilla.widget += ["StealthHtmlClipboard.h"]  # STEALTH-HOOK(fingerprint/js-surface/clipboard-html)
  
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index c620ec0f8934dfc3c71a2bd4c601ceb0f1b57680..ab6b43647fdd5d17ac5f39dcc12638a21878f6c8 100644
+index c620ec0f8934dfc3c71a2bd4c601ceb0f1b57680..b1602209fdc9ecaedb584a06c26ca03c83f42292 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -120,6 +120,7 @@
@@ -403,7 +403,7 @@ index c620ec0f8934dfc3c71a2bd4c601ceb0f1b57680..ab6b43647fdd5d17ac5f39dcc12638a2
        }
        if (SizeModeMightBe(nsSizeMode_Minimized)) {
          gtk_window_deiconify(GTK_WINDOW(mShell));
-@@ -1404,6 +1408,7 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
+@@ -1404,16 +1408,19 @@ LayoutDeviceIntRect nsWindow::GetBounds() {
  }
  
  LayoutDeviceIntSize nsWindow::GetClientSize() {
@@ -411,7 +411,11 @@ index c620ec0f8934dfc3c71a2bd4c601ceb0f1b57680..ab6b43647fdd5d17ac5f39dcc12638a2
    return ToLayoutDevicePixels(mClientArea).Size();
  }
  
-@@ -1414,6 +1419,7 @@ LayoutDeviceIntSize nsWindow::GetRoundedClientSize() {
+ // This is default rounding for X11
+ LayoutDeviceIntSize nsWindow::GetRoundedClientSize() {
++  if (StealthGtkHasDeclaredFrame(this)) return GetClientSize();  // STEALTH-HOOK(fingerprint/screen-window/geometry)
+   return LayoutDeviceIntSize::Round(mClientArea.Size() *
+                                     GetDesktopToDeviceScale());
  }
  
  LayoutDeviceIntRect nsWindow::GetClientBounds() {
@@ -419,7 +423,7 @@ index c620ec0f8934dfc3c71a2bd4c601ceb0f1b57680..ab6b43647fdd5d17ac5f39dcc12638a2
    return ToLayoutDevicePixels(mClientArea);
  }
  
-@@ -1438,6 +1444,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
+@@ -1438,6 +1445,7 @@ nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {
  }
  
  LayoutDeviceIntMargin nsWindow::NormalSizeModeClientToWindowMargin() {
@@ -427,7 +431,7 @@ index c620ec0f8934dfc3c71a2bd4c601ceb0f1b57680..ab6b43647fdd5d17ac5f39dcc12638a2
    if (SizeMode() == nsSizeMode_Normal) {
      return ToLayoutDevicePixels(mClientMargin);
    }
-@@ -1491,6 +1498,7 @@ LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {
+@@ -1491,6 +1499,7 @@ LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {
  */
  #ifdef MOZ_X11
  auto nsWindow::Bounds::ComputeX11(const nsWindow* aWindow) -> Bounds {
@@ -435,7 +439,7 @@ index c620ec0f8934dfc3c71a2bd4c601ceb0f1b57680..ab6b43647fdd5d17ac5f39dcc12638a2
    LOG_WIN(aWindow, "Bounds::ComputeX11()");
  
    auto* toplevel = aWindow->GetToplevelGdkWindow();
-@@ -5391,6 +5399,7 @@ bool nsWindow::IsFullscreenSupported() {
+@@ -5391,6 +5400,7 @@ bool nsWindow::IsFullscreenSupported() {
  }
  
  nsresult nsWindow::MakeFullScreen(bool aFullScreen) {
