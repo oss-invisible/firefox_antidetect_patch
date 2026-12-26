@@ -3,7 +3,9 @@
 #
 # release.yml drive-gates every binary it builds. This does the same drive test
 # WITHOUT rebuilding: it downloads a release's already-published assets (works on
-# DRAFT releases too via GITHUB_TOKEN) and drives each one on its native runner.
+# DRAFT releases too via GITHUB_TOKEN) and drives each one on its native runner,
+# with the core and the wrapper that carry that release, as a user installs them,
+# and the release's own seal.json.
 #
 # Use it to:
 #   • drive-test a release that was built before the in-pipeline gate existed
@@ -13,8 +15,9 @@
 # Same single-source-of-truth drive logic as release.yml: scripts/ci_drive_gate.py.
 # Headless, no screenshot → GPU-free. Zero proxy / zero secrets.
 #
-# NO LEG READS A MIRROR (ci-03): the Python packages come from the wheelhouse of the job `py-deps-assets` (py-deps.yml, from the wrapper's gate lock
-# ci/py-lock/gate.txt at the commit of main this run pinned: every file hash-checked) and are installed offline; the Ubuntu packages of Firefox's runtime come from the job `linux-deps-assets`
+# NO LEG READS A MIRROR (ci-03): the core and the wrapper come from the job `packages` (scripts/ci/release_packages.py: from the index, or before they are out from
+# the signed files of the lines' runs), their dependencies from the wheelhouse of the job `py-deps-assets` (py-deps.yml, from the gate lock ci/py-lock/gate.txt
+# of that wrapper: every file hash-checked), both installed offline; the Ubuntu packages of Firefox's runtime come from the job `linux-deps-assets`
 # (linux-deps.yml: the roots of `playwright install-deps firefox`, read from the locked Playwright's table), installed by name with --no-download.
 # ─────────────────────────────────────────────────────────────────────────────
 name: verify-assets
@@ -25,11 +28,23 @@ on:
       release_tag:
         type: string
         required: true
+      core_sha:
+        type: string
+        default: ''
+      wrapper_sha:
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       release_tag:
         description: 'release tag whose assets to drive-test (e.g. firefox-9)'
         required: true
+      core_sha:
+        description: 'commit of the line of core (40 hex); only while the index does not have the packages of this release'
+        default: ''
+      wrapper_sha:
+        description: 'commit of the line of playwright (40 hex); only while the index does not have the packages of this release'
+        default: ''
 
 permissions:
   # write (not read) is required: GitHub only exposes DRAFT releases to tokens
@@ -65,17 +80,98 @@ jobs:
         shell: bash
         run: python3 .series/platform/ci/src/scripts/ci/main_pins.py --series "$GITHUB_REPOSITORY" | tee -a "$GITHUB_OUTPUT"
 
-  # The wrapper checked out below is main's (the commit `mains` pinned), so the lock is that commit's too.
+  # The core and the wrapper that carry this release, once for both legs.
+  packages:
+    name: packages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { actions: read, contents: write, attestations: read }
+    outputs:
+      wrapper_ref: ${{ steps.find.outputs.wrapper_ref }}
+    steps:
+      - name: The script, from the series (this repository, this commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          path: .series
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: platform/ci/src/scripts/ci/release_packages.py
+          sparse-checkout-cone-mode: false
+      - name: The seal.json of the release (draft releases included)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern seal.json --dir rel
+      - name: The core and the wrapper that carry this release
+        id: find
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          CORE_SHA: ${{ inputs.core_sha }}
+          WRAPPER_SHA: ${{ inputs.wrapper_sha }}
+        run: >-
+          python3 .series/platform/ci/src/scripts/ci/release_packages.py find --release-tag "$RELEASE_TAG" --core-sha "$CORE_SHA" --wrapper-sha "$WRAPPER_SHA"
+          --dir packages --github-output "$GITHUB_OUTPUT"
+      - name: The signed verdict of the line of core covers its files and this engine
+        if: steps.find.outputs.source == 'lines'
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d # core main
+        with:
+          repo: oss-invisible/core
+          workflow: .github/workflows/ci.yml
+          files: packages/core/*
+          tree: ${{ steps.find.outputs.core_tree }}
+          seal: rel/seal.json
+          events: push,merge_group
+          refs: refs/heads/engine/firefox-*,refs/heads/gh-readonly-queue/*
+      - name: The signed verdict of the line of playwright covers its files and this engine
+        if: steps.find.outputs.source == 'lines'
+        uses: oss-invisible/core/.github/actions/verify-verdict@cc9d169d47db3ac141c38ef2cc43647b9abb758d # core main
+        with:
+          repo: oss-invisible/playwright
+          workflow: .github/workflows/tests.yml
+          files: packages/wrapper/*
+          tree: ${{ steps.find.outputs.wrapper_tree }}
+          seal: rel/seal.json
+          events: push,merge_group
+          refs: refs/heads/engine/firefox-*,refs/heads/gh-readonly-queue/*
+      - name: These are the packages of this release's engine
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python3 .series/platform/ci/src/scripts/ci/release_packages.py check --release-tag "$RELEASE_TAG" --seal rel/seal.json --dir packages
+      - name: Keep the two wheels
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_1
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: release-packages
+          path: packages/wheels
+          retention-days: 1
+          if-no-files-found: error
+      - name: Keep the two wheels (second attempt)
+        if: success() && steps.upload_1.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-packages
+          path: packages/wheels
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  # The lock is the one of the wrapper that is installed below (the tag or the commit `packages` found).
   py-deps-assets:
     name: py-deps-assets
-    needs: mains
+    needs: packages
     permissions: { contents: read }
     uses: ./.github/workflows/py-deps.yml
     with:
       name: assets
       python: "3.11"
       lock_repository: oss-invisible/playwright
-      lock_ref: ${{ needs.mains.outputs.wrapper_main }}
+      lock_ref: ${{ needs.packages.outputs.wrapper_ref }}
       lock: ci/py-lock/gate.txt
       runners: '["ubuntu-24.04", "windows-latest"]'
   linux-deps-assets:
@@ -89,7 +185,7 @@ jobs:
 
   drive:
     name: drive-${{ matrix.leg }}
-    needs: [mains, py-deps-assets, linux-deps-assets]
+    needs: [packages, py-deps-assets, linux-deps-assets]
     runs-on: ${{ matrix.runner }}
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
@@ -122,7 +218,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/playwright
-          ref: ${{ needs.mains.outputs.wrapper_main }}
+          ref: ${{ needs.packages.outputs.wrapper_ref }}
           fetch-depth: 1
       - name: Download the release asset (draft releases included)
         shell: bash
@@ -135,6 +231,7 @@ jobs:
           gh release download "$RELEASE_TAG" \
             --repo "${{ github.repository }}" \
             --pattern "firefox-*-stealth-${{ matrix.leg }}.*" \
+            --pattern seal.json \
             --dir art
           ls -la art/
       - name: Set up Python
@@ -149,6 +246,17 @@ jobs:
         # Single-source pin (scripts/playwright_pin.txt, which the lock follows); the drive gate enforces juggler compat.
         shell: bash
         run: python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
+      - name: The wheels of the run's packages job
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: release-packages
+          path: ${{ runner.temp }}/release-packages
+      - name: The core and the wrapper of this release
+        shell: bash
+        run: |
+          set -e
+          python -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/release-packages" invisible_core invisible_playwright
+          python -m pip check
       - name: The Linux packages (the run's linux-deps-assets job, no mirror)
         if: matrix.kind == 'linux'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -190,4 +298,7 @@ jobs:
           echo "located: $EXE"
       - name: DRIVE GATE — Playwright launch via juggler + real page (+ interaction on --full)
         shell: bash
-        run: python scripts/ci_drive_gate.py "$FF_EXE" ${{ matrix.extra }}
+        run: |
+          set -e
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          INVISIBLE_SEAL_FILE="$PWD/art/seal.json" python scripts/ci_drive_gate.py "$FF_EXE" ${{ matrix.extra }}

@@ -825,6 +825,8 @@ def main() -> int:
     import test_core_e2e_in_gate
     import test_floors_judge
     import test_known_defects
+    import test_release_packages
+    import test_promote_rules
     import test_github_lists_are_whole
     import test_xvfb_noreset
     import test_titles_are_constant
@@ -865,6 +867,8 @@ def main() -> int:
              "test_supersede": safe("test_supersede", test_supersede.cases),
              "test_core_e2e_in_gate": safe("test_core_e2e_in_gate", test_core_e2e_in_gate.cases),
              "test_floors_judge": safe("test_floors_judge", test_floors_judge.cases), "test_known_defects": safe("test_known_defects", test_known_defects.cases),
+             "test_release_packages": safe("test_release_packages", test_release_packages.cases),
+             "test_promote_rules": safe("test_promote_rules", test_promote_rules.cases),
              "test_github_lists_are_whole": safe("test_github_lists_are_whole", test_github_lists_are_whole.cases),
              "test_xvfb_noreset": safe("test_xvfb_noreset", test_xvfb_noreset.cases),
              "test_titles_are_constant": safe("test_titles_are_constant", test_titles_are_constant.cases),

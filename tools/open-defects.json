@@ -47,5 +47,7 @@
   {"id": "F290", "area": "navigation", "since": "2026-12-23", "accepted": {"by": "the owner", "date": "2026-12-25", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F413", "area": "navigation", "since": "2026-12-25", "accepted": {"by": "the owner", "date": "2026-12-25", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F414", "area": "network", "since": "2026-12-25", "accepted": {"by": "the owner", "date": "2026-12-25", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F418", "area": "input", "since": "2026-12-25", "closed_by": "node:juggler/tests/a_key_is_born_in_the_parent_right_before_it_is_sent.test.mjs#a key and a text: the root, then the birth at the door of the window, then the send with what the door answered"}
+  {"id": "F415", "area": "network", "since": "2026-12-25", "accepted": {"by": "the owner", "date": "2026-12-25", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F418", "area": "input", "since": "2026-12-25", "closed_by": "node:juggler/tests/a_key_is_born_in_the_parent_right_before_it_is_sent.test.mjs#a key and a text: the root, then the birth at the door of the window, then the send with what the door answered"},
+  {"id": "F419", "area": "network", "since": "2026-12-25", "accepted": {"by": "the owner", "date": "2026-12-25", "release": 79, "reason": "already in a published release, outside the goals of 79"}}
 ]
