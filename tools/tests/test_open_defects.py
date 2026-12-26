@@ -22,6 +22,9 @@ ACCEPTED = {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "a
 LATE = {**ACCEPTED, "release": 80, "reason": "already in a published release, outside the goals of 80"}
 # A row an accepted field may be on: an id of the closed list, so that what makes a row of these tests red is only what the test says.
 LEFT = {**OPEN, "id": min(open_defects.ACCEPTED_FOR_79)}
+WITHDRAWN = {"date": "2026-12-26", "reason": "not reproduced", "run": "oss-invisible/playwright/actions/runs/1", "test": "wrapper:tests/test_x_e2e.py::test_y[z]"}
+# A row a withdrawn field may be on: an id of the closed list, as LEFT is for accepted.
+GONE = {**OPEN, "id": min(open_defects.WITHDRAWN)}
 
 
 def run(tmp_path, rows, kind, registry=({"test": "gtest:A.B"},), text=None, release=79):
@@ -44,7 +47,8 @@ def test_an_open_row_stops_a_release_and_is_printed_by_a_candidate(tmp_path, cap
     assert capsys.readouterr().out.count("F1 (network)") == 3
 
 
-@pytest.mark.parametrize("field", [{"closed_by": "gtest:A.B"}, {"closed_by": "wrapper:tests/test_x_e2e.py::test_y"}, {"accepted": ACCEPTED}])
+@pytest.mark.parametrize("field", [{"closed_by": "gtest:A.B"}, {"closed_by": "wrapper:tests/test_x_e2e.py::test_y"},
+                                   {"closed_by": "mcp:tests/test_x.py::test_y"}, {"closed_by": "core:tests/test_x.py::test_y"}, {"accepted": ACCEPTED}])
 def test_a_closed_or_accepted_row_passes_a_release(tmp_path, field):
     assert run(tmp_path, [{**LEFT, **field}], "release") == 0
 
@@ -52,6 +56,24 @@ def test_a_closed_or_accepted_row_passes_a_release(tmp_path, field):
 def test_an_accepted_row_is_printed_every_time(tmp_path, capsys):
     run(tmp_path, [{**LEFT, "accepted": ACCEPTED}], "release")
     assert "accepted by the owner on 2026-12-24" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("reason", open_defects.WITHDRAWN_REASONS)
+def test_a_withdrawn_row_passes_every_release_and_is_printed(tmp_path, capsys, reason):
+    rows = [{**GONE, "withdrawn": {**WITHDRAWN, "reason": reason}}]
+    assert run(tmp_path, rows, "release", release=80) == 0
+    assert f"withdrawn on 2026-12-26, {reason}: {GONE['id']} (network), on {WITHDRAWN['test']}" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("kind", open_defects.KINDS)
+def test_no_row_outside_the_closed_list_is_withdrawn(tmp_path, capsys, kind):
+    assert run(tmp_path, [{**OPEN, "id": "F9999", "withdrawn": WITHDRAWN}], kind) == 1
+    assert "the rows that may be withdrawn are a closed list" in capsys.readouterr().out
+
+
+def test_the_closed_list_of_withdrawn_rows_is_the_withdrawn_rows_of_the_file():
+    rows = json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8"))
+    assert open_defects.WITHDRAWN == {row["id"] for row in rows if "withdrawn" in row}
 
 
 def test_a_row_accepted_for_another_release_is_open(tmp_path, capsys):
@@ -83,7 +105,7 @@ def test_the_two_network_defects_of_the_publish_are_left_in_79_and_in_no_later_r
     """F415 and F419 go out in firefox-79 and stop firefox-80 (2026-12-25)."""
     rows = [row for row in json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8")) if row["id"] in ("F415", "F419")]
     assert [(row["id"], row["area"], row["accepted"]["release"]) for row in rows] == [("F415", "network", 79), ("F419", "network", 79)]
-    assert len(open_defects.ACCEPTED_FOR_79) == 41
+    assert len(open_defects.ACCEPTED_FOR_79) == 39
     assert run(tmp_path, rows, "release", release=79) == 0
     assert run(tmp_path, rows, "release", release=80) == 1
 
@@ -97,6 +119,8 @@ def test_the_closed_list_is_the_accepted_rows_of_the_file():
 @pytest.mark.parametrize("row", [
     {**OPEN, "closed_by": "gtest:A.Other"},
     {**OPEN, "closed_by": "tests/test_x_e2e.py"},
+    {**OPEN, "closed_by": "mcp:tests/test_x.py"},
+    {**OPEN, "closed_by": "mcp:test_x.py::test_y"},
     {**LEFT, "closed_by": "gtest:A.B", "accepted": ACCEPTED},
     {**LEFT, "accepted": {"by": "the owner"}},
     {**LEFT, "accepted": {"by": "the owner", "date": "2026-12-24"}},
@@ -111,6 +135,17 @@ def test_the_closed_list_is_the_accepted_rows_of_the_file():
     {**OPEN, "id": "a sentence"},
     {key: value for key, value in OPEN.items() if key != "since"},
     {key: value for key, value in OPEN.items() if key != "area"},
+    {**OPEN, "closed_by": "core:tests/test_x.py"},
+    {**GONE, "withdrawn": True},
+    {**GONE, "withdrawn": {key: value for key, value in WITHDRAWN.items() if key != "test"}},
+    {**GONE, "withdrawn": {**WITHDRAWN, "what": "a sentence"}},
+    {**GONE, "withdrawn": {**WITHDRAWN, "date": "26/12"}},
+    {**GONE, "withdrawn": {**WITHDRAWN, "reason": "a sentence of its own"}},
+    {**GONE, "withdrawn": {**WITHDRAWN, "run": "51934459238"}},
+    {**GONE, "withdrawn": {**WITHDRAWN, "test": "wrapper:tests/test_x_e2e.py"}},
+    {**GONE, "withdrawn": {**WITHDRAWN, "test": "mcp:tests/test_x.py::test_y"}},
+    {**GONE, "withdrawn": WITHDRAWN, "closed_by": "gtest:A.B"},
+    {**GONE, "withdrawn": WITHDRAWN, "accepted": ACCEPTED},
 ])
 @pytest.mark.parametrize("kind", open_defects.KINDS)
 def test_a_wrong_row_is_red_for_every_kind(tmp_path, row, kind):

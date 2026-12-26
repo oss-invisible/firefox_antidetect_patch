@@ -4,12 +4,19 @@ The job `open-defects` of checks.yml, the plan of release.yml (before any build)
 the tag) run this on the list of main. The file is public, so a row says no more than the area of the defect
 (one of AREAS), never what a site can read: the words stay private until the defect is closed, and are then those of its row in tools/regressions.json.
 A row closed by a test of the series is closed only in the change that adds that test to tools/regressions.json.
-Every row of main stays in the file (tools/tests/test_open_defects.py), in one of three states: open (no further field) stops a
-release; closed_by names the test that closes it, a row of tools/regressions.json or, with the prefix `wrapper:`, a test of the wrapper; accepted says who decided to
+Every row of main stays in the file (tools/tests/test_open_defects.py), in one of four states: open (no further field) stops a
+release; closed_by names the test that closes it, a row of tools/regressions.json or, with the prefix `wrapper:`, `mcp:` or `core:`, a test of the wrapper, of the MCP
+server or of the core (tools/wrapper_closed.py reads their registries in release.yml); withdrawn is below; accepted says who decided to
 leave a known defect out and when, and the plan prints it every time. It counts for the release it names and no other: a release (--kind release) takes its number with
 --release, and a row accepted for another number is open. No defect can be accepted for a release above LAST_RELEASE_WITH_ACCEPTED: from the next one on, every known
 defect is closed with its test. The defects that release leaves in are a closed list (ACCEPTED_FOR_79): an accepted row of any other id is red. A candidate and a
 red-on-old run print the rows and go on. A file that is missing or wrong is red for every kind, and no option skips the check.
+
+withdrawn says that the row turned out not to be a defect: {"date", "reason", "run", "test"}. reason is one of WITHDRAWN_REASONS and nothing else, because the file is
+public; run is a run of GitHub that shows it; test is one test of the wrapper that compares with stock Firefox or with retail in the same run and turns red if the defect
+is there, and tools/wrapper_closed.py wants it passed on Linux and on Windows in every release candidate. Without that test the row stays open. It is not a way round:
+only the ids of WITHDRAWN can carry it, the list is closed and lives in this file, and every new id is a line of a diff that the reviewer of the series reads, with the
+test it stands on, before the merge.
 
     python tools/open_defects.py --file tools/open-defects.json --regressions tools/regressions.json --kind release --release N
 """
@@ -27,19 +34,27 @@ KINDS = ("release", "candidate", "red-on-old")
 NEEDED = ("id", "area", "since")
 AREAS = ("network", "input", "navigation", "graphics", "fonts", "storage", "automation")
 ID = re.compile(r"[A-Z]+\d+(/[A-Z]+\d+)*")
-STATES = ("closed_by", "accepted")
+STATES = ("closed_by", "accepted", "withdrawn")
 # The one reason the public file gives, with the release that leaves the defect in: the file says no more about a defect than its area.
 ACCEPTED_REASON = "already in a published release, outside the goals of {release}"
 # The last release a known defect may be left in: from firefox-80 on every known defect is closed with its test. No option changes it.
 LAST_RELEASE_WITH_ACCEPTED = 79
 # The defects firefox-79 leaves in: the list is closed. An accepted row names one of them and no other, and the change that closes such a row takes its id out of here.
 ACCEPTED_FOR_79 = frozenset({
-    "F57", "F100", "F101", "F121", "F244", "F267", "F268", "F269", "F271", "F290", "F357", "F358", "F359",
+    "F57", "F100", "F101", "F121", "F244", "F267", "F269", "F290", "F357", "F358", "F359",
     "F364", "F365", "F366", "F367", "F369", "F371", "F372", "F374", "F375", "F376", "F378", "F380", "F381",
     "F383", "F384", "F389", "F392", "F394", "F395", "F396", "F399", "F404", "F406", "F409", "F413", "F414", "F415",
     "F419",
 })
 WRAPPER_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)?")
+# The MCP server's legs and the core's leave no junit that the closed rows are judged on, so a row names one test and never a whole file.
+OTHER_TEST = re.compile(r"(mcp|core):tests/[\w./-]+\.py(::[\w\[\]-]+)+")
+# The rows that may say withdrawn: the list is closed. A new id enters it in the change that writes the row, with the test the row stands on, for the reviewer to read.
+WITHDRAWN = frozenset({"F268", "F271"})
+WITHDRAWN_FIELDS = {"date", "reason", "run", "test"}
+WITHDRAWN_REASONS = ("not reproduced", "same as stock", "documented behaviour")
+RUN = re.compile(r"oss-invisible/[\w.-]+/actions/runs/\d+")
+WITHDRAWN_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)+")
 
 
 def is_date(value):
@@ -51,6 +66,12 @@ def is_date(value):
 
 def failed(where, what, fix):
     return fail(f"tools/open-defects.json, {where}", what, fix, RULE)
+
+
+def is_withdrawal(said):
+    return (isinstance(said, dict) and set(said) == WITHDRAWN_FIELDS and is_date(said["date"]) and said["reason"] in WITHDRAWN_REASONS
+            and isinstance(said["run"], str) and bool(RUN.fullmatch(said["run"]))
+            and isinstance(said["test"], str) and bool(WITHDRAWN_TEST.fullmatch(said["test"])))
 
 
 def problems(rows, registry):
@@ -78,12 +99,21 @@ def problems(rows, registry):
         if name in seen:
             found.append(failed(name, "twice in the file", "keep one row for each defect"))
         seen.add(name)
-        if all(key in row for key in STATES):
-            found.append(failed(name, "both closed_by and accepted", "keep the one that is true: a test closes the row, or the owner accepted it"))
+        if sum(key in row for key in STATES) > 1:
+            found.append(failed(name, f"more than one of {', '.join(STATES)}", "keep the one that is true: a test closes the row, the owner accepted it, or it is not a defect"))
         if "closed_by" in row:
             test = row["closed_by"]
-            if not isinstance(test, str) or not (test in registry or WRAPPER_TEST.fullmatch(test)):
-                found.append(failed(name, "closed_by is neither a test of tools/regressions.json nor wrapper:tests/<file>.py", "add the row of the test to tools/regressions.json, or name a test that has one"))
+            if not isinstance(test, str) or not (test in registry or WRAPPER_TEST.fullmatch(test) or OTHER_TEST.fullmatch(test)):
+                found.append(failed(name, "closed_by is neither a test of tools/regressions.json nor wrapper:tests/<file>.py nor mcp: or core:tests/<file>.py::<test>",
+                                    "add the row of the test to tools/regressions.json, or name a test that has one"))
+        if "withdrawn" in row:
+            if not is_withdrawal(row["withdrawn"]):
+                reasons = " | ".join(f'"{reason}"' for reason in WITHDRAWN_REASONS)
+                shape = f'{{"date": "YYYY-MM-DD", "reason": {reasons}, "run": "oss-invisible/<repo>/actions/runs/<id>", "test": "wrapper:tests/<file>.py::<test>"}}'
+                found.append(failed(name, f"withdrawn is {shape}", "write the four fields as shown, or remove withdrawn and leave the row open"))
+            if not (isinstance(row.get("id"), str) and row["id"] in WITHDRAWN):
+                found.append(failed(name, "the rows that may be withdrawn are a closed list, WITHDRAWN of tools/open_defects.py",
+                                    "close the row with its test, or add the id to the list in the change that writes the row, for the reviewer to read"))
         if "accepted" in row:
             said = row["accepted"]
             if not isinstance(said, dict) or set(said) != {"by", "date", "release", "reason"} or said["by"] != "the owner" or not is_date(said["date"]) or type(said["release"]) is not int or said["reason"] != ACCEPTED_REASON.format(release=said["release"]):
@@ -100,14 +130,14 @@ def problems(rows, registry):
 
 
 def gone(rows, main_rows):
-    """The ids of main's rows that `rows` no longer has: a row is closed or accepted, never deleted."""
+    """The ids of main's rows that `rows` no longer has: a row is closed, withdrawn or accepted, never deleted."""
     kept = {row.get("id") for row in rows if isinstance(row, dict)}
     return [row["id"] for row in main_rows if row["id"] not in kept]
 
 
 def unproven(rows, main_rows, main_registry):
     """The ids of rows this change closes with a test main's registry already had: a row leaves only with the registry row of the test that proves it, added by the
-    same change. A `wrapper:` test is registered in the wrapper, which this repository cannot read."""
+    same change. A `wrapper:` or `mcp:` test is registered in its own repository, which this repository cannot read."""
     before = {row["id"] for row in main_rows if "closed_by" in row}
     return [row["id"] for row in rows if "closed_by" in row and row["id"] not in before and row["closed_by"] in main_registry]
 
@@ -116,6 +146,8 @@ def state(row, release=None):
     """`release` is the number that goes out, None when nothing does: a row accepted for another release is open."""
     if "closed_by" in row:
         return "closed"
+    if "withdrawn" in row:
+        return "withdrawn"
     if "accepted" in row and (release is None or row["accepted"]["release"] == release):
         return "accepted"
     return "open"
@@ -145,6 +177,9 @@ def main(argv=None):
     for row in rows:
         if state(row, leaving) == "accepted":
             print(f"accepted by the owner on {row['accepted']['date']}, left in this release: {row['id']} ({row['area']})")
+        elif state(row, leaving) == "withdrawn":
+            said = row["withdrawn"]
+            print(f"withdrawn on {said['date']}, {said['reason']}: {row['id']} ({row['area']}), on {said['test']}")
     still = [row for row in rows if state(row, leaving) == "open"]
     for row in still:
         only = f", accepted for firefox-{row['accepted']['release']} only" if "accepted" in row else ""
