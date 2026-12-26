@@ -21,7 +21,6 @@ import sys
 import tarfile
 import tempfile
 import urllib.error
-import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -32,6 +31,7 @@ import git_network  # noqa: E402
 import known_defects  # noqa: E402
 import test_known_defects as kdt  # noqa: E402
 import xpcshell_run as x  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 FAKE = r'''
 import json, os, re, sys, time
@@ -1111,9 +1111,7 @@ def cases() -> list:
                 body = b"" if ini is None else ("[App]\nName=Firefox\nVersion=%s\n" % ini).encode("ascii")
                 member = "readme.txt" if ini is None else "application.ini"
                 if kind == "zip":
-                    with zipfile.ZipFile(Path(tmpd) / folder / "firefox-80-stealth-leg.zip", "w") as box:
-                        box.writestr("browser/application.ini", "[App]\nVersion=1.0\n")
-                        box.writestr(member, body)
+                    (Path(tmpd) / folder / "firefox-80-stealth-leg.zip").write_bytes(zipped({"browser/application.ini": b"[App]\nVersion=1.0\n", member: body}))
                 else:
                     with tarfile.open(Path(tmpd) / folder / "firefox-80-stealth-leg.tar.gz", "w:gz") as box:
                         info = tarfile.TarInfo("./" + member)
