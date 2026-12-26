@@ -197,9 +197,9 @@ test('negative control: a release that reads the last press when it passes the g
   // The late reading put back: the press leaves its record where the release looks for it at the gate, and the release
   // takes it there, not the one it took on arrival.
   const old = source
-      .replace('this._lastPress = {handled, settle, rollup: null};', 'this._lastPress = this._latestPress = {handled, settle, rollup: null};')
+      .replace('this._lastPress = {sent, handled, settle, rollup: null};', 'this._lastPress = this._latestPress = {sent, handled, settle, rollup: null};')
       .replace('await this._holdReleaseForItsPress(press);', 'await this._holdReleaseForItsPress(this._latestPress);');
-  assert.notEqual(old, source);
+  assert.ok(old.includes('this._lastPress = this._latestPress = '), 'the press leaves its record where the release looks at the gate');
   assert.ok(old.includes('this._holdReleaseForItsPress(this._latestPress)'), 'the release reads the latest press at the gate');
   const {sent, ack, advanceTo, send} = handler(old);
   send('mousedown', 0);
