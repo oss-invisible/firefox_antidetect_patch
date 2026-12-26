@@ -403,7 +403,7 @@
    ]
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|acecb37fbecb",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|9cbbc6701360",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 1,
@@ -411,7 +411,7 @@
    "which": []
   },
   {
-   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|5cfed76c9223",
+   "key": "H|automation/input|dom/interfaces/base/nsIDOMWindowUtils.idl|interface nsIDOMWindowUtils : nsISupports {|9107e549f67c",
    "folder": "automation/input",
    "file": "dom/interfaces/base/nsIDOMWindowUtils.idl",
    "hunk": 2,
@@ -466,7 +466,7 @@
    "which": []
   },
   {
-   "key": "H|automation/input|layout/base/PresShell.cpp|nsresult PresShell::HandleEvent(nsIFrame* aFrameForPresShell,|78afb08003a2",
+   "key": "H|automation/input|layout/base/PresShell.cpp|nsresult PresShell::HandleEvent(nsIFrame* aFrameForPresShell,|402e50963ee8",
    "folder": "automation/input",
    "file": "layout/base/PresShell.cpp",
    "hunk": 2,
