@@ -1693,7 +1693,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFontconfigFont::gfxFontconfigFont(|9333a6cabc5c",
+   "key": "H|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFontconfigFont::gfxFontconfigFont(|2802022c61ca",
    "folder": "fingerprint/fonts/synthetic-bold",
    "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
    "hunk": 3,
@@ -3971,7 +3971,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|fca71022124b",
+   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntRect nsWindow::GetBounds() {|8a8ee8bf1d9b",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
    "hunk": 7,
@@ -3981,20 +3981,10 @@
    ]
   },
   {
-   "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntSize nsWindow::GetRoundedClientSize() {|b7a335418e9d",
-   "folder": "fingerprint/screen-window/geometry",
-   "file": "widget/gtk/nsWindow.cpp",
-   "hunk": 8,
-   "churn": 1,
-   "which": [
-    "162.0.2"
-   ]
-  },
-  {
    "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|nsresult nsWindow::GetRestoredBounds(LayoutDeviceIntRect& aRect) {|d4d1ad6781c2",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
-   "hunk": 9,
+   "hunk": 8,
    "churn": 0,
    "which": []
   },
@@ -4002,7 +3992,7 @@
    "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|LayoutDeviceIntCoord GetXWindowBorder(GdkWindow* aWin) {|ab437bca79f9",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
-   "hunk": 10,
+   "hunk": 9,
    "churn": 0,
    "which": []
   },
@@ -4010,7 +4000,7 @@
    "key": "H|fingerprint/screen-window/geometry|widget/gtk/nsWindow.cpp|bool nsWindow::IsFullscreenSupported() {|5cde4092e83b",
    "folder": "fingerprint/screen-window/geometry",
    "file": "widget/gtk/nsWindow.cpp",
-   "hunk": 11,
+   "hunk": 10,
    "churn": 1,
    "which": [
     "160"
