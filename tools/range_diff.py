@@ -68,7 +68,8 @@ class Series:
             up = json.loads((self.root / "UPSTREAM.json").read_text(encoding="utf-8"))
         except (OSError, ValueError) as exc:
             raise RangeDiffError(failed("%s UPSTREAM.json" % label, "it cannot be read (%s)" % exc, "restore it: the series names its tag there"))
-        self.tag, self.tree = up.get("mozilla_tag"), up.get("exported_tree")
+        # the stacks are built without the closed files, so a series that has some must give its open tree
+        self.tag, self.tree = up.get("mozilla_tag"), up.get("exported_tree_open") or up.get("exported_tree")
         self.url = up.get("mozilla_repository")
         if folders.release_version(self.tag) is None or not self.tree:
             raise RangeDiffError(failed("%s UPSTREAM.json" % label, "mozilla_tag and exported_tree are both needed (%r, %r)" % (self.tag, self.tree),

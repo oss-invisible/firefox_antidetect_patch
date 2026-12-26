@@ -304,6 +304,16 @@ def test_a_tag_that_is_not_the_release_the_series_was_exported_on_is_red(world, 
     assert "UPSTREAM.json declares " + "0" * 40 in err and "export" in err and not (world / "ports").exists()
 
 
+def test_a_series_with_closed_files_is_checked_against_its_open_tree(world, mozilla, capsys):
+    """`exported_tree` holds the closed files, which the stack never lays in: a series that declares `exported_tree_open` is checked
+    against that one."""
+    up = json.loads((world / "UPSTREAM.json").read_text(encoding="utf-8"))
+    up["exported_tree_open"], up["exported_tree"] = up["exported_tree"], "0" * 40
+    (world / "UPSTREAM.json").write_text(json.dumps(up), encoding="utf-8")
+    capsys.readouterr()
+    assert run(world, mozilla, "--write") == 0, capsys.readouterr().err
+
+
 def test_a_repository_without_the_tag_is_told_how_to_fetch_it(world, tmp_path, capsys):
     empty = tmp_path / "empty.git"
     subprocess.run(["git", "init", "-q", "--bare", str(empty)], check=True)
