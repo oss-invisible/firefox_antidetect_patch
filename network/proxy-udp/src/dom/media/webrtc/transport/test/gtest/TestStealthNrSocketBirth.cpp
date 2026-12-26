@@ -9,7 +9,8 @@
 //
 //   * the proxy: the UDP socket of a PeerConnection gets the layer of its proxy (StealthUdpProxyAttachRefused, the line after
 //     PR_OpenUDPSocket). Without that line the socket of a PeerConnection behind a proxy that carries no UDP is a plain one, and its
-//     datagrams go out direct, around the proxy: an IP leak. The test makes a real NrSocket under a real config (the lookup of the
+//     datagrams go out direct, around the proxy: an IP leak. The test takes the socket from NrSocketBase::CreateSocket, as the
+//     PeerConnection does (a gtest runs in the parent process: its branch of the parent), under a real config (the lookup of the
 //     proxy made as the PeerConnection makes it) and looks at where its datagram goes, with the same socket under "no proxy" as the
 //     control (a laboratory in which a direct datagram does not arrive proves nothing).
 //   * the port: a port that another socket holds is R_ALREADY (the caller takes the next one, as the kernel would), never R_INTERNAL
@@ -71,12 +72,6 @@ using stealthtest::PortOf;
 using stealthtest::RecvAll;
 using stealthtest::UdpCarryingSocks;
 
-// The socket of a PeerConnection as NrSocketBase::CreateSocket makes it: a `new StealthNrSocket()`, given the proxy config
-// before create() is called (by its constructor).
-RefPtr<NrSocket> NrSocketOf(const std::shared_ptr<NrSocketProxyConfig>& aConfig) {
-  return new StealthNrSocket(aConfig);
-}
-
 // Runs aFn on the socket transport thread and returns when it has run.
 template <typename F>
 void OnSocketThread(F&& aFn) {
@@ -122,7 +117,8 @@ uint16_t PortThePlainBindOfThisUserIsDenied() {
   return found;
 }
 
-// Whether a datagram sent by a real NrSocket made under aConfig reaches a receiver at the host's own (non-loopback) address.
+// Whether a datagram sent by a socket that NrSocketBase::CreateSocket made under aConfig reaches a receiver at the host's
+// own (non-loopback) address.
 bool DatagramOfANrSocketArrives(const std::shared_ptr<NrSocketProxyConfig>& aConfig) {
   const std::string host = HostAddressString();
   EXPECT_NE(std::string("0.0.0.0"), host) << "this host has no address to a route: a receiver cannot stand";
@@ -138,10 +134,10 @@ bool DatagramOfANrSocketArrives(const std::shared_ptr<NrSocketProxyConfig>& aCon
   EXPECT_FALSE(NrSocketBase::IsForbiddenAddress(&to)) << "no receiver port the engine would not drop was found";
   nr_transport_addr local = UdpAddr("0.0.0.0", 0);
 
-  RefPtr<NrSocket> nrSocket = NrSocketOf(aConfig);
+  RefPtr<NrSocketBase> nrSocket;
   int created = -1;
   OnSocketThread([&] {
-    created = nrSocket->create(&local);
+    created = NrSocketBase::CreateSocket(&local, &nrSocket, aConfig);
     if (created == 0) {
       (void)nrSocket->sendto("ping", 4, 0, &to);
     }
@@ -153,8 +149,8 @@ bool DatagramOfANrSocketArrives(const std::shared_ptr<NrSocketProxyConfig>& aCon
     char buf[16];
     PRNetAddr from;
     arrived = PR_RecvFrom(receiver, buf, sizeof(buf), 0, &from, PR_MillisecondsToInterval(500)) > 0;
+    OnSocketThread([&] { nrSocket->close(); });
   }
-  OnSocketThread([&] { nrSocket->close(); });
   PR_Close(receiver);
   return arrived;
 }
@@ -310,18 +306,18 @@ TEST(StealthNrSocketBirth, ASocketWhoseLayerCannotBePushedIsNotBorn)
   std::shared_ptr<NrSocketProxyConfig> config = stealthtest::MakeConfigAfterTheLookup();
   ASSERT_TRUE(config);
   nr_transport_addr local = UdpAddr("0.0.0.0", 0);
-  RefPtr<NrSocket> refused = NrSocketOf(config);
+  RefPtr<NrSocketBase> refused;
   int result = 0;
   net::nsSOCKSUDPIOLayerFailNextPushForTests(true);
-  OnSocketThread([&] { result = refused->create(&local); });
+  OnSocketThread([&] { result = NrSocketBase::CreateSocket(&local, &refused, config); });
   net::nsSOCKSUDPIOLayerFailNextPushForTests(false);
   EXPECT_EQ(R_INTERNAL, result) << "the socket was born plain although its layer was refused: its datagrams would go out direct";
   // The refusal is for one socket: the next one is born, with its layer.
-  RefPtr<NrSocket> next = NrSocketOf(config);
+  RefPtr<NrSocketBase> next;
   int nextResult = -1;
-  OnSocketThread([&] { nextResult = next->create(&local); });
-  EXPECT_EQ(0, nextResult);
-  OnSocketThread([&] { next->close(); });  // the refused one never was born: it is only released
+  OnSocketThread([&] { nextResult = NrSocketBase::CreateSocket(&local, &next, config); });
+  ASSERT_EQ(0, nextResult);
+  OnSocketThread([&] { next->close(); });  // the refused one never was born: the factory gave no socket back
 }
 
 // REVIEW-63 #23: a declared host socket is registered as one of ours (R3) as the LAST step of create, after the socket transport service
@@ -444,9 +440,9 @@ TEST(StealthNrSocketBirth, TwoRefusedPortsLeaveTheReadyAssociationsToTheSocketTh
   OnSocketThread([&] {
     // What nr_socket_local_create does over a reserved range: a socket per port, each released at once when its bind is refused.
     for (int& result : refused) {
-      RefPtr<NrSocket> attempt = NrSocketOf(config);
+      RefPtr<NrSocketBase> attempt;
       StealthFailNextBindForTests(PR_NO_ACCESS_RIGHTS_ERROR);
-      result = attempt->create(&any);
+      result = NrSocketBase::CreateSocket(&any, &attempt, config);
     }
     bornResult = born->create(&any);
     readyAtBirth = bornResult == 0 && net::nsSOCKSUDPIOLayerIsReady(born->Fd());

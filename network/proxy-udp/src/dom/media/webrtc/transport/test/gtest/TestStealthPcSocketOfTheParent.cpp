@@ -29,6 +29,7 @@
 #include "StealthPcUdpProxy.h"
 #include "StealthPcUdpRoad.h"
 #include "mozilla/RefPtr.h"
+#include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/network/UDPSocketParent.h"
 #include "mozilla/ipc/PBackgroundParent.h"
@@ -117,11 +118,9 @@ constexpr uint8_t kStunRequest[20] = {0x00, 0x01, 0x00, 0x00, 0x21, 0x12, 0xA4, 
 
 // Runs what the main thread has waiting: the sockets of the actor deliver there.
 void Drain(uint32_t aMs) {
-  const TimeStamp deadline = TimeStamp::Now() + TimeDuration::FromMilliseconds(aMs);
-  do {
-    NS_ProcessPendingEvents(nullptr);
-    PR_Sleep(PR_MillisecondsToInterval(10));
-  } while (TimeStamp::Now() < deadline);
+  bool done = false;
+  (void)NS_DelayedDispatchToCurrentThread(NS_NewRunnableFunction("StealthDrain", [&done] { done = true; }), aMs);
+  SpinEventLoopUntil("StealthDrain"_ns, [&done] { return done; });
 }
 
 // The first datagram at aSocket within aMs.
