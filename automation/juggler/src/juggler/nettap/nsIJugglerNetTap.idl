@@ -1,0 +1,24 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+// A measurement probe: what NetworkObserver.js does for a request, done in C++
+// in the parent process, up to the level asked for.
+[scriptable, uuid(480f0ff0-4f2b-45a4-a776-0f188401f893)]
+interface nsIJugglerNetTap : nsISupports
+{
+  // 0: observe, listen and take the callbacks and the redirects, build nothing.
+  // 1: also build the four records. 2: also write them as JSON on the pipe's
+  // writer thread. 3: also send them. `contentTypeNames` names the values of
+  // nsContentPolicyType by index.
+  void start(in long level, in Array<ACString> contentTypeNames);
+
+  // The requests of this browser are told on this session. With a `bodiesDir`
+  // the body of each response is copied into a file there.
+  void attachSession(in unsigned long long browserId, in ACString sessionId,
+                     in AString bodiesDir);
+  void detachSession(in unsigned long long browserId);
+  void stop();
+};

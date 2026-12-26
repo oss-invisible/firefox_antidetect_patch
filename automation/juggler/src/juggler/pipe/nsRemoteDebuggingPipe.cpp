@@ -97,6 +97,23 @@ nsRemoteDebuggingPipe::nsRemoteDebuggingPipe() = default;
 
 nsRemoteDebuggingPipe::~nsRemoteDebuggingPipe() = default;
 
+// static
+already_AddRefed<nsISerialEventTarget> nsRemoteDebuggingPipe::Writer() {
+  MOZ_ASSERT(NS_IsMainThread());
+  if (!gPipe || !gPipe->mWriterThread) {
+    return nullptr;
+  }
+  nsCOMPtr<nsISerialEventTarget> writer = gPipe->mWriterThread.get();
+  return writer.forget();
+}
+
+// static
+void nsRemoteDebuggingPipe::WriteMessage(const nsACString& aMessage) {
+  const nsCString& flat = PromiseFlatCString(aMessage);
+  WriteBytes(flat.Data(), flat.Length());
+  WriteBytes("\0", 1);
+}
+
 nsresult nsRemoteDebuggingPipe::Init(nsIRemoteDebuggingPipeClient* aClient) {
   MOZ_RELEASE_ASSERT(NS_IsMainThread(), "Remote debugging pipe must be used on the Main thread.");
   if (mClient) {

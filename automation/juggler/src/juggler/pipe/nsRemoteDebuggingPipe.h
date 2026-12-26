@@ -7,6 +7,7 @@
 #include <memory>
 #include "nsCOMPtr.h"
 #include "nsIRemoteDebuggingPipe.h"
+#include "nsISerialEventTarget.h"
 #include "nsThread.h"
 
 namespace mozilla {
@@ -18,6 +19,11 @@ class nsRemoteDebuggingPipe final : public nsIRemoteDebuggingPipe {
 
   static already_AddRefed<nsIRemoteDebuggingPipe> GetSingleton();
   nsRemoteDebuggingPipe();
+
+  // The thread that writes to the pipe, null while there is no pipe. Main thread only.
+  static already_AddRefed<nsISerialEventTarget> Writer();
+  // One message of the protocol, UTF-8, with its terminator. Writer thread only.
+  static void WriteMessage(const nsACString& aMessage);
 
  private:
   void ReaderLoop();

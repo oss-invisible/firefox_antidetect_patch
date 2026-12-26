@@ -3,7 +3,8 @@
 # file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 # The copy of a response body for Network.getResponseBody (NetworkObserver.js): in every build, it does not rest on WebRTC.
-DIRS += ["bodytee", "components", "framename", "pipe", "scroll"]
+# nettap: the measurement probe of the network events told from C++.
+DIRS += ["bodytee", "components", "framename", "nettap", "pipe", "scroll"]
 
 # The screencast rests on DesktopCaptureImpl, which dom/media/systemservices
 # only builds when webrtc is in. Without the directory the XPCOM class is not
