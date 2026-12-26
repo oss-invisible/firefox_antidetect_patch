@@ -662,6 +662,12 @@ def test_check_does_not_ask_a_crate_released_to_show_its_revision_in_the_patch(c
     del record["vendored_crate"]
     (crate_world["folder"] / "BACKPORT.json").write_text(json.dumps(record), encoding="utf-8")
     assert any("says the vendored revision is %s" % V1 in p for p in engine.backport_problems(folder, code, patch))
+    record["revision_not_in_patch"] = "the picks change no line that names it"
+    (crate_world["folder"] / "BACKPORT.json").write_text(json.dumps(record), encoding="utf-8")
+    assert engine.backport_problems(folder, code, patch) == []
+    patch.write_bytes(patch.read_bytes() + ("+rev = %s\n" % V1).encode())
+    assert any("has `revision_not_in_patch`" in p for p in engine.backport_problems(folder, code, patch))
+
 # ------------------------------------------------------------------------ repo-04: every stop and problem is a fail() with its fix
 @pytest.mark.parametrize("call", [
     lambda: br.toml_stanza("x", {"version": "1"}, {"x": {"version": "1"}}),

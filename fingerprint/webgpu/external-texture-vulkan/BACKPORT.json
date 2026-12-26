@@ -1,6 +1,7 @@
 {
  "upstream": "https://github.com/gfx-rs/wgpu",
  "vendored": "4fe54b0207a2ec7e0d65af900b1218b3c1529699",
+ "revision_not_in_patch": "On 162 the picks change no Cargo.toml and no Cargo.lock: the only line of the patch that named the revision is gone. check --against compares vendored with the tag's.",
  "workspace_dependencies": {
   "bytemuck": {
    "version": "1.22",

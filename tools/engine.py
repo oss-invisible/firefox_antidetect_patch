@@ -1594,15 +1594,19 @@ def backport_problems(folder: str, upstream_code: set, patch: Path) -> list:
                                      "add the missing fields: upstream, vendored, commits, drop_when", R_BACKPORT)]
         # A crate vendored as a release (`vendored_crate`) has its revision in the crate's own .cargo_vcs_info.json, which the
         # hooks.patch does not touch: there `check --against <tag>` compares it with the tag's (backport_replay.folder_problems).
-        # The same holds for a patch that names no revision of the upstream (the lines that do are not among the ones it changes or
-        # quotes): the replay compares `vendored` with the tag's, on GitHub and in `check --against`.
-        text = patch.read_text(encoding="utf-8", errors="replace")
-        if (not backport_replay.crate_spec(data)
-                and data["upstream"] + "?rev=" in text and data["vendored"] not in text):
-            found.append(fail(
-                "%s/%s" % (folder, BACKPORT), "it says the vendored revision is %s, which its hooks.patch does not patch: Mozilla vendors another one now"
-                % data["vendored"], "drop what upstream has and pick the rest again on the new revision (`%s` replays the commits)"
-                % command("port", "--to", "<tag>", "--source", "<source>"), R_VENDORED))
+        # A wgpu record whose patch changes and quotes no line that names the revision says why in `revision_not_in_patch`: the
+        # same comparison with the tag's is then the only one, and the field is refused the day the patch names it again.
+        if not backport_replay.crate_spec(data):
+            named = data["vendored"] in patch.read_text(encoding="utf-8", errors="replace")
+            if not named and not data.get("revision_not_in_patch"):
+                found.append(fail(
+                    "%s/%s" % (folder, BACKPORT), "it says the vendored revision is %s, which its hooks.patch does not patch: Mozilla vendors another one now"
+                    % data["vendored"], "drop what upstream has and pick the rest again on the new revision (`%s` replays the commits); if the patch "
+                    "changes no line that names it, say why in `revision_not_in_patch`" % command("port", "--to", "<tag>", "--source", "<source>"),
+                    R_VENDORED))
+            elif named and data.get("revision_not_in_patch"):
+                found.append(fail("%s/%s" % (folder, BACKPORT), "it has `revision_not_in_patch`, and its hooks.patch names the revision",
+                                  "drop the field", R_VENDORED))
     return found
 
 
