@@ -105,6 +105,7 @@ function handler(code, {strict = false} = {}) {
   let chain = Promise.resolve();
   const gate = new StrokeBirth({now: () => world.clock.t, sleep: () => new Promise(resolve => world.sleepers.push(resolve))});
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _ownEventIds: new Set(),
     _chromeHandledEvents: new Set(),

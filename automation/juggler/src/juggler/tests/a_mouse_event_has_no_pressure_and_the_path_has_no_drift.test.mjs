@@ -58,6 +58,7 @@ function handler(humanize) {
     jugglerSendMouseEvent: (...args) => { calls.push(args); return calls.length; },
   };
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,

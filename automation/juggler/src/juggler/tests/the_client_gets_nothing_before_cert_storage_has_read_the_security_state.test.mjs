@@ -82,6 +82,7 @@ async function browserAtFinalUi({ whenLoaded, moduleThrows = false }) {
         getBoolPref: (name, dflt) => dflt,
         setBoolPref() {},
         clearUserPref() {},
+        getDefaultBranch: () => ({setBoolPref() {}}),   // the gate for user input is another test's
       },
       startup: {},
     },

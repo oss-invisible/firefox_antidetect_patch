@@ -2526,7 +2526,8 @@ export class PageHandler {
     if (handled) {
       // A press still held for its document has not gone: its release waits as long as the press's own command lasts,
       // which always ends it (_endPress). The 5 s below are those of the first ack of a press that went.
-      await press.sent;
+      if (press.sent)
+        await press.sent;
       try {
         await this._awaitBounded(handled, 'the press of this release', {ms: 5000});
       } catch (e) {

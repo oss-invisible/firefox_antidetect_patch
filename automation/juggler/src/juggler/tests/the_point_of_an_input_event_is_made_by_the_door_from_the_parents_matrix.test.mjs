@@ -71,6 +71,7 @@ function handler(code, {zoom = 1, dpr = 1, humanize = null} = {}) {
     jugglerSendWheelEvent: (...args) => { calls.push({door: 'wheel', args}); object._wheelNotchWaiters.shift()(102); args[11](); return false; },
   };
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _ownEventIds: new Set(),
     _dragGestureWatcher: null,

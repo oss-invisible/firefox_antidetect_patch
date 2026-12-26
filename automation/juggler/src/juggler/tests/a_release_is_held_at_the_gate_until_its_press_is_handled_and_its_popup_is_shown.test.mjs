@@ -85,6 +85,7 @@ function handler(code) {
   // The activation of the page: one chain, in the order of the calls.
   let chain = Promise.resolve();
   Object.assign(object, {
+    _awaitFirstPaint: async () => {},
     _deliver: (ticket, turn) => turn({waits: 0, unknown: true}),   // the gate for user input is another test's
     _ownEventIds: new Set(),
     _chromeHandledEvents: new Set(),
