@@ -93,6 +93,8 @@ Where a hook moves, or a new one is placed, take the anchor with the least churn
 
 Never grow a hook to make it fit: the extra lines go into the folder's own files. Never copy Mozilla's new lines into our files: a copy stops following Mozilla, and nothing conflicts the next time.
 
+A hook that merges cleanly can still be in the wrong place: every hook whose function changed between the two tags is read again (before every read of the value, before every new exit, on every new road). One place is known: if the new tag makes `network.http.happy_eyeballs_proxy_enabled` true on the release channel (at 162 it is `@IS_NIGHTLY_BUILD@`), the proxy branch of `HappyEyeballsConnectionAttempt.cpp` (lines 165-169 and 969-988 at 162) resolves the name without `StealthProxyNameAttributes`: its three `AsyncResolveNative` calls need the hook that the resolves of `DnsAndConnectSocket.cpp` carry, and `StealthConnectDnsPhase`, `DisablesRfc1918` and `TunnelDrivesConnect` are read again.
+
 ## 5. Export and prove
 
 `UPSTREAM.json` says `NEW` and the branch of step 3: `port` wrote them, and `export` takes the tag as its base and refuses a head that does not descend from it. Then run these on the PC, in this order. They are the WRITE commands: each one writes a file of the series (`verify` writes nothing but needs the source repository), and the file goes into the commit. None of them is a verdict: the verdict is the job `gate` of `series.yml` on the pushed commit. The last line, `check`, is the quick look after `export` and not a condition.

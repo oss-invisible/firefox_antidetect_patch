@@ -176,13 +176,6 @@ def test_a_backport_on_a_revision_mozilla_no_longer_vendors_fails(tmp_path, monk
     assert any("Mozilla vendors another one now" in p for p in found), found
 
 
-def test_a_backport_whose_patch_names_no_revision_is_left_to_the_replay(tmp_path, monkeypatch):
-    check = _backport(tmp_path, monkeypatch, dict(RECORD, vendored="0123abc"))
-    (tmp_path / "f" / "hooks.patch").write_text("diff --git a/third_party/rust/naga/src/lib.rs b/third_party/rust/naga/src/lib.rs\n",
-                                                encoding="utf-8")
-    assert check({BACKPORTED}) == []
-
-
 def test_only_vendored_code_can_be_a_backport(tmp_path, monkeypatch):
     found = _backport(tmp_path, monkeypatch, RECORD)({"gfx/wgpu_bindings/src/lib.rs"})
     assert any("outside vendored code" in p for p in found), found

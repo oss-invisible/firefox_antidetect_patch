@@ -689,7 +689,8 @@ def group_build_steps(doc) -> list:
                 and "'debug'" not in build_log))
     words = shlex.split(server["run"])
     out.append(("sccache log: the server alone, started with them, by the pinned path, whenever the compile cache is on",
-                words[:2] == ["SCCACHE_LOG=debug", 'SCCACHE_ERROR_LOG=$RUNNER_TEMP/sccache-debug.log'] and words[2:] == ["$SCCACHE_PATH", "--start-server"]
+                words[:3] == ["SCCACHE_DIR=$HOME/.mozbuild/cache/sccache", "SCCACHE_LOG=debug", 'SCCACHE_ERROR_LOG=$RUNNER_TEMP/sccache-debug.log']
+                and words[3:] == ["$SCCACHE_PATH", "--start-server"]
                 and server["if"] == "needs.plan.outputs.compile_cache == 'disk'"))
     out.append(("sccache log: after the restore, which its index reads, and before anything compiles",
                 names.index("Compile cache - restore again if the first brought nothing") < names.index("Compile cache - the leg's server, which alone logs") < names.index("Build")))

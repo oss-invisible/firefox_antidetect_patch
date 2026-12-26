@@ -1108,5 +1108,21 @@
   },
   "lines_at_tag": "442-462",
   "sha": "596385b7a80b"
+ },
+ {
+  "id": "waitingwebauthn-getassertion",
+  "folder": "fingerprint/js-surface/webauthn-capabilities",
+  "ours": {
+   "file": "dom/webauthn/StealthWaitingWebAuthnService.cpp",
+   "marker": "STEALTH-MIRROR(waitingwebauthn-getassertion)"
+  },
+  "mozilla": {
+   "file": "dom/webauthn/WebAuthnService.cpp",
+   "function": "WebAuthnService::GetAssertion(",
+   "from": null,
+   "to": "MOZ_ASSERT(NS_IsMainThread());"
+  },
+  "lines_at_tag": "229-232",
+  "sha": "eea6008ed6b4"
  }
 ]

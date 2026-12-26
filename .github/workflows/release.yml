@@ -822,6 +822,8 @@ jobs:
       # legs wherever they run: ~/.mozbuild (clang, the MSVC of the win leg, what
       # --enable-bootstrap fetches) and the retail's Rust. The CDNs have stopped us
       # twice (runs 41205185526, 41302586484), and a leg's machine starts empty every time.
+      # Its children one by one (~/.mozbuild/*), so that the exclusions hold: ~/.mozbuild/cache
+      # is the compile cache's folder, which has an entry of its own.
       - name: Toolchains - their versions
         id: toolchains-key
         shell: bash
@@ -834,7 +836,8 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.mozbuild
+            ~/.mozbuild/*
+            !~/.mozbuild/cache
             !~/.mozbuild/srcdirs
             ~/.rustup/toolchains/${{ steps.toolchains-key.outputs.rust }}-x86_64-unknown-linux-gnu
           key: ${{ steps.toolchains-key.outputs.key }}
@@ -858,9 +861,16 @@ jobs:
       # only what the fix touches: a port to a new version of
       # Firefox takes many runs, and each one cold costs 1-2 hours per leg.
       #
-      # HOW: sccache with the cache on the runner's DISK (SCCACHE_DIR), and a
+      # HOW: sccache with the cache on the runner's DISK, and a
       # still copy of that folder (~/.cache/sccache-save) saved and restored by
       # actions/cache as ONE entry per leg.
+      #
+      # THE FOLDER is ~/.mozbuild/cache/sccache, the one configure takes by itself
+      # (build/moz.configure/toolchain.configure, compiler_cache_dir), and configure
+      # is never given SCCACHE_DIR: from 162 it is a configure option, so a value of
+      # ours is listed in about:buildconfig, a path of this runner in the product
+      # (run 51994912725, the gate assert_toolchain_is_retail). Only the server's
+      # start names it; the clients take configure's own, the same folder.
       #
       # NOT sccache's GitHub-Actions-cache backend (the one a test refuses by its variable names), which is how
       # this cache was born on 2026-10-26 and was measured wrong: it creates
@@ -920,7 +930,6 @@ jobs:
         if: needs.plan.outputs.compile_cache == 'disk'
         run: |
           {
-            echo "SCCACHE_DIR=$HOME/.cache/sccache-ci"
             echo "SCCACHE_CACHE_SIZE=30G"
             echo "SCCACHE_PINNED_VERSION=0.18.0"
             # Never idle out: the full-LTO link runs for longer than the default
@@ -929,13 +938,14 @@ jobs:
             echo "SCCACHE_IDLE_TIMEOUT=0"
           } >> "$GITHUB_ENV"
       # An entry is restored into the folder it was saved from (its path is part of its identity): ~/.cache/sccache-save, never the folder sccache writes
-      # to. Here it moves to ~/.cache/sccache-ci (SCCACHE_DIR, same disk); a leg that restored nothing has nothing to move.
+      # to. Here it moves to ~/.mozbuild/cache/sccache (the same disk); a leg that restored nothing has nothing to move.
       - name: Compile cache - the restored entry into sccache's folder
         if: needs.plan.outputs.compile_cache == 'disk'
         run: |
           if [ -d "$HOME/.cache/sccache-save" ]; then
-            rm -rf "$HOME/.cache/sccache-ci"
-            mv "$HOME/.cache/sccache-save" "$HOME/.cache/sccache-ci"
+            mkdir -p "$HOME/.mozbuild/cache"
+            rm -rf "$HOME/.mozbuild/cache/sccache"
+            mv "$HOME/.cache/sccache-save" "$HOME/.mozbuild/cache/sccache"
           fi
       # What this build starts from, said where it is read: a cold candidate is
       # a fact of the run, not something to infer from its length.
@@ -948,7 +958,7 @@ jobs:
         run: |
           FROM="${FIRST:-$AGAIN}"
           # What this build adds is measured against this (scripts/ci/cache_rules.py).
-          python3 scripts/ci/cache_rules.py snapshot --dir ~/.cache/sccache-ci --out "$RUNNER_TEMP/sccache-restored.json"
+          python3 scripts/ci/cache_rules.py snapshot --dir ~/.mozbuild/cache/sccache --out "$RUNNER_TEMP/sccache-restored.json"
           if [ -n "$FROM" ]; then
             echo "compile cache: ${{ matrix.leg }} restored $FROM; whether it was any use is said after the build, from its hits" | tee -a "$GITHUB_STEP_SUMMARY"
           else
@@ -961,7 +971,7 @@ jobs:
       # the server has SCCACHE_ERROR_LOG, out of the tree; only the names leave the leg.
       - name: Compile cache - the leg's server, which alone logs
         if: needs.plan.outputs.compile_cache == 'disk'
-        run: SCCACHE_LOG=debug SCCACHE_ERROR_LOG="$RUNNER_TEMP/sccache-debug.log" "$SCCACHE_PATH" --start-server
+        run: SCCACHE_DIR=$HOME/.mozbuild/cache/sccache SCCACHE_LOG=debug SCCACHE_ERROR_LOG="$RUNNER_TEMP/sccache-debug.log" "$SCCACHE_PATH" --start-server
 
       # The .mozconfig in layers (scripts/ci/mozconfig.py): compile cache,
       # symbols, the retail's PGO and LTO, platform, machine. Each layer writes
@@ -1126,7 +1136,7 @@ jobs:
         run: |
           "$SCCACHE_PATH" --show-stats > sccache-stats-now.txt || true
           python3 scripts/ci/cache_rules.py worth --stats sccache-stats-now.txt \
-            --dir ~/.cache/sccache-ci --restored "$RUNNER_TEMP/sccache-restored.json" | tee -a "$GITHUB_OUTPUT"
+            --dir ~/.mozbuild/cache/sccache --restored "$RUNNER_TEMP/sccache-restored.json" | tee -a "$GITHUB_OUTPUT"
       # The folder sccache writes to is never archived: mach build and the gtests' build are still compiling while this runs, and sccache sets the times of
       # a file on every hit. In run 49106034642, on both legs, tar read a file that changed ("file changed as we read it") and exited 1, the action only
       # warned ("Failed to save") and the entry was not saved, so the next run started cold. The save archives a copy that nothing writes to: real files, not links (a link shares the
@@ -1141,7 +1151,7 @@ jobs:
         timeout-minutes: 10
         shell: bash
         if: "!cancelled() && needs.plan.outputs.compile_cache == 'disk' && (steps.build.outcome == 'success' || steps.build.outcome == 'failure' || steps.objects.outcome == 'success' || steps.objects.outcome == 'failure') && steps.cache-worth.outputs.save != 'false'"
-        run: python3 scripts/ci/cache_rules.py still-copy --from "$HOME/.cache/sccache-ci" --to "$HOME/.cache/sccache-save" | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/ci/cache_rules.py still-copy --from "$HOME/.mozbuild/cache/sccache" --to "$HOME/.cache/sccache-save" | tee -a "$GITHUB_STEP_SUMMARY"
       # Before the link's end: the upload has 47 idle cores beside it, and a link
       # that fails or a machine lost later no longer costs the objects.
       - name: Compile cache - save this leg's
@@ -1204,7 +1214,8 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ~/.mozbuild
+            ~/.mozbuild/*
+            !~/.mozbuild/cache
             !~/.mozbuild/srcdirs
             ~/.rustup/toolchains/${{ steps.toolchains-key.outputs.rust }}-x86_64-unknown-linux-gnu
           key: ${{ steps.toolchains-key.outputs.key }}
