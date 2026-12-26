@@ -1935,7 +1935,7 @@
   "added": "2026-12-22"
  },
  {
-  "test": "tools/tests/test_only_a_background_task_starts_without_a_socket_process.py::test_only_the_background_task_defaults_turn_the_socket_process_off",
+  "test": "tools/tests/test_no_folder_declares_the_socket_process_preference.py::test_no_folder_declares_the_socket_process_preference",
   "os": [
    "linux",
    "windows"
@@ -1943,7 +1943,12 @@
   "defect": "the background task that sends the shutdown ping started a socket process, which the task of retail Firefox does not",
   "fix": "oss-invisible/firefox_antidetect_patch@c0e3cf16eca243288e66ef78d09c5cf30bf6a8ae",
   "pr": "oss-invisible/firefox_antidetect_patch#157",
-  "added": "2026-12-22"
+  "added": "2026-12-22",
+  "replaced": {
+   "old": "tools/tests/test_only_a_background_task_starts_without_a_socket_process.py::test_only_the_background_task_defaults_turn_the_socket_process_off",
+   "why": "Firefox 162 has no socket process and no preference for it: the hook is gone, and the test that held it becomes the test that refuses its line back",
+   "pr": "oss-invisible/firefox_antidetect_patch#0"
+  }
  },
  {
   "test": "tools/tests/test_hook_contract.py::test_c10_a_preference_declaration_is_mozillas_own_call",

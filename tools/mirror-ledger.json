@@ -1125,5 +1125,21 @@
   "why": "the face of an alias is looked for in the family the alias names, as that function does; lines_at_tag and sha by tools/mirrors.py --accept",
   "lines_at_tag": "1137-1218",
   "sha": "2ccc308cb477"
+ },
+ {
+  "id": "waitingwebauthn-getassertion",
+  "folder": "fingerprint/js-surface/webauthn-capabilities",
+  "ours": {
+   "file": "dom/webauthn/StealthWaitingWebAuthnService.cpp",
+   "marker": "STEALTH-MIRROR(waitingwebauthn-getassertion)"
+  },
+  "mozilla": {
+   "file": "dom/webauthn/WebAuthnService.cpp",
+   "function": "WebAuthnService::GetAssertion(",
+   "from": null,
+   "to": "MOZ_ASSERT(NS_IsMainThread());"
+  },
+  "lines_at_tag": "229-232",
+  "sha": "eea6008ed6b4"
  }
 ]

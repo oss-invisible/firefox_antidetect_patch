@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The compile cache is saved from a copy that nothing writes to, and the save is checked (release.yml, job `build`; scripts/ci/cache_rules.py still-copy).
 
-The step `Compile cache - save this leg's` archived ~/.cache/sccache-ci (SCCACHE_DIR) while `mach build` and the gtests' build were still compiling into it, and sccache sets the
+The step `Compile cache - save this leg's` archived the folder sccache writes to (then ~/.cache/sccache-ci) while `mach build` and the gtests' build were still compiling into it, and sccache sets the
 times of a file on every hit. In run 49106034642 (jobs 151060476409 and 151060476453), on both legs, tar exited 1 ("file changed as we read it"), the action only
 warned ("Failed to save") and the entry was not saved, so the next run started cold.
 
@@ -10,6 +10,11 @@ warned ("Failed to save") and the entry was not saved, so the next run started c
     2. the save, the two restores and the lookup have one path, and the lookup is `lookup-only` with the save's exact key and no restore-keys;
     3. the copy comes before the save, the move into sccache's folder after both restores and before the snapshot, the lookup after the save;
     9. one step removes ~/.cache/sccache-save and nothing else, after the lookup, and whether it runs does not depend on how the copy or the save ended;
+    12. configure is never given SCCACHE_DIR: no job and no step puts it in its environment, only the server's start names it, and the folder is the one
+        configure takes by itself (build/moz.configure/toolchain.configure, compiler_cache_dir). From 162 SCCACHE_DIR is a configure option: a value
+        given to configure is listed in about:buildconfig, a path of the runner in the product (run 51994912725, assert_toolchain_is_retail);
+    13. no actions/cache step holds that folder by a parent path either (the toolchains' entry is ~/.mozbuild): the parent is listed child by child
+        and the child on the way to the folder is excluded, the only form of exclusion that actions/cache applies;
   the copy (cache_rules.py still-copy)
     4. a tree copied as it is, files, bytes and times;
     5. real files, not links: no inode shared with the original, and what happens to the original later does not reach the copy;
@@ -104,6 +109,55 @@ def test_the_copy_is_before_the_save_the_move_before_the_snapshot_and_the_lookup
     assert max(restores) < _at(steps, MOVE) < _at(steps, SNAPSHOT), "the move into sccache's folder comes after both restores and before the snapshot"
     assert "still-copy" in str(steps[_at(steps, COPY)].get("run", "")), "the copy step runs cache_rules.py still-copy"
     assert "cache-copy" in str(steps[_at(steps, SAVE)].get("if", "")), "the save does not start after a failed copy"
+
+
+DEFAULT_OF_CONFIGURE = "~/.mozbuild/cache/sccache"
+
+
+def _whole_workflow() -> dict:
+    import yaml
+
+    return yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+
+
+def test_configure_is_never_given_the_folder_of_the_compile_cache():
+    workflow = _whole_workflow()
+    assert "SCCACHE_DIR" not in str(workflow.get("env", {})), "the workflow's env gives SCCACHE_DIR to every step, configure's too"
+    named = []
+    for job_name, job in workflow["jobs"].items():
+        assert "SCCACHE_DIR" not in str(job.get("env", {})), "job %s: its env gives SCCACHE_DIR to every step, configure's too" % job_name
+        for step in job.get("steps", []):
+            assert "SCCACHE_DIR" not in str(step.get("env", {})), "job %s, step %r: SCCACHE_DIR in env" % (job_name, step.get("name"))
+            for line in str(step.get("run", "")).splitlines():
+                if "SCCACHE_DIR" in line and not line.strip().startswith("#"):
+                    named.append(line.strip())
+    assert len(named) == 1 and named[0].startswith("SCCACHE_DIR=") and named[0].endswith('"$SCCACHE_PATH" --start-server'), (
+        "only the server's start names SCCACHE_DIR, on its own command: %r (a line that writes it to GITHUB_ENV, or exports it, reaches configure)" % named)
+    assert _folder_sccache_writes_to(_build_steps()) == DEFAULT_OF_CONFIGURE, "the folder must be the one configure takes when it is given none"
+
+
+def _holds(path: str, excluded: list, folder: str) -> bool:
+    """Whether actions/cache, given `path` among its paths and `excluded` among its `!` lines, archives `folder`."""
+    if path.endswith("/*"):
+        parent = path[:-2]
+        if not folder.startswith(parent + "/"):
+            return False
+        child = parent + "/" + folder[len(parent) + 1:].split("/")[0]
+        return child not in excluded
+    return folder == path or folder.startswith(path + "/")
+
+
+def test_no_cache_step_holds_the_folder_of_the_compile_cache_by_a_parent_path():
+    steps = _build_steps()
+    folder = _folder_sccache_writes_to(steps)
+    holding = []
+    for step in steps:
+        if not str(step.get("uses", "")).startswith("actions/cache"):
+            continue
+        lines = [line.strip() for line in str((step.get("with") or {}).get("path", "")).splitlines() if line.strip()]
+        excluded = [_tilde(line[1:]) for line in lines if line.startswith("!")]
+        holding += [(step.get("name"), p) for p in _cache_paths(step) if _holds(p, excluded, folder)]
+    assert not holding, "release.yml, job build: these cache entries archive %s, which has an entry of its own: %r" % (folder, holding)
 
 
 # ── the copy ─────────────────────────────────────────────────────────────────────────────────

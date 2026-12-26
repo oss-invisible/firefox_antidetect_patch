@@ -4,7 +4,8 @@ records, and `python tools/engine.py check` fails on that file and names the com
 
 The fixture `series` (tools/tests/conftest.py) copies the series to a temporary directory (hard links where the volume allows, a copy otherwise: the edit replaces
 the file of the copy and never writes through a link), gives the copy a git repository that reads the objects of this one and has the commit this one compares with main
-(engine.compare_ref: origin/main unless the export names a base; `check` compares the budgets with main's), applies the edit and runs the real `check` there.
+(engine.compare_ref: origin/main unless the export names a base; `check` compares the budgets with main's) and this checkout's HEAD (`check` knows
+by it whether the commit judged is main's), applies the edit and runs the real `check` there.
 
     python -m pytest -q tools/tests/test_hand_edit_of_exported_path_is_refused.py
 """
@@ -21,7 +22,7 @@ EXPORT = "python tools/engine.py export"
 
 
 def check(root: Path):
-    # the copy has no commit of its own (no HEAD for a base to be an ancestor of): it compares with its origin/main, which the fixture set
+    # the copy compares with its origin/main, which the fixture set, and not with a base the caller's environment names
     env = {k: v for k, v in os.environ.items() if k != engine.COMPARE_BASE_ENV}
     return subprocess.run([sys.executable, "tools/engine.py", "check"], cwd=root, capture_output=True, text=True, timeout=300, env=env)
 

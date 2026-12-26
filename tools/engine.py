@@ -171,6 +171,7 @@ BUDGET = ROOT / export_paths.BUDGET
 REMOVED_BUDGET = ROOT / export_paths.REMOVED_BUDGET
 HOOK_DEBT = ROOT / "tools" / "hook-debt.json"
 HOOK_REKEYS = ROOT / "tools" / "hook-debt-rekeys.json"
+LOST_HOOKS = ROOT / "tools" / "lost-hooks.json"      # the hooks of main a port leaves behind, with why (port-01)
 # Declared raises of a hook budget above main's (a hook that is a wanted growth, decided by the pm):
 # the register only grows, and a branch raises a budget only with the row it adds (budget_raise_problems).
 RAISES = ROOT / "tools" / "hook-budget-raises.json"
@@ -2011,17 +2012,23 @@ def main_budget_text(name: str) -> str | None:
     return done.stdout.decode("utf-8") if done.returncode == 0 else None
 
 
-def main_hook_entries() -> list:
-    """The entries of every HOOKS.json the compare ref has (a file of main that is not a list is left out)."""
+def main_hooks_by_folder() -> dict:
+    """{folder: entries} of every HOOKS.json the compare ref has (a file of main that is not a list is left out)."""
     ref = compare_ref()
     listed = git(ROOT, "ls-tree", "-r", "-z", "--name-only", ref).decode("utf-8")
-    found = []
+    found = {}
     for path in listed.split("\0"):
         if path.endswith("/HOOKS.json"):
             data = json.loads(git(ROOT, "show", "%s:%s" % (ref, path)).decode("utf-8"))
             if isinstance(data, list):
-                found += [e for e in data if isinstance(e, dict) and all(k in e for k in ("file", "function", "kind", "line"))]
+                found[path.removesuffix("/HOOKS.json")] = [e for e in data if isinstance(e, dict)
+                                                           and all(k in e for k in ("file", "function", "kind", "line"))]
     return found
+
+
+def main_hook_entries() -> list:
+    """The entries of every HOOKS.json the compare ref has, in one list."""
+    return [e for entries in main_hooks_by_folder().values() for e in entries]
 
 
 def deferred() -> int:
@@ -2217,6 +2224,19 @@ def budget_raise_problems(hook: dict, removed: dict, main_hook: dict, main_remov
     return found
 
 
+def port_state() -> tuple[bool, bool]:
+    """(the series is on another Mozilla tag than main: it is porting; the commit checked is main's)."""
+    ported = json.loads((ROOT / "UPSTREAM.json").read_text(encoding="utf-8"))["mozilla_tag"] != main_mozilla_tag()
+    return ported, compare_ref_resolves("HEAD") == compare_ref_resolves(compare_ref())
+
+
+def lost_hook_problems() -> list:
+    """port-01: while porting, every hook of main is on the branch or tools/lost-hooks.json says why."""
+    rows = json.loads(LOST_HOOKS.read_text(encoding="utf-8")) if LOST_HOOKS.is_file() else []
+    ported, on_main = port_state()
+    return hook_contract.lost_hook_problems(rows, main_hooks_by_folder(), hooks_list.committed_entries(ROOT), ported, on_main)
+
+
 def contract_problems(against_main: bool = False, base=None) -> tuple[list, int, int]:
     """The hook contract against tools/hook-debt.json (and, against_main, against main's list):
     the problems, the number of hooks and the number of violations. `base` (hook_contract.git_base_reader): C16 reads the
@@ -2234,10 +2254,7 @@ def contract_problems(against_main: bool = False, base=None) -> tuple[list, int,
                          R_BUDGET)], len(hooks), len(violations)
     main_debt = load_main_debt() if against_main else None
     rekeys = hook_contract.load_rekeys(HOOK_REKEYS) if main_debt is not None else []
-    ported = on_main = False
-    if rekeys:
-        ported = json.loads((ROOT / "UPSTREAM.json").read_text(encoding="utf-8"))["mozilla_tag"] != main_mozilla_tag()
-        on_main = compare_ref_resolves("HEAD") == compare_ref_resolves(compare_ref())
+    ported, on_main = port_state() if rekeys else (False, False)
     return (hook_contract.debt_problems(violations, hook_contract.load_debt(HOOK_DEBT), main_debt, rekeys, ported, on_main),
             len(hooks), len(violations))
 
@@ -2278,6 +2295,7 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
         found += hook_contract.new_deferred_problems(ROOT, main_hook_entries())      # port-07: `deferred` only shrinks
+        found += lost_hook_problems()                      # port-01: a port leaves no hook of main behind without its reason
         found += folders.main_problems(ROOT)               # port-08: what is new against main (a backport's purpose, a defect's cost)
         found += shape.problems(ROOT, series_folders(), compare_ref())      # port-10: a changed folder says which other shape was counted
         main_raises = load_main_raises()

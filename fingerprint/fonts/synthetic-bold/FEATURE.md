@@ -10,7 +10,7 @@ On Linux, synthetic bold (a family asked bold that has no bold face) is decided 
 
 ## Hooks in Mozilla files
 
-Every hook line carries `// STEALTH-HOOK(fingerprint/fonts/synthetic-bold)`: `gfx/2d/ScaledFontFontconfig.cpp` (the multi-strike bit of the instance data and the WebRender synthetic-bold flag), `gfx/thebes/gfxFT2FontBase.cpp` (the added advance), `gfx/thebes/gfxFcPlatformFontList.cpp` (the decision for a face), `gfx/2d/moz.build` and `gfx/thebes/moz.build` (our files).
+Every hook line carries `// STEALTH-HOOK(fingerprint/fonts/synthetic-bold)`: `gfx/2d/ScaledFontFontconfig.cpp` (the multi-strike bit of the instance data and the WebRender synthetic-bold flag), `gfx/thebes/gfxFcPlatformFontList.cpp` (the decision for a face) and `gfx/thebes/moz.build` (our files). The added advance has no hook: `gfxFont::InitMetrics` adds the synthetic-bold offset to the metrics on every system.
 
 ## Our own files
 

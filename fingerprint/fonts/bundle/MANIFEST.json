@@ -1,7 +1,6 @@
 {
  "modified": [
   "browser/fonts/moz.build",
-  "gfx/2d/ScaledFontDWrite.cpp",
   "gfx/2d/UnscaledFontDWrite.h",
   "gfx/tests/gtest/moz.build",
   "gfx/thebes/gfxDWriteFontList.h",
@@ -325,7 +324,7 @@
   "gfx/thebes/StealthBundleFontList.cpp": "a0c830e42aa59a9bea55630d5d41d7c523b3919f74b079223fd4ff0e857b2e82",
   "gfx/thebes/StealthBundleFontList.h": "8c7112b528ab9800fc39873f52614bd2763ec242f2de9b8f7ead20bea051884b",
   "gfx/thebes/StealthBundleFontList.mozbuild": "e085a3ecd7b2a9f926a38ef15611b4e7bffbe2505867ebc788eaa8d063c0f3b5",
-  "gfx/thebes/StealthDWriteFontList.cpp": "314a1fe9118bd63d63b8f8bc786cf68489bf43e38ad120dfb491cfaf8386bcfd",
+  "gfx/thebes/StealthDWriteFontList.cpp": "ccd99ee090ee8d9ab0cb4e7a107c0bd25494dbdf53f1ab69ed1095847048ba88",
   "scripts/gen_windows_font_source.py": "b36e54c82e9a3a1282996f6ba39e75339d1d76fadad662889639be76492d077b",
   "scripts/put_windows_fonts.py": "5414c6e114d1057c22c11a00f73018f04b0204ca42113a94ee36944c376f8ecf",
   "scripts/windows-font-source.json": "1059af3b5b03df5864d0fb2d2bd34c94248b5927e60ebcfec6e9713938ce8da9"
@@ -349,30 +348,13 @@
    }
   },
   {
-   "file": "gfx/2d/ScaledFontDWrite.cpp",
-   "category": "other",
-   "feature": "font-bundle-file-path",
-   "prefs": [],
-   "added": 1,
-   "removed": 0,
-   "hunks": 1,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "UnscaledFontDWrite::GetFontDescriptor",
-   "notes": "Returns the declared file path (UTF-16 with NUL terminator, same convention as the Mozilla file-name path) when one was passed to the constructor. Otherwise it falls through to Mozilla's own `if (!mFont) return false;` guard, which is left unchanged. The comment reports 65.9 MB sent to WebRender as bytes instead of a path ([B154]). Category is other, not spoof: the change alters what gfx passes to WebRender, not a value a page can read.",
-   "verifier": {
-    "changed": [],
-    "why": "Checked category, feature, prefs, anchor, evidence and notes against the diff; no correction needed."
-   }
-  },
-  {
    "file": "gfx/2d/UnscaledFontDWrite.h",
    "category": "other",
    "feature": "font-bundle-file-path",
    "prefs": [],
-   "added": 4,
+   "added": 3,
    "removed": 0,
-   "hunks": 3,
+   "hunks": 2,
    "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "UnscaledFontDWrite constructor and member list (class UnscaledFontDWrite final : public UnscaledFont)",

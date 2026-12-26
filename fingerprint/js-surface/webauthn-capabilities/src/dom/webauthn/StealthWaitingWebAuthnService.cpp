@@ -139,6 +139,9 @@ StealthWaitingWebAuthnService::MakeCredential(
   return NS_OK;
 }
 
+// STEALTH-MIRROR(waitingwebauthn-getassertion) WebAuthnService::GetAssertion, WebAuthnService.cpp at FIREFOX_162_0_2_RELEASE
+// The signature only: it is the nsIWebAuthnService method both classes
+// implement, and the body below is ours.
 NS_IMETHODIMP
 StealthWaitingWebAuthnService::GetAssertion(uint64_t aTransactionId,
                                             uint64_t aBrowsingContextId,

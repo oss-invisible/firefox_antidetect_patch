@@ -259,13 +259,6 @@
   "text": "StealthSilentCubeb(sCubebHandle, sCubebState, CubebState::Initialized); // STEALTH-HOOK(fingerprint/audio/silent-output)"
  },
  {
-  "key": "C22|fingerprint/fonts/bundle|gfx/2d/ScaledFontDWrite.cpp|bool UnscaledFontDWrite::GetFontDescriptor(FontDescriptorOutput aCb,|46b71326e0ee",
-  "rule": "C22",
-  "folder": "fingerprint/fonts/bundle",
-  "file": "gfx/2d/ScaledFontDWrite.cpp",
-  "text": "if (StealthGetSeededDescriptor(aCb, aBaton)) return true; // STEALTH-HOOK(fingerprint/fonts/bundle)"
- },
- {
   "key": "C22|fingerprint/fonts/bundle|gfx/thebes/gfxFontUtils.cpp|TableDirEntry* gfxFontUtils::FindTableDirEntry(const void* aFontData,|d20379f6adfc",
   "rule": "C22",
   "folder": "fingerprint/fonts/bundle",

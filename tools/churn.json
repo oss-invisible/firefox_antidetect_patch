@@ -883,16 +883,6 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/bundle|gfx/2d/ScaledFontDWrite.cpp|static bool GetFontFileName(RefPtr<IDWriteFontFace> aFontFace,|72b7aec6c95e",
-   "folder": "fingerprint/fonts/bundle",
-   "file": "gfx/2d/ScaledFontDWrite.cpp",
-   "hunk": 1,
-   "churn": 1,
-   "which": [
-    "160"
-   ]
-  },
-  {
    "key": "H|fingerprint/fonts/bundle|gfx/2d/UnscaledFontDWrite.h||82df242a2954",
    "folder": "fingerprint/fonts/bundle",
    "file": "gfx/2d/UnscaledFontDWrite.h",
@@ -909,16 +899,6 @@
    "hunk": 2,
    "churn": 0,
    "which": []
-  },
-  {
-   "key": "H|fingerprint/fonts/bundle|gfx/2d/UnscaledFontDWrite.h|class UnscaledFontDWrite final : public UnscaledFont {|8d9a638f89c8",
-   "folder": "fingerprint/fonts/bundle",
-   "file": "gfx/2d/UnscaledFontDWrite.h",
-   "hunk": 3,
-   "churn": 1,
-   "which": [
-    "158"
-   ]
   },
   {
    "key": "H|fingerprint/fonts/bundle|gfx/tests/gtest/moz.build|if CONFIG[\"OS_TARGET\"] == \"WINNT\":|c8c8162dedc1",
@@ -8200,14 +8180,6 @@
    "key": "H|stillborn/security-state|security/manager/ssl/moz.build||2c19ef547dc0",
    "folder": "stillborn/security-state",
    "file": "security/manager/ssl/moz.build",
-   "hunk": 1,
-   "churn": 0,
-   "which": []
-  },
-  {
-   "key": "H|stillborn/telemetry|toolkit/components/backgroundtasks/defaults/backgroundtasks.js|pref(\"devtools.debugger.prompt-connection\", false);|6fd1436a49bf",
-   "folder": "stillborn/telemetry",
-   "file": "toolkit/components/backgroundtasks/defaults/backgroundtasks.js",
    "hunk": 1,
    "churn": 0,
    "which": []

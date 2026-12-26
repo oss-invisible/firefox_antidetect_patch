@@ -28,14 +28,9 @@ One line each, with the marker `// STEALTH-HOOK(fingerprint/fonts/bundle)` on it
 sits beside the lines of the other folders):
 
 - `browser/fonts/moz.build`: `include("StealthFonts.mozbuild")` after Mozilla's last statement (registration).
-- `gfx/2d/ScaledFontDWrite.cpp`: guard `if (StealthGetSeededDescriptor(aCb, aBaton)) return true;` as the first
-  statement of `UnscaledFontDWrite::GetFontDescriptor`. The declared path lives where Mozilla keeps the file
-  name (`mFontFileName`: path plus terminator), so the callback gets the bytes, the face index and `true`.
-  For a font that was never seeded the guard says no and Mozilla's lines run.
-  Firefox 160 fills `mFontFileName` itself in `CreateFromFontDescriptor`; the hook becomes redundant at the port.
-- `gfx/2d/UnscaledFontDWrite.h`: `#include <string>` in a block of ours; two member declarations, `void
-  StealthSeedFilePath(const std::wstring&)` and `bool StealthGetSeededDescriptor(FontDescriptorOutput, void*)`
-  (defined in StealthDWriteFontList.cpp). Mozilla's two-argument constructor is unchanged, and there is no data member for the path.
+- `gfx/2d/UnscaledFontDWrite.h`: `#include <string>` in a block of ours; one member declaration, `void
+  StealthSeedFilePath(const std::wstring&)` (defined in StealthDWriteFontList.cpp). Mozilla's two-argument constructor is
+  unchanged, and there is no data member for the path.
 - `gfx/thebes/gfxDWriteFontList.h`: `#include <string>` in a block of ours, the members `mBundleFaceIndex`
   and `mBundleFilePath`, the declaration of `CreateStealthBundleFontEntry` and the declaration of
   `StealthAppendFamiliesFromCollection` (members, one line each; the last is tagged `STEALTH-HOOK(fingerprint/fonts/font-list)`, whose
@@ -214,28 +209,20 @@ Gtests: `StealthFontListHooks.AFamilyAliasMakesOnlyTheFacesOfItsFamily` (what an
 - `gfx/thebes/StealthBundleFontList.mozbuild`
 - `gfx/thebes/StealthDWriteFontList.cpp`
 
-## gfx/2d/ScaledFontDWrite.cpp: UnscaledFontDWrite::GetFontDescriptor
+## gfx/2d/ScaledFontDWrite.cpp: UnscaledFontDWrite::GetFontDescriptor has no hook
 
-Hook: the guard `StealthGetSeededDescriptor` as the first statement. Explanation of the hook:
-
-STEALTH: if the path is DECLARED, use it and skip the rest.
-
-The `!mFont` guard that follows, in `GetFontDescriptor`, is a PROXY: "it is not a system font" stands for "it has
-no file", and the comment at the construction site says so explicitly ("this signals whether or not we can safely
-query a descriptor"). For a font downloaded by a page this is correct, because there a file does not exist. For
-our bundled faces it is false: the file exists and we know it, and keeping silent about it makes WebRender receive
-the BYTES of the font instead of the path.
-
-We do not go through `GetFontFileName` because it requires an `IDWriteLocalFontFileLoader`, and our loader lends
-bytes in memory: it is not local and never will be. The byte convention is the same one it uses, null terminator
-included (`mFontFileName` is its place).
+Mozilla asks the system loader for the file name only when `mFontFileName` is empty, and only then looks at `mFont`. A
+bundled face has its name already (`StealthSeedFilePath`, below), so Mozilla's lines hand out the path, the face index and
+`true`; a font downloaded by a page has no name and goes by its bytes, as in the tag. Our faces cannot use
+`GetFontFileName`: it requires an `IDWriteLocalFontFileLoader`, and our loader lends bytes in memory, so it is not local.
+Test: gtest:StealthBundleDWrite.ABundledFaceDescribesItselfByPathAndFaceIndex.
 
 ## gfx/2d/UnscaledFontDWrite.h: the seeded file name
 
 Hooks: `StealthSeedFilePath` (called by `StealthWithBundlePath`, fingerprint/fonts/font-list, on the object Mozilla
-just built in `gfxDWriteFontEntry::CreateFontInstance`) and `StealthGetSeededDescriptor`, both defined in
-StealthDWriteFontList.cpp, plus the `<string>` include. The path goes into `mFontFileName`, which is where Mozilla keeps the file name (path plus
-terminator), so the descriptor callback gets the same bytes. Mozilla's two-argument constructor is unchanged, so
+just built in `gfxDWriteFontEntry::CreateFontInstance`; defined in StealthDWriteFontList.cpp) and the `<string>` include.
+The path goes into `mFontFileName`, which is where Mozilla keeps the file name (path plus terminator), so the descriptor
+callback gets the same bytes. Mozilla's two-argument constructor is unchanged, so
 `ScaledFontDWrite.cpp` and `Moz2DImageRenderer.cpp` bind to it as in the tag. Explanation of the constructor parameter:
 
 STEALTH: `aFilePath` is the file this face comes from, when there is one.
@@ -303,7 +290,7 @@ both sites.
 
 ## Shape
 
-chosen: hooks=17 files=9 removed=2 conflicts=0; Mozilla bundled-fonts collection on Windows: hooks=9 files=6 removed=2 conflicts=0; why the faces of a Windows host would be listed and resolved by its own DirectWrite, while Linux has only our manifest.
+chosen: hooks=15 files=8 removed=2 conflicts=0; Mozilla bundled-fonts collection on Windows: hooks=9 files=6 removed=2 conflicts=0; why the faces of a Windows host would be listed and resolved by its own DirectWrite, while Linux has only our manifest.
 
 The other shape lets gfxDWriteFontList::CreateBundledFontsCollection open the files, which would drop the members in gfxDWriteFontList.h and the path hooks in UnscaledFontDWrite.h and ScaledFontDWrite.cpp.
 gfxDWriteFontList::CreateFontEntry resolves a shared face by family name and by its index inside the IDWriteFontFamily, so the list has to come from that collection (AppendFamiliesFromCollection) and not from a manifest.

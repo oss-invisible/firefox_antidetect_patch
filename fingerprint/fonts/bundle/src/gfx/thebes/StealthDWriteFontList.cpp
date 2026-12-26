@@ -188,9 +188,9 @@ already_AddRefed<gfxFontEntry> gfxDWriteFontList::CreateStealthBundleFontEntry(
 // path is StealthWithBundlePath).
 // ---------------------------------------------------------------------------
 // STEALTH: Mozilla's GetFontDescriptor answers from mFontFileName, the file
-// name of the font with its terminator, which it reads from the IDWriteFont:
-// `if (!mFont) return false;`. The bundle's faces are made from file data and
-// have no IDWriteFont (the loader of our fonts is not an
+// name of the font with its terminator, and reads it from the IDWriteFont only
+// when it has none yet. The bundle's faces are made from file data and have no
+// IDWriteFont (the loader of our fonts is not an
 // IDWriteLocalFontFileLoader, so Mozilla cannot get the name back), and
 // Gecko then sends the BYTES of the font to WebRender: 65.9 MB in the parent
 // process against 1.9 on an empty page (known bug B154). The path of the bundle file is
@@ -202,21 +202,6 @@ namespace mozilla::gfx {
 void UnscaledFontDWrite::StealthSeedFilePath(const std::wstring& aPath) {
   mFontFileName.assign(aPath.begin(), aPath.end());
   mFontFileName.push_back(0);
-}
-
-bool UnscaledFontDWrite::StealthGetSeededDescriptor(FontDescriptorOutput aCb,
-                                                    void* aBaton) {
-  MOZ_ASSERT(NS_IsMainThread());
-  // Mozilla's own cache of the name answers the same way: for a font whose name
-  // it had already read the arguments are the ones it would pass; a font with
-  // no name (the stock fonts not yet asked, a font made from a descriptor)
-  // falls through to Mozilla's lines.
-  if (mFontFileName.empty()) {
-    return false;
-  }
-  aCb(reinterpret_cast<const uint8_t*>(mFontFileName.data()),
-      mFontFileName.size() * sizeof(WCHAR), mFontFace->GetIndex(), aBaton);
-  return true;
 }
 
 }  // namespace mozilla::gfx

@@ -6,9 +6,11 @@
 
 Then: resolve the markers on that branch and export. `port` has already written `mozilla_tag` and `source_branch` in `UPSTREAM.json`. *Question:* are all conflict markers on `port/<tag>` resolved and exported with `export`, and did `port` write `mozilla_tag` and `source_branch` in `UPSTREAM.json`?
 
+**No hook is lost.** While the series is on another Mozilla tag than main, `check` compares the hooks with main's: each hook of main is on the branch (same folder, file and line, or as many hooks of that folder and file with its `Stealth*` name, or with its code when it has none), or `tools/lost-hooks.json` has a row `{folder, file, line, why}` for it, with the reason read in the source of the new tag. A row that stands for no lost hook is red, except on main's own commit: once main has the port, the rows are deleted. *Question:* which hooks of main does the branch not have, does each have its row with a reason read in the source, and does `check` print no line of this rule?
+
 **Why.** Stopping at the first conflict makes a port a loop of one-hour rounds. One run gives the whole size of the job and the files to read before any code is written.
 
-**Files.** `tools/engine.py` (`drift`, `port`), `UPSTREAM.json`, [NEXT.md](../NEXT.md).
+**Files.** `tools/engine.py` (`drift`, `port`), `UPSTREAM.json`, `tools/lost-hooks.json` and `lost_hook_problems` in `tools/hook_contract.py`, [NEXT.md](../NEXT.md).
 
 **Don't.**
 - Port by hand file by file, or stop at the first conflict. *Question:* was the port made with one `port --to <tag>` run that listed all conflicts (command and output)?
