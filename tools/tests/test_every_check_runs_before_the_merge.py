@@ -77,8 +77,9 @@ CHECK_COMMANDS = {
 }
 # The jobs of release.yml that come first before the build, and that the build waits for: the packages of the build, resolved on GitHub's runners. They start beside the checks.
 BEFORE_THE_BUILD = ("py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe")
-# What publishes or judges a run waits for the checks GREEN, whatever the build did: the build runs beside them.
-WAITS_FOR_THE_CHECKS = ("gate", "hook-tests-judge", "hook-tests-judge-reuse", "publish")
+# What signs, publishes or judges a run waits for the checks GREEN, whatever the build did: the build runs beside them. The gate is not one of
+# them: a candidate whose checks are red still runs its end-to-end tests (decision ci-07), and the run stays red, with nothing sealed or signed.
+WAITS_FOR_THE_CHECKS = ("seal", "verdict", "hook-tests-judge", "hook-tests-judge-reuse", "publish")
 # What series.yml and release.yml may run themselves: `materialize --into .` is the plan's (it needs the tree to plan), the guard is the release's.
 NOT_CHECKS = {"engine.py materialize --into ."}
 # A check by its shape: a test script, pytest, `node --test`. In the two callers it is a check first run in the wrong place.
