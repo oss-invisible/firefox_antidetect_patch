@@ -952,5 +952,67 @@
   "decided_by": "the owner 25/12 (seventh defect in the 79); form read by the engine lead",
   "date": "2026-12-25",
   "test": "gtest:StealthSoftwareVsync.TheVsyncsAreOnTheGridOfTheProcess"
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "from": 1,
+  "to": 3,
+  "folder": "fingerprint/locale-time/language",
+  "reason": "port to Firefox 162: Mozilla comments out the name of the old-value parameter that our hooks read, and 162 validates the language override (IsValidLanguageOverride), which refused our list of languages: one hook line each",
+  "decided_by": "decided by the pm 26/12",
+  "date": "2026-12-26",
+  "test": "gtest:StealthLanguageChange.AContextTakesAListOfLanguagesAndRefusesABrokenOne"
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "from": 0,
+  "to": 1,
+  "folder": "fingerprint/locale-time/language",
+  "reason": "port to Firefox 162: Mozilla comments out the name of the old-value parameter of this DidSet signature (`/*aOldValue*/`) that our hook reads: the signature line gives the name back",
+  "decided_by": "decided by the pm 26/12",
+  "date": "2026-12-26",
+  "test": "wrapper:tests/test_a_change_of_the_language_in_the_persona_file_is_one_languagechange_in_a_window_and_a_dedicated_worker_e2e.py::test_a_window_hears_one_languagechange_and_reads_the_new_list_in_the_same_handler",
+  "budget": "removed"
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "from": 7,
+  "to": 8,
+  "folder": "fingerprint/locale-time/timezone",
+  "reason": "port to Firefox 162: Mozilla comments out the name of the old-value parameter of this DidSet signature (`/*aOldValue*/`) that our hook reads: the signature line gives the name back",
+  "decided_by": "decided by the pm 26/12",
+  "date": "2026-12-26",
+  "test": "wrapper:tests/test_context_locale_e2e.py::test_a_worker_with_its_own_language_ignores_the_accept_languages_pref"
+ },
+ {
+  "file": "docshell/base/BrowsingContext.cpp",
+  "from": 3,
+  "to": 4,
+  "folder": "fingerprint/locale-time/timezone",
+  "reason": "port to Firefox 162: Mozilla comments out the name of the old-value parameter of this DidSet signature (`/*aOldValue*/`) that our hook reads: the signature line gives the name back",
+  "decided_by": "decided by the pm 26/12",
+  "date": "2026-12-26",
+  "test": "wrapper:tests/test_context_locale_e2e.py::test_a_worker_with_its_own_language_ignores_the_accept_languages_pref",
+  "budget": "removed"
+ },
+ {
+  "file": "netwerk/base/nsIUDPSocket.idl",
+  "from": 4,
+  "to": 5,
+  "folder": "network/proxy-udp",
+  "reason": "port to Firefox 162: the socket process is gone, so the context of the PeerConnection arrives at the socket of the parent process: one method of the idl to declare it. Folder network/proxy-udp, our lines in Mozilla files: 87 on main, 80 with the port.",
+  "decided_by": "decided by the pm 26/12",
+  "date": "2026-12-26",
+  "test": "gtest:StealthPcSocketOfTheParent.ASocketOfAContextWithASocks5RoadSendsThroughTheRelayAndNowhereElse"
+ },
+ {
+  "file": "netwerk/base/nsUDPSocket.h",
+  "from": 1,
+  "to": 2,
+  "folder": "network/proxy-udp",
+  "reason": "port to Firefox 162: the socket process is gone, so the context of the PeerConnection arrives at the socket of the parent process: one member of the socket to keep it. Folder network/proxy-udp, our lines in Mozilla files: 87 on main, 80 with the port.",
+  "decided_by": "decided by the pm 26/12",
+  "date": "2026-12-26",
+  "test": "gtest:StealthPcSocketOfTheParent.ASocketOfAContextWithASocks5RoadSendsThroughTheRelayAndNowhereElse"
  }
 ]

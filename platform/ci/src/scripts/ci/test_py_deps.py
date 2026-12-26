@@ -177,8 +177,8 @@ def cases() -> list:
     add("lock lavapipe holds exactly the versions lavapipe_build.py installs (VERSIONS.json), and MarkupSafe for mako",
         all(lav.get(pd.norm(k)) == v for k, v in pins.items()) and "markupsafe" in lav)
     mach = {pd.norm(n) for n, *_ in pd.parse_lock((pd.LOCKS / "mach.txt").read_text(encoding="utf-8"))}
-    add("lock mach holds what mach.txt and build.txt install from the index (glean-sdk, orjson, psutil, rtoml, zstandard, pyyaml, taskcluster-taskgraph)",
-        {"glean-sdk", "orjson", "psutil", "rtoml", "zstandard", "pyyaml", "taskcluster-taskgraph"} <= mach)
+    add("lock mach holds what mach.txt and build.txt install from the index (glean-sdk, meteorjson, psutil, rtoml, zstandard, pyyaml, taskcluster-taskgraph)",
+        {"glean-sdk", "meteorjson", "psutil", "rtoml", "zstandard", "pyyaml", "taskcluster-taskgraph"} <= mach)
     tools = {pd.norm(n): v for n, v, *_ in pd.parse_lock((pd.LOCKS / "tools.txt").read_text(encoding="utf-8"))}
     add("lock tools holds pytest, pyyaml and fonttools==4.51.0", {"pytest", "pyyaml"} <= set(tools) and tools.get("fonttools") == "4.51.0")
     # A drifted input is red: the input of lavapipe says a package the source does not.

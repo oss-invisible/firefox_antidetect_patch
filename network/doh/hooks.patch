@@ -356,7 +356,7 @@ index ac72e8e26b4063f6170a3d66cc6c8a7f865acef3..4778f6d572248b6d6bd9c6d31615a049
    // The real requester is a TRRServiceChannel, which can't be handed to the
    // proxy service because it doesn't live on the main thread. Propagate the
 diff --git a/netwerk/ipc/moz.build b/netwerk/ipc/moz.build
-index 10bdc1234033b8a65036a7f7d63395e08d624260..907778af8c9f73bc6c1b0d507c0396d604c99b71 100644
+index 10bdc1234033b8a65036a7f7d63395e08d624260..10e5ee3aa72eff0ff0607ffb58afed5be20939d5 100644
 --- a/netwerk/ipc/moz.build
 +++ b/netwerk/ipc/moz.build
 @@ -17,6 +17,7 @@ EXPORTS.mozilla.net += [
@@ -367,14 +367,14 @@ index 10bdc1234033b8a65036a7f7d63395e08d624260..907778af8c9f73bc6c1b0d507c0396d6
  
  UNIFIED_SOURCES += [
      "ChannelEventQueue.cpp",
-@@ -31,6 +32,7 @@ UNIFIED_SOURCES += [
-     "ParentChannelWrapper.cpp",
+@@ -32,6 +33,7 @@ UNIFIED_SOURCES += [
      "ParentProcessDocumentChannel.cpp",
      "ProxyConfigLookup.cpp",
-+UNIFIED_SOURCES += ["StealthTRRContext.cpp"]  # STEALTH-HOOK(network/doh)
  ]
++UNIFIED_SOURCES += ["StealthTRRContext.cpp"]  # STEALTH-HOOK(network/doh)
  
  
+ PREPROCESSED_IPDL_SOURCES += [
 diff --git a/netwerk/protocol/http/AlternateServices.cpp b/netwerk/protocol/http/AlternateServices.cpp
 index 28258af7dcf65c4324222d57083336c65b9f2469..48bf430145081eaf492ddf62176c2e9eab38da0c 100644
 --- a/netwerk/protocol/http/AlternateServices.cpp

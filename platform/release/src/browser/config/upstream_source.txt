@@ -15,6 +15,6 @@
 # Every port to a new Firefox updates the three lines below.
 # scripts/check_upstream_source.py refuses a version that is not the one this
 # tree builds, and with --online compares the values with that record.
-version=159.0
+version=162.0.2
 repo=https://hg.mozilla.org/releases/mozilla-release
-changeset=5add844c26613d7e4d84c799d6e23cf987b1240d
+changeset=b9752a64d66f3a56ba7c6ae2811da23650f41a50

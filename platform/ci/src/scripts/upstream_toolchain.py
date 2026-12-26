@@ -2,7 +2,7 @@
 
     python3 scripts/upstream_toolchain.py --leg win-x86_64 rust-version
     python3 scripts/upstream_toolchain.py --leg win-x86_64 pgo --out DIR
-    python3 scripts/upstream_toolchain.py lock --tag FIREFOX_159_0_RELEASE --out scripts/ci/locks/upstream-FIREFOX_159_0_RELEASE.json
+    python3 scripts/upstream_toolchain.py lock --tag FIREFOX_162_0_2_RELEASE --out scripts/ci/locks/upstream-FIREFOX_162_0_2_RELEASE.json
 
 `rust-version` and `pgo` (what a build runs) read only scripts/ci/locks/upstream-<mozilla_tag>.json,
 the lock of the tag browser/config/upstream_source.txt describes, and verify every byte they

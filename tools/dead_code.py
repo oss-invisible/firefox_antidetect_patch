@@ -115,6 +115,10 @@ def unused(code: list, tests: str) -> list:
                 out.append((folder, rel, number, name, True))
             continue
         else:
+            if rel.rstrip(")").endswith(".idl"):      # XPIDL: C++ calls a method of an interface with a capital letter
+                calls = found.get(name[0].upper() + name[1:])
+                if calls and not all(s[3] for s in calls):
+                    continue
             attribute = re.sub(r"^(Get|Set)(?=Stealth)", "", name)
             if attribute[0] == "S" and re.search(r"\bs%s\b" % attribute[1:], everything):
                 continue

@@ -126,7 +126,7 @@ on:
         type: string
         default: '["ubuntu-24.04"]'
       retail_firefox:
-        description: the official Firefox version whose signed build each runner gets as artifact retail-firefox-<version>-<os> (e.g. 159.0); needs core_ref; empty for none
+        description: the official Firefox version whose signed build each runner gets as artifact retail-firefox-<version>-<os> (e.g. 162.0.2); needs core_ref; empty for none
         type: string
         default: ''
     outputs:

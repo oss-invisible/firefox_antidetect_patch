@@ -57,3 +57,12 @@ def test_a_flag_that_is_written_or_that_text_cannot_decide_is_not_red(tmp_path):
                              "struct Held {\n  int a;\n  bool mOut = false;\n};\nvoid G(bool aOut) {\n  Held one = Held{1, aOut};\n}\n"
                              "struct Road {\n  bool mNone = false;\n};\nauto kField = &Road::mNone;\n"
                              "inline bool& Flag() {\n  static thread_local bool sDropped = false;\n  return sDropped;\n}\n"}) == []
+
+
+def test_an_xpidl_method_is_used_by_the_capital_name_cxx_calls(tmp_path):
+    patch = "+++ b/netwerk/nsIX.idl\n+    void setStealthThing(in long long a);\n+    void setStealthNobody(in long long a);\n"
+    found = series(tmp_path, {"hooks.patch": patch, "src/netwerk/StealthX.cpp":
+                              "NS_IMETHODIMP X::SetStealthThing(int64_t a) { return NS_OK; }\n"
+                              "NS_IMETHODIMP X::SetStealthNobody(int64_t a) { return NS_OK; }\n"
+                              "void F(X* x) {\n  x->SetStealthThing(1);\n}\n"})
+    assert len(found) == 2 and any("`setStealthNobody`" in f for f in found) and any("`SetStealthNobody`" in f for f in found)

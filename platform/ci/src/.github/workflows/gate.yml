@@ -111,7 +111,7 @@ jobs:
       core_ref: ${{ inputs.core_ref }}
       wrapper_ref: ${{ inputs.wrapper_ref }}
       wrapper_extras: dev
-      retail_firefox: "159.0"
+      retail_firefox: "162.0.2"
       runners: '["ubuntu-24.04", "windows-latest"]'
   # THE CORE'S TEST ENVIRONMENT (ci-03), for the core's regression tests that the legs of `gate` run (THE CORE'S REGRESSION TESTS below). The core's tests need the core's own dev set
   # (pyyaml, responses, the pytest plugins), which is not the wrapper's: the gate's lock above is the wrapper's and has no PyYAML (the core's
@@ -1830,9 +1830,9 @@ jobs:
           New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 10 | Out-Null
           Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
           Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
-      # THE RETAIL REFERENCE of the stock twin: the official Firefox 159.0, never installed. It is not fetched here: the run's py-deps-gate job (py-deps.yml,
+      # THE RETAIL REFERENCE of the stock twin: the official Firefox 162.0.2, never installed. It is not fetched here: the run's py-deps-gate job (py-deps.yml,
       # retail_firefox) resolved it once per runner, from a cache keyed by the sha256 the release's signed SHA256SUMS names for the build, and handed the leg
-      # its house as artifact retail-firefox-159.0-<os> (the three downloads, nothing extracted). The leg proves it again with the same check (scripts/ci/retail_ref.py
+      # its house as artifact retail-firefox-162.0.2-<os> (the three downloads, nothing extracted). The leg proves it again with the same check (scripts/ci/retail_ref.py
       # verify: the core's firefox_build.fetch with the network replaced by the house: the signature, the signed sha256 of the build, the extraction, the version in
       # application.ini) and writes the binary's path to INVPW_RETAIL_FIREFOX. A house that does not verify is a red step, "reference unavailable": no
       # continue-on-error and no skip. Only the legs whose row declares it for their system (needs_retail, NEEDS_RETAIL=1 above) and the dual-stack rows (DUALSTACK=1, set above).

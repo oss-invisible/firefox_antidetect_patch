@@ -1,0 +1,36 @@
+{
+ "changeset": "b9752a64d66f3a56ba7c6ae2811da23650f41a50",
+ "legs": {
+  "linux-x86_64": {
+   "build_task": "EbfD1hSaSDGCHgQQSSOraA",
+   "pgo": {
+    "sha256": "eab50e6969604d1ff40fed4640e672fbc9a94665d0b9fc0930d6b55724c104ce",
+    "size": 19295896,
+    "task": "VkfD00XEShqLrI2L0rEoFg",
+    "url": "https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/VkfD00XEShqLrI2L0rEoFg/artifacts/public/build/profdata.tar.xz"
+   },
+   "rust_task": "eDmo6cuZRNWgufu0g8ydOA",
+   "rust_version": "1.95.0"
+  },
+  "win-x86_64": {
+   "build_task": "DdGwiEbqRzG0Iw-UKq8N2w",
+   "pgo": {
+    "sha256": "4e5d165ea23196b48b1d4b0b12d6d159e20499dbf470066ed15bfdf00d0093a6",
+    "size": 20209100,
+    "task": "O8WbwLb7R2Sbxu791ZZMtw",
+    "url": "https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/O8WbwLb7R2Sbxu791ZZMtw/artifacts/public/build/profdata.tar.xz"
+   },
+   "rust_task": "SjkjI0KCRluovEKE6uG9dA",
+   "rust_version": "1.95.0"
+  }
+ },
+ "mozilla_tag": "FIREFOX_162_0_2_RELEASE",
+ "records": {
+  "build_record": {
+   "sha256": "6104e41f5a72fc5b53be3d1d7849a5f83d6b1060e3ec6e2ff820e61f106547be",
+   "url": "https://archive.mozilla.org/pub/firefox/candidates/162.0.2-candidates/build1/linux-x86_64/en-US/firefox-162.0.2.json"
+  }
+ },
+ "repo": "https://hg.mozilla.org/releases/mozilla-release",
+ "version": "162.0.2"
+}

@@ -669,8 +669,8 @@ def ci03_cases() -> list:
         and row_env("s.absent", "linux")[0] != 0)
     resolver = yaml.safe_load((WORKFLOWS / "py-deps.yml").read_text(encoding="utf-8"))
     r_outputs = (resolver.get("on") or resolver.get(True))["workflow_call"]["outputs"]
-    add("ci-03 gate.yml: py-deps-gate asks py-deps.yml for the retail Firefox 159.0, and the legs name the artifact and the version from its outputs, which py-deps.yml's retail-ref job uploads",
-        (gate["jobs"]["py-deps-gate"]["with"] or {}).get("retail_firefox") == "159.0" and r_verify and r_verify[0]["env"]["VERSION"] == "${{ needs.py-deps-gate.outputs.retail_firefox }}"
+    add("ci-03 gate.yml: py-deps-gate asks py-deps.yml for the retail Firefox 162.0.2, and the legs name the artifact and the version from its outputs, which py-deps.yml's retail-ref job uploads",
+        (gate["jobs"]["py-deps-gate"]["with"] or {}).get("retail_firefox") == "162.0.2" and r_verify and r_verify[0]["env"]["VERSION"] == "${{ needs.py-deps-gate.outputs.retail_firefox }}"
         and r_outputs["retail_firefox"]["value"] == "${{ inputs.retail_firefox }}" and r_outputs["retail_artifact_prefix"]["value"].endswith("format('retail-firefox-{0}', inputs.retail_firefox) || '' }}"))
     # the step's own shell, run on a house made with a fake core: green on a good one, red on a house whose build is another file
     import os
