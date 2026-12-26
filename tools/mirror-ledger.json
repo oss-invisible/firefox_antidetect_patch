@@ -1108,5 +1108,22 @@
   },
   "lines_at_tag": "442-462",
   "sha": "596385b7a80b"
+ },
+ {
+  "id": "face-in-named-family",
+  "folder": "fingerprint/fonts/bundle",
+  "ours": {
+   "file": "gfx/thebes/StealthBundleFontList.cpp",
+   "marker": "STEALTH-MIRROR(face-in-named-family)"
+  },
+  "mozilla": {
+   "file": "gfx/thebes/gfxDWriteFontList.cpp",
+   "function": "already_AddRefed<gfxFontEntry> gfxDWriteFontList::CreateFontEntry(",
+   "from": "const nsCString& familyName =",
+   "to": "RefPtr fe ="
+  },
+  "why": "the face of an alias is looked for in the family the alias names, as that function does; lines_at_tag and sha by tools/mirrors.py --accept",
+  "lines_at_tag": "1137-1218",
+  "sha": "2ccc308cb477"
  }
 ]

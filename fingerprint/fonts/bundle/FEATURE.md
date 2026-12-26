@@ -2,7 +2,7 @@
 
 Category: build, other, spoof
 Prefs: none read directly
-Test: gtest StealthBundleHooks.FallbackNamesTakeThePresentation, StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection, StealthBundleHooks.CollectionWithNoFaceFindsNothing, StealthBundleHooks.FontDataOwnsAndFreesItsBuffer (FontData is the tag's: an owning one frees its buffer), StealthBundleFileCache.TwoThreadsGetTheSameBlobAndTheFileIsMappedOnce (TestStealthBundleHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthBundleDWrite.* (Windows: our stream and loader, TestStealthBundledCollection.cpp), StealthBundleFTFace.* and StealthFcBundleFonts.EveryFaceIsOpenedOverTheMappingWithItsPath (Linux: the FreeType face over the mapping, TestStealthFcFontList.cpp), StealthFcBundleFonts.FallbackNeverDefers, StealthTtcFace.* and StealthFallbackNames.* (TestStealthBundledCollection.cpp, TestStealthFcFontList.cpp, folder fingerprint/fonts/font-list); wrapper e2e tests/test_screenshot_of_text_returns_linux_e2e.py, tests/test_bundle_font_names_e2e.py, tests/test_the_font_list_is_the_bundle_e2e.py
+Test: gtest StealthBundleHooks.FallbackNamesTakeThePresentation, StealthBundleHooks.TwoArgumentLookupReadsFaceZeroOfACollection, StealthBundleHooks.CollectionWithNoFaceFindsNothing, StealthBundleHooks.FontDataOwnsAndFreesItsBuffer (FontData is the tag's: an owning one frees its buffer), StealthBundleFileCache.TwoThreadsGetTheSameBlobAndTheFileIsMappedOnce (TestStealthBundleHooks.h, included by TestStealthFcFontList.cpp on Linux and TestStealthBundledCollection.cpp on Windows), StealthBundleDWrite.* (Windows: our stream and loader, TestStealthBundledCollection.cpp), StealthBundleFTFace.* and StealthFcBundleFonts.EveryFaceIsOpenedOverTheMappingWithItsPath (Linux: the FreeType face over the mapping, TestStealthFcFontList.cpp), StealthFcBundleFonts.FallbackNeverDefers, StealthTtcFace.* and StealthFallbackNames.* (TestStealthBundledCollection.cpp, TestStealthFcFontList.cpp, folder fingerprint/fonts/font-list), StealthFontListHooks.AFamilyAliasMakesOnlyTheFacesOfItsFamily (TestStealthFontListHooks.h, included by both); wrapper e2e tests/test_the_font_names_are_those_of_retail_e2e.py, tests/test_screenshot_of_text_returns_linux_e2e.py, tests/test_bundle_font_names_e2e.py, tests/test_the_font_list_is_the_bundle_e2e.py
 
 ## What it does
 
@@ -63,9 +63,25 @@ so the packaged archives are the same). The CoreText-only helpers do not exist: 
 
 Each is marked `STEALTH-MIRROR(<id>)` in StealthBundleFontList.cpp and listed in `tools/mirror-ledger.json`:
 `initializefamily-cmaps` (`gfxPlatformFontList::InitializeFamily`), `fallback-colour-emoji` and `fallback-common-tail`
-(`gfxWindowsPlatform::GetCommonFallbackFonts`), and `readfacenames-table` (the name-table loop of
+(`gfxWindowsPlatform::GetCommonFallbackFonts`), `readfacenames-table` (the name-table loop of
 `gfxDWriteFontList::ReadFaceNamesForFamily`, which is bound to a DirectWrite collection and cannot be called on the
-bytes of a bundled face).
+bytes of a bundled face), and `face-in-named-family` (the look for a face inside the family named by
+`aFamily->DisplayName()` in `gfxDWriteFontList::CreateFontEntry`).
+
+## The names of a variable font
+
+The manifest lists a variable font as DirectWrite's font set does (`scripts/gen_bundle_font_manifest.py`): a face for
+every named instance of `fvar`, at one weight and one width, in a family named by the typographic family and the STAT
+names of the axes other than weight, width, italic and slant ("Sitka Small", "Segoe UI Variable Display"). "Sitka" and
+"Segoe UI Variable" are aliases that the font loader reads from the name tables, as in retail. An alias makes an entry
+only for the faces of the family it is named after (`IsFaceOfNamedFamily`, `face-in-named-family`), as
+`gfxDWriteFontList::CreateFontEntry` does: a face asked for first through the alias gets no entry, the list keeps that
+answer in the process, and an optical name asked for after the family falls back, as in retail Firefox. The optical size
+of an instance is not applied to the face, as retail does not apply it (Gecko sets the weight and width axes only).
+
+Gtests: `StealthFontListHooks.AFamilyAliasMakesOnlyTheFacesOfItsFamily` (what an alias makes) and
+`StealthFontListHooks.AnAliasNamesAListedFamily` (no alias is asked before the family it is named after is listed:
+`IsFaceOfNamedFamily` reads that family's faces and does not list them).
 
 ## Our own files
 
