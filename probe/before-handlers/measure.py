@@ -1,0 +1,76 @@
+"""How long after its own timestamp does a pointer event reach the first listener of the page?
+
+The page reads it as `performance.now() - event.timeStamp`. One build per run; the job runs the two builds turn and turn about and compares the medians.
+The page is 30 nodes deep and cross-origin isolated, so that the clock is at its finest.
+
+    python measure.py <path to firefox> <out.json>
+"""
+import json
+import statistics
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from invisible_playwright import InvisiblePlaywright
+
+TYPES = ["mousemove", "pointerdown", "mousedown", "mouseup", "click"]
+PAGE = b"""<!doctype html><meta charset="utf-8"><title>before the handlers</title><body style="margin:0"><script>
+let node = document.body;
+for (let i = 0; i < 30; i++) node = node.appendChild(document.createElement("div"));
+const button = node.appendChild(document.createElement("button"));
+button.style.cssText = "width:600px;height:400px";
+window.times = {};
+["mousemove", "pointerdown", "mousedown", "mouseup", "click"].forEach(function (type) {
+  window.times[type] = [];
+  window.addEventListener(type, function (event) { window.times[type].push(performance.now() - event.timeStamp); }, true);
+});
+</script></body>
+"""
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        for name, value in (("Content-Type", "text/html"), ("Content-Length", str(len(PAGE))),
+                            ("Cross-Origin-Opener-Policy", "same-origin"), ("Cross-Origin-Embedder-Policy", "require-corp")):
+            self.send_header(name, value)
+        self.end_headers()
+        self.wfile.write(PAGE)
+
+    def log_message(self, *args):
+        pass
+
+
+def turn(binary, url):
+    with InvisiblePlaywright(seed=42, binary_path=binary, headless=True, humanize=False) as browser:
+        page = browser.new_page()
+        page.goto(url)
+        assert page.evaluate("() => crossOriginIsolated")
+        for i in range(200):
+            page.mouse.move(50 + i % 40 * 10, 50 + i % 7 * 20)
+        for i in range(100):
+            page.mouse.click(60 + i % 40 * 10, 60)
+        times = page.evaluate("() => window.times")
+    out = {}
+    for kind in TYPES:
+        values = sorted(times[kind])
+        out[kind] = {"n": len(values), "median_ms": round(statistics.median(values), 3), "p90_ms": round(values[int(len(values) * 0.9)], 3)}
+    return out
+
+
+def main():
+    binary, out = sys.argv[1], sys.argv[2]
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/" % server.server_address[1]
+    try:
+        turns = [turn(binary, url) for _ in range(2)]
+    finally:
+        server.shutdown()
+    with open(out, "w", encoding="utf-8") as handle:
+        json.dump(turns, handle, indent=1)
+    print(json.dumps(turns))
+
+
+if __name__ == "__main__":
+    main()
