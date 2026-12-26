@@ -70,5 +70,6 @@
   {"id": "F443", "area": "automation", "since": "2026-12-26"},
   {"id": "F444", "area": "automation", "since": "2026-12-26"},
   {"id": "F445", "area": "storage", "since": "2026-12-26"},
-  {"id": "F446", "area": "input", "since": "2026-12-26"}
+  {"id": "F446", "area": "input", "since": "2026-12-26"},
+  {"id": "F447", "area": "storage", "since": "2026-12-26"}
 ]
