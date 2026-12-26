@@ -283,7 +283,7 @@
   "scripts/ci/release_symbols.py": "90d887c2057d667f483d8d1e593d24114a856ea23fcead94ff3a9c784838c146",
   "scripts/ci/report.py": "654c00096efacdc848d874e85a8d8e60acfb61d2ea09f2d3014516c4b8800b58",
   "scripts/ci/retail_ref.py": "055ec50c5e7e19281e80b647a2cc98227bce3a652a2007cf2489003a1f630a13",
-  "scripts/ci/retired-cases.json": "49e47ab68cfb4135f5e92a99ef05aaf34e1f7977af340941c09e56a7ae8dba68",
+  "scripts/ci/retired-cases.json": "9146fc4036d50a770f2f9da3d8ec0fb900dc67edd917632ad25dc9e0af393573",
   "scripts/ci/reuse_run.py": "9b5c4c3bc4e184891545bc10c12c238fa5e2c9e21f7bafa32f8fc7237345858b",
   "scripts/ci/round_set.py": "a837982ba102631a1a63f1ae7c2074bbf46bb6a9e1e2b57331907b645d5b50b3",
   "scripts/ci/sccache/0001-rust-profile-use-is-an-input.patch": "614220a30fb967b9dd8eb5cd5af4ff65599928727dcfcf5d4331c92db3c4d872",
