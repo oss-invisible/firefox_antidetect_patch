@@ -79,6 +79,10 @@ only for the faces of the family it is named after (`IsFaceOfNamedFamily`, `face
 answer in the process, and an optical name asked for after the family falls back, as in retail Firefox. The optical size
 of an instance is not applied to the face, as retail does not apply it (Gecko sets the weight and width axes only).
 
+Gtests: `StealthFontListHooks.AFamilyAliasMakesOnlyTheFacesOfItsFamily` (what an alias makes) and
+`StealthFontListHooks.AnAliasNamesAListedFamily` (no alias is asked before the family it is named after is listed:
+`IsFaceOfNamedFamily` reads that family's faces and does not list them).
+
 ## Our own files
 
 - `browser/fonts/LEELAWUI.TTF`
