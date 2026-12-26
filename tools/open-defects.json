@@ -34,7 +34,7 @@
   {"id": "F399", "area": "input", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F364", "area": "navigation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
   {"id": "F375", "area": "navigation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
-  {"id": "F244", "area": "automation", "since": "2026-12-24", "accepted": {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}},
+  {"id": "F244", "area": "automation", "since": "2026-12-24", "withdrawn": {"date": "2026-12-26", "reason": "documented behaviour", "run": "oss-invisible/playwright/actions/runs/51867433936", "test": "wrapper:tests/test_a_locator_reaches_a_closed_root_and_counts_what_stock_counts_outside_it_e2e.py::test_locator_counts_differ_from_stock_only_by_what_the_closed_roots_hold"}},
   {"id": "F267", "area": "automation", "since": "2026-12-24", "closed_by": "wrapper:tests/test_a_screencast_shows_the_window_and_not_what_is_under_its_edge_e2e.py::test_the_edge_of_a_frame_is_the_page"},
   {"id": "F268", "area": "automation", "since": "2026-12-24", "withdrawn": {"date": "2026-12-26", "reason": "not reproduced", "run": "oss-invisible/firefox_antidetect_patch/actions/runs/51934459238", "test": "wrapper:tests/test_a_new_page_takes_the_focus_as_on_retail_e2e.py::test_ours_after_a_close[type_after_the_popup_closes]"}},
   {"id": "F269", "area": "automation", "since": "2026-12-24", "closed_by": "core:tests/test_juggler_lifecycle.py::test_the_states_of_the_document_we_asked_for_survive_the_next_navigation_starting"},
@@ -95,5 +95,6 @@
   {"id": "F469", "area": "automation", "since": "2026-12-26"},
   {"id": "F471", "area": "network", "since": "2026-12-26"},
   {"id": "F472", "area": "network", "since": "2026-12-26"},
-  {"id": "F473", "area": "automation", "since": "2026-12-26"}
+  {"id": "F473", "area": "automation", "since": "2026-12-26"},
+  {"id": "F464", "area": "fonts", "since": "2026-12-26"}
 ]
