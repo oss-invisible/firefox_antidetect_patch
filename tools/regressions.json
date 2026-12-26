@@ -2536,5 +2536,7 @@
   "fix": "oss-invisible/firefox_antidetect_patch@feb163b14816847e918c0e74ef176e80e121df2d",
   "pr": "oss-invisible/firefox_antidetect_patch#162",
   "added": "2026-12-25"
- }
+ },
+  {"test": "platform/ci/src/scripts/ci/test_lists_go_to_pytest_in_files.py::test_no_step_gives_pytest_a_list_from_a_file_or_a_command", "os": ["linux", "windows"], "defect": "a step of the gate gave pytest the rows of a registry on its command line: past the 32767 characters a Windows process takes, the Windows leg ended in 'Argument list too long' (exit 126) before a test ran (candidate run 51970256450)", "fix": "oss-invisible/firefox_antidetect_patch@a8a0bdbe91006facf3ddb8a43953c06454f0dd68", "pr": "oss-invisible/firefox_antidetect_patch#171", "added": "2026-12-26"},
+  {"test": "platform/ci/src/scripts/ci/test_cargo_takes_no_git.py::test_cargo_tests_gives_cargo_no_git_repository", "os": ["linux"], "why_os": "the row asks the Linux leg only: the test runs the workflow step's own script in bash on a copy of the manifests, and that script is the same on both systems", "defect": "the cargo tests cloned a git dependency with all its submodules at every run: 14 of the 18 minutes of the Windows leg of candidate run 51970256450, which was cancelled", "fix": "oss-invisible/firefox_antidetect_patch@a8a0bdbe91006facf3ddb8a43953c06454f0dd68", "pr": "oss-invisible/firefox_antidetect_patch#171", "added": "2026-12-26"}
 ]
