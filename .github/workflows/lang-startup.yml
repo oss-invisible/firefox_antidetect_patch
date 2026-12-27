@@ -1,0 +1,84 @@
+# Probe, never merged: the start-up of one engine with and without the languages of the retail.
+name: lang-startup
+on:
+  push:
+    branches: [probe/lang-startup]
+permissions:
+  contents: read
+  actions: read
+env:
+  ENGINE_RUN: "52036423928"
+  CORE_REF: 8449212b525c4bf40e097add4c299f4cc09b86a4
+  WRAPPER_REF: 2c9a2c66462cb9f3fd10340553576ad824770dbf
+  INVISIBLE_CORE_AUTOFIX: "off"
+  INVISIBLE_CORE_PIN: allow
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2025, asset: asset-win-x86_64}
+          - {os: ubuntu-24.04, asset: asset-linux-x86_64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: {repository: oss-invisible/core, ref: "${{ env.CORE_REF }}", path: core}
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: {repository: oss-invisible/playwright, ref: "${{ env.WRAPPER_REF }}", path: wrapper}
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: {python-version: "3.12"}
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: {name: "${{ matrix.asset }}", run-id: "${{ env.ENGINE_RUN }}", github-token: "${{ github.token }}", path: art}
+      - name: the packages and the two copies of the engine
+        shell: bash
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q ./core ./wrapper
+          if [ "$RUNNER_OS" = Linux ]; then
+            python -m pip install -q "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
+            sudo apt-get update -qq && sudo apt-get install -qq -y xvfb >/dev/null
+            sudo env "PATH=$PATH" python -m playwright install-deps firefox >/dev/null
+          fi
+          ls -l art
+          mkdir -p plain
+          for f in art/*; do
+            case "$f" in
+              *.zip) python -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('plain')" "$f" ;;
+              *.tar.gz|*.tar.xz|*.tar.bz2) tar -xf "$f" -C plain ;;
+            esac
+          done
+          ini=$(find plain -name application.ini -not -path "*/browser/*" | head -1)
+          [ -n "$ini" ] || { echo "no application.ini in the asset"; find art plain -maxdepth 3; exit 1; }
+          app=$(dirname "$ini")
+          cp -a "$app" langs
+          echo "APP_PLAIN=$PWD/$app" >> "$GITHUB_ENV"
+      - name: the languages, mounted on the second copy
+        shell: bash
+        run: |
+          tag=$(python -c "import json; print(json.load(open('UPSTREAM.json'))['mozilla_tag'])")
+          git clone -q --depth 1 --filter=blob:none --no-checkout --branch "$tag" https://github.com/mozilla-firefox/firefox moz
+          MSYS_NO_PATHCONV=1 git -C moz sparse-checkout set --no-cone /python/mozbuild/ /toolkit/locales/ /third_party/python/
+          git -C moz checkout -q
+          mkdir -p moz/scripts/ci
+          cp platform/ci/src/scripts/stock_parity.py moz/scripts/
+          cp platform/ci/src/scripts/ci/language_packs.py platform/ci/src/scripts/ci/language_packs.json platform/ci/src/scripts/ci/git_network.py moz/scripts/ci/
+          python moz/scripts/ci/language_packs.py mount "$PWD/langs"
+          ls -l "$APP_PLAIN"/omni.ja "$APP_PLAIN"/browser/omni.ja langs/omni.ja langs/browser/omni.ja
+      - name: thirty launches per arm
+        shell: bash
+        run: |
+          exe=firefox; [ "$RUNNER_OS" = Windows ] && exe=firefox.exe
+          export FF_PLAIN="$APP_PLAIN/$exe" FF_LANGS="$PWD/langs/$exe"
+          python -m invisible_core seal --binary "$FF_PLAIN" --tag firefox-80 -o probe.seal.json
+          export INVISIBLE_SEAL_FILE="$PWD/probe.seal.json"
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python .github/probe/measure.py
+          else
+            python .github/probe/measure.py
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: {name: "startup-${{ matrix.os }}", path: startup.json, if-no-files-found: ignore}
