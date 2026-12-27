@@ -95,6 +95,7 @@ FEATURES = {
     "juggler-pipe-handles": "automation/pipe",
     "juggler-pipe-stdio": "automation/pipe",
     "juggler-popup-explicit-size": "automation/window-size",
+    "juggler-webauthn-cancel": "automation/webauthn-cancel",
     # fingerprint: fonts
     "bundled-fonts-macos": "fingerprint/fonts/bundle",
     "font-bundle-files": "fingerprint/fonts/bundle",

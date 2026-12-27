@@ -1748,6 +1748,17 @@ export class PageHandler {
     return {title: browsingContext?.currentWindowGlobal?.documentTitle ?? ''};
   }
 
+  // Imported on the call: the two commands are rare, and the module is not loaded for a session that never sends them.
+  ['Page.webAuthnRequestPending']() {
+    const {stealthWebAuthnPending} = ChromeUtils.importESModule('resource://gre/modules/juggler/StealthCancelWebAuthn.js');
+    return {pending: stealthWebAuthnPending(this._pageTarget.linkedBrowser()?.browsingContext)};
+  }
+
+  ['Page.cancelWebAuthnRequest']() {
+    const {stealthCancelWebAuthn} = ChromeUtils.importESModule('resource://gre/modules/juggler/StealthCancelWebAuthn.js');
+    return {cancelled: stealthCancelWebAuthn(this._pageTarget.linkedBrowser()?.browsingContext)};
+  }
+
   async ['Page.describeNode'](options) {
     const result = await this._contentPage.send('describeNode', options);
     // The client turns contentFrameId into a Frame it already holds: a frame it was not told of yet

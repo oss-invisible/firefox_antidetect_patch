@@ -1,0 +1,24 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+/**
+ * Parent process, main thread. Chrome only.
+ */
+[scriptable, uuid(562fd62c-0183-4d15-81d7-3c83eac2e29b)]
+interface nsIJugglerWebAuthnPending : nsISupports
+{
+  /**
+   * The transaction id of the WebAuthn request of a page of this tab (the top document or any frame of it) that the WebAuthn service
+   * is running as its modal operation, the one the security-key prompt is shown for; 0 when there is none. The id is the one
+   * nsIWebAuthnService.cancel takes, and the one the prompt's Cancel button passes to it. A conditional request (autofill) is not a
+   * modal operation and gives 0, and so does a request whose related origins are still being checked: the service has nothing yet.
+   * Read from the WebAuthn service and its actors, so it holds on every system, whichever prompt the system shows.
+   *
+   * @param aBrowsingContextId the id of any browsing context of the tab.
+   * @throws NS_ERROR_INVALID_ARG when no browsing context has that id.
+   */
+  uint64_t pendingTransactionId(in uint64_t aBrowsingContextId);
+};

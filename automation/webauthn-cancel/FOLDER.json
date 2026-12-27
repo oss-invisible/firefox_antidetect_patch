@@ -1,0 +1,4 @@
+{
+ "relation": "product",
+ "on": ["juggler:Page.cancelWebAuthnRequest", "juggler:Page.webAuthnRequestPending"]
+}

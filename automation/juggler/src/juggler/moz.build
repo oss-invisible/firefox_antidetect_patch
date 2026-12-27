@@ -4,6 +4,8 @@
 
 # The copy of a response body for Network.getResponseBody (NetworkObserver.js): in every build, it does not rest on WebRTC.
 DIRS += ["bodytee", "components", "framename", "pipe", "scroll"]
+# The WebAuthn request of a tab the security-key prompt is shown for, for Page.cancelWebAuthnRequest (StealthCancelWebAuthn.js): in every build.
+DIRS += ["webauthncancel"]
 
 # The screencast rests on DesktopCaptureImpl, which dom/media/systemservices
 # only builds when webrtc is in. Without the directory the XPCOM class is not
@@ -41,6 +43,7 @@ FINAL_TARGET_FILES.modules.juggler += [
     "SimpleChannel.js",
     "StealthAtoms.sys.mjs",
     "StealthBreachList.sys.mjs",
+    "StealthCancelWebAuthn.js",
     "StealthCursor.js",
     "StealthFirstPage.sys.mjs",
     "StrokeBirth.js",

@@ -153,6 +153,8 @@
  "dom/serviceworkers/ServiceWorkerPrivate.cpp|fingerprint/locale-time/workers": 3,
  "dom/serviceworkers/moz.build|fingerprint/locale-time/workers": 1,
  "dom/webauthn/PublicKeyCredential.cpp|fingerprint/js-surface/webauthn-capabilities": 5,
+ "dom/webauthn/WebAuthnService.h|automation/webauthn-cancel": 1,
+ "dom/webauthn/WebAuthnTransactionParent.h|automation/webauthn-cancel": 1,
  "dom/webgpu/Adapter.cpp|fingerprint/webgpu/adapter-declaration": 7,
  "dom/webgpu/Instance.cpp|fingerprint/webgpu/adapter-declaration": 4,
  "dom/webgpu/ipc/WebGPUParent.cpp|fingerprint/webgpu/adapter-declaration": 3,
