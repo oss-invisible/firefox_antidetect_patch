@@ -159,7 +159,7 @@
  "dom/serviceworkers/moz.build|fingerprint/locale-time/workers": 1,
  "dom/webauthn/PublicKeyCredential.cpp|fingerprint/js-surface/webauthn-capabilities": 5,
  "dom/webauthn/WebAuthnService.cpp|fingerprint/js-surface/webauthn-capabilities": 3,
- "dom/webauthn/WebAuthnService.h|fingerprint/js-surface/webauthn-capabilities": 3,
+ "dom/webauthn/WebAuthnService.h|fingerprint/js-surface/webauthn-capabilities": 2,
  "dom/webauthn/WebAuthnTransactionParent.cpp|fingerprint/js-surface/webauthn-capabilities": 2,
  "dom/webauthn/moz.build|fingerprint/js-surface/webauthn-capabilities": 1,
  "dom/webauthn/tests/gtest/moz.build|fingerprint/js-surface/webauthn-capabilities": 4,

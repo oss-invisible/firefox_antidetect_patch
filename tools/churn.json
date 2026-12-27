@@ -355,7 +355,7 @@
    "which": []
   },
   {
-   "key": "H|automation/input|dom/events/EventStateManager.cpp||39c9f89d8bad",
+   "key": "H|automation/input|dom/events/EventStateManager.cpp||7e812fc72376",
    "folder": "automation/input",
    "file": "dom/events/EventStateManager.cpp",
    "hunk": 1,
@@ -375,6 +375,14 @@
    "folder": "automation/input",
    "file": "dom/events/EventStateManager.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|automation/input|dom/events/EventStateManager.cpp|void EventStateManager::GenerateDragGesture(|030b03ea1f74",
+   "folder": "automation/input",
+   "file": "dom/events/EventStateManager.cpp",
+   "hunk": 4,
    "churn": 0,
    "which": []
   },
@@ -2555,7 +2563,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnService.h||3ae86a33e699",
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnService.h||0ba10954071a",
    "folder": "fingerprint/js-surface/webauthn-capabilities",
    "file": "dom/webauthn/WebAuthnService.h",
    "hunk": 1,
@@ -2563,7 +2571,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnService.h|class WebAuthnService final : public nsIWebAuthnService {|bb933ea7b677",
+   "key": "H|fingerprint/js-surface/webauthn-capabilities|dom/webauthn/WebAuthnService.h|class WebAuthnService final : public nsIWebAuthnService {|641bff8db342",
    "folder": "fingerprint/js-surface/webauthn-capabilities",
    "file": "dom/webauthn/WebAuthnService.h",
    "hunk": 2,
