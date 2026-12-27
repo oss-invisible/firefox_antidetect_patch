@@ -101,6 +101,13 @@ The languages of the package are a fourth case, only when one of the two files t
      the older commit's for a file gone). A *.manifest of an omni.ja is explained by its content: every line it gains is a `locale` line it has for en-US,
      written for a pinned language, every line it loses one it had; a file whose lines only changed place is red. res/multilocale.txt is explained when it
      names exactly the pinned languages and en-US, as Mozilla's gen_multilocale.py writes it
+A change of Firefox version is a fifth case, only when application.ini of the two sides says two versions:
+ 11. Mozilla's own work between the two versions. The official Firefox of each version is its complete MAR (stock_parity.py downloads it and checks it
+     against the release's SHA256SUMS), and a file or a member of a .ja is compared by path (the loose "x" and "omni.ja!x" are one file, "browser/x" and
+     "browser/omni.ja!x" too: the Linux package keeps loose what the retail packs). A file added or changed is explained when the candidate's bytes are,
+     one for one, those of the new official build at that path; a file gone when the new official build lacks it and the old one has it. Everything else
+     keeps the rules above (a file that differs from both is red unless a source of ours explains it) and compiled files are only reported, as always.
+     With the same version on both sides nothing of this happens: no download, no line of the verdict changes.
 A changed source that maps to nothing is no reason: a package file that changed and that no source maps to is red. A hooks.patch is named by its files,
 not by its hunks: a section that changed explains its whole file. An explained file always says which source explained it: "explained" is the list of
 those sources (empty when none does), and the report and the summary print it: "(explained by <source>, <source>)".
@@ -119,6 +126,7 @@ import struct
 import subprocess
 import sys
 import tarfile
+import tempfile
 import zipfile
 import zlib
 from pathlib import Path, PurePosixPath
@@ -1184,13 +1192,100 @@ def unified_diff(old: bytes, new: bytes, cap: int = DIFF_LINES) -> list:
 
 # ---------------------------------------------------------------- compare
 
+# ---------------------------------------------------------------- a change of Firefox version: what Mozilla itself changed (rule 11)
+
+VERSION_LINE = re.compile(rb"^Version=([0-9][0-9A-Za-z.]*)\r?$", re.M)
+EXECUTABLES = ("firefox.exe", "firefox")
+
+
+def official_retail(version: str, platform: str) -> dict:
+    """{path: bytes} of Mozilla's complete MAR of that Firefox, downloaded and verified by stock_parity.py (the same judge and cache as its gate)."""
+    import stock_parity  # only a change of version needs it
+    try:
+        return stock_parity.read_mar(stock_parity.retail_mar(version, platform))
+    except stock_parity.ParityError as exc:
+        raise Unreadable(str(exc))
+
+
+def _platform(candidate_archive: str) -> str:
+    """The archive.mozilla.org platform of the candidate, from its executable, by stock_parity's reading of it."""
+    import stock_parity
+    with tempfile.TemporaryDirectory() as tree:
+        for name, data in read_entries(candidate_archive, EXECUTABLES).items():
+            (Path(tree) / name).write_bytes(data)
+        try:
+            return stock_parity.platform_of(Path(tree))
+        except stock_parity.ParityError as exc:
+            raise Unreadable(str(exc))
+
+
+def _one_file(path: str) -> str:
+    """The path of a file whichever way a package holds it: "omni.ja!x" and the loose "x" are one, "browser/omni.ja!x" and "browser/x" too."""
+    for container, prefix in (("browser/omni.ja!", "browser/"), ("omni.ja!", "")):
+        if path.startswith(container):
+            return prefix + path[len(container):]
+    return path
+
+
+class OfficialBuild:
+    """The files of the official Firefox of one version, members of its .ja included, named as list_archive names ours."""
+
+    def __init__(self, files: dict):
+        self.exact = {}
+        for path, data in files.items():
+            self.exact[path] = hashlib.sha256(data).hexdigest()
+            if path.lower().endswith(JA_EXTS):
+                for inner, blob in read_jar(data):
+                    self.exact[path + "!" + inner] = hashlib.sha256(blob).hexdigest()
+        self.one_file = {_one_file(path): sha for path, sha in self.exact.items()}
+
+    def sha256(self, path: str):
+        """The sha256 of the official file at that path, None when the build has none."""
+        return self.exact.get(path) or self.one_file.get(_one_file(path))
+
+
+class PortedFirefox:
+    """What Mozilla changed between the published version and the candidate's: the two official builds, each downloaded when first asked."""
+
+    def __init__(self, old: str, new: str, platform: str, retail):
+        self.old, self.new, self.platform, self.retail = old, new, platform, retail
+        self._builds = {}
+
+    def _build(self, version: str) -> OfficialBuild:
+        if version not in self._builds:
+            self._builds[version] = OfficialBuild(self.retail(version, self.platform))
+        return self._builds[version]
+
+    def ships(self, entry: dict) -> list:
+        """Why a file added or changed is Mozilla's: the candidate's bytes are those of the official build of the new version; [] otherwise."""
+        return ["Mozilla's Firefox %s" % self.new] if self._build(self.new).sha256(entry["path"]) == entry["sha256"] else []
+
+    def dropped(self, path: str) -> list:
+        """Why a file gone is Mozilla's: the official build of the new version lacks it and that of the old one has it; [] otherwise."""
+        if self._build(self.new).sha256(path) is None and self._build(self.old).sha256(path) is not None:
+            return ["Mozilla's Firefox %s, which drops it (Firefox %s had it)" % (self.new, self.old)]
+        return []
+
+
+def firefox_change(old_data: dict, new_data: dict, candidate_archive, retail):
+    """The PortedFirefox of two sides whose application.ini say two versions; None otherwise, also when a side's version cannot be read."""
+    old = VERSION_LINE.search(old_data.get("application.ini", b""))
+    new = VERSION_LINE.search(new_data.get("application.ini", b""))
+    if not old or not new or old.group(1) == new.group(1):
+        return None
+    return PortedFirefox(old.group(1).decode(), new.group(1).decode(), _platform(candidate_archive), retail or official_retail)
+
+
+# ---------------------------------------------------------------- the two lists against each other
+
 def compare(published: dict, candidate: dict, sources=(), published_archive=None, candidate_archive=None, expect_identical=False,
             intended=None, source=None, newer_is_release=False, prefs=None, removed_fonts=(), staged=(), removed_sources=(), manifests=None,
-            language_packs=None) -> dict:
+            language_packs=None, retail=None) -> dict:
     """The A/B of two lists. The archives (when given) are read for the content of the changed text files: their diff and the proof of build identity.
     intended: the rows of the declared imports (None: the file next to this script); source: (root, in_series) of the files they cite (None: from this script),
     or (root, True, commit) to read them with git at a commit. newer_is_release: the newer side is a sealed release, whose rows can no longer be edited: a stale
-    row (judged against the older side) is reported, never red, and not counted by expect_identical."""
+    row (judged against the older side) is reported, never red, and not counted by expect_identical.
+    retail: (version, platform) -> {path: bytes} of an official build (None: Mozilla's, by stock_parity); asked only when the two archives say two versions."""
     pub = {e["path"]: e for e in published["entries"]}
     cand = {e["path"]: e for e in candidate["entries"]}
     out = {k: [] for k in ("added", "missing", "changed_binary", "changed_ja_entry", "changed_build_identity", "changed_non_binary")}
@@ -1215,6 +1310,14 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
     texts = [p for p, a, b in changed if a["kind"] == "text" and b["kind"] == "text" and max(a["size"], b["size"]) <= MAX_DIFF_BYTES]
     old_data = read_entries(published_archive, texts) if published_archive and texts else {}
     new_data = read_entries(candidate_archive, texts) if candidate_archive and texts else {}
+    ported = firefox_change(old_data, new_data, candidate_archive, retail)
+    if ported:  # before the changed files: the rule of precomplete reads what the added and missing rows were explained by
+        for row in out["added"]:
+            row["explained"] = row["explained"] or ported.ships(cand[row["path"]])
+        for row in out["missing"]:
+            if row["red"]:
+                row["explained"] = ported.dropped(row["path"])
+                row["red"] = not row["explained"]
     for path, a, b in changed:
         row = {"path": path, "kind": b["kind"], "was": a["kind"], "size": [a["size"], b["size"]],
                "explained": _explained_by(path, sources) or language_file_explained(path, packs, "new")}
@@ -1238,6 +1341,8 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
                 row["explained"] = multilocale_explained(new_data[path], packs)
             elif path == "precomplete" and precomplete_explained(old_data[path], new_data[path], pub, cand, out["added"], out["missing"], staged):
                 row["explained"] = ["the files the package gains and loses"]
+        if ported and not compiled and not row["explained"] and not row["build_identity"]:
+            row["explained"] = ported.ships(b)
         # green when the build wrote the whole difference (proved by the content) or a source of ours explains it; compiled files are only reported
         row["red"] = not compiled and not row["build_identity"] and not row["explained"]
         if "!" in path:
@@ -1259,6 +1364,8 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
               "newer_is_release": bool(newer_is_release)}
     report.update(out)
     report.update(links)
+    if ported:
+        report["firefox"] = {"published": ported.old, "candidate": ported.new, "platform": ported.platform}
     report["counts"] = {k: len(v) for k, v in out.items()}
     report["counts"].update({k: len(v) for k, v in links.items()})
     report["counts"]["unchanged"] = same
@@ -1272,6 +1379,8 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
 def summary(report: dict, limit: int = 40) -> str:
     lines = ["package A/B: %s -> %s: %s" % (report["published"], report["candidate"], report["verdict"].upper())]
     lines.append("  " + ", ".join("%s %d" % (k.replace("_", " "), n) for k, n in report["counts"].items()) + "; %d sources named" % report["sources_named"])
+    if report.get("firefox"):
+        lines.append("  Firefox %(published)s -> %(candidate)s (%(platform)s): what Mozilla changed is judged against its official builds" % report["firefox"])
     if report["red"]:
         lines.append("  red: " + ", ".join("%s %d" % (k.replace("_", " "), n) for k, n in report["red"].items()))
     for key in ("added", "missing", "changed_non_binary", "changed_build_identity", "changed_ja_entry"):

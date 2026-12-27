@@ -19,7 +19,10 @@ OPEN = {"id": "F1", "area": "network", "since": "2026-12-24"}
 ACCEPTED = {"by": "the owner", "date": "2026-12-24", "release": 79, "reason": "already in a published release, outside the goals of 79"}
 
 
-LATE = {**ACCEPTED, "release": 80, "reason": "already in a published release, outside the goals of 80"}
+IN_80 = {**ACCEPTED, "date": "2026-12-27", "release": 80, "reason": "already in a published release, outside the goals of 80"}
+LATE = {**ACCEPTED, "release": 81, "reason": "already in a published release, outside the goals of 81"}
+# The defects firefox-80 leaves in (owner's decision of 2026-12-27): closed here too, so that the list of open_defects.py cannot grow by itself.
+FOUR = ("F57", "F101", "F121", "F404")
 # A row an accepted field may be on: an id of the closed list, so that what makes a row of these tests red is only what the test says.
 LEFT = {**OPEN, "id": min(open_defects.ACCEPTED_FOR_79)}
 WITHDRAWN = {"date": "2026-12-26", "reason": "not reproduced", "run": "oss-invisible/playwright/actions/runs/1", "test": "wrapper:tests/test_x_e2e.py::test_y[z]"}
@@ -121,9 +124,21 @@ def test_a_release_without_its_number_is_red(tmp_path):
     assert stop.value.code == 2
 
 
-def test_no_defect_can_be_accepted_from_firefox_80_on(tmp_path, capsys):
-    assert run(tmp_path, [{**LEFT, "accepted": LATE}], "release", release=80) == 1
-    assert "no defect can be accepted from firefox-80 on: close it with its test" in capsys.readouterr().out
+def test_no_defect_can_be_accepted_from_firefox_81_on(tmp_path, capsys):
+    for ident in (LEFT["id"], FOUR[0]):
+        assert run(tmp_path, [{**OPEN, "id": ident, "accepted": LATE}], "release", release=81) == 1
+        assert "no defect can be accepted from firefox-81 on: close it with its test" in capsys.readouterr().out
+
+
+def test_firefox_80_leaves_in_four_graphics_defects_and_no_fifth(tmp_path, capsys):
+    rows = [{**OPEN, "id": ident, "area": "graphics", "accepted": IN_80} for ident in FOUR]
+    assert run(tmp_path, rows, "release", release=80) == 0
+    assert run(tmp_path, rows, "release", release=81) == 1
+    capsys.readouterr()
+    for kind in open_defects.KINDS:
+        assert run(tmp_path, [*rows, {**LEFT, "accepted": IN_80}], kind, release=80) == 1
+        assert f"the defects firefox-80 leaves in are a closed list: close {LEFT['id']} with its test" in capsys.readouterr().out
+    assert open_defects.ACCEPTED_FOR_80 == set(FOUR)
 
 
 @pytest.mark.parametrize("kind", open_defects.KINDS)
@@ -136,7 +151,7 @@ def test_the_two_network_defects_of_the_publish_are_left_in_79_and_in_no_later_r
     """F415 and F419 go out in firefox-79 and stop firefox-80 (2026-12-25)."""
     rows = [row for row in json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8")) if row["id"] in ("F415", "F419")]
     assert [(row["id"], row["area"], row["accepted"]["release"]) for row in rows] == [("F415", "network", 79), ("F419", "network", 79)]
-    assert len(open_defects.ACCEPTED_FOR_79) == 29
+    assert len(open_defects.ACCEPTED_FOR_79) == 25
     assert run(tmp_path, rows, "release", release=79) == 0
     assert run(tmp_path, rows, "release", release=80) == 1
 
@@ -144,7 +159,8 @@ def test_the_two_network_defects_of_the_publish_are_left_in_79_and_in_no_later_r
 def test_the_closed_list_is_the_accepted_rows_of_the_file():
     """An id stays in the list only while its row is accepted: the change that closes the row takes the id out."""
     rows = json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8"))
-    assert open_defects.ACCEPTED_FOR_79 == {row["id"] for row in rows if "accepted" in row}
+    accepted = {release: {row["id"] for row in rows if "accepted" in row and row["accepted"]["release"] == release} for release in (79, 80)}
+    assert accepted == {79: open_defects.ACCEPTED_FOR_79, 80: open_defects.ACCEPTED_FOR_80}
 
 
 @pytest.mark.parametrize("row", [
