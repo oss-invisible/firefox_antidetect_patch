@@ -116,7 +116,7 @@ class StealthHeldKeys final : public nsIWebAuthnService {
   NS_IMETHOD StopLogging() override { return NS_ERROR_NOT_IMPLEMENTED; }
 
   // Lets every held call, and every later one, return.
-  void Release() {
+  void LetGo() {
     MonitorAutoLock lock(mMonitor);
     mReleased = true;
     lock.NotifyAll();
@@ -290,7 +290,7 @@ TEST(StealthWaitingWebAuthnService, TheMainThreadDoesNotWaitForTheKeys)
   EXPECT_EQ(uint32_t(keys->mCalls), 1u);
   EXPECT_EQ(uint32_t(keys->mReturned), 0u);
 
-  keys->Release();
+  keys->LetGo();
   SpinEventLoopUntil("StealthHeldKeys: both calls came back"_ns,
                      [&] { return keys->mReturned == 2; });
   EXPECT_EQ(uint32_t(keys->mCalls), 2u);
