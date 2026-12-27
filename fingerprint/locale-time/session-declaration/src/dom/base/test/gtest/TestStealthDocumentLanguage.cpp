@@ -81,7 +81,8 @@ bool SystemLanguageMatches(Document* aDoc, const char16_t* aLanguage) {
   MOZ_RELEASE_ASSERT(element);
   MOZ_ALWAYS_SUCCEEDS(element->SetAttr(kNameSpaceID_None,
                                        nsGkAtoms::systemLanguage,
-                                       nsDependentString(aLanguage), false));
+                                       nsDependentString(aLanguage), false,
+                                       IsKnownNewAttr::No));
   nsCOMPtr<SVGTests> tests = do_QueryInterface(element);
   MOZ_RELEASE_ASSERT(tests);
   return tests->PassesConditionalProcessingTests();
