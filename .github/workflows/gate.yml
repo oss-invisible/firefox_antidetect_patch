@@ -1487,6 +1487,11 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.ice, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.press_again, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.press_again, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          # the start of a frame of another site and the first request of a new page, timed against retail: one file in one leg each, with no other browser on the machine
+          - { suite: wrapper.e2e.stock_twin.frame_start, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
+          - { suite: wrapper.e2e.stock_twin.frame_start, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 40 }
+          - { suite: wrapper.e2e.stock_twin.first_request, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.first_request, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # tracking (from firefox-80): the two files of the row, on Linux and Windows; the server is the test's, on a loopback address
           - { suite: wrapper.e2e.stock_twin.tracking, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.tracking, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
