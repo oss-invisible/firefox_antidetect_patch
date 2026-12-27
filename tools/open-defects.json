@@ -103,5 +103,6 @@
   {"id": "F477", "area": "network", "since": "2026-12-27"},
   {"id": "F478", "area": "input", "since": "2026-12-27"},
   {"id": "F479", "area": "storage", "since": "2026-12-27"},
-  {"id": "F482", "area": "graphics", "since": "2026-12-27", "withdrawn": {"date": "2026-12-27", "reason": "not reproduced", "run": "oss-invisible/firefox_antidetect_patch/actions/runs/52043218156", "test": "wrapper:tests/test_a_screencast_shows_the_window_and_not_what_is_under_its_edge_e2e.py::test_the_edge_of_a_frame_is_the_page"}}
+  {"id": "F482", "area": "graphics", "since": "2026-12-27", "withdrawn": {"date": "2026-12-27", "reason": "not reproduced", "run": "oss-invisible/firefox_antidetect_patch/actions/runs/52043218156", "test": "wrapper:tests/test_a_screencast_shows_the_window_and_not_what_is_under_its_edge_e2e.py::test_the_edge_of_a_frame_is_the_page"}},
+  {"id": "F483", "area": "graphics", "since": "2026-12-27"}
 ]
