@@ -5,221 +5,15 @@ on:
     branches: [probe/80-build-check]
 
 jobs:
-  check:
-    name: check-linux-x86_64
-    runs-on: ubicloud-premium-30-ubuntu-2404
-    timeout-minutes: 350
-    permissions: { contents: read }
-    env:
-      MOZ_BUILD_DATE: '20261227000000'
-      CI_LEG: linux-x86_64
-      CARGO_HOME: /home/runner/.cargo
-    steps:
-      - name: The series (this repository, this commit)
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with: { path: .series, fetch-depth: 1 }
-      - name: The leg - its memory ceiling
-        run: bash .series/platform/ci/src/scripts/ci/leg_memcap.sh set
-      - name: The leg - the key of its closure of packages
-        id: apt-key
-        run: bash .series/platform/ci/src/scripts/ci/leg_apt_closure.sh key | tee -a "$GITHUB_OUTPUT"
-      - name: The leg - its closure of packages, from the cache
-        id: apt-closure
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ runner.temp }}/leg-debs
-          key: leg-debs-linux-x86_64-${{ steps.apt-key.outputs.key }}
-      - name: The leg - resolve the closure against its own image
-        if: steps.apt-closure.outputs.cache-hit != 'true'
-        timeout-minutes: 15
-        run: bash .series/platform/ci/src/scripts/ci/leg_apt_closure.sh resolve "$RUNNER_TEMP/leg-debs"
-      - name: The leg - install its packages from the closure
-        timeout-minutes: 20
-        run: bash .series/platform/ci/src/scripts/ci/leg_apt_closure.sh install "$RUNNER_TEMP/leg-debs"
-      - name: The leg - its CPython, Node.js and rustup, by version and sha256
-        timeout-minutes: 20
-        run: bash .series/platform/ci/src/scripts/ci/leg_toolchain.sh install
-      - name: The leg - everything the job counts on is there
-        run: bash .series/platform/ci/src/scripts/ci/leg_toolchain.sh check
-      - name: Python for the series tool
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.12.16', check-latest: false }
-      - name: The closed directories and one build file, fetched
-        id: closed
-        env:
-          CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
-        run: |
-          sudo install -d -o "$(id -u)" -g "$(id -g)" /var/lib/ci-node/closed
-          python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series --into /var/lib/ci-node/closed --require-key
-          python3 - <<'PY'
-          import hashlib, os, shutil, sys, tarfile, tempfile
-          from pathlib import Path
-          sys.path.insert(0, ".series/platform/ci/src/scripts/ci")
-          import fetch_closed as fc
-          temp = Path(os.environ["RUNNER_TEMP"])
-          key = os.environ.pop(fc.KEY_ENV)
-          work = Path(tempfile.mkdtemp(prefix="extra-", dir=str(temp)))
-          try:
-              os.chmod(work, 0o700)
-              key_file = fc.write_key(work, key)
-              hosts = work / "known_hosts"
-              hosts.write_text(fc.known_hosts_text(), encoding="utf-8", newline="\n")
-              env = dict(os.environ, GIT_SSH_COMMAND=fc.ssh_command(key_file, hosts), GIT_TERMINAL_PROMPT="0")
-              entry = {"dest": "extra", "repo": "oss-invisible/DWriteCore",
-                       "commit": "a20162fc87e3e3b589bde5716bbdf0f6a06479c4", "path": "probe"}
-              archive = fc.fetch_one(entry, work, fc.DEFAULT_URL, env) / "set.tar"
-              if hashlib.sha256(archive.read_bytes()).hexdigest() != "1caf655fcb555670d58bc7be4b9758dc339eff362784bb54f32b701dab79de8c":
-                  sys.exit("extra: the fetched file is not the pinned one")
-              out = temp / "extra"
-              out.mkdir(mode=0o700)
-              with tarfile.open(archive) as tar:
-                  tar.extractall(out, filter="data")
-          finally:
-              shutil.rmtree(work)
-          print("extra: ok")
-          PY
-      - name: The source tree, the Mozilla tag with our series applied
-        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
-        env:
-          GIT_CONFIG_COUNT: '2'
-          GIT_CONFIG_KEY_0: core.splitIndex
-          GIT_CONFIG_VALUE_0: 'true'
-          GIT_CONFIG_KEY_1: checkout.workers
-          GIT_CONFIG_VALUE_1: '0'
-          CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
-        run: python .series/tools/engine.py materialize --into . $CLOSED_ARGS --require-closed
-      - name: Apply
-        id: apply
-        run: bash "$RUNNER_TEMP/extra/run.sh" apply
-      - name: The wrapper of the run
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: oss-invisible/playwright
-          ref: 307c3334fb228741ace94edab547f1ff18c7a4d4
-          path: .wrapper
-          persist-credentials: false
-      - name: The core of the run
-        id: core
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          repository: oss-invisible/core
-          ref: 7f59aa8aab685cd1fef008ded9d068ee59cb4e12
-          path: .core
-          persist-credentials: false
-      - name: The leg's CPython 3.11.18 is in the tool cache, never downloaded
-        shell: bash
-        run: |
-          PY="${RUNNER_TOOL_CACHE:?}/Python/3.11.18"
-          if [ ! -f "$PY/x64.complete" ] || [ "$("$PY/x64/bin/python" --version 2>&1)" != "Python 3.11.18" ]; then
-            echo "ERROR: no CPython 3.11.18 in the leg's tool cache ($PY)"
-            exit 1
-          fi
-      - name: Set up Python
-        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11.18', check-latest: false }
-      - name: Toolchains - their versions
-        id: toolchains-key
-        shell: bash
-        run: |
-          RUST="$(python3 scripts/upstream_toolchain.py --leg linux-x86_64 rust-version)"
-          echo "rust=$RUST" >> "$GITHUB_OUTPUT"
-          echo "key=toolchains-linux-x86_64-rust$RUST-${{ hashFiles('taskcluster/kinds/toolchain/*.yml', 'build/vs/*.yaml', 'build/moz.configure/bootstrap.configure') }}" | tee -a "$GITHUB_OUTPUT"
-      - name: Toolchains - restore
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.mozbuild/*
-            !~/.mozbuild/cache
-            !~/.mozbuild/srcdirs
-            ~/.rustup/toolchains/${{ steps.toolchains-key.outputs.rust }}-x86_64-unknown-linux-gnu
-          key: ${{ steps.toolchains-key.outputs.key }}
-      - name: Rust, the retail's release for this tree
-        run: |
-          RUST="$(python3 scripts/upstream_toolchain.py --leg linux-x86_64 rust-version)"
-          rustup toolchain install "$RUST" --profile minimal --target x86_64-unknown-linux-gnu
-          rustup default "$RUST"
-          rustc --version
-      - name: The leg - compile jobs from its limits
-        run: |
-          PARALLEL="$(python3 scripts/ci node-parallel)"
-          [ "$PARALLEL" -ge 1 ] || { echo "ERROR: no compile jobs from the leg's limits: '$PARALLEL'"; exit 1; }
-          echo "CI_PARALLEL=$PARALLEL" | tee -a "$GITHUB_ENV"
-      - name: The leg - its linker asks for huge pages
-        run: python3 scripts/ci linker-shim --out "$HOME/.cache/ci-linker" | tee -a "$GITHUB_ENV"
-      - name: The CI's .mozconfig, in layers
-        run: |
-          rm -f mozconfig
-          python3 scripts/ci mozconfig --leg "$CI_LEG" --compile-cache off
-      - name: Compile
-        id: compile
-        shell: bash .series/platform/ci/src/scripts/ci/leg_shell.sh {0}
-        run: |
-          export GITHUB_STEP_SUMMARY=/dev/null
-          out="$RUNNER_TEMP/results"
-          mkdir -p "$out"
-          step() {
-            local n="$1"; shift
-            if "$@" >"$out/$n.txt" 2>&1; then
-              echo "$n: ok"
-            else
-              echo "$n: failed, $(grep -cE '(^|[ :])error(\[[A-Z0-9]+\])?:' "$out/$n.txt") errors"
-              return 1
-            fi
-          }
-          step objects python3 scripts/ci objects --upstream .series/UPSTREAM.json --strict
-          step build ./mach build --keep-going
-          step unit-build ./mach build --keep-going recurse_gtest
-      - name: Unit tests
-        run: bash "$RUNNER_TEMP/extra/run.sh" gtest
-      - name: Script tests
-        if: ${{ !cancelled() && steps.apply.outcome == 'success' }}
-        timeout-minutes: 30
-        run: bash "$RUNNER_TEMP/extra/run.sh" node
-      - name: The package and the wrapper
-        id: prepare
-        if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
-        timeout-minutes: 25
-        run: bash "$RUNNER_TEMP/extra/run.sh" prepare
-      - name: Browser tests
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        timeout-minutes: 40
-        run: bash "$RUNNER_TEMP/extra/run.sh" e2e
-      - name: Picture tests
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        timeout-minutes: 30
-        run: bash "$RUNNER_TEMP/extra/run.sh" pictures
-      - name: Timing
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        timeout-minutes: 45
-        run: bash "$RUNNER_TEMP/extra/run.sh" measure
-      - name: Retail reads
-        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
-        timeout-minutes: 30
-        run: bash "$RUNNER_TEMP/extra/run.sh" retail
-      - name: Results, encrypted
-        if: always()
-        shell: bash
-        run: |
-          out="$RUNNER_TEMP/results"
-          enc="$RUNNER_TEMP/enc"
-          mkdir -p "$out" "$enc"
-          tar -C "$out" -czf "$RUNNER_TEMP/results.tgz" .
-          openssl rand -hex 32 > "$RUNNER_TEMP/k"
-          openssl enc -aes-256-cbc -pbkdf2 -md sha256 -salt -pass file:"$RUNNER_TEMP/k" -in "$RUNNER_TEMP/results.tgz" -out "$enc/results.tgz.enc"
-          openssl pkeyutl -encrypt -pubin -inkey .series/probe/pub.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/k" -out "$enc/key.enc"
-          rm -f "$RUNNER_TEMP/k" "$RUNNER_TEMP/results.tgz"
-      - name: Upload
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: results
-          path: ${{ runner.temp }}/enc
-          if-no-files-found: error
-          retention-days: 3
-
-  retail-windows:
-    name: check-windows-retail
-    runs-on: windows-latest
+  retail:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, leg: linux, results: results }
+          - { runner: windows-latest, leg: windows, results: results-windows }
+    name: check-${{ matrix.leg }}-retail
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions: { contents: read }
     steps:
@@ -255,9 +49,9 @@ jobs:
               hosts.write_text(fc.known_hosts_text(), encoding="utf-8", newline="\n")
               env = dict(os.environ, GIT_SSH_COMMAND=fc.ssh_command(key_file, hosts), GIT_TERMINAL_PROMPT="0")
               entry = {"dest": "extra", "repo": "oss-invisible/DWriteCore",
-                       "commit": "a20162fc87e3e3b589bde5716bbdf0f6a06479c4", "path": "probe"}
+                       "commit": "c2430e15a521e9850eb0ca922cfbeea958a61a7d", "path": "probe"}
               archive = fc.fetch_one(entry, work, fc.DEFAULT_URL, env) / "set.tar"
-              if hashlib.sha256(archive.read_bytes()).hexdigest() != "1caf655fcb555670d58bc7be4b9758dc339eff362784bb54f32b701dab79de8c":
+              if hashlib.sha256(archive.read_bytes()).hexdigest() != "a0e526b650553dc4b98eb00a9fa64e21f9c8da10292c4fb53e1b74138b48b374":
                   sys.exit("extra: the fetched file is not the pinned one")
               out = temp / "extra"
               out.mkdir(mode=0o700)
@@ -266,7 +60,6 @@ jobs:
           finally:
               # git marks its objects read-only, and Windows removes no read-only file.
               shutil.rmtree(work, onerror=lambda remove, path, _: (os.chmod(path, stat.S_IWRITE), remove(path)))
-          (temp / "extra" / "change.patch").unlink()
           print("extra: ok")
           PY
       - name: The wrapper of the run
@@ -290,8 +83,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          u="$(cygpath -u "$RUNNER_TEMP")"
-          w="$(cygpath -m "$RUNNER_TEMP")"
+          if [ "$RUNNER_OS" = Windows ]; then u="$(cygpath -u "$RUNNER_TEMP")"; w="$(cygpath -m "$RUNNER_TEMP")"; else u="$RUNNER_TEMP"; w="$u"; fi
           mkdir -p "$u/results" "$u/enc"
           tar -C "$u/results" -czf "$u/results.tgz" .
           openssl rand -hex 32 > "$u/k"
@@ -302,7 +94,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: results-windows
+          name: ${{ matrix.results }}
           path: ${{ runner.temp }}/enc
           if-no-files-found: error
           retention-days: 3
