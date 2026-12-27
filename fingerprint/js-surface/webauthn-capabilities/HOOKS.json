@@ -78,9 +78,10 @@
   "kind": "add",
   "form": "anchor",
   "line": "    StealthWebAuthnServiceAtBirth(mAuthrsService, mPlatformService);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)",
-  "test": "",
-  "anchor": "",
-  "why": ""
+  "test": "wrapper:tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py::test_a_request_waits_as_in_a_session_with_a_window",
+  "anchor": "#endif (the end of the platform branches, the last statement of the constructor of WebAuthnService)",
+  "why": "the two services are chosen by Mozilla in the constructor, for the platform of the build; after the last assignment both exist and nothing has read them yet, so every member reads the same pair",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/52014638249"
  },
  {
   "file": "dom/webauthn/WebAuthnTransactionParent.cpp",

@@ -56,15 +56,19 @@ There are four hooks and not one before `MaybeResolve` because each sits where a
 `StealthDeclaredPlatformAuthenticator` answers before the platform service is asked.
 The include of our header.
 
-`dom/webauthn/WebAuthnService.h`, functions `DefaultService` and `AuthrsService`: the
-service Firefox returns goes through `StealthWebAuthnServiceForSession`, which answers
-the waiting service when the session cannot show the dialog. Every call of that
-transaction, its cancellation included, reaches the same object, and so does the
-`Cancel` that `WebAuthnService` sends to authrs after every answer: called straight,
-it would wait on the main thread for the join the queue is running. No test goes red
-without the hook on `AuthrsService`: the wait shows only when an answer reaches the main
-thread while the queue is inside the join, and no runner can force that. Rule 11 of
-`build/stealth_check_sources.py` reads the line instead. The include of our header.
+`dom/webauthn/WebAuthnService.h`, the end of the constructor:
+`StealthWebAuthnServiceAtBirth` takes the two services Firefox has just chosen and,
+when the declared machine cannot show the dialog, puts the waiting service in both.
+Every call of a transaction, its cancellation included, then reaches the same object
+through Mozilla's own `DefaultService` and `AuthrsService`, and so does the `Cancel`
+that `WebAuthnService` sends to authrs after every answer: called straight, it would
+wait on the main thread for the join the queue is running. A page that asks
+`isUserVerifyingPlatformAuthenticatorAvailable()` first makes the service in a
+background task, so the function does not check the thread (the header says why).
+No test goes red if a later version of Firefox sets a service after the hook: the
+wait shows only when an answer reaches the main thread while the queue is inside the
+join, and no runner can force that. Rule 11 of `build/stealth_check_sources.py` reads
+the constructor instead. The include of our header.
 
 `dom/webauthn/WebAuthnTransactionParent.cpp`, function `RecvRequestIsUVPAA`: the
 resolver is wrapped in `StealthDeclaredUvpaaTime` when the request arrives, so that
@@ -89,7 +93,7 @@ The preferences are declared in `platform/prefs`, and the launch gate that check
 
 ## Shape
 
-chosen: hooks=16 files=6 removed=6 conflicts=0; one hook that rewrites the answer of getClientCapabilities before the promise resolves: hooks=13 files=6 removed=2 conflicts=0; hooks on create(), get() and cancel in WebAuthnTransactionParent instead of the choice of the service: hooks=18 files=6 removed=5 conflicts=0; one hook at the call of authrs in WebAuthnService::Cancel instead of the getter: hooks=16 files=6 removed=6 conflicts=0; why the first corrects values after they are born, the second puts one choice in three places that a new request type of the next version has to join, and the last leaves every other call of AuthrsService() on the main thread.
+chosen: hooks=15 files=6 removed=4 conflicts=0; one hook that rewrites the answer of getClientCapabilities before the promise resolves: hooks=13 files=6 removed=2 conflicts=0; hooks on create(), get() and cancel in WebAuthnTransactionParent instead of the choice of the service: hooks=18 files=6 removed=5 conflicts=0; two hooks that wrap the getters DefaultService() and AuthrsService() instead of the choice at birth: hooks=16 files=6 removed=6 conflicts=0; why the first corrects values after they are born, the second puts one choice in three places that a new request type of the next version has to join, and the last rewrites two lines of Mozilla in a header that the choice at birth leaves as they are.
 
 The first other shape would add one call before `promise->MaybeResolve(capabilities)` in PublicKeyCredential::GetClientCapabilities (dom/webauthn/PublicKeyCredential.cpp) and rewrite four entries, found again by their names.
 The platform branches of that function would still append their own `false` entries first.

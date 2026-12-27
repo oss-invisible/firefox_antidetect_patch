@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: none read directly
-Test: gtest suites StealthKeyBirthScope.*, StealthInputEventBirth.*, StealthBirthOrder.*, StealthKeyBirthDoor.* (dom/base/test/gtest/TestStealthInputEventBirth.cpp, in the
+Test: gtest suites StealthKeyBirthScope.*, StealthInputEventBirth.*, StealthBirthOrder.*, StealthKeyBirthDoor.*, StealthInputClock.* (dom/base/test/gtest/TestStealthInputEventBirth.cpp, in the
 candidate filter), among them the ones on a real TextInputProcessor (TheMemberOfTheProcessorHasTheShapeOfTheDeclaration,
 SetNextKeyBirthOfARealProcessorDeclaresTheNextKeyAndTheScopeTakesIt) and on the mouse hook (TheMouseHookTakesTheDeclaredLatencyAndStampsTheEvent);
 the node tests juggler/tests/key_event_is_born_in_the_past_not_delayed.test.mjs (the only entries that deliver a key open the scope first, the only
@@ -17,6 +17,15 @@ the creation of the process (the clock of `ChromeUtils.now()`), and that instant
 now crosses to the engine, so a pause between the caller and the stamp does not move the birth. Every birth is decided once, in the parent process,
 and the births of one window never go backwards (keys, mouse and wheel of a window are one ordered stream; two windows are two streams). Nothing is added to the
 web-exposed KeyboardEventInit. The logic lives in `dom/base/StealthInputEventBirth.{h,cpp}`.
+
+With the engine on, an input event is born on the clock of the input messages of Windows: whole milliseconds that advance by the 15.625 ms of the system
+timer (`StealthInputClockTickMs`), the last tick at or before the declared instant. Where the ticks fall is drawn once per browser, at the first input, in the
+parent process, where every birth is decided: one clock for all the pages and processes of a browser, and another at the next start. An event of a door that
+declares no birth is born now, on the same clock (`StealthDoorBirth`). The latency a caller declares is the delivery alone: the wait for the tick is added here,
+so a caller that counted it too would count it twice.
+A time on that clock can be up to one step before the instant it was made: the two tests of the wrapper that asked for less (the speed
+between two points of a walk, and a gesture stamped against the first paint) were wrong against retail Firefox (runs 51601809454 and
+51603796416) and allow one step, 16 ms.
 
 - Keys: the parent asks the door of the window for the birth (`nsIDOMWindowUtils.jugglerKeyBirth(birthMs)`, automation/input) right before it sends the command, and
   gets it as ticks of the engine's clock (0: none declared); the content process gives those ticks to

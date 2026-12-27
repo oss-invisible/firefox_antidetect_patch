@@ -71,8 +71,10 @@
   "form": "anchor",
   "line": "  StealthJugglerDragStart(startEvent, aMouseOrTouchOrPointerEvent);  // STEALTH-HOOK(automation/input)",
   "test": "",
-  "anchor": "",
-  "why": ""
+  "anchor": "startEvent.mFlags.mIsAsyncSynthesizedForTests = aMouseOrTouchOrPointerEvent.mFlags.mIsAsyncSynthesizedForTests; (the last of the flags Mozilla copies from the event of the gesture to the dragstart)",
+  "why": "the flag that keeps a drag of Juggler in the synthesized session has to be set after Mozilla has copied the flags of the gesture event, which would overwrite it, and before the dragstart is filled and dispatched",
+  "untestable": "without the hook, on Windows with a real window, a drag opens the native drag loop of Windows; the red run is coming and is required before the final candidate",
+  "pm": "approvato"
  },
  {
   "file": "dom/events/EventStateManager.h",
