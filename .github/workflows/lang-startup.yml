@@ -1,4 +1,4 @@
-# Probe, never merged: the e2e of the fonts with CJK bitmap strikes against retail 162.0.2 ja, on the engine of a candidate.
+# Probe, never merged: the box of a date input, and page.evaluate against the formats of retail, on the engine of a candidate.
 # Windows reads retail and writes the records; Linux reads those records, as the test does with the ones kept in tests/data.
 name: lang-startup
 on:
@@ -10,8 +10,8 @@ permissions:
 env:
   ENGINE_RUN: "52114180458"
   CORE_REF: ee40e0640ca8ea8faf54926834306282cfae0de7
-  WRAPPER_REF: 63dcb3f762ea528bd8b0098b250165a63711ac32
-  E2E: tests/test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows_e2e.py
+  WRAPPER_REF: 6355fdd1a552b903771d84540da643b3d7029f83
+  E2E: tests/test_probe_date_input_font_e2e.py tests/test_page_evaluate_formats_as_the_page_and_the_retail_of_the_language_e2e.py
   INVISIBLE_CORE_AUTOFIX: "off"
   INVISIBLE_CORE_PIN: allow
   PYTHONUNBUFFERED: "1"
@@ -62,7 +62,7 @@ jobs:
           work="$RUNNER_TEMP/retail"
           python core-main/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$work"
           ( cd wrapper && python scripts/dualstack_probe.py retail-env --work "$work" ) >> "$GITHUB_ENV"
-          for l in de ja; do
+          for l in ja; do
             python core-main/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$work/localized/$l" --locale "$l"
           done
           echo "INVPW_RETAIL_LOCALIZED=$work/localized" >> "$GITHUB_ENV"
@@ -81,7 +81,7 @@ jobs:
         working-directory: wrapper
         continue-on-error: true
         timeout-minutes: 15
-        run: python -u -m pytest "$E2E" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -v -rfEs --timeout=300 --junitxml="$RUNNER_TEMP/invpw-evidence/probe-junit.xml"
+        run: python -u -m pytest $E2E -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -v -rfEsP --timeout=300 --junitxml="$RUNNER_TEMP/invpw-evidence/probe-junit.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -121,7 +121,7 @@ jobs:
           app="$PWD/$(dirname "$ini")"
           chmod +x "$app/firefox"
           echo "INVPW_BINARY_PATH=$app/firefox" >> "$GITHUB_ENV"
-          cp records/retail_records/bitmap_strikes*_retail_162_ja.json wrapper/tests/data/
+          cp records/retail_records/*.json wrapper/tests/data/
       - name: the security state, the GeoIP database and the seal
         run: |
           ( cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json && python scripts/ci_lab_geoip.py build )
@@ -130,7 +130,7 @@ jobs:
       - name: the e2e (red without the engine change)
         working-directory: wrapper
         timeout-minutes: 15
-        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u -m pytest "$E2E" -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -v -rfEs --timeout=300 --junitxml="$RUNNER_TEMP/probe-junit.xml"
+        run: xvfb-run -a -s "-screen 0 1280x1024x24 -noreset" python -u -m pytest $E2E -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -v -rfEsP --timeout=300 --junitxml="$RUNNER_TEMP/probe-junit.xml"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
