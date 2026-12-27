@@ -21,9 +21,6 @@ name: gate
 
 on:
   workflow_call:
-    secrets:
-      ENGINE_READ_APP_KEY:
-        required: false
     inputs:
       series_sha:
         description: the commit of the code repository this round tests
@@ -67,6 +64,17 @@ on:
         description: the published mode's base, the highest published firefox-<K> below the release (the baseline of the preferences, the engine the package A/B compares with); read only with release_tag
         type: string
         default: ''
+    secrets:
+      ENGINE_READ_APP_KEY:
+        required: false
+      TRACKING_LAB_KEY:
+        required: false
+
+# git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+# never answers holds its job until the time limit (scripts/ci/test_git_network.py reads every workflow for it).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
 
 jobs:
   # DRIVE GATE — the firefox-8 catcher. A raw `firefox --screenshot` proves
@@ -122,7 +130,7 @@ jobs:
       core_ref: ${{ inputs.core_ref }}
       wrapper_ref: ${{ inputs.wrapper_ref }}
       wrapper_extras: dev
-      retail_firefox: "159.0"
+      retail_firefox: "162.0.2"
       retail_locales: "de ja ar pt-BR zh-CN"
       runners: '["ubuntu-24.04", "windows-latest"]'
   # THE CORE'S TEST ENVIRONMENT (ci-03), for the core's regression tests that the legs of `gate` run (THE CORE'S REGRESSION TESTS below). The core's tests need the core's own dev set
@@ -249,6 +257,7 @@ jobs:
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
       TEMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
     timeout-minutes: 45
@@ -856,6 +865,21 @@ jobs:
           if refs["wrapper"]["commit"] != head:
               sys.exit("THE WRAPPER UNDER TEST IS NOT THIS CHECKOUT: the wheelhouse's wrapper was built from %s, this job checked out %s" % (refs["wrapper"]["commit"], head))
           PY
+      # THE KEY OF THE BROWSERS OF THIS JOB. pytest makes its own from the job's TRACKING_LAB_KEY; the launches outside pytest take the folder this
+      # step names. Without the secret the step is red with its sentence, before a browser starts. A core with no tracking (a published engine of an
+      # older version) needs none. Held by scripts/ci/test_browser_key.py.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: |
+          code=0
+          python -c "import importlib.util as u, invisible_core; raise SystemExit(0 if u.find_spec('invisible_core.testing') and u.find_spec('invisible_core.testing.tracking') else 3)" || code=$?
+          if [ "$code" = 0 ]; then
+            python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+          elif [ "$code" = 3 ]; then
+            echo "the core of this job has no tracking: its browsers need no key"
+          else
+            exit "$code"
+          fi
       # THE SEAL OF THE BINARY (a candidate's), made by the core under test just installed; the published mode takes the release's own seal.json instead.
       - name: The seal of the binary
         if: inputs.release_tag == ''
@@ -1276,6 +1300,15 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
+      # A full dump of python.exe holds its environment, the tracking key with it; an artifact of the public repository is open to anyone signed in.
+      - name: The python.exe dumps of a public run are not uploaded (they hold the tracking key)
+        if: always() && runner.os == 'Windows' && github.event.repository.private != true
+        shell: pwsh
+        run: |
+          $dumps = Join-Path $env:RUNNER_TEMP 'crash-dumps'
+          $found = @(Get-ChildItem -Path $dumps -File -ErrorAction SilentlyContinue)
+          Write-Host "$($found.Count) dump(s) of python.exe removed before the upload: $($found.Name -join ', ')"
+          if ($found.Count) { Remove-Item -LiteralPath $found.FullName -Force }
       - name: Upload the crash dumps of python.exe
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -1311,6 +1344,7 @@ jobs:
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
     env:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
       TEMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
       TMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
       # i/n for the legs of a split network oracle, empty for every other leg (tests/test_ab_network_e2e.py)
@@ -1415,6 +1449,8 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.translations, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.ice, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.ice, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.press_again, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.press_again, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # load on one served browser with many clients, and no first click lost among them (400 clicks in each of three arms: about 16 minutes)
           - { suite: wrapper.e2e.load, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35 }
           - { suite: wrapper.e2e.load, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 35 }
@@ -1982,6 +2018,21 @@ jobs:
           if refs["wrapper"]["commit"] != head:
               sys.exit("THE WRAPPER UNDER TEST IS NOT THIS CHECKOUT: the wheelhouse's wrapper was built from %s, this job checked out %s" % (refs["wrapper"]["commit"], head))
           PY
+      # THE KEY OF THE BROWSERS OF THIS JOB. pytest makes its own from the job's TRACKING_LAB_KEY; the launches outside pytest take the folder this
+      # step names. Without the secret the step is red with its sentence, before a browser starts. A core with no tracking (a published engine of an
+      # older version) needs none. Held by scripts/ci/test_browser_key.py.
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: |
+          code=0
+          python -c "import importlib.util as u, invisible_core; raise SystemExit(0 if u.find_spec('invisible_core.testing') and u.find_spec('invisible_core.testing.tracking') else 3)" || code=$?
+          if [ "$code" = 0 ]; then
+            python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+          elif [ "$code" = 3 ]; then
+            echo "the core of this job has no tracking: its browsers need no key"
+          else
+            exit "$code"
+          fi
       # THE CONTROL OF THE A/B ORACLES is the PUBLISHED SET, as a user installs it: the last published invisible-playwright and the invisible-core it pins, exact versions of the
       # index (the wrapper's ci/py-lock/published.txt at wrapper_ref, every hash), from the wheelhouse of the run's py-deps-gate job (its two wheels in py-deps/published/, the
       # third-party dependencies in py-deps/), offline, into a venv of their own. The
@@ -2169,9 +2220,9 @@ jobs:
           New-ItemProperty -Force -Path $key -Name DumpCount -PropertyType DWord -Value 10 | Out-Null
           Get-ItemProperty -Path $key | Format-List DumpFolder, DumpType, DumpCount
           Get-ItemProperty -Path $wer | Format-List Disabled, DontShowUI
-      # THE RETAIL REFERENCE of the stock twin: the official Firefox 159.0, never installed. It is not fetched here: the run's py-deps-gate job (py-deps.yml,
+      # THE RETAIL REFERENCE of the stock twin: the official Firefox 162.0.2, never installed. It is not fetched here: the run's py-deps-gate job (py-deps.yml,
       # retail_firefox) resolved it once per runner, from a cache keyed by the sha256 the release's signed SHA256SUMS names for the build, and handed the leg
-      # its house as artifact retail-firefox-159.0-<os> (the three downloads, nothing extracted). The leg proves it again with the same check (scripts/ci/retail_ref.py
+      # its house as artifact retail-firefox-162.0.2-<os> (the three downloads, nothing extracted). The leg proves it again with the same check (scripts/ci/retail_ref.py
       # verify: the core's firefox_build.fetch with the network replaced by the house: the signature, the signed sha256 of the build, the extraction, the version in
       # application.ini) and writes the binary's path to INVPW_RETAIL_FIREFOX. A house that does not verify is a red step, "reference unavailable": no
       # continue-on-error and no skip. Only the legs whose row declares it for their system (needs_retail, NEEDS_RETAIL=1 above) and the dual-stack rows (DUALSTACK=1, set above).
@@ -2699,6 +2750,15 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
           overwrite: true
+      # A full dump of python.exe holds its environment, the tracking key with it; an artifact of the public repository is open to anyone signed in.
+      - name: The python.exe dumps of a public run are not uploaded (they hold the tracking key)
+        if: always() && runner.os == 'Windows' && github.event.repository.private != true
+        shell: pwsh
+        run: |
+          $dumps = Join-Path $env:RUNNER_TEMP 'crash-dumps'
+          $found = @(Get-ChildItem -Path $dumps -File -ErrorAction SilentlyContinue)
+          Write-Host "$($found.Count) dump(s) of python.exe removed before the upload: $($found.Name -join ', ')"
+          if ($found.Count) { Remove-Item -LiteralPath $found.FullName -Force }
       - name: Upload the crash dumps of python.exe
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -3130,8 +3190,6 @@ jobs:
     needs: [py-deps-gate, playwright-firefox, linux-deps-e2e]
     permissions: { actions: read, contents: read }
     uses: ./.github/workflows/official-suite.yml
-    secrets:
-      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
     with:
       build_run_id: ${{ inputs.build_run_id }}
       seal_tag: ${{ inputs.seal_tag }}
@@ -3140,6 +3198,9 @@ jobs:
       core_main: ${{ inputs.core_main }}
       wrapper_main: ${{ inputs.wrapper_main }}
       linux_deps: ${{ needs.linux-deps-e2e.outputs.artifact }}
+    secrets:
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
 
   # PACKAGE MANIFEST A/B: the archives of the engine published before (inputs.published_tag) against this build's, per leg (package-ab.yml says what is red and what is
   # only reported). Beside the rest of the gate (no `needs`), on a GitHub runner, 15 minutes. It reads the build's archives of build_run_id.

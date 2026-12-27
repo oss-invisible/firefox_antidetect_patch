@@ -71,6 +71,10 @@ concurrency:
 
 # The public repository of the releases: the published engines are read from it.
 env:
+  # git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+  # never answers holds its job until the time limit (scripts/ci/test_git_network.py reads every workflow for it).
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
   RELEASES_REPO: oss-invisible/firefox_antidetect_patch
 
 jobs:

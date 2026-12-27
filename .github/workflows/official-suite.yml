@@ -8,9 +8,6 @@ name: official-suite
 
 on:
   workflow_call:
-    secrets:
-      ENGINE_READ_APP_KEY:
-        required: false
     inputs:
       build_run_id:
         description: the run whose asset-* artifacts are the browser under test
@@ -39,10 +36,21 @@ on:
         description: the `artifact` output of the run's linux-deps job that holds xvfb, libnss3-tools and what Firefox needs
         type: string
         required: true
+    secrets:
+      ENGINE_READ_APP_KEY:
+        required: false
+      TRACKING_LAB_KEY:
+        required: false
 
 permissions:
   actions: read
   contents: read
+
+# git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+# never answers holds its job until the time limit (scripts/ci/test_git_network.py reads every workflow for it).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
 
 jobs:
   plan:
@@ -79,6 +87,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
     env:
+      TRACKING_LAB_KEY: ${{ matrix.side == 'ours' && secrets.TRACKING_LAB_KEY || '' }}
       SYSTEM: ${{ startsWith(matrix.os, 'windows') && 'windows' || 'linux' }}
       LEG: ${{ startsWith(matrix.os, 'windows') && 'win-x86_64' || 'linux-x86_64' }}
       TEMP: ${{ startsWith(matrix.os, 'windows') && 'D:\a\_temp' || '/tmp' }}
@@ -160,6 +169,24 @@ jobs:
           # pip 26.3 refuses the sdist of autobahn 23.1.2 (a direct URL in an extra nobody asks for), which the suite pins: the pip of before it.
           python -m pip install --quiet "pip==26.2"
           python -m pip install --quiet -r suite/requirements.txt -r suite/local-requirements.txt
+      # THE KEY OF THE BROWSERS OF THIS JOB. pytest makes its own from the job's TRACKING_LAB_KEY; the launches outside pytest take the folder this
+      # step names. Without the secret the step is red with its sentence, before a browser starts. A core with no tracking (a published engine of an
+      # older version) needs none. Held by scripts/ci/test_browser_key.py.
+      - name: A tracking key for the browsers of this job
+        if: matrix.side == 'ours'
+        shell: bash
+        run: |
+          # The key is signed with `cryptography`: in the wheelhouse, and no requirement of the product.
+          python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" cryptography
+          code=0
+          python -c "import importlib.util as u, invisible_core; raise SystemExit(0 if u.find_spec('invisible_core.testing') and u.find_spec('invisible_core.testing.tracking') else 3)" || code=$?
+          if [ "$code" = 0 ]; then
+            python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+          elif [ "$code" = 3 ]; then
+            echo "the core of this job has no tracking: its browsers need no key"
+          else
+            exit "$code"
+          fi
       - name: The Linux packages (the run's linux-deps job)
         id: download_2
         timeout-minutes: 5

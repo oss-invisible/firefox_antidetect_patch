@@ -138,7 +138,7 @@ on:
         type: string
         default: '["ubuntu-24.04"]'
       retail_firefox:
-        description: the official Firefox version whose signed build each runner gets as artifact retail-firefox-<version>-<os> (e.g. 159.0); needs core_ref; empty for none
+        description: the official Firefox version whose signed build each runner gets as artifact retail-firefox-<version>-<os> (e.g. 162.0.2); needs core_ref; empty for none
         type: string
         default: ''
       retail_locales:
@@ -157,6 +157,12 @@ on:
         value: ${{ inputs.retail_firefox != '' && format('retail-firefox-{0}', inputs.retail_firefox) || '' }}
 
 permissions: { contents: read }
+
+# git gives up a transfer that stands still (under 1000 B/s for 60 s), and actions/checkout tries it again: without this, one fetch the server
+# never answers holds its job until the time limit (scripts/ci/test_git_network.py reads every workflow for it).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
 
 jobs:
   wheels:

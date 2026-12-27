@@ -37,6 +37,10 @@ on:
 permissions:
   contents: read
 
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_TIME: "60"
+
 jobs:
   # Every commit this round reads, resolved once.
   mains:
@@ -89,6 +93,7 @@ jobs:
     uses: ./.github/workflows/gate.yml
     secrets:
       ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
     with:
       series_sha: ${{ needs.mains.outputs.series_sha }}
       build_run_id: ${{ inputs.build_run_id }}
