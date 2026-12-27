@@ -69,10 +69,7 @@ jobs:
               python .github/probe/texts/readings.py "$1"
             fi
           }
-          arm union4
-          git -C wrapper apply "$PWD/.github/probe/texts/served-road.patch"
-          python -m pip install -q --force-reinstall --no-deps ./wrapper
-          arm served-road-fixed
+          arm context
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with: {name: "readings-${{ matrix.os }}", path: "readings-*.json", if-no-files-found: ignore}
