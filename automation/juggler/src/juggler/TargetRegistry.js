@@ -1205,16 +1205,6 @@ export class PageTarget {
       // (nsGlobalWindowOuter::FinishFullscreenChange): the pin follows.
       helper.addEventListener(this._window, 'fullscreen', () => this.updateViewportSize().catch(e => {})),
     ];
-    // Where Firefox shows its notification bars, above the content of every tab of the window.
-    this._notificationBars = this._linkedBrowser.ownerDocument.getElementById('notifications-toolbar');
-    this._barsHeightSeen = 0;
-    // The height of the bars the window of a viewport the client chose was made with: undefined until the next sizing.
-    this._barsAtViewport = undefined;
-    if (this._notificationBars) {
-      const barsObserver = new win.ResizeObserver(() => this._onBarsResized());
-      barsObserver.observe(this._notificationBars);
-      this._eventListeners.push(() => barsObserver.disconnect());
-    }
 
     this._disposed = false;
     const isFirstPage = browserContext.pages.size === 0;
@@ -1516,12 +1506,7 @@ export class PageTarget {
         pinnedViewportSize(this._window.fullScreen, this._viewportSize, this._browserContext.defaultViewportSize,
             this._isPopup && this._browserContext.defaultViewportIsDeclared);
     if (viewportSize) {
-      const {width} = viewportSize;
-      if (this._barsAtViewport === undefined)
-        this._barsAtViewport = this._notificationBars?.getBoundingClientRect().height ?? 0;
-      this._pinnedHeight = viewportSize.height;
-      const bars = this._heightTakenByBars();
-      const height = viewportSize.height - bars;
+      const {width, height} = viewportSize;
       this._linkedBrowser.style.setProperty('width', width + 'px');
       this._linkedBrowser.style.setProperty('height', height + 'px');
       this._linkedBrowser.style.setProperty('box-sizing', 'content-box');
@@ -1546,11 +1531,9 @@ export class PageTarget {
 
       await this._awaitContentSize(width, height);
       // Firefox picks the UI density from the window's height (browser.js gUIDensity), so the bar above the
-      // content may have changed with the resize: the window is sized again around the same content. What the bars took
-      // from the pinned content since (_heightTakenByBars) is left out: a bar that moved during the wait does not
-      // resize the window.
-      const barChange = Math.trunc(height + bars - this._heightTakenByBars() +
-          this._linkedBrowser.closest('.browserStack').getBoundingClientRect().y - this._window.innerHeight);
+      // content may have changed with the resize: the window is sized again around the same content.
+      const barChange = Math.trunc(height + this._linkedBrowser.closest('.browserStack').getBoundingClientRect().y -
+          this._window.innerHeight);
       if (barChange)
         resized = this._followViewport(0, barChange);
       // The restore that the size-only resize made is over: the real window goes onto the declared origin. Only a
@@ -1564,30 +1547,6 @@ export class PageTarget {
       const actualSize = this._linkedBrowser.getBoundingClientRect();
       await this._awaitContentSize(actualSize.width, actualSize.height);
     }
-  }
-
-  // What the notification bars take from the pinned content. A bar takes its height from the content, as in every
-  // Firefox, whoever chose the viewport. The declared default is the content of a window without bars. A viewport the
-  // client chose is exact when the client's command sizes the window, around the bars of that moment (_barsAtViewport):
-  // what arrives or leaves after that changes the content, not the window. A window in fullscreen is the screen, not the
-  // size a command made it: only the bar of now counts there.
-  _heightTakenByBars() {
-    if (!this._notificationBars)
-      return 0;
-    const clientChose = !this._window.fullScreen &&
-        (!!this._viewportSize || !this._browserContext.defaultViewportIsDeclared);
-    return this._notificationBars.getBoundingClientRect().height - (clientChose ? this._barsAtViewport || 0 : 0);
-  }
-
-  // A bar slides in and out frame by frame, and the pinned content takes each step. The window is what a command made
-  // it and a bar does not resize it. Content that is not pinned follows by the layout of the window.
-  _onBarsResized() {
-    const {height} = this._notificationBars.getBoundingClientRect();
-    if (height === this._barsHeightSeen)
-      return;
-    this._barsHeightSeen = height;
-    if (this._linkedBrowser.style.height)
-      this._linkedBrowser.style.setProperty('height', (this._pinnedHeight - this._heightTakenByBars()) + 'px');
   }
 
   // RULE: Juggler resizes a browser window here and nowhere else. The parent is told BEFORE whether a resize happens,
@@ -1648,29 +1607,11 @@ export class PageTarget {
    * size the content's document viewer is laid out at.
    */
   async _awaitContentSize(width, height) {
-    const awaitSize = size => {
-      const scale = this._window.devicePixelRatio;
-      return this._contentMux.connect('').send('awaitViewportDimensions', {
-        deviceWidth: Math.round(size.width * scale),
-        deviceHeight: Math.round(size.height * scale),
-      });
-    };
-    const first = awaitSize({width, height});
-    if (!this._notificationBars)
-      return first;
-    // A notification bar that slides changes the <browser> during the wait, and the size awaited first may never come:
-    // each size the <browser> takes is awaited too, and the first the content has ends the wait.
-    let observer;
-    const later = new Promise((resolve, reject) => {
-      observer = new this._window.ResizeObserver(
-          () => awaitSize(this._linkedBrowser.getBoundingClientRect()).then(resolve, reject));
-      observer.observe(this._linkedBrowser);
+    const scale = this._window.devicePixelRatio;
+    await this._contentMux.connect('').send('awaitViewportDimensions', {
+      deviceWidth: Math.round(width * scale),
+      deviceHeight: Math.round(height * scale),
     });
-    try {
-      await Promise.race([first, later]);
-    } finally {
-      observer.disconnect();
-    }
   }
 
   setEmulatedMedia(mediumOverride) {
@@ -1707,7 +1648,6 @@ export class PageTarget {
   async setViewportSize(viewportSize) {
     this._viewportSize = viewportSize;
     this._resizedByPage = false;
-    this._barsAtViewport = undefined;
     await this.updateViewportSize();
   }
 
@@ -2386,7 +2326,6 @@ class BrowserContext {
     this.deviceScaleFactor = viewport ? viewport.deviceScaleFactor : undefined;
     await Promise.all(Array.from(this.pages).map(page => {
       page._resizedByPage = false;
-      page._barsAtViewport = undefined;
       return page.updateViewportSize();
     }));
   }

@@ -240,11 +240,6 @@ StealthConfirmationStep StealthConfirmationStepAfter(nsresult aStatus, nsresult 
   if (NS_SUCCEEDED(aStatus) || StealthTheDoHAnswered(aReason)) {
     return StealthConfirmationStep::kConfirmed;
   }
-  // A cancelled attempt is read from the status of its channel, never from the state of the browser: an attempt that failed by itself while the
-  // browser closes is still a failure.
-  if (aChannelStatus == NS_ERROR_ABORT || aChannelStatus == NS_BINDING_ABORTED) {
-    return StealthConfirmationStep::kCancelled;
-  }
   // The one new attempt is the rule of every lookup of the session (StealthSessionRetryTRR): the lookup is the session's (TRR-only, no server
   // of its own, a context that has a proxy: all three are what the confirmation is), the first attempt failed to connect or to shake hands and
   // the time did not run out. The A family is the one whose reason is read; the NS request has one reason only.

@@ -1,25 +1,5 @@
 [
  {
-  "file": "dom/ipc/ContentChild.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "#include \"StealthCjkOrder.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage"
- },
- {
-  "file": "dom/ipc/ContentChild.cpp",
-  "function": "mozilla::ipc::IPCResult ContentChild::RecvSetRemoteType(",
-  "kind": "add",
-  "form": "notice",
-  "line": "  StealthCjkProcessContainer(aRemoteType);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage",
-  "quiet_anchor_why": {
-   "kind": "only-place",
-   "why": "SetRemoteType is the message that tells a content process which container it is. The call is the first statement of its handler, before the early return for a type the process already has, so no later line of the function sees every case, and no other function learns the type."
-  }
- },
- {
   "file": "gfx/2d/Factory.cpp",
   "function": "",
   "kind": "add",
@@ -312,14 +292,6 @@
   "function": "",
   "kind": "add",
   "form": "registration",
-  "line": "#include \"StealthCjkOrder.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage"
- },
- {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
   "line": "#include \"StealthFontListHooks.h\"  // STEALTH-HOOK(fingerprint/fonts/font-list)",
   "test": "gtest:StealthFontListHooks.PublishCharacterMap"
  },
@@ -380,33 +352,6 @@
   "test": "wrapper:tests/test_the_font_list_is_the_bundle_e2e.py::test_the_font_list_is_the_bundle_and_nothing_else",
   "anchor": "the if/else that fills the missing cmaps of an initialized family (before `if (aLoadCmaps && aFamily->IsInitialized())`)",
   "why": "it runs after BOTH branches of Mozilla's `if (!aFamily->IsInitialized())` and before SetupFamilyCharMap, which reads the cmaps it loads; the locals list and aFamily exist only there"
- },
- {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "void gfxPlatformFontList::FontPrefs::Init() {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  acceptLang = StealthCjkAcceptLanguages(acceptLang);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
- },
- {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "void gfxPlatformFontList::FontPrefs::Init() {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "  localeStr = StealthCjkAppLocale(localeStr);  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
- },
- {
-  "file": "gfx/thebes/gfxPlatformFontList.cpp",
-  "function": "void gfxPlatformFontList::FontPrefs::Init() {",
-  "kind": "add",
-  "form": "rewire",
-  "line": "    sysLocales = StealthCjkSystemLocales(std::move(sysLocales));  // STEALTH-HOOK(fingerprint/fonts/font-list)",
-  "test": "gtest:StealthCjkOrder.AContainerWithItsOwnListHasTheOrderOfItsLanguage",
-  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
  },
  {
   "file": "gfx/thebes/gfxPlatformFontList.h",

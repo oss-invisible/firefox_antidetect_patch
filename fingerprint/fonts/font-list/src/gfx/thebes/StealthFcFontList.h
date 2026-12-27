@@ -145,8 +145,8 @@ bool StealthSkipsSystemFontSet(const gfxPlatformFontList* aList);
 bool StealthPopulateSharedList(mozilla::fontlist::FontList* aList);
 
 // The hook of InitSharedFontListForPlatform: under bundle-only, the shared list
-// is built from the manifest and its other family names are loaded; when it is
-// built, returns true and the function returns.
+// is built from the manifest; when it is built, returns true and the function
+// returns.
 bool StealthPopulateSharedList(gfxFcPlatformFontList* aList);
 
 // Bundle-only CreateFontEntry: instantiates the face from its bundle file via

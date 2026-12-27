@@ -335,14 +335,6 @@ bool StealthBundleFontList::Load() {
 // looks for the face in it by PostScript name, giving no entry when it is not
 // there. Each PostScript name of the bundle is one Face of one primary family,
 // so the face itself is the thing to look for.
-//
-// The named family is not listed here first and never has to be: an alias is
-// recorded only by RecordFaceNamesFromTable, from a family whose faces
-// gfxPlatformFontList::ReadFaceNamesForFamily (below) lists before it reads
-// their names; it takes that family's name (AliasData::InitFromFamily), and a
-// listed family stays listed for the life of the list (Family::AddFaces). The
-// other maker of aliases, gfxDWriteFontList::ReadFaceNamesForFamily, reads
-// installed fonts only. Held by StealthFontListHooks.AnAliasNamesAListedFamily.
 bool StealthBundleFontList::IsFaceOfNamedFamily(
     mozilla::fontlist::FontList* aList, const mozilla::fontlist::Face* aFace,
     const mozilla::fontlist::Family* aFamily) {

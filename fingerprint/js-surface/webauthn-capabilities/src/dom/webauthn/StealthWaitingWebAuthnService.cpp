@@ -198,10 +198,7 @@ NS_IMETHODIMP
 StealthWaitingWebAuthnService::Cancel(uint64_t aTransactionId) {
   MOZ_ASSERT(NS_IsMainThread());
   Drop(mRequests.Cancel(Some(aTransactionId)));
-  OnKeys("StealthWaitingWebAuthnService::Cancel",
-         [authrs = mAuthrs, aTransactionId]() {
-           (void)authrs->Cancel(aTransactionId);
-         });
+  (void)mAuthrs->Cancel(aTransactionId);
   return NS_OK;
 }
 
@@ -209,8 +206,7 @@ NS_IMETHODIMP
 StealthWaitingWebAuthnService::Reset() {
   MOZ_ASSERT(NS_IsMainThread());
   Drop(mRequests.Cancel(Nothing()));
-  OnKeys("StealthWaitingWebAuthnService::Reset",
-         [authrs = mAuthrs]() { (void)authrs->Reset(); });
+  (void)mAuthrs->Reset();
   return NS_OK;
 }
 

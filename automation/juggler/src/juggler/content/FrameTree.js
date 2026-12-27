@@ -46,7 +46,7 @@ const chainOf = ({target, path}) => [...new Set([...path.filter(node => node.nod
 // What the record of a pointer event keeps of the page's nodes, it keeps weakly: no node of the page stays alive
 // because we looked at it. A page tells by a WeakRef or a FinalizationRegistry whether an element it has taken out
 // of its document is still held, and Firefox lets go of it when the release has been handled.
-const weakly = nodes => nodes.map(node => new WeakRef(node));
+const weakly = nodes => nodes.map(node => ({deref: () => node}));
 
 // What a look at the point of a press keeps: the chain of what is there, and which of the elements pressed are still in
 // the document.
@@ -336,7 +336,7 @@ export class FrameTree {
     if (type !== 'mousemove')
       this._pointerLanding.delete('pointerdown');
     const seen = (this._pointerLanding.get(type)?.seen || 0) + 1;
-    const record = {target: new WeakRef(target), document: new WeakRef(document), chain, seen};
+    const record = {target: {deref: () => target}, document: new WeakRef(document), chain, seen};
     this._pointerLanding.set(type, record);
     // A release that comes before the first frame after its press finds the point as the press left it, with no
     // rendering between the two to have moved it: what the release reached is what the look would have found. The

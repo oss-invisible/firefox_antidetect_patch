@@ -180,19 +180,6 @@ function channelIdOrNotHttp(channel) {
   return channel instanceof Ci.nsIHttpChannel ? channel.channelId : NOT_HTTP;
 }
 
-function isPartOfMultipart(request) {
-  return !!request && request instanceof Ci.nsIMultiPartChannel;
-}
-
-// A response the engine splits into its parts (nsMultiMixedConv) before the listener of the channel.
-function isMultipartDocument(channel) {
-  try {
-    return channel.QueryInterface(Ci.nsIChannel).contentType === 'multipart/x-mixed-replace';
-  } catch (e) {
-    return false;
-  }
-}
-
 export class PageNetwork {
   static forPageTarget(target) {
     if (!target)
@@ -455,7 +442,6 @@ class NetworkRequest {
       Ci.nsIInterfaceRequestor,
       Ci.nsINetworkInterceptController,
       Ci.nsIStreamListener,
-      Ci.nsIMultiPartChannelListener,
     ]);
 
     if (this.redirectedFromId) {
@@ -708,15 +694,13 @@ class NetworkRequest {
   // The channel `aRequest` is, for this request: the one it follows (`current`), the one an internal redirect replaced
   // (`replaced`), the one a redirect of it arrives on and nobody adopted yet (`hop`), or none of them (`foreign`: a
   // webcompat shim redirects to a SimpleChannel, see https://github.com/microsoft/playwright/issues/9418#issuecomment-944836244).
-  // Each part of a multipart/x-mixed-replace document is a channel of its own (nsPartChannel): it is this request's.
   _whichChannel(aRequest) {
     // A request that ended holds no channel (see `_ended`): its channels are told apart by their ids, as before the end, so that
     // the channel that is still running goes on reaching the chain it owns (a page that goes while a redirect to an add-on's
     // resource is under way: that channel's start still reaches the listener that refuses it, see below), and one that is
     // none of ours is still dropped.
     if (this._channelIdsAtEnd) {
-      const channel = isPartOfMultipart(aRequest) ? aRequest.baseChannel : aRequest;
-      const id = channel ? channelIdOrNotHttp(channel) : undefined;
+      const id = aRequest ? channelIdOrNotHttp(aRequest) : undefined;
       for (const [which, known] of Object.entries(this._channelIdsAtEnd)) {
         if (id !== undefined && id === known)
           return which;
@@ -729,8 +713,6 @@ class NetworkRequest {
       return 'hop';
     if (aRequest && aRequest === this._replacedChannel)
       return 'replaced';
-    if (isPartOfMultipart(aRequest) && aRequest.baseChannel === this.httpChannel)
-      return 'current';
     return 'foreign';
   }
 
@@ -753,14 +735,6 @@ class NetworkRequest {
     // For requests with internal redirect (e.g. intercepted by Service Worker),
     // we do not get onResponse normally, but we do get nsIStreamListener notifications.
     this._sendOnResponse(false);
-    if (aRequest !== this.httpChannel && isPartOfMultipart(aRequest)) {
-      // The parts are not the body of the response, and their stream may never end: the client gets no copy.
-      this._giveUpBodyFile();
-      this._bodyLost = true;
-      this._responseBodySize += aCount;
-      this._originalListener.onDataAvailable(aRequest, aInputStream, aOffset, aCount);
-      return;
-    }
 
     // Stealthfox 2026-12-13: the copy for the client is made without this code touching a byte. Stealthfox 2026-08-30: the copy
     // is back (from 2026-08-24 to 2026-08-30 there was a direct pass-through here, and nobody read the body any more; somebody did:
@@ -859,30 +833,11 @@ class NetworkRequest {
     traceNetwork('network', 'stop', {requestId: this.requestId, which, status: aStatusCode, ended: this._endSaid});
     if (which === 'foreign')
       return;
-    // A part that stops does not end the request: onAfterLastPart does.
-    const part = aRequest !== this.httpChannel && isPartOfMultipart(aRequest);
-    // A multipart document of no parts that failed stops as the channel itself, and the converter tells its listener of
-    // the last part right after: the listener is kept for that call.
-    if (!part && which === 'current' && this.navigationId && isMultipartDocument(this.httpChannel))
-      this._lastPartListener = this._originalListener;
     try {
       // Gone once the last stop was told (`_letGoOfTheChain`): a stop that comes after it has nobody to reach.
       this._originalListener?.onStopRequest(aRequest, aStatusCode);
     } finally {
-      if (!part)
-        this._endAtStop(which, aStatusCode);
-    }
-  }
-
-  // nsIMultiPartChannelListener: the converter of a multipart/x-mixed-replace document calls it once, after the stop of the
-  // last part, or with no part at all. The listener of the channel is told it as the converter would tell it.
-  onAfterLastPart(aStatus) {
-    const listener = this._lastPartListener || this._originalListener;
-    this._lastPartListener = undefined;
-    try {
-      listener?.QueryInterface(Ci.nsIMultiPartChannelListener).onAfterLastPart(aStatus);
-    } finally {
-      this._endAtStop('current', aStatus);
+      this._endAtStop(which, aStatusCode);
     }
   }
 

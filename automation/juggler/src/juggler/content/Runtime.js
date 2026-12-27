@@ -329,14 +329,13 @@ function errorDetails(thrown) {
 // "debugger eval code", and a page reads that name through Error.stack. A sourceURL the script carries still wins.
 const _STEALTH_EVAL_OPTIONS = {url: 'eval code'};
 
-// The objects whose value _shadowedValue reads under a hidden name; a function, a window or a node stays out.
+// The objects whose value _addShadowedKeys reads under a hidden name; a function, a window or a node stays out.
 const PLAIN_DATA_CLASSES = new Set(['Object', 'Array', 'Date']);
 
-// With `check`, the text starts with '!', which no JSON does, when an object in the value has a key named like a property of
-// Object.prototype, which the Xray does not show (ExecutionContext._addShadowedKeys reads them). The keys are read behind the
-// Xray and no trap runs: the Xray shows no property that holds a proxy (XrayWrapper.cpp, "value not Xrayable"), and the
-// caller does not set `check` for a value that is one itself.
-const _STEALTH_JSON_STRINGIFY_SRC = `((stringify, getDesc, defProp, keys, isArray, objectProto, object, check) => {
+// The text starts with '!', which no JSON does, when a plain object may have keys the Xray did not show: it showed fewer keys
+// than the object behind it has, or none of an object, as for one that is empty, has only hidden keys or is a proxy. The keys are
+// counted behind the Xray only for an object that showed one, which an opaque Xray (a proxy) never does: no trap runs.
+const _STEALTH_JSON_STRINGIFY_SRC = `((stringify, getDesc, defProp, keys, isArray, object) => {
   const EMPTY_DESC = {value: undefined, writable: true, enumerable: false, configurable: true};
   const dDate = getDesc(Date.prototype, 'toJSON');
   if (dDate)
@@ -346,15 +345,34 @@ const _STEALTH_JSON_STRINGIFY_SRC = `((stringify, getDesc, defProp, keys, isArra
     defProp(Array.prototype, 'toJSON', EMPTY_DESC);
 
   let hasSymbol = false;
-  let lost = false;
+  let root = true;
+  let objects = 0;
+  let holders = 0;
+  let shown = 0;
+  let behind = 0;
+  let holder = null;
+  let holderIsArray = false;
+  const counted = new WeakSet();
   const result = stringify(object, function (key, value) {
     if (typeof value === 'symbol')
       hasSymbol = true;
-    if (check && !lost && typeof value === 'object' && value !== null && !isArray(value)) {
-      const names = keys(value.wrappedJSObject || value);
-      for (let i = 0; !lost && i < names.length; i++)
-        lost = names[i] !== '__proto__' && (names[i] in objectProto || names[i] === 'wrappedJSObject');
+    if (root) {
+      root = false;
+    } else {
+      if (this !== holder) {
+        holder = this;
+        holderIsArray = isArray(holder);
+        if (!holderIsArray && !counted.has(holder)) {
+          counted.add(holder);
+          holders++;
+          behind += keys(holder.wrappedJSObject || holder).length;
+        }
+      }
+      if (!holderIsArray)
+        shown++;
     }
+    if (typeof value === 'object' && value !== null && !isArray(value))
+      objects++;
     return value;
   });
 
@@ -365,9 +383,8 @@ const _STEALTH_JSON_STRINGIFY_SRC = `((stringify, getDesc, defProp, keys, isArra
 
   if (hasSymbol)
     return undefined;
-  return lost && result !== undefined ? '!' + result : result;
-}).bind(null, JSON.stringify.bind(JSON), Object.getOwnPropertyDescriptor, Object.defineProperty, Object.keys, Array.isArray,
-        Object.prototype)`;
+  return result !== undefined && (objects !== holders || shown !== behind) ? '!' + result : result;
+}).bind(null, JSON.stringify.bind(JSON), Object.getOwnPropertyDescriptor, Object.defineProperty, Object.keys, Array.isArray)`;
 
 const consoleLevelToProtocolType = {
   'dir': 'dir',
@@ -1050,13 +1067,16 @@ class ExecutionContext {
     if (!this._serializationGlobalFactory)
       return describeDebuggerValue(obj);
     const {value, lost} = this._stringify(obj);
-    return lost ? this._addShadowedKeys(obj, value, new Set()) : value;
+    if (!lost)
+      return value;
+    const state = {open: new Set(), symbol: false};
+    const complete = this._addShadowedKeys(obj, value, state);
+    return state.symbol ? undefined : complete;
   }
 
-  // The JSON of a value as the serialization sandbox sees it, and whether it lacks keys (_STEALTH_JSON_STRINGIFY_SRC).
+  // The JSON of a value as the serialization sandbox sees it, and whether it may lack keys (_STEALTH_JSON_STRINGIFY_SRC).
   _stringify(obj) {
-    const result = this._evaluateInSerializer('stringify(e, check)',
-        {e: obj, check: this._canAddKeys(obj), stringify: this._ensureJsonStringify()});
+    const result = this._evaluateInSerializer('stringify(e)', {e: obj, stringify: this._ensureJsonStringify()});
     if (result.throw)
       throw new Error('Object is not serializable');
     const text = result.return;
@@ -1066,81 +1086,57 @@ class ExecutionContext {
     return {value: JSON.parse(lost ? text.slice(1) : text), lost};
   }
 
-  // Whether _addShadowedKeys may add keys to a value: a plain object or array, and no proxy, seen through any wrapper.
-  _canAddKeys(object) {
-    for (let o = object; o instanceof Debugger.Object; o = o.unwrap()) {
-      if (o.isProxy || (o.class !== 'Object' && o.class !== 'Array'))
-        return false;
-      if (o.unwrap() === o)
-        return true;
-    }
-    return false;
-  }
-
   _evaluateInSerializer(code, bindings) {
     return this._serializer().executeInGlobalWithBindings(code, bindings, {..._STEALTH_EVAL_OPTIONS, useInnerBindings: true});
   }
 
   // `result` is the JSON of `object` as the Xray shows it. Adds the own keys the Xray left out because the standard prototype of
   // the class has them, read through the Debugger: an enumerable data property that holds plain data (a primitive, an object, an
-  // array or a date), never an accessor, a method or a proxy. `open` holds the objects being walked, to find a cycle.
-  _addShadowedKeys(object, result, open) {
+  // array or a date), never an accessor, a method or a proxy.
+  _addShadowedKeys(object, result, state) {
     if (!(object instanceof Debugger.Object) || object.isProxy || (object.class !== 'Object' && object.class !== 'Array'))
       return result;
-    if (open.has(object))
+    if (state.open.has(object))
       throw new Error('Object is not serializable');
-    open.add(object);
+    state.open.add(object);
     const complete = child => {
       if (result[child] !== null && typeof result[child] === 'object')
-        result[child] = this._addShadowedKeys(object.getOwnPropertyDescriptor(child)?.value, result[child], open);
+        result[child] = this._addShadowedKeys(object.getOwnPropertyDescriptor(child)?.value, result[child], state);
       return result[child];
     };
-    try {
-      if (Array.isArray(result)) {
-        for (let i = 0; i < result.length; i++)
-          complete(String(i));
-        return result;
-      }
-      if (object.getOwnPropertyNamesLength() === Object.keys(result).length) {
-        Object.keys(result).forEach(complete);
-        return result;
-      }
+    let answer = result;
+    if (Array.isArray(result)) {
+      for (let i = 0; i < result.length; i++)
+        complete(String(i));
+    } else if (object.getOwnPropertyNamesLength() === Object.keys(result).length) {
+      Object.keys(result).forEach(complete);
+    } else {
       const entries = [];
       for (const name of object.getOwnPropertyNames()) {
         if (Object.hasOwn(result, name)) {
           entries.push([name, complete(name)]);
           continue;
         }
-        // The Xray hides only the names of Object.prototype, and its own wrappedJSObject; JSON has no own `__proto__`.
-        if (name === '__proto__' || !(name in Object.prototype || name === 'wrappedJSObject'))
+        // JSON of stock has no own `__proto__` either.
+        const descriptor = name === '__proto__' ? undefined : object.getOwnPropertyDescriptor(name);
+        if (!descriptor?.enumerable || descriptor.value === undefined)
           continue;
-        const descriptor = object.getOwnPropertyDescriptor(name);
-        const value = descriptor?.enumerable ? this._shadowedValue(descriptor.value, open) : undefined;
-        if (value !== undefined)
-          entries.push([name, value]);
+        const hidden = descriptor.value;
+        if (hidden instanceof Debugger.Object && (hidden.isProxy || !PLAIN_DATA_CLASSES.has(hidden.class)))
+          continue;
+        // The rule of the Xray: any other key it does not show stays out.
+        if (this._evaluateInSerializer('k in Object.getPrototypeOf(e)', {e: object, k: name}).return !== true)
+          continue;
+        const {value, lost} = this._stringify(hidden);
+        if (value === undefined)
+          state.symbol = true;
+        else
+          entries.push([name, lost ? this._addShadowedKeys(hidden, value, state) : value]);
       }
-      return Object.fromEntries(entries);
-    } finally {
-      open.delete(object);
+      answer = Object.fromEntries(entries);
     }
-  }
-
-  // The value of a key the Xray hid, as JSON gives it, or undefined to leave the key out: an accessor, a method, a proxy, a
-  // node, a symbol, a bigint, and a value that cannot come back (a cycle, a window of another origin).
-  _shadowedValue(value, open) {
-    if (!(value instanceof Debugger.Object)) {
-      if (typeof value === 'number')
-        return Number.isFinite(value) ? value + 0 : null;
-      return typeof value === 'string' || typeof value === 'boolean' || value === null ? value : undefined;
-    }
-    if (value.isProxy || !PLAIN_DATA_CLASSES.has(value.class))
-      return undefined;
-    try {
-      const {value: shown, lost} = this._stringify(value);
-      return lost ? this._addShadowedKeys(value, shown, open) : shown;
-    } catch {
-      return undefined;
-    }
+    state.open.delete(object);
+    return answer;
   }
 
   disposeObject(objectId) {

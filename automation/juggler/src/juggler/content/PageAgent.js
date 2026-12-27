@@ -1026,14 +1026,7 @@ export class PageAgent {
    * this kind are synchronous).
    */
   async _callFunction({inATaskOfItsOwn, ...options}) {
-    if (!inATaskOfItsOwn)
-      return await this._runtime.callFunction(options);
-    return await this._inATaskOfItsOwn(() => {
-      const context = this._runtime.findExecutionContext(options.executionContextId);
-      if (context && !context._isIsolatedWorldContext())
-        throw new Error('Only a call of the utility world runs in a task of its own');
-      return this._runtime.callFunction(options);
-    });
+    return await this._runtime.callFunction(options);
   }
 
   async _dispatchKeyEvent({type, keyCode, code, key, repeat, location, text, born = 0, behind}) {

@@ -2,7 +2,7 @@
  "mozilla_repository": "https://github.com/mozilla-firefox/firefox",
  "mozilla_tag": "FIREFOX_162_0_2_RELEASE",
  "source_branch": "port/FIREFOX_162_0_2_RELEASE",
- "exported_from": "cd5bccbfae4a6b4eded7d34157d06147454eddc5",
- "exported_tree": "d63cceb8361c2d40373229a122edeb030e286dea",
- "exported_tree_open": "459d458b7579b9f6b985ae9498a9bd1842c65e1b"
+ "exported_from": "d454107b4532b2b29bb1545d05446da76c9c8eaf",
+ "exported_tree": "d999be06b150503599c92dfa750d4cdd1d80b311",
+ "exported_tree_open": "0a1c429d6c5c62e949fd22811d5109425d9b1bea"
 }

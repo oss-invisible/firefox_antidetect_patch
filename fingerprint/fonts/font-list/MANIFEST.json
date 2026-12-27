@@ -1,6 +1,5 @@
 {
  "modified": [
-  "dom/ipc/ContentChild.cpp",
   "gfx/2d/Factory.cpp",
   "gfx/2d/moz.build",
   "gfx/tests/gtest/moz.build",
@@ -50,8 +49,8 @@
   "gfx/thebes/StealthCjkOrder.h": "f1dbd4a5246064c511b36ef5e4cd090670f2e538def23259e3601c5c6432416b",
   "gfx/thebes/StealthFcEmptyConfig.cpp": "8897daa702f4d2c5da447176466bff8de5486536cc63817988ab7cf0d9fc6a7a",
   "gfx/thebes/StealthFcEmptyConfig.h": "c5505b181c72c04bb4d0f0495f4ff6194bd08188a24a8d16309545d9f4cea48b",
-  "gfx/thebes/StealthFcFontList.cpp": "189fc7cd5b30f57fd7595687ed14a816cab04e15c678f32bb409d42960d33485",
-  "gfx/thebes/StealthFcFontList.h": "9680a5e0f15160a382e41f1569faad8a2d0688cd4f1e13662c796b42a63d97f3",
+  "gfx/thebes/StealthFcFontList.cpp": "7353c8ad0d8d4c70eafe1ec198ba766b50f0a4bc08eeb114c8c275b964e186cd",
+  "gfx/thebes/StealthFcFontList.h": "3fd3e6e9adf49d87b3f097337be7b70077ac28b87d92de6f316cf5c290e9213a",
   "gfx/thebes/StealthFcFontList.mozbuild": "8b5b0d46a6cc830c306ed9751032dfe61a70d7ae77d54e17faff8a8490bfd7cf",
   "gfx/thebes/StealthFontListHooks.cpp": "854527c1e0ba46c8fbdb629f6f09cae4f87398302b4566ca1d2af0e4e2d2494e",
   "gfx/thebes/StealthFontListHooks.h": "50d98adb355ceed1b348b4eeeaf6492289531b7bfbd35ec7cad0db4b0aee6c91",
@@ -60,19 +59,6 @@
   "scripts/gen_windows_font_prefs.py": "558de91eacf8940dc40735f48f1eb4aa99ebe2af7b391cf1a9230c83a549ccf0"
  },
  "inventory": [
-  {
-   "file": "dom/ipc/ContentChild.cpp",
-   "category": "spoof",
-   "feature": "font-list-bundle-only",
-   "prefs": [],
-   "added": 3,
-   "removed": 0,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "ContentChild::RecvSetRemoteType; include block",
-   "notes": "F378: the container of a content process reaches the CJK fallback order (StealthCjkOrder) before any document."
-  },
   {
    "file": "gfx/2d/Factory.cpp",
    "category": "spoof",
@@ -192,9 +178,9 @@
    "prefs": [
     "gfx.font_rendering.fallback.async"
    ],
-   "added": 12,
+   "added": 8,
    "removed": 2,
-   "hunks": 10,
+   "hunks": 7,
    "inline_logic_lines": 0,
    "hookable": "movable",
    "anchor": "gfxPlatformFontList::MemoryReporter::CollectReports; gfxPlatformFontList::gfxPlatformFontList (constructor); gfxPlatformFontList::RecordFaceNamesFromTable (new); gfxPlatformFontList::ReadFaceNamesForFamily (new); gfxPlatformFontList::ReadFaceNames (new); gfxPlatformFontList::CommonFontFallback; gfxPlatformFontList::GlobalFontFallback; gfxPlatformFontList::FindAndAddFamiliesLocked; gfxPlatformFontList::MayDeferCmapLoading (new); gfxPlatformFontList::InitializeFamily; StealthDeclaredGenericFont (new static); gfxPlatformFontList::ResolveGenericFontNames; gfxPlatformFontList::ResolveEmojiFontNames; gfxPlatformFontList::FontPrefs::Init",

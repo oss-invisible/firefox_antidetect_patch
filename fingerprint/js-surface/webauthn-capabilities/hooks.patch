@@ -47,7 +47,7 @@ index a5c4ebb51701ac468905d54bb99e40cab203294b..e5ed63e208e6daf7a3088bb76dff96b8
  
    promise->MaybeResolve(capabilities);
 diff --git a/dom/webauthn/WebAuthnService.cpp b/dom/webauthn/WebAuthnService.cpp
-index 814ca20ac1bac495bcef8700e371e3d437937120..31809a1fa2928515842149da439c849e93846401 100644
+index 814ca20ac1bac495bcef8700e371e3d437937120..f774dc6b008f044d1ee5f689064e5d0323882c56 100644
 --- a/dom/webauthn/WebAuthnService.cpp
 +++ b/dom/webauthn/WebAuthnService.cpp
 @@ -12,6 +12,8 @@
@@ -59,16 +59,8 @@ index 814ca20ac1bac495bcef8700e371e3d437937120..31809a1fa2928515842149da439c849e
  namespace mozilla::dom {
  
  already_AddRefed<nsIWebAuthnService> NewWebAuthnService() {
-@@ -326,6 +328,7 @@ WebAuthnService::GetAssertion(uint64_t aTransactionId,
- 
- NS_IMETHODIMP
- WebAuthnService::GetIsUVPAA(bool* aAvailable) {
-+  if (StealthDeclaredPlatformAuthenticator(aAvailable)) return NS_OK;  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
-   return DefaultService()->GetIsUVPAA(aAvailable);
- }
- 
 diff --git a/dom/webauthn/WebAuthnService.h b/dom/webauthn/WebAuthnService.h
-index 7f79a43da411f476c6f6a2c38393ef57b6783287..50ee3dc4d16d59a5207a3ef2c050e6a5fe2eaf5f 100644
+index 7f79a43da411f476c6f6a2c38393ef57b6783287..c390f9ca450d4914fde2f2a01dbfb1436291e7eb 100644
 --- a/dom/webauthn/WebAuthnService.h
 +++ b/dom/webauthn/WebAuthnService.h
 @@ -23,6 +23,7 @@
@@ -79,14 +71,6 @@ index 7f79a43da411f476c6f6a2c38393ef57b6783287..50ee3dc4d16d59a5207a3ef2c050e6a5
  namespace mozilla::dom {
  
  already_AddRefed<nsIWebAuthnService> NewWebAuthnService();
-@@ -52,6 +53,7 @@ class WebAuthnService final : public nsIWebAuthnService {
- #else
-     mPlatformService = mAuthrsService;
- #endif
-+    StealthWebAuthnServiceAtBirth(mAuthrsService, mPlatformService);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
-   }
- 
-  private:
 diff --git a/dom/webauthn/WebAuthnTransactionParent.cpp b/dom/webauthn/WebAuthnTransactionParent.cpp
 index 4995c1c6a8cfc4a40958142af55c498f2d15cb87..85b207278b1e905581abeb05c187c5ad1030dc54 100644
 --- a/dom/webauthn/WebAuthnTransactionParent.cpp

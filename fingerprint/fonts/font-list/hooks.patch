@@ -1,24 +1,3 @@
-diff --git a/dom/ipc/ContentChild.cpp b/dom/ipc/ContentChild.cpp
-index 5a9dddcc05404d03f01c215c28388776a2e627ac..77c479c4905942078b9694c3dae28f86018e2e46 100644
---- a/dom/ipc/ContentChild.cpp
-+++ b/dom/ipc/ContentChild.cpp
-@@ -311,6 +311,8 @@
- #  include "mozilla/dom/MediaKeySystemAccess.h"
- #endif
- 
-+#include "StealthCjkOrder.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
-+
- extern mozilla::LazyLogModule gSHIPBFCacheLog;
- 
- using namespace mozilla;
-@@ -2703,6 +2705,7 @@ already_AddRefed<LoadedOriginSet> CurrentLoadedOriginSet() {
- 
- mozilla::ipc::IPCResult ContentChild::RecvSetRemoteType(
-     const RemoteType& aRemoteType, const nsCString& aProfile) {
-+  StealthCjkProcessContainer(aRemoteType);  // STEALTH-HOOK(fingerprint/fonts/font-list)
-   if (aRemoteType == mRemoteType) {
-     // Allocation of preallocated processes that are still launching can
-     // cause this
 diff --git a/gfx/2d/Factory.cpp b/gfx/2d/Factory.cpp
 index 3e2e95a045ba4fd66fdbb9e265ad0ad770311404..961bd075041ff99296847f9dd4a3cb90cbdfd371 100644
 --- a/gfx/2d/Factory.cpp
@@ -323,20 +302,19 @@ index 59ecbb40eacef7b48ddfa29f080eeb2ad03c36bc..65ae9c0b818239499a1d0842e28a5bc9
   public:
    gfxFcPlatformFontList();
 diff --git a/gfx/thebes/gfxPlatformFontList.cpp b/gfx/thebes/gfxPlatformFontList.cpp
-index ccf9705d6d7135510b2224eabed708c2de695386..8ae22e600ba5ee916a5440d935d09ed71cbd7131 100644
+index ccf9705d6d7135510b2224eabed708c2de695386..7b0ad8e8b4e321cf14519f0212960a45f3155661 100644
 --- a/gfx/thebes/gfxPlatformFontList.cpp
 +++ b/gfx/thebes/gfxPlatformFontList.cpp
-@@ -49,6 +49,9 @@
+@@ -49,6 +49,8 @@
  
  #include <numeric>
  
-+#include "StealthCjkOrder.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
 +#include "StealthFontListHooks.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
 +
  using namespace mozilla;
  using mozilla::intl::Locale;
  using mozilla::intl::LocaleParser;
-@@ -264,6 +267,7 @@ gfxPlatformFontList::MemoryReporter::CollectReports(
+@@ -264,6 +266,7 @@ gfxPlatformFontList::MemoryReporter::CollectReports(
                         "Memory used for (platform-specific) font loader.");
    }
  
@@ -344,7 +322,7 @@ index ccf9705d6d7135510b2224eabed708c2de695386..8ae22e600ba5ee916a5440d935d09ed7
    if (sizes.mSharedSize) {
      MOZ_COLLECT_REPORT(
          "font-list-shmem", KIND_NONHEAP, UNITS_BYTES, sizes.mSharedSize,
-@@ -1356,6 +1360,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::CommonFontFallback(
+@@ -1356,6 +1359,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::CommonFontFallback(
    AutoTArray<const char*, NUM_FALLBACK_FONTS> defaultFallbacks;
    gfxPlatform::GetPlatform()->GetCommonFallbackFonts(
        aCh, aRunScript, aPresentation, defaultFallbacks);
@@ -352,7 +330,7 @@ index ccf9705d6d7135510b2224eabed708c2de695386..8ae22e600ba5ee916a5440d935d09ed7
    GlobalFontMatch data(aCh, aNextCh, *aMatchStyle, aPresentation);
    FontVisibility level = aFontVisibilityProvider
                               ? aFontVisibilityProvider->GetFontVisibility()
-@@ -1433,7 +1438,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
+@@ -1433,7 +1437,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
      uint32_t aNextCh, Script aRunScript, FontPresentation aPresentation,
      const gfxFontStyle* aMatchStyle, uint32_t& aCmapCount,
      FontFamily& aMatchedFamily) {
@@ -361,7 +339,7 @@ index ccf9705d6d7135510b2224eabed708c2de695386..8ae22e600ba5ee916a5440d935d09ed7
                    gfxPlatform::GetPlatform()->UseCmapsDuringSystemFallback();
    FontVisibility level = aFontVisibilityProvider
                               ? aFontVisibilityProvider->GetFontVisibility()
-@@ -1484,7 +1489,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
+@@ -1484,7 +1488,7 @@ already_AddRefed<gfxFont> gfxPlatformFontList::GlobalFontFallback(
            continue;
          }
          if (!family.IsFullyInitialized() &&
@@ -370,7 +348,7 @@ index ccf9705d6d7135510b2224eabed708c2de695386..8ae22e600ba5ee916a5440d935d09ed7
              !XRE_IsParentProcess()) {
            // Start loading all the missing charmaps; but this is async,
            // so for now we just continue, ignoring this family.
-@@ -1732,6 +1737,7 @@ bool gfxPlatformFontList::FindAndAddFamiliesLocked(
+@@ -1732,6 +1736,7 @@ bool gfxPlatformFontList::FindAndAddFamiliesLocked(
    nsAutoCString key;
    GenerateFontListKey(aFamily, key);
  
@@ -378,7 +356,7 @@ index ccf9705d6d7135510b2224eabed708c2de695386..8ae22e600ba5ee916a5440d935d09ed7
    bool allowHidden = bool(aFlags & FindFamiliesFlags::eSearchHiddenFamilies);
    FontVisibility visibilityLevel =
        aFontVisibilityProvider ? aFontVisibilityProvider->GetFontVisibility()
-@@ -2010,6 +2016,7 @@ bool gfxPlatformFontList::InitializeFamily(fontlist::Family* aFamily,
+@@ -2010,6 +2015,7 @@ bool gfxPlatformFontList::InitializeFamily(fontlist::Family* aFamily,
      }
    }
  
@@ -386,30 +364,6 @@ index ccf9705d6d7135510b2224eabed708c2de695386..8ae22e600ba5ee916a5440d935d09ed7
    if (aLoadCmaps && aFamily->IsInitialized()) {
      aFamily->SetupFamilyCharMap(list);
    }
-@@ -3363,6 +3370,7 @@ void gfxPlatformFontList::FontPrefs::Init() {
-   // order.
-   nsAutoCString acceptLang;
-   nsresult rv = LocaleService::GetInstance()->GetAcceptLanguages(acceptLang);
-+  acceptLang = StealthCjkAcceptLanguages(acceptLang);  // STEALTH-HOOK(fingerprint/fonts/font-list)
- 
-   // We use gfxFontUtils::ParseFontList to read the list even
-   // though it's not actually a list of fonts but of locale codes;
-@@ -3390,6 +3398,7 @@ void gfxPlatformFontList::FontPrefs::Init() {
-   // Try using app's locale
-   nsAutoCString localeStr;
-   LocaleService::GetInstance()->GetAppLocaleAsBCP47(localeStr);
-+  localeStr = StealthCjkAppLocale(localeStr);  // STEALTH-HOOK(fingerprint/fonts/font-list)
- 
-   {
-     Locale locale;
-@@ -3423,6 +3432,7 @@ void gfxPlatformFontList::FontPrefs::Init() {
-   AutoTArray<nsCString, 16> negLocales;
-   if (NS_SUCCEEDED(
-           OSPreferences::GetInstance()->GetSystemLocales(sysLocales))) {
-+    sysLocales = StealthCjkSystemLocales(std::move(sysLocales));  // STEALTH-HOOK(fingerprint/fonts/font-list)
-     LocaleService::GetInstance()->NegotiateLanguages(
-         sysLocales, prefLocales, ""_ns,
-         LocaleService::kLangNegStrategyFiltering, negLocales);
 diff --git a/gfx/thebes/gfxPlatformFontList.h b/gfx/thebes/gfxPlatformFontList.h
 index 80fc7968c78cdcec431e516d43a29e2774f01933..ed49d9603bfed15398c1cb6ff577b9c6c7b0c5a3 100644
 --- a/gfx/thebes/gfxPlatformFontList.h
