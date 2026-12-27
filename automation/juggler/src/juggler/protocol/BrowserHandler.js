@@ -11,7 +11,7 @@ const {writeLocalStorage, closeLocalStorageWriter} = ChromeUtils.importESModule(
 const {applyPersonaLive} = ChromeUtils.importESModule("resource://gre/modules/juggler/PersonaLive.js");
 const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
 const {PageHandler} = ChromeUtils.importESModule("resource://gre/modules/juggler/protocol/PageHandler.js");
-const {netTapContextChanged} = ChromeUtils.importESModule("resource://gre/modules/juggler/NetworkObserver.js");
+const {netTapContextChanged, netTapContextGone} = ChromeUtils.importESModule("resource://gre/modules/juggler/NetworkObserver.js");
 const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 const {stealthBeforeFirstWindow, stealthAfterWindow} = ChromeUtils.importESModule("resource://gre/modules/juggler/StealthFirstPage.sys.mjs");
 
@@ -84,7 +84,9 @@ export class BrowserHandler {
   async ['Browser.removeBrowserContext']({browserContextId}) {
     if (!this._enabled)
       throw new Error('Browser domain is not enabled');
-    await this._targetRegistry.browserContextForId(browserContextId).destroy();
+    const browserContext = this._targetRegistry.browserContextForId(browserContextId);
+    await browserContext.destroy();
+    netTapContextGone(browserContext.userContextId);
     this._createdBrowserContextIds.delete(browserContextId);
   }
 
@@ -97,7 +99,7 @@ export class BrowserHandler {
     for (const browserContextId of this._createdBrowserContextIds) {
       const browserContext = this._targetRegistry.browserContextForId(browserContextId);
       if (browserContext.removeOnDetach)
-        browserContext.destroy();
+        browserContext.destroy().then(() => netTapContextGone(browserContext.userContextId));
     }
     this._createdBrowserContextIds.clear();
   }

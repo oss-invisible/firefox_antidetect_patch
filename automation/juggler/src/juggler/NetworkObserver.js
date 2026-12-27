@@ -274,14 +274,14 @@ export class PageNetwork {
   attachSession(session) {
     if (!netTap)
       return;
-    this._tapBrowserId = this._target.linkedBrowser().browsingContext.browserId;
-    netTap.attachSession(this._tapBrowserId, session.sessionId(), this._bodiesDirectory(), MAX_RESPONSE_STORAGE_SIZE / 10);
+    this._tapAttached = true;
+    netTap.attachSession(this._target._browserId, session.sessionId(), this._bodiesDirectory(), MAX_RESPONSE_STORAGE_SIZE / 10);
   }
 
   // The tap writes the records of an open frame on the pipe itself; those of a closed one it hands to holdRecord.
   setFrameGate(frameId, open) {
-    if (this._tapBrowserId !== undefined)
-      netTap?.setFrameGate(this._tapBrowserId, frameId, open);
+    if (this._tapAttached)
+      netTap.setFrameGate(this._target._browserId, frameId, open);
   }
 
   // A record of a closed frame goes the way of the events of its name, into the queue of the frame. It is not a plain
@@ -297,9 +297,9 @@ export class PageNetwork {
 
   // The bodies the tap finished go into the store, in the order of the ends of their requests.
   takeTapBodies() {
-    if (!netTap || this._tapBrowserId === undefined)
+    if (!this._tapAttached)
       return;
-    for (const body of netTap.takeFinishedBodies(this._tapBrowserId)) {
+    for (const body of netTap.takeFinishedBodies(this._target._browserId)) {
       let file = null;
       if (body.copy) {
         this._bodiesWritten = true;
@@ -432,6 +432,11 @@ export function netTapContextChanged(browserContext) {
       !!(browserContext.requestInterceptionEnabled || browserContext.serviceWorkersBlocked));
   for (const target of browserContext.pages)
     PageNetwork.forPageTarget(target).sayExtraHeaders();
+}
+
+// A context is gone, its pages with it (BrowserHandler): the tap forgets the road it was told for it.
+export function netTapContextGone(userContextId) {
+  netTap?.setContextRoad(userContextId, false);
 }
 
 // The browsing context a request is made for. A request the parent makes for a page (a fetch with keepalive, which

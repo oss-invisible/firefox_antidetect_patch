@@ -294,6 +294,76 @@ test('a page that goes is told to the tap, and the folder of its bodies goes wit
   assert.deepEqual(w.tap.of('detachSession'), [[page.browserId]]);
 });
 
+test('every call of a page names it to the tap by one identifier, the one of its target', async () => {
+  const w = world();
+  const page = await newPage(w);
+  // The target registered the page with this id. What its browser says at a later moment is a second source of the same
+  // key: a session attached under it would be one that nothing detaches.
+  page.target.linkedBrowser = () => ({ browsingContext: { browserId: -1 } });
+  page.pageNetwork.attachSession({ sessionId: () => 'session-1' });
+  page.pageNetwork.setFrameGate('frame', true);
+  page.pageNetwork.takeTapBodies();
+  page.pageNetwork.enableRequestInterception();
+  page.pageNetwork.disableRequestInterception();
+  page.pageNetwork.sayExtraHeaders();
+  page.pageNetwork.dispose();
+  for (const name of ['attachSession', 'setFrameGate', 'takeFinishedBodies', 'setPageRoad', 'setExtraHeaders', 'detachSession'])
+    assert.deepEqual([...new Set(w.tap.of(name).map(call => call[0]))], [page.browserId], name);
+});
+
+// BrowserHandler.js alone, with the module of the observer replaced by `observerModule`: what a command asks of it.
+function browserHandlerWith(observerModule) {
+  const anything = new Proxy(function () {}, { get: () => class {} });
+  // What dispose asks of the other modules, beside the one of the observer.
+  const modules = {
+    'NetworkObserver.js': observerModule,
+    'Helper.js': { Helper: class { removeListeners() {} } },
+    'LocalStorageWriter.js': { closeLocalStorageWriter() {} },
+  };
+  const scope = {
+    ChromeUtils: { importESModule: url => modules[url.split('/').at(-1)] || anything },
+    Services: {}, dump: () => {},
+  };
+  vm.createContext(scope);
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'protocol', 'BrowserHandler.js'), 'utf8').replace(/^export /gm, '') +
+      '\n;globalThis.__names = { BrowserHandler };', scope);
+  return Object.create(scope.__names.BrowserHandler.prototype);
+}
+
+test('a context that goes takes its road with it, told to the tap once its pages are closed', async () => {
+  const w = world();
+  w.netTapContextGone(7);
+  assert.deepEqual(w.tap.of('setContextRoad'), [[7, false]]);
+
+  const told = [];
+  const handler = browserHandlerWith({ netTapContextGone: userContextId => told.push(userContextId) });
+  const contextOf = userContextId => {
+    const context = { userContextId, removeOnDetach: true };
+    context.destroy = () => new Promise(resolve => context.done = resolve);
+    return context;
+  };
+  const [first, second] = [contextOf(7), contextOf(8)];
+  const contexts = new Map([['first', first], ['second', second]]);
+  handler._enabled = true;
+  handler._targetRegistry = { browserContextForId: id => contexts.get(id) };
+  handler._createdBrowserContextIds = new Set(['first', 'second']);
+  handler._eventListeners = [];
+  handler._attachedSessions = new Map();
+
+  const reply = handler['Browser.removeBrowserContext']({ browserContextId: 'first' });
+  await settle();
+  assert.deepEqual(told, [], 'its pages still make requests');
+  first.done();
+  await reply;
+  assert.deepEqual(told, [7]);
+
+  // A client that leaves without removing its contexts.
+  handler.dispose();
+  second.done();
+  await settle();
+  assert.deepEqual(told, [7, 8]);
+});
+
 test('the tap stops before the pipe it writes on', () => {
   const source = fs.readFileSync(path.join(ROOT, 'components', 'Juggler.js'), 'utf8');
   const stopTap = source.indexOf('networkObserver.stopTap();');
@@ -307,19 +377,10 @@ test('the tap stops before the pipe it writes on', () => {
 });
 
 test('the commands of a context that change what the tap needs tell it, each with the value already set', async () => {
-  const anything = new Proxy(function () {}, { get: () => class {} });
   const told = [];
-  const observerModule = {
+  const handler = browserHandlerWith({
     netTapContextChanged: context => told.push([context.extraHTTPHeaders?.length, context.requestInterceptionEnabled, context.serviceWorkersBlocked]),
-  };
-  const scope = {
-    ChromeUtils: { importESModule: url => url.endsWith('NetworkObserver.js') ? observerModule : anything },
-    Services: {}, dump: () => {},
-  };
-  vm.createContext(scope);
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'protocol', 'BrowserHandler.js'), 'utf8').replace(/^export /gm, '') +
-      '\n;globalThis.__names = { BrowserHandler };', scope);
-  const handler = Object.create(scope.__names.BrowserHandler.prototype);
+  });
   let done;
   const context = {
     serviceWorkersBlocked: false,

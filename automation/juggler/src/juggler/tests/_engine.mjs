@@ -847,7 +847,7 @@ export function buildWorld({ beforeJugglerStarts, tap = fakeNetTap } = {}) {
   });
 
   // A function the module declares is a property of its scope (BrowserHandler imports this one).
-  const { netTapContextChanged } = observerScope;
+  const { netTapContextChanged, netTapContextGone } = observerScope;
 
-  return { engine, registry, observer, PageNetwork, netTapContextChanged, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee, componentRegistrar };
+  return { engine, registry, observer, PageNetwork, netTapContextChanged, netTapContextGone, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee, componentRegistrar };
 }
