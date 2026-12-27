@@ -1,4 +1,4 @@
-# Probe, never merged: which font draws the words Firefox writes into a control, ours and retail on the same runner.
+# Probe, never merged: the e2e of the texts and formats of a page on a Windows runner, to read retail 162.0.2 and keep its records.
 name: lang-startup
 on:
   push:
@@ -8,21 +8,14 @@ permissions:
   actions: read
 env:
   ENGINE_RUN: "52036423928"
-  CORE_REF: 2aae9e24f81912c98356bcf8fc7030813cf653f7
-  WRAPPER_REF: 6712b58b524f53f36c511504126b01849d2ebb76
+  CORE_REF: 35ec521d6eccb0729bea71518749e88f6ba76260
+  WRAPPER_REF: 2267d67d3c99197a508310d28a36a70aac3d969e
   INVISIBLE_CORE_AUTOFIX: "off"
   INVISIBLE_CORE_PIN: allow
   PYTHONUNBUFFERED: "1"
 jobs:
   measure:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - {os: windows-2025, asset: asset-win-x86_64}
-          - {os: windows-11-arm, asset: asset-win-x86_64}
-          - {os: ubuntu-24.04, asset: asset-linux-x86_64}
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-2025
     timeout-minutes: 60
     defaults:
       run:
@@ -34,7 +27,6 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with: {repository: oss-invisible/playwright, ref: "${{ env.WRAPPER_REF }}", path: wrapper}
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        if: runner.os == 'Windows'
         with:
           repository: oss-invisible/core
           ref: main
@@ -46,45 +38,57 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: {python-version: "3.12", architecture: x64}
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: {name: "${{ matrix.asset }}", run-id: "${{ env.ENGINE_RUN }}", github-token: "${{ github.token }}", path: art}
+        with: {name: asset-win-x86_64, run-id: "${{ env.ENGINE_RUN }}", github-token: "${{ github.token }}", path: art}
       - name: the packages and the engine
         run: |
           python -m pip install -q --upgrade pip
-          python -m pip install -q ./core ./wrapper pytest psutil
-          if [ "$RUNNER_OS" = Linux ]; then
-            python -m pip install -q "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
-            sudo apt-get update -qq && sudo apt-get install -qq -y xvfb >/dev/null
-            sudo env "PATH=$PATH" python -m playwright install-deps firefox >/dev/null
-          fi
+          python -m pip install -q ./core "./wrapper[dev]" psutil
           mkdir -p plain
           for f in art/*; do
             case "$f" in
               *.zip) python -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall('plain')" "$f" ;;
-              *.tar.gz|*.tar.xz|*.tar.bz2) tar -xf "$f" -C plain ;;
             esac
           done
           ini=$(find plain -name application.ini -not -path "*/browser/*" | head -1)
           [ -n "$ini" ] || { echo "no application.ini in the asset"; find art plain -maxdepth 3; exit 1; }
           echo "APP_PLAIN=$PWD/$(dirname "$ini")" >> "$GITHUB_ENV"
-      - name: the localized retail builds (signature and sha256 verified, never installed)
-        if: runner.os == 'Windows'
+      - name: the system animations of a home Windows, before a browser reads them
+        working-directory: wrapper
+        run: python tests/_runner_animations.py
+      - name: the retail builds (signature and sha256 verified, never installed)
         timeout-minutes: 15
         run: |
-          for l in ja zh-CN ar; do
-            python core-main/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$RUNNER_TEMP/retail/$l" --locale "$l"
+          work="$RUNNER_TEMP/retail"
+          python core-main/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$work"
+          ( cd wrapper && python scripts/dualstack_probe.py retail-env --work "$work" ) >> "$GITHUB_ENV"
+          for l in de ja ar pt-BR zh-CN it; do
+            python core-main/scripts/retail/firefox_build.py fetch --version 162.0.2 --work "$work/localized/$l" --locale "$l"
           done
-          echo "RETAIL_ROOT=$RUNNER_TEMP/retail" >> "$GITHUB_ENV"
-      - name: which font draws the words of a control
+          echo "INVPW_RETAIL_LOCALIZED=$work/localized" >> "$GITHUB_ENV"
+      - name: the security state and the GeoIP database of the repository
+        working-directory: wrapper
         run: |
-          exe=firefox; [ "$RUNNER_OS" = Windows ] && exe=firefox.exe
-          export FF_ENGINE="$APP_PLAIN/$exe" WRAPPER_TESTS="$PWD/wrapper/tests"
-          python -m invisible_core seal --binary "$FF_ENGINE" --tag firefox-80 -o probe.seal.json
-          export INVISIBLE_SEAL_FILE="$PWD/probe.seal.json"
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python .github/probe/texts/fonts.py
-          else
-            python .github/probe/texts/fonts.py
-          fi
+          python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+          python scripts/ci_lab_geoip.py build
+      - name: seal the engine
+        run: |
+          exe="$(cygpath -m "$APP_PLAIN/firefox.exe")"
+          echo "INVPW_BINARY_PATH=$exe" >> "$GITHUB_ENV"
+          python -m invisible_core seal --binary "$exe" --tag firefox-80 -o probe.seal.json
+          echo "INVISIBLE_SEAL_FILE=$(cygpath -m "$PWD/probe.seal.json")" >> "$GITHUB_ENV"
+      - name: the e2e of the texts and formats (ours is red without the engine change; the retail records are written first)
+        working-directory: wrapper
+        continue-on-error: true
+        timeout-minutes: 25
+        run: python -u -m pytest tests/test_the_texts_of_a_page_are_those_of_the_localized_retail_e2e.py -m e2e -o addopts= -o junit_family=xunit2 -p no:cacheprovider -v -rfEs --timeout=600 --junitxml="$RUNNER_TEMP/invpw-evidence/probe-junit.xml"
+      - name: the Japanese retail under three Windows formats
+        timeout-minutes: 8
+        run: python .github/probe/texts/ja_under.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
-        with: {name: "readings-${{ matrix.os }}", path: "readings-*.json", if-no-files-found: ignore}
+        with:
+          name: retail-records
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            readings-ja-under.json
+          if-no-files-found: ignore
