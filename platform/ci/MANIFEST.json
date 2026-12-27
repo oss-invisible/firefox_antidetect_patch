@@ -206,7 +206,7 @@
   ".github/workflows/published-gate.yml": "5d110b355f81aea7b6ce18776f3b90f82121e824f3cdca77ca301c7a56195485",
   ".github/workflows/py-deps.yml": "51fd57186315747ab6a362cd033497a4dd58a076151e68d4c97d8c2e0f7967db",
   ".github/workflows/release-closed.yml": "98e248fa105f3ea0339847e48b937e41ae8cbfef9164111a9ab1cc99ef4a3bfc",
-  ".github/workflows/release.yml": "6b337ee3dbd4fbe41aab39c55bd512c120dbb473d1dfabb55b5eb12549966d22",
+  ".github/workflows/release.yml": "31a5f5a73cca3fd781f1e22d8011fef0b639f54f453c45108b6d5e76b74e4c61",
   ".github/workflows/republish.yml": "33b9dc1c5b5bcf25ef1471a5620969da331f64f9e682df27402df6cca39383c0",
   ".github/workflows/verify-assets.yml": "256d660be22ff3e32406ed85e389a51a266701beee4808b057120d2bf06abe14",
   ".github/workflows/xpcshell.yml": "84dba38f6f463c2037e6ecdc3f4abb02e5dc5a5c3be784361b4252cbe1344b4c",

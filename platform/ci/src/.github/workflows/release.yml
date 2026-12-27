@@ -2238,6 +2238,7 @@ jobs:
           [[ "$WRAPPER_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::the plan named no commit of the wrapper (got '$WRAPPER_COMMIT'). Fix: read the plan job."; exit 1; }
           mkdir -p .wrapper/ci
           gh api -H "Accept: application/vnd.github.raw+json" "repos/oss-invisible/playwright/contents/ci/regressions.json?ref=$WRAPPER_COMMIT" > .wrapper/ci/regressions.json
+          gh api -H "Accept: application/vnd.github.raw+json" "repos/oss-invisible/playwright/contents/ci/mozilla-defects.json?ref=$WRAPPER_COMMIT" > .wrapper/ci/mozilla-defects.json
       # A registry that cannot be read is red, never skipped: a row closed by a test of the MCP server or of the core would then stand on nothing.
       - name: The registries of the MCP server and of the core
         shell: bash
@@ -2261,7 +2262,7 @@ jobs:
           path: results
       - name: Every defect closed by a test of the wrapper, of the MCP server or of the core has that test registered, a wrapper test also green
         shell: bash
-        run: python3 .series/tools/wrapper_closed.py --file .series/tools/open-defects.json --wrapper .wrapper --mcp .mcp --core .core --results results
+        run: python3 .series/tools/wrapper_closed.py --file .series/tools/open-defects.json --wrapper .wrapper --package .wrapper --mcp .mcp --core .core --results results
 
   # THE ONE VERDICT OF THE RUN, the last job: every job of every attempt, read from the API by the action of the core. A green verdict of a sealed run is
   # signed with the sha256 of the engine's files (attest-verdict): promote.yml publishes only what that signature covers.

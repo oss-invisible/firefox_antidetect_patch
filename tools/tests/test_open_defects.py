@@ -25,6 +25,8 @@ LEFT = {**OPEN, "id": min(open_defects.ACCEPTED_FOR_79)}
 WITHDRAWN = {"date": "2026-12-26", "reason": "not reproduced", "run": "oss-invisible/playwright/actions/runs/1", "test": "wrapper:tests/test_x_e2e.py::test_y[z]"}
 # A row a withdrawn field may be on: an id of the closed list, as LEFT is for accepted.
 GONE = {**OPEN, "id": min(open_defects.WITHDRAWN)}
+# The reason "as retail": on retail's counts of a D<n> instead of a test.
+COUNTED = {"date": "2026-12-26", "reason": "as retail", "run": "oss-invisible/playwright/actions/runs/1", "mozilla": "D84"}
 
 
 def run(tmp_path, rows, kind, registry=({"test": "gtest:A.B"},), text=None, release=79):
@@ -58,11 +60,40 @@ def test_an_accepted_row_is_printed_every_time(tmp_path, capsys):
     assert "accepted by the owner on 2026-12-24" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("reason", open_defects.WITHDRAWN_REASONS)
+@pytest.mark.parametrize("reason", [reason for reason in open_defects.WITHDRAWN_REASONS if reason != "as retail"])
 def test_a_withdrawn_row_passes_every_release_and_is_printed(tmp_path, capsys, reason):
     rows = [{**GONE, "withdrawn": {**WITHDRAWN, "reason": reason}}]
     assert run(tmp_path, rows, "release", release=80) == 0
     assert f"withdrawn on 2026-12-26, {reason}: {GONE['id']} (network), on {WITHDRAWN['test']}" in capsys.readouterr().out
+
+
+def test_a_row_withdrawn_as_retail_passes_every_release_and_says_what_it_stands_on(tmp_path, capsys):
+    assert run(tmp_path, [{**GONE, "withdrawn": COUNTED}], "release", release=80) == 0
+    on = "retail's counts of D84 (oss-invisible/playwright/actions/runs/1)"
+    assert f"withdrawn on 2026-12-26, as retail: {GONE['id']} (network), on {on}" in capsys.readouterr().out
+
+
+def without(said, field):
+    return {key: value for key, value in said.items() if key != field}
+
+
+@pytest.mark.parametrize("said", [
+    {**WITHDRAWN, "reason": "as retail"},
+    without(COUNTED, "run"),
+    without(COUNTED, "mozilla"),
+    {**COUNTED, "run": "52000800915"},
+    {**COUNTED, "mozilla": "D"},
+    {**COUNTED, "mozilla": "F84"},
+    {**COUNTED, "test": "wrapper:tests/test_x.py::test_y"},
+    {**COUNTED, "judge": "web-tests"},
+    {**COUNTED, "reason": "not reproduced"},
+    {"date": "2026-12-26", "reason": "as retail", "judge": "web-tests", "pages": ["/a/b.html"]},
+])
+@pytest.mark.parametrize("kind", open_defects.KINDS)
+def test_a_row_withdrawn_as_retail_without_what_it_stands_on_is_red(tmp_path, capsys, said, kind):
+    assert run(tmp_path, [{**GONE, "withdrawn": said}], kind) == 1
+    out = capsys.readouterr().out
+    assert f"{GONE['id']}: withdrawn is {{" in out
 
 
 @pytest.mark.parametrize("kind", open_defects.KINDS)
@@ -105,7 +136,7 @@ def test_the_two_network_defects_of_the_publish_are_left_in_79_and_in_no_later_r
     """F415 and F419 go out in firefox-79 and stop firefox-80 (2026-12-25)."""
     rows = [row for row in json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8")) if row["id"] in ("F415", "F419")]
     assert [(row["id"], row["area"], row["accepted"]["release"]) for row in rows] == [("F415", "network", 79), ("F419", "network", 79)]
-    assert len(open_defects.ACCEPTED_FOR_79) == 35
+    assert len(open_defects.ACCEPTED_FOR_79) == 29
     assert run(tmp_path, rows, "release", release=79) == 0
     assert run(tmp_path, rows, "release", release=80) == 1
 
