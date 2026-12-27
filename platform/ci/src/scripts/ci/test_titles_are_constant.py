@@ -83,7 +83,8 @@ def test_no_case_title_of_any_module_holds_a_temporary_path_of_the_run():
     """Titles embedded the output of their run with random temporary paths in it (/tmp/tmpgcirgjtx/status, /tmp/tmp.xlM7VAHajT/lists), so a title differed on every run and a list taken from one run could not name the case in the next."""
     with tempfile.TemporaryDirectory() as tmp:
         target = Path(tmp) / "titles.json"
-        subprocess.run([sys.executable, str(HERE / "test_ci.py"), "--titles", str(target)], cwd=str(HERE), capture_output=True, text=True)
+        run = subprocess.run([sys.executable, str(HERE / "test_ci.py"), "--titles", str(target)], cwd=str(HERE), capture_output=True, text=True)
+        assert target.exists(), "test_ci.py --titles wrote no file (exit %s)\n--- stdout (tail)\n%s\n--- stderr (tail)\n%s" % (run.returncode, run.stdout[-4000:], run.stderr[-8000:])
         titles = json.loads(target.read_text(encoding="utf-8"))
     found = temporary_paths(titles)
     assert found == [], "%d title(s) hold a temporary path of the run: %s" % (len(found), "; ".join("%s: %s" % (m, t[:160]) for m, t in found[:10]) + (" ..." if len(found) > 10 else ""))
