@@ -74,8 +74,10 @@ closed directories (tools/closed.py): a folder that holds a CLOSED.json instead 
          given` is printed once per missing `dest`: what the series cannot build is said, not skipped. --require-closed (apply, materialize, verify) makes
          a missing directory a red stop that names the `dest` and the option, for a run that must check the closed files too. `check` and
          `gtest-list` hand the directories to tools/gtest_list.py, which derives the suites of the closed files again and compares them with the pinned
-         rows (the not-verified line of a dest with no directory is printed once per run). `port` lays the directories into the layers it replays, so the
-         branch holds the closed files and the export that follows finds every `dest` in its head.
+         rows (the not-verified line of a dest with no directory is printed once per run). `check` also reads every line of the series for the name of
+         a source file of each directory (closed.name_problems, the rule the job `plan` runs on GitHub); outside GitHub Actions a CLOSED.json with no
+         directory is red, with the command that gives it. `port` lays the directories into the layers it replays, so the branch holds the closed files
+         and the export that follows finds every `dest` in its head.
 
 hook contract (tools/hook_contract.py): every line a hooks.patch adds to a Mozilla file is a hook of one of
          the forms of STRUCTURE.md (one line, the marker on it, no logic, a Stealth<What> call, never inside a
@@ -242,6 +244,32 @@ def closed_path_problems() -> list:
     """A path under a closed `dest` that names a file no MANIFEST registers (tools/closed.py)."""
     import closed
     return closed.path_problems(ROOT, [entry["dest"] for entry in closed_entries()])
+
+
+def closed_name_problems(dirs: dict) -> list:
+    """series-01: no line of the series names a source file of a closed directory (tools/closed.py name_problems), judged for every CLOSED.json
+    on the directory `dirs` ({dest: directory}, --closed) gives it. Under GitHub Actions a dest with no directory is left to the job `plan`,
+    which fetches the closed files and runs the same rule (scripts/ci/fetch_closed.py): the job `rules` has none. Anywhere else it is red,
+    with the command that gives the directory: nothing else reads those names before the push."""
+    import closed
+    found = []
+    for entry in closed_entries():
+        if entry["dest"] in dirs:
+            found += closed.name_problems(ROOT, entry, dirs[entry["dest"]])
+        elif os.environ.get("GITHUB_ACTIONS") != "true":
+            found.append(fail(
+                "%s/%s" % (entry["folder"], closed.NAME),
+                "no --closed directory is given for %s, so no line of the series was read for the names of its source files" % entry["dest"],
+                "run `%s`, where <dir> is %s in a checkout of %s at commit %s"
+                % (command("check", "--closed", "%s=<dir>" % entry["dest"]), entry["path"], entry["repo"], entry["commit"]), R_SERIES))
+    return found
+
+
+def closed_options_of_check() -> list:
+    """The `--closed <dest>=<dir>` of every CLOSED.json that a `check` outside GitHub Actions needs (closed_name_problems), for a `next:` line."""
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return []
+    return [part for entry in closed_entries() for part in ("--closed", "%s=<dir>" % entry["dest"])]
 
 
 def closed_dest_of(path: str, dests) -> str | None:
@@ -2255,6 +2283,7 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     found += feature_names.problems(ROOT, series_folders())      # a FEATURE.md names only what the series carries
     found += dead_code.problems(ROOT, series_folders())          # no function, message or flag of ours that nothing runs
     found += closed_path_problems()      # series-01: no file of a closed directory is named
+    found += closed_name_problems(closed_dirs or {})      # series-01: nor the name of one, read from its directory
     found += switched_on.problems(ROOT, series_folders())        # a product folder says what switches it on
     if against_main:      # the CLI does; it needs git and origin/main, problems() and the tests' fakes do not
         main_hook, main_removed = load_main_budgets()       # origin/main resolves from here on, or this stopped (fail-closed)
@@ -2277,7 +2306,8 @@ def check(source: Path | None = None, tag: str | None = None, against_main: bool
     for p in found:
         print(p)
     if found:
-        print("next: %s" % command(*(["check", "--source", "<source>", "--against", tag] if source is not None and tag else ["check"])))
+        again = ["check", "--source", "<source>", "--against", tag] if source is not None and tag else ["check"]
+        print("next: %s" % command(*again, *closed_options_of_check()))
     if not found:
         total = sum(json.loads(BUDGET.read_text(encoding="utf-8")).values())
         gone = sum(json.loads(REMOVED_BUDGET.read_text(encoding="utf-8")).values())
@@ -2485,7 +2515,7 @@ def front_door(source: Path | None, head: str | None = None, base: str | None = 
             print("source: %s is %s, %s exported_from" % (head, now[:10], "equal to" if same else "not"))
             verdict = head_verdict(source, base, head)
             print("source: " + verdict)
-            following = command("check") if same and verdict.startswith("verify would pass") else command("export", "--source", "<source>", "--head", head)
+            following = command("check", *closed_options_of_check()) if same and verdict.startswith("verify would pass") else command("export", "--source", "<source>", "--head", head)
     print("commands:")
     width = max(len(name) for name in COMMAND_NAMES)
     for name, line in COMMAND_LINES:

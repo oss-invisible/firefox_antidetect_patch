@@ -285,6 +285,7 @@ def test_check_refuses_a_new_violation_and_a_stale_entry(tmp_path, monkeypatch, 
     monkeypatch.setattr(hc, "churn_violations", lambda root: [])      # C18 (port-07) is never debt and has its own tests (test_quiet_anchors.py)
     monkeypatch.setattr(engine.folders, "problems", lambda root: [])    # series-02 (FOLDER.json) has its own tests (test_folders.py)
     monkeypatch.setattr(hc, "proof_violations", lambda root: [])        # C22 and C23 have their own tests (test_red_on_old.py)
+    monkeypatch.setattr(engine, "closed_name_problems", lambda dirs: [])    # series-01: needs the closed files (test_closed_names_in_check.py)
     monkeypatch.setattr(hc, "contract_violations", lambda root: real + [extra])
     hc.write_debt(path, debt)                           # one violation not listed
     assert engine.check() == 1

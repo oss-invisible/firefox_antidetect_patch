@@ -21,8 +21,9 @@ EXPORT = "python tools/engine.py export"
 
 
 def check(root: Path):
-    # the copy has no commit of its own (no HEAD for a base to be an ancestor of): it compares with its origin/main, which the fixture set
-    env = {k: v for k, v in os.environ.items() if k != engine.COMPARE_BASE_ENV}
+    # the copy has no commit of its own (no HEAD for a base to be an ancestor of): it compares with its origin/main, which the fixture set. It runs
+    # as the job `rules` does: the closed files are not here, and outside GitHub Actions `check` is red without them (test_closed_names_in_check.py)
+    env = {**{k: v for k, v in os.environ.items() if k != engine.COMPARE_BASE_ENV}, "GITHUB_ACTIONS": "true"}
     return subprocess.run([sys.executable, "tools/engine.py", "check"], cwd=root, capture_output=True, text=True, timeout=300, env=env)
 
 
