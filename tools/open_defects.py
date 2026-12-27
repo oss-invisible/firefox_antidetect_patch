@@ -56,7 +56,7 @@ WRAPPER_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)?")
 # The MCP server's legs and the core's leave no junit that the closed rows are judged on, so a row names one test and never a whole file.
 OTHER_TEST = re.compile(r"(mcp|core):tests/[\w./-]+\.py(::[\w\[\]-]+)+")
 # The rows that may say withdrawn: the list is closed. A new id enters it in the change that writes the row, with the test the row stands on, for the reviewer to read.
-WITHDRAWN = frozenset({"F244", "F268", "F271", "F384", "F406"})
+WITHDRAWN = frozenset({"F244", "F268", "F271", "F384", "F406", "F482"})
 WITHDRAWN_FIELDS = {"date", "reason", "run", "test"}
 WITHDRAWN_REASONS = ("not reproduced", "same as stock", "documented behaviour", "as retail")
 # "as retail" stands on no test of the row but on retail's counts of a D<n>: it has its own fields.
