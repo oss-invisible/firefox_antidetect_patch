@@ -99,5 +99,7 @@
   {"id": "F464", "area": "fonts", "since": "2026-12-26"},
   {"id": "F474", "area": "network", "since": "2026-12-26"},
   {"id": "F475", "area": "network", "since": "2026-12-26"},
-  {"id": "F476", "area": "network", "since": "2026-12-27"}
+  {"id": "F476", "area": "network", "since": "2026-12-27"},
+  {"id": "F477", "area": "network", "since": "2026-12-27"},
+  {"id": "F478", "area": "input", "since": "2026-12-27"}
 ]
