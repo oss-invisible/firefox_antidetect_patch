@@ -46,8 +46,7 @@ LAST_RELEASE_WITH_ACCEPTED = 80
 # The defects firefox-79 and firefox-80 leave in: each list is closed. An accepted row names an id of the list of its release and no other, and the change that closes
 # such a row takes its id out of here.
 ACCEPTED_FOR_79 = frozenset({
-    "F100", "F290", "F357", "F358", "F359", "F364", "F365", "F366", "F367", "F369", "F372", "F374",
-    "F375", "F378", "F380", "F381", "F383", "F394", "F396", "F399", "F409", "F413", "F414", "F415",
+    "F100", "F290", "F358", "F366", "F367", "F372", "F380", "F383", "F394", "F413", "F414", "F415",
     "F419",
 })
 ACCEPTED_FOR_80 = frozenset({"F57", "F101", "F121", "F404"})
@@ -56,7 +55,7 @@ WRAPPER_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)?")
 # The MCP server's legs and the core's leave no junit that the closed rows are judged on, so a row names one test and never a whole file.
 OTHER_TEST = re.compile(r"(mcp|core):tests/[\w./-]+\.py(::[\w\[\]-]+)+")
 # The rows that may say withdrawn: the list is closed. A new id enters it in the change that writes the row, with the test the row stands on, for the reviewer to read.
-WITHDRAWN = frozenset({"F244", "F268", "F271", "F384", "F406", "F482"})
+WITHDRAWN = frozenset({"F244", "F268", "F271", "F384", "F406", "F409", "F432", "F482"})
 WITHDRAWN_FIELDS = {"date", "reason", "run", "test"}
 WITHDRAWN_REASONS = ("not reproduced", "same as stock", "documented behaviour", "as retail")
 # "as retail" stands on no test of the row but on retail's counts of a D<n>: it has its own fields.
