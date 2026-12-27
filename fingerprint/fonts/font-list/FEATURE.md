@@ -42,8 +42,7 @@ language has. The container reaches the process at `ContentChild::RecvSetRemoteT
 
 The manifest declares each family by its English name. The names a face has in other languages are read from its name
 table by Mozilla's `InitOtherFamilyNames`, which Firefox starts `gfx.font_loader.delay` after startup: a retail that has
-been running answers to them at the first read. The core sets that delay to 0, so they are there when the list is built,
-with no line of ours in the engine. The manifest therefore carries no name record of its own and the generator takes no
+been running answers to them at the first read. The core sets that delay to 0, so they are there when the list is built. On Windows Mozilla's loader reads them, with no line of ours; the Linux list is filled by us and has no font info loader, so `StealthPopulateSharedList` reads them when it has filled it, which covers a delay of 0, the only value the core declares there. The manifest therefore carries no name record of its own and the generator takes no
 family and no name from DirectWrite: with the delay at 0 the names and faces a retail resolves resolve here. A retail
 with the same pref loses some of its own `Sitka` and `Segoe UI Variable` names, so the reference of a test is a retail
 that has been running, waited for on a condition and never on a time.
