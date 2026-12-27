@@ -112,6 +112,7 @@ jobs:
       wrapper_ref: ${{ inputs.wrapper_ref }}
       wrapper_extras: dev
       retail_firefox: "159.0"
+      retail_locales: "de ja ar pt-BR zh-CN"
       runners: '["ubuntu-24.04", "windows-latest"]'
   # THE CORE'S TEST ENVIRONMENT (ci-03), for the core's regression tests that the legs of `gate` run (THE CORE'S REGRESSION TESTS below). The core's tests need the core's own dev set
   # (pyyaml, responses, the pytest plugins), which is not the wrapper's: the gate's lock above is the wrapper's and has no PyYAML (the core's
@@ -1320,6 +1321,8 @@ jobs:
       # The two steps that install it read STOCK_FIREFOX; the fake web and the Windows host oracle, whose rows may not carry the flag, keep their own condition.
       # The row also says on which systems its tests ask for the retail Firefox ("needs_retail": ["linux", "windows"]): the "Retail Firefox reference" steps read
       # NEEDS_RETAIL, so no suite is named in their condition; the wrapper's tests hold the field to the files of the row. A listed suite with no row is red.
+      # A row whose tests also compare with the official builds in other languages (Windows only) lists them ("retail_locales": ["de", "ja"], among the ones
+      # py-deps-gate fetches): its Windows leg proves them too (RETAIL_LOCALES), so it declares needs_retail windows as well, or the step is red.
       - name: The row says whether the suite needs Playwright's own Firefox
         shell: bash
         env:
@@ -1327,7 +1330,7 @@ jobs:
           SYSTEM: ${{ matrix.os }}
         run: |
           PY="$(command -v python3 || command -v python)"
-          "$PY" -c "import json,os; rows = [r for r in json.load(open('ci/required-suites.json', encoding='utf-8')) if r.get('id') == os.environ['SUITE']]; row = rows[0] if rows or os.environ['LISTED'] == '1' else {}; open(os.environ['GITHUB_ENV'], 'a').write('STOCK_FIREFOX=%d\nNEEDS_RETAIL=%d\n' % (row.get('stock_firefox') is True, os.environ['SYSTEM'] in row.get('needs_retail', [])))"
+          "$PY" -c "import json,os; rows = [r for r in json.load(open('ci/required-suites.json', encoding='utf-8')) if r.get('id') == os.environ['SUITE']]; row = rows[0] if rows or os.environ['LISTED'] == '1' else {}; needs = os.environ['SYSTEM'] in row.get('needs_retail', []); locales = row.get('retail_locales', []) if os.environ['SYSTEM'] == 'windows' else []; assert needs or not locales, 'a row with retail_locales declares needs_retail windows'; open(os.environ['GITHUB_ENV'], 'a').write('STOCK_FIREFOX=%d\nNEEDS_RETAIL=%d\n' % (row.get('stock_firefox') is True, needs) + ('RETAIL_LOCALES=%s\n' % ' '.join(locales) if locales else ''))"
       # THE DUAL-STACK ROWS' ENVIRONMENT, for the steps below that read DUALSTACK=1 (a leg whose suite the list does not have yet sets nothing, and none of them runs).
       # N is the number of rows of the leg's system in the wrapper's ci/required-suites.json, counted by the step, so the leg never writes the number of parts by hand.
       # A Windows leg is one part, i/N (i is the last field of the id of the row): today .windows.1 to .6 are 1/6 to 6/6. A Linux leg runs TWO parts at the same time, one per prefix of
@@ -1840,6 +1843,8 @@ jobs:
       # verify: the core's firefox_build.fetch with the network replaced by the house: the signature, the signed sha256 of the build, the extraction, the version in
       # application.ini) and writes the binary's path to INVPW_RETAIL_FIREFOX. A house that does not verify is a red step, "reference unavailable": no
       # continue-on-error and no skip. Only the legs whose row declares it for their system (needs_retail, NEEDS_RETAIL=1 above) and the dual-stack rows (DUALSTACK=1, set above).
+      # The Windows house also holds the official builds of the languages of py-deps-gate (localized/<language>/). A leg whose row lists languages (RETAIL_LOCALES,
+      # above) proves those with the same check and gets INVPW_RETAIL_LOCALIZED=<work>/localized, with <language>/build.json as firefox_build.py writes it.
       - name: Retail Firefox reference - the resolver's code and the core's retail scripts at core_ref
         if: env.NEEDS_RETAIL == '1' || env.DUALSTACK == '1'
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -1892,7 +1897,8 @@ jobs:
         run: |
           PY="$(command -v python3 || command -v python)"
           "$PY" engine-ci/platform/ci/src/scripts/ci/retail_ref.py verify --core core-retail --version "$VERSION" --platform "$PLATFORM" \
-            --house "$RUNNER_TEMP/retail-house" --work "$RUNNER_TEMP/retail" --env INVPW_RETAIL_FIREFOX || {
+            --house "$RUNNER_TEMP/retail-house" --work "$RUNNER_TEMP/retail" --env INVPW_RETAIL_FIREFOX \
+            --locales "${RETAIL_LOCALES:-}" --localized-env INVPW_RETAIL_LOCALIZED || {
             echo "::error::reference unavailable: the official Firefox $VERSION ($PLATFORM) from the run's py-deps-gate job does not verify (retail_ref.py verify)"
             exit 1
           }
