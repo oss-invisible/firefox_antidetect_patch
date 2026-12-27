@@ -10,7 +10,7 @@ permissions:
 env:
   ENGINE_RUN: "52114180458"
   CORE_REF: ee40e0640ca8ea8faf54926834306282cfae0de7
-  WRAPPER_REF: af87ae2695f34e782f77c7b24dbd7ff82c07025f
+  WRAPPER_REF: 63dcb3f762ea528bd8b0098b250165a63711ac32
   E2E: tests/test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows_e2e.py
   INVISIBLE_CORE_AUTOFIX: "off"
   INVISIBLE_CORE_PIN: allow
