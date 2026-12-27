@@ -5,37 +5,27 @@ on:
     branches: [probe/80-build-check]
 
 jobs:
-  retail:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { runner: ubuntu-latest, leg: linux, results: results }
-          - { runner: windows-latest, leg: windows, results: results-windows }
-    name: check-${{ matrix.leg }}-retail
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    permissions: { contents: read }
+  check:
+    name: check-linux-x86_64
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    permissions: { contents: read, actions: read }
     steps:
-      - name: The series (the fetch script and the public key)
+      - name: The series (this repository, this commit)
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
-        with:
-          path: .series
-          fetch-depth: 1
-          sparse-checkout: |
-            platform/ci/src/scripts/ci/
-            probe/
-          sparse-checkout-cone-mode: false
-      - name: Set up Python
+        with: { path: .series, fetch-depth: 1 }
+      - name: Python for the series tool
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with: { python-version: '3.11' }
-      - name: The closed file of the run, fetched
-        shell: bash
+        with: { python-version: '3.12.16', check-latest: false }
+      - name: The closed directories and one build file, fetched
+        id: closed
         env:
           CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
         run: |
-          python - <<'PY'
-          import hashlib, os, shutil, stat, sys, tarfile, tempfile
+          sudo install -d -o "$(id -u)" -g "$(id -g)" /var/lib/ci-node/closed
+          python3 .series/platform/ci/src/scripts/ci/fetch_closed.py --series .series --into /var/lib/ci-node/closed --require-key
+          python3 - <<'PY'
+          import hashlib, os, shutil, sys, tarfile, tempfile
           from pathlib import Path
           sys.path.insert(0, ".series/platform/ci/src/scripts/ci")
           import fetch_closed as fc
@@ -49,19 +39,30 @@ jobs:
               hosts.write_text(fc.known_hosts_text(), encoding="utf-8", newline="\n")
               env = dict(os.environ, GIT_SSH_COMMAND=fc.ssh_command(key_file, hosts), GIT_TERMINAL_PROMPT="0")
               entry = {"dest": "extra", "repo": "oss-invisible/DWriteCore",
-                       "commit": "c2430e15a521e9850eb0ca922cfbeea958a61a7d", "path": "probe"}
+                       "commit": "a352886ceef72a401ecd5f496cca617672e230bb", "path": "probe"}
               archive = fc.fetch_one(entry, work, fc.DEFAULT_URL, env) / "set.tar"
-              if hashlib.sha256(archive.read_bytes()).hexdigest() != "a0e526b650553dc4b98eb00a9fa64e21f9c8da10292c4fb53e1b74138b48b374":
+              if hashlib.sha256(archive.read_bytes()).hexdigest() != "ea52eb36bf3db31038cab57d24729dcef14722be052b43ae179aed641f291682":
                   sys.exit("extra: the fetched file is not the pinned one")
               out = temp / "extra"
               out.mkdir(mode=0o700)
               with tarfile.open(archive) as tar:
                   tar.extractall(out, filter="data")
           finally:
-              # git marks its objects read-only, and Windows removes no read-only file.
-              shutil.rmtree(work, onerror=lambda remove, path, _: (os.chmod(path, stat.S_IWRITE), remove(path)))
+              shutil.rmtree(work)
           print("extra: ok")
           PY
+      - name: The source tree, the Mozilla tag with our series applied
+        env:
+          GIT_CONFIG_COUNT: '2'
+          GIT_CONFIG_KEY_0: core.splitIndex
+          GIT_CONFIG_VALUE_0: 'true'
+          GIT_CONFIG_KEY_1: checkout.workers
+          GIT_CONFIG_VALUE_1: '0'
+          CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
+        run: python .series/tools/engine.py materialize --into . $CLOSED_ARGS --require-closed
+      - name: Apply
+        id: apply
+        run: bash "$RUNNER_TEMP/extra/run.sh" apply
       - name: The wrapper of the run
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
@@ -76,25 +77,60 @@ jobs:
           ref: 7f59aa8aab685cd1fef008ded9d068ee59cb4e12
           path: .core
           persist-credentials: false
-      - name: Retail reads
-        shell: bash
-        run: bash "$RUNNER_TEMP/extra/run.sh" retail
+      - name: Node.js, by version and sha256
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/node.tar.xz" https://nodejs.org/dist/v22.23.4/node-v22.23.4-linux-x64.tar.xz
+          echo "1805bcd35e6815559bd2eb97db438d3fdb0eb3a5e6a977b7c1badca76337e9ce  $RUNNER_TEMP/node.tar.xz" | sha256sum -c --quiet
+          mkdir -p "$RUNNER_TEMP/node"
+          tar -xJf "$RUNNER_TEMP/node.tar.xz" -C "$RUNNER_TEMP/node" --strip-components=1
+          echo "$RUNNER_TEMP/node/bin" >> "$GITHUB_PATH"
+      - name: Script tests
+        if: ${{ !cancelled() && steps.apply.outcome == 'success' }}
+        timeout-minutes: 30
+        run: bash "$RUNNER_TEMP/extra/run.sh" node
+      - name: Set up Python
+        if: ${{ !cancelled() && steps.apply.outcome == 'success' }}
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11.18', check-latest: false }
+      - name: The package of the base, built in another run
+        id: asset
+        if: ${{ !cancelled() && steps.apply.outcome == 'success' }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-linux-x86_64
+          path: ${{ runner.temp }}/asset
+          run-id: 52022507474
+          github-token: ${{ github.token }}
+      - name: The package and the wrapper
+        id: prepare
+        if: ${{ !cancelled() && steps.asset.outcome == 'success' }}
+        timeout-minutes: 25
+        run: bash "$RUNNER_TEMP/extra/run.sh" prepare
+      - name: Browser tests
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 65
+        run: bash "$RUNNER_TEMP/extra/run.sh" e2e
+      - name: Picture tests
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 20
+        run: bash "$RUNNER_TEMP/extra/run.sh" pictures
       - name: Results, encrypted
         if: always()
         shell: bash
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then u="$(cygpath -u "$RUNNER_TEMP")"; w="$(cygpath -m "$RUNNER_TEMP")"; else u="$RUNNER_TEMP"; w="$u"; fi
-          mkdir -p "$u/results" "$u/enc"
-          tar -C "$u/results" -czf "$u/results.tgz" .
-          openssl rand -hex 32 > "$u/k"
-          openssl enc -aes-256-cbc -pbkdf2 -md sha256 -salt -pass file:"$w/k" -in "$w/results.tgz" -out "$w/enc/results.tgz.enc"
-          openssl pkeyutl -encrypt -pubin -inkey .series/probe/pub.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$w/k" -out "$w/enc/key.enc"
-          rm -f "$u/k" "$u/results.tgz"
+          out="$RUNNER_TEMP/results"
+          enc="$RUNNER_TEMP/enc"
+          mkdir -p "$out" "$enc"
+          tar -C "$out" -czf "$RUNNER_TEMP/results.tgz" .
+          openssl rand -hex 32 > "$RUNNER_TEMP/k"
+          openssl enc -aes-256-cbc -pbkdf2 -md sha256 -salt -pass file:"$RUNNER_TEMP/k" -in "$RUNNER_TEMP/results.tgz" -out "$enc/results.tgz.enc"
+          openssl pkeyutl -encrypt -pubin -inkey .series/probe/pub.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$RUNNER_TEMP/k" -out "$enc/key.enc"
+          rm -f "$RUNNER_TEMP/k" "$RUNNER_TEMP/results.tgz"
       - name: Upload
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ${{ matrix.results }}
+          name: results
           path: ${{ runner.temp }}/enc
           if-no-files-found: error
           retention-days: 3
