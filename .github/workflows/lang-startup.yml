@@ -8,8 +8,8 @@ permissions:
   actions: read
 env:
   ENGINE_RUN: "52036423928"
-  CORE_REF: 8449212b525c4bf40e097add4c299f4cc09b86a4
-  WRAPPER_REF: 2c9a2c66462cb9f3fd10340553576ad824770dbf
+  CORE_REF: 2aae9e24f81912c98356bcf8fc7030813cf653f7
+  WRAPPER_REF: 6712b58b524f53f36c511504126b01849d2ebb76
   INVISIBLE_CORE_AUTOFIX: "off"
   INVISIBLE_CORE_PIN: allow
 jobs:
@@ -63,8 +63,8 @@ jobs:
           MSYS_NO_PATHCONV=1 git -C moz sparse-checkout set --no-cone /python/mozbuild/ /toolkit/locales/ /third_party/python/
           git -C moz checkout -q
           mkdir -p moz/scripts/ci
-          cp platform/ci/src/scripts/stock_parity.py moz/scripts/
-          cp platform/ci/src/scripts/ci/language_packs.py platform/ci/src/scripts/ci/language_packs.json platform/ci/src/scripts/ci/git_network.py moz/scripts/ci/
+          cp .github/probe/mount/stock_parity.py moz/scripts/
+          cp .github/probe/mount/ci/language_packs.py .github/probe/mount/ci/language_packs.json .github/probe/mount/ci/git_network.py moz/scripts/ci/
           python moz/scripts/ci/language_packs.py mount "$PWD/langs"
           ls -l "$APP_PLAIN"/omni.ja "$APP_PLAIN"/browser/omni.ja langs/omni.ja langs/browser/omni.ja
       - name: thirty launches per arm
@@ -81,4 +81,4 @@ jobs:
           fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
-        with: {name: "startup-${{ matrix.os }}", path: startup.json, if-no-files-found: ignore}
+        with: {name: "startup-${{ matrix.os }}", path: "*.json", if-no-files-found: ignore}
