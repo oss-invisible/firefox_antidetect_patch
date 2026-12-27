@@ -31,6 +31,9 @@ const FAMILIES = ['Segoe UI', 'Tahoma', 'Arial', 'Microsoft Sans Serif', 'Times 
 const STRINGS = ['年', '月', '日', '年月日', '/', ':', ' ', '0', '00', '0000', '--', '----', 'yyyy', 'mm', 'dd', 'aa', '午前', '午後', '上午',
   '下午', '時', '分', '詳細', '詳細情報', 'クエリ送信', 'クエリー送信', '提交查询', 'تفاصيل', 'التفاصيل', 'إرسال', 'إرسال الاستعلام',
   'Details', 'Submit Query', 'mmmmwwwwiiii'];
+const STRIKES = ['MS Gothic', 'MS PGothic', 'MS UI Gothic', 'MS Mincho', 'SimSun', 'NSimSun', 'MingLiU', 'PMingLiU', 'Meiryo', 'Yu Gothic',
+  'Microsoft YaHei', 'Microsoft JhengHei', 'Malgun Gothic', 'Arial'];
+const SIZES = [6, 7, 8, 9, 10, 11, 12, 12.5, 13, 13.333, 13.5, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 26, 28, 32];
 const r3 = v => Math.round(v * 1000) / 1000;
 const ctx = document.createElement('canvas').getContext('2d');
 function measure(font, text) {
@@ -48,7 +51,9 @@ function add(html, lang) {
 }
 async function read() {
   const r = {language: navigator.language, languages: navigator.languages.join(','), dpr: devicePixelRatio,
-    intl: new Intl.DateTimeFormat().resolvedOptions().locale, widths: {}, computed: {}, inControl: {}, families: {}, generic: {}};
+    intl: new Intl.DateTimeFormat().resolvedOptions().locale, calendar: new Intl.DateTimeFormat().resolvedOptions().calendar,
+    numbering: new Intl.DateTimeFormat().resolvedOptions().numberingSystem, shown: new Date(2026, 11, 27).toLocaleDateString(),
+    widths: {}, computed: {}, inControl: {}, families: {}, generic: {}, strikes: {}};
   for (const [name, html] of Object.entries(ELEMENTS)) {
     for (const lang of ['', 'en-US', 'ja', 'zh-CN', 'ar']) {
       const box = add(html, lang);
@@ -79,6 +84,19 @@ async function read() {
         r.generic[(lang || '-') + ' ' + family + ' ' + s] = [r3(rect.width), r3(rect.height)];
         span.remove();
       }
+    }
+  }
+  for (const family of STRIKES) {
+    if (!(r.families[family] || {}).present) continue;
+    r.strikes[family] = {};
+    for (const size of SIZES) {
+      const box = add('<span style="white-space: pre">0000aaWW年年</span>', '');
+      box.firstChild.style.font = size + 'px "' + family + '"';
+      await drawn();
+      const rect = box.firstChild.getBoundingClientRect();
+      r.strikes[family][size] = {canvas: ['0', 'a', 'W', '年'].map(s => measure('400 ' + size + 'px "' + family + '"', s)[0]),
+        span: [r3(rect.width), r3(rect.height)]};
+      box.remove();
     }
   }
   return r;
@@ -162,6 +180,24 @@ def retail(url, lang):
         shutil.rmtree(profile, ignore_errors=True)
 
 
+CULTURES = {"ja": "ja-JP", "zh-CN": "zh-CN", "ar": "ar-SA"}
+
+
+def powershell(command):
+    return subprocess.run(["powershell", "-NoProfile", "-Command", command], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def retail_culture(url, lang):
+    """Retail on the same runner with the Windows regional format of its language (a new process reads it, no restart)."""
+    before = powershell("[System.Globalization.CultureInfo]::CurrentCulture.Name")
+    powershell("Set-Culture " + CULTURES[lang])
+    try:
+        print("CULTURE", lang, "seen by a new process:", powershell("[System.Globalization.CultureInfo]::CurrentCulture.Name"))
+        return retail(url, lang)
+    finally:
+        powershell("Set-Culture " + before)
+
+
 def drawn_like(got, control, text):
     """The families whose metrics for `text` equal those of the control's font."""
     of_control = got["inControl"][control][text]
@@ -169,7 +205,7 @@ def drawn_like(got, control, text):
 
 
 def report(name, got):
-    print("ARM", name, "languages", got["languages"], "dpr", got["dpr"])
+    print("ARM", name, "languages", got["languages"], "dpr", got["dpr"], "intl", got["intl"], got["calendar"], got["numbering"], ascii(got["shown"]))
     print("WIDTHS", name, {k: v[0] for k, v in got["widths"].items() if "lang=" not in k})
     for control in ("date", "details", "image"):
         c = got["computed"][control]
@@ -206,7 +242,7 @@ def main():
     package = Path(os.environ["FF_ENGINE"]).parent / "fonts"
     out["package fonts"] = sorted(str(p.relative_to(package)) for p in package.rglob("*") if p.is_file()) if package.is_dir() else None
     print("FONTS host=%s package=%s" % (out["host fonts"] and len(out["host fonts"]), out["package fonts"] and len(out["package fonts"])))
-    arms = [("ours", ours)] + ([("retail", retail)] if os.environ.get("RETAIL_ROOT") else [])
+    arms = [("ours", ours)] + ([("retail", retail), ("retailculture", retail_culture)] if os.environ.get("RETAIL_ROOT") else [])
     for lang in LANGS:
         for kind, how in arms:
             name = kind + "-" + lang
