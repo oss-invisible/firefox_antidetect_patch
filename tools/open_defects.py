@@ -46,8 +46,8 @@ LAST_RELEASE_WITH_ACCEPTED = 79
 # The defects firefox-79 leaves in: the list is closed. An accepted row names one of them and no other, and the change that closes such a row takes its id out of here.
 ACCEPTED_FOR_79 = frozenset({
     "F57", "F100", "F101", "F121", "F290", "F357", "F358", "F359",
-    "F364", "F365", "F366", "F367", "F369", "F371", "F372", "F374", "F375", "F376", "F378", "F380", "F381",
-    "F383", "F392", "F394", "F395", "F396", "F399", "F404", "F409", "F413", "F414", "F415",
+    "F364", "F365", "F366", "F367", "F369", "F372", "F374", "F375", "F378", "F380", "F381",
+    "F383", "F394", "F396", "F399", "F404", "F409", "F413", "F414", "F415",
     "F419",
 })
 WRAPPER_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)?")

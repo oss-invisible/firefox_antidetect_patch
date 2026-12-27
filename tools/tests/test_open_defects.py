@@ -136,7 +136,7 @@ def test_the_two_network_defects_of_the_publish_are_left_in_79_and_in_no_later_r
     """F415 and F419 go out in firefox-79 and stop firefox-80 (2026-12-25)."""
     rows = [row for row in json.loads((TOOLS / "open-defects.json").read_text(encoding="utf-8")) if row["id"] in ("F415", "F419")]
     assert [(row["id"], row["area"], row["accepted"]["release"]) for row in rows] == [("F415", "network", 79), ("F419", "network", 79)]
-    assert len(open_defects.ACCEPTED_FOR_79) == 33
+    assert len(open_defects.ACCEPTED_FOR_79) == 29
     assert run(tmp_path, rows, "release", release=79) == 0
     assert run(tmp_path, rows, "release", release=80) == 1
 
