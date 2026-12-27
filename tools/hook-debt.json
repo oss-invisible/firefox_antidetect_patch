@@ -588,13 +588,6 @@
   "text": "StealthDeclareSyntheticBold(renderPattern, this, aFontStyle); // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)"
  },
  {
-  "key": "C22|fingerprint/fonts/synthetic-bold|gfx/thebes/gfxFcPlatformFontList.cpp|gfxFontconfigFont::gfxFontconfigFont(|743024ea28a4",
-  "rule": "C22",
-  "folder": "fingerprint/fonts/synthetic-bold",
-  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
-  "text": "mApplySyntheticBold = mozilla::gfx::StealthMultistrikeBoldApplied(aPattern, mApplySyntheticBold); // STEALTH-HOOK(finger"
- },
- {
   "key": "C22|fingerprint/geolocation/no-host-provider|dom/geolocation/GeolocationSystemWin.cpp|SystemGeolocationPermissionBehavior GetGeolocationPermissionBehavior() {|22f28d48755c",
   "rule": "C22",
   "folder": "fingerprint/geolocation/no-host-provider",

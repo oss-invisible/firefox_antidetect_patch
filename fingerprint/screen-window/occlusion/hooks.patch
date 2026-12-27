@@ -1,5 +1,5 @@
 diff --git a/widget/gtk/nsWindow.cpp b/widget/gtk/nsWindow.cpp
-index ab6b43647fdd5d17ac5f39dcc12638a21878f6c8..91327b4a21f037b78cfbae3d029f6eaa950543cc 100644
+index b1602209fdc9ecaedb584a06c26ca03c83f42292..6efbe836fbfe7f2f7f6eff742bd70e88188a3220 100644
 --- a/widget/gtk/nsWindow.cpp
 +++ b/widget/gtk/nsWindow.cpp
 @@ -120,6 +120,7 @@
@@ -10,7 +10,7 @@ index ab6b43647fdd5d17ac5f39dcc12638a21878f6c8..91327b4a21f037b78cfbae3d029f6eaa
  #include "StealthFrameGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/geometry)
  #include "StealthHostPointerGtk.h"  // STEALTH-HOOK(fingerprint/input/host-pointer)
  #include "StealthWindowFocusGtk.h"  // STEALTH-HOOK(fingerprint/screen-window/focus)
-@@ -3625,6 +3626,7 @@ void nsWindow::DispatchPanGesture(PanGestureInput& aPanInput) {
+@@ -3626,6 +3627,7 @@ void nsWindow::DispatchPanGesture(PanGestureInput& aPanInput) {
  
  void nsWindow::OnVisibilityNotifyEvent(GdkVisibilityState aState) {
    LOG("nsWindow::OnVisibilityNotifyEvent [%p] state 0x%x\n", this, aState);

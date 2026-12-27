@@ -855,7 +855,8 @@
   "kind": "add",
   "form": "scope",
   "line": "  const StealthProxySessionHasNoKeys noKeys(newConn, ent);  // STEALTH-HOOK(network/doh)",
-  "test": "gtest:StealthCoalescing.TheKeyIsTheOneWithNoProxyAndSaysTheRoad"
+  "test": "wrapper:tests/test_one_connection_per_site_behind_a_proxy_e2e.py::test_behind_a_proxy_a_site_has_the_connections_it_has_on_retail_direct[https-h2]",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/52023388046"
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionMgr.cpp",

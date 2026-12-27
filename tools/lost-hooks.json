@@ -36,6 +36,12 @@
   "why": "At 162 gfxFont::InitMetrics widens the metrics for synthetic bold for every font class (at 159 only gfxDWriteFont::ComputeMetrics did): the FreeType copy of that widening would widen twice."
  },
  {
+  "folder": "fingerprint/fonts/synthetic-bold",
+  "file": "gfx/thebes/gfxFcPlatformFontList.cpp",
+  "line": "  mApplySyntheticBold = mozilla::gfx::StealthMultistrikeBoldApplied(aPattern, mApplySyntheticBold);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)",
+  "why": "From 162 gfxFontEntry::FindOrMakeFont calls InitMetrics on the new font too, so with the engine on the constructor no longer measures: the one line that declares the synthetic bold (StealthSyntheticBoldLeavesTheMeasureToTheEntry) also returns there."
+ },
+ {
   "folder": "fingerprint/screen-window/geometry",
   "file": "dom/chrome-webidl/BrowsingContext.webidl",
   "line": "  [ChromeOnly] undefined stealthWindowFollowsViewport(boolean aClientChose, boolean aCompact);  // STEALTH-HOOK(fingerprint/screen-window/geometry)",

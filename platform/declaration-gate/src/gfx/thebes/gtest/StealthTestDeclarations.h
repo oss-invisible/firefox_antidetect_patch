@@ -13,7 +13,8 @@
 //
 // zoom.stealth.gfx.feature_status: retail Firefox 159 on Windows 11, measured
 // for a real device each: an Intel UHD 620 (driver 31.0.101.2145) and an NVIDIA
-// RTX 3060 (driver 32.0.15.6210). Read by StealthGfxDeclaredStatus
+// RTX 3060 (driver 32.0.15.6210). WEBRENDER_ANGLE_GL, new in Firefox 162, is the
+// value retail 162.0.2 reports (the core's win_gfx_devices.json). Read by StealthGfxDeclaredStatus
 // (gfx/thebes/StealthGfxFeatureStatus.cpp), which every
 // nsIGfxInfo::GetFeatureStatus goes through.
 
@@ -38,7 +39,8 @@ inline constexpr char kUhd620[] =
     "MABUF_WEBGL|1,WEBRENDER_DCOMP|1,VP8_HW_ENCODE|1,VP9_HW_ENCODE|1,H264_H"
     "W_ENCODE|1,AV1_HW_ENCODE|1,HEVC_HW_ENCODE|1,WMF_HW_DRM|1,GL_NORM16_TEX"
     "TURES|1,HARDWARE_VIDEO_ENCODING|1,WEBGPU_EXTERNAL_TEXTURE|1,MESA_THREA"
-    "DING|1,WEBGL|1,VIDEO_HDR|1,WEBGL_ANGLE_METAL|1,WEBRENDER_ANGLE_METAL|1";
+    "DING|1,WEBGL|1,VIDEO_HDR|1,WEBGL_ANGLE_METAL|1,WEBRENDER_ANGLE_METAL|1"
+    ",WEBRENDER_ANGLE_GL|1";
 
 inline constexpr char kRtx3060[] =
     "DIRECT3D_9_LAYERS|1,DIRECT3D_10_LAYERS|1,DIRECT3D_10_1_LAYERS|1,OPENGL"
@@ -58,7 +60,7 @@ inline constexpr char kRtx3060[] =
     "R_DCOMP|1,VP8_HW_ENCODE|1,VP9_HW_ENCODE|1,H264_HW_ENCODE|1,AV1_HW_ENCO"
     "DE|1,HEVC_HW_ENCODE|1,WMF_HW_DRM|1,GL_NORM16_TEXTURES|1,HARDWARE_VIDEO"
     "_ENCODING|1,WEBGPU_EXTERNAL_TEXTURE|1,MESA_THREADING|1,WEBGL|1,VIDEO_H"
-    "DR|1,WEBGL_ANGLE_METAL|1,WEBRENDER_ANGLE_METAL|1";
+    "DR|1,WEBGL_ANGLE_METAL|1,WEBRENDER_ANGLE_METAL|1,WEBRENDER_ANGLE_GL|1";
 
 }  // namespace mozilla::stealth_test
 

@@ -34,20 +34,38 @@
 // FC_EMBOLDEN is removed (so FreeType does not embolden, and
 // gfxFT2FontBase adds no bold width to the advances Gecko already widens) and
 // kStealthMultistrikeBoldProperty is set. The readers take it from there:
-// gfxFontconfigFont's constructor sets mApplySyntheticBold before InitMetrics,
-// and ScaledFontFontconfig::InstanceData records it (WebRender, which has no
-// multi-strike on FreeType, is still told SYNTHETIC_BOLD for such a font).
-// Engine off: nothing is written, stock.
+// gfxFontconfigFont's constructor sets mApplySyntheticBold before the font is
+// measured, and ScaledFontFontconfig::InstanceData records it (WebRender, which
+// has no multi-strike on FreeType, is still told SYNTHETIC_BOLD for such a
+// font). Engine off: nothing is written, stock.
 
 #include <fontconfig/fontconfig.h>
 
 #include "gfxFont.h"
+#include "StealthEngineActive.h"
 #include "StealthMultistrikeBold.h"
 
 class gfxFontEntry;
 
 namespace mozilla {
 namespace gfx {
+
+/**
+ * The one line of gfxFontconfigFont's constructor before Mozilla's
+ * InitMetrics(): it declares the synthetic bold of the font, and says whether
+ * the constructor stops there and leaves the measure to the font entry. From
+ * Gecko 162 gfxFontEntry::FindOrMakeFont calls InitMetrics on the new font too,
+ * and a second pass keeps the metrics of the first and adds the synthetic bold
+ * strike to them again (spaceWidth, aveCharWidth, maxAdvance, zeroWidth).
+ * Engine on, the font is measured once, as gfxDWriteFont is; engine off, the
+ * constructor goes on and measures, as stock does.
+ */
+inline bool StealthSyntheticBoldLeavesTheMeasureToTheEntry(
+    FcPattern* aPattern, bool* aApplySyntheticBold) {
+  *aApplySyntheticBold =
+      StealthMultistrikeBoldApplied(aPattern, *aApplySyntheticBold);
+  return StealthEngineActive();
+}
 
 /**
  * The rule from its facts (so it can be tested without a font). aIsWebfont: a

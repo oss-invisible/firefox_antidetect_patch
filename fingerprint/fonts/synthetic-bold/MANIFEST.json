@@ -15,7 +15,7 @@
   "gfx/2d/StealthMultistrikeBold.h": "42c0e3cfc7bcda7f93307f2896c700a060c5e250494e2e0dd4c512ff10c70e48",
   "gfx/tests/gtest/TestStealthSyntheticBold.cpp": "d23e16ae9740a057ac0d49ada11ef049be1ab2564ffffee022e6a7d3839a8449",
   "gfx/thebes/StealthSyntheticBold.cpp": "7447ae5423de9fa0ce9ea1cf29f6c7267049b0cd90c7948ce3f4791740dd00bc",
-  "gfx/thebes/StealthSyntheticBold.h": "7ea2019b40add1480f6739809756c50ae3cb69b7d058baba60107672a509b4e9",
+  "gfx/thebes/StealthSyntheticBold.h": "9e16b33b7326e08df456123970062a6df2bf990ff9687408a6210894d69868a8",
   "gfx/thebes/StealthSyntheticBold.mozbuild": "f82118d8c04d315a1db899c6d77cf521159d7e7d525a5dd2dbe670c5f2e487eb"
  },
  "inventory": [

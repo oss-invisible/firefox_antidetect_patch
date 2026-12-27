@@ -145,7 +145,8 @@
   "form": "wrap-call",
   "line": "    *sock = new StealthNrSocket(config);  // STEALTH-HOOK(network/proxy-udp)",
   "removed": "    *sock = new NrSocket();",
-  "test": "gtest:StealthNrSocketBirth.ASocketOfAPeerConnectionBehindAProxyThatCarriesNoUdpSendsNothingDirect"
+  "test": "gtest:StealthNrSocketBirth.ASocketOfAPeerConnectionBehindAProxyThatCarriesNoUdpSendsNothingDirect",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
  },
  {
   "file": "dom/media/webrtc/transport/nr_socket_prsock.cpp",
@@ -155,7 +156,8 @@
   "line": "      StealthNotePcSocketContext(config);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "wrapper:tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_before_the_tick",
   "anchor": "the `*sock = new NrUdpSocketIpc();` of the content branch of NrSocketBase::CreateSocket",
-  "why": "a note, not a decision: the config of the PeerConnection is known only here and NrUdpSocketIpc has no member for it; an added statement leaves Mozilla's line as it is, a wrap of `new NrUdpSocketIpc()` would rewrite it"
+  "why": "a note, not a decision: the config of the PeerConnection is known only here and NrUdpSocketIpc has no member for it; an added statement leaves Mozilla's line as it is, a wrap of `new NrUdpSocketIpc()` would rewrite it",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/52014638249"
  },
  {
   "file": "dom/media/webrtc/transport/nr_socket_prsock.h",
@@ -189,7 +191,8 @@
   "line": "  mozilla::net::StealthPcSocketContextSend(this, mFilterName);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "wrapper:tests/test_the_whole_udp_chain_by_name_e2e.py::test_a_turn_srflx_by_name_arrives_through_the_relay_before_the_tick",
   "anchor": "the `SendBind` of UDPSocketChild::Bind",
-  "why": "one message of ours, ordered before Mozilla's SendBind on the same protocol: nothing of SendBind changes, so there is no expression to wrap and nothing to guard"
+  "why": "one message of ours, ordered before Mozilla's SendBind on the same protocol: nothing of SendBind changes, so there is no expression to wrap and nothing to guard",
+  "red_on_old": "https://github.com/oss-invisible/playwright/actions/runs/52014638249"
  },
  {
   "file": "dom/network/UDPSocketParent.cpp",
@@ -207,7 +210,8 @@
   "line": "  StealthUdpSocketOfContent(sock, mPrincipal, mStealthContext);  // STEALTH-HOOK(network/proxy-udp)",
   "test": "gtest:StealthPcSocketOfTheParent.ASocketOfAContextWithASocks5RoadSendsThroughTheRelayAndNowhereElse",
   "anchor": "the failure check of `do_CreateInstance` in UDPSocketParent::BindInternal, before the first Init of the socket",
-  "why": "the socket has to carry its context before InitWithAddress, on the branch of Init and on the one of InitWithAddress: one statement after the socket exists covers both, and there is no expression of Mozilla's to wrap"
+  "why": "the socket has to carry its context before InitWithAddress, on the branch of Init and on the one of InitWithAddress: one statement after the socket exists covers both, and there is no expression of Mozilla's to wrap",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52007461163"
  },
  {
   "file": "dom/network/UDPSocketParent.h",

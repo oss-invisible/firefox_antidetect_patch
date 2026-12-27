@@ -483,6 +483,10 @@ jobs:
   # says the release REMOVES a preference the published engine has: its name is deleted from every branch of the baseline, and a baseline pref the candidate
   # lacks is accepted only through such a row. It is red when the baseline holds that name in no branch (stale) and when the candidate still holds it in any
   # branch. The control (the published engine twice) takes no row.
+  # THE BASE OF A PORT. A candidate built on another Firefox than the published engine holds Mozilla's new defaults. The job reads the two versions from the
+  # two archives (prefs-versions); only when they differ it fetches the two official builds with the core's firefox_build.py (signed SHA256SUMS, sha256),
+  # dumps them the same way, and compares the candidate with the published dump plus Mozilla's own change (prefs-compare --stock). A preference changed by
+  # Mozilla and by us keeps the published entry and is named.
   #
   # THE CONTROL COMES FIRST. The published engine is dumped TWICE and the two are compared (the A/A): a difference there is "broken control" (exit 2),
   # the dump is not repeatable, and nothing is read from the candidate. Both engines are extracted to the same folder (`ff`) and dumped with the same
@@ -646,6 +650,23 @@ jobs:
           sudo apt-get $APT update
           sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
           sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: The Firefox versions of the published engine and of the candidate
+        shell: bash
+        run: python "$PREFS_PY" prefs-versions --published art-pub --candidate art-cand --leg ${{ matrix.leg }} --env "$GITHUB_ENV"
+      - name: Core's main (the fetch of the official Firefox)
+        if: env.PREFS_STOCK_NEW != ''
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: ${{ needs.mains.outputs.core_main }}
+          path: .core-retail
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            /scripts/retail/firefox_build.py
+            /captures/runner/mozilla-release-key.asc
+            /captures/runner/mozilla-release-key.fingerprint
+          sparse-checkout-cone-mode: false
       # The control: the published engine twice. Red here (exit 2, "BROKEN CONTROL") means the dump is not repeatable: the candidate is not read.
       - name: Control (A/A) - the published engine dumped twice must not differ
         shell: bash
@@ -679,9 +700,29 @@ jobs:
           chmod +x "$EXE" 2>/dev/null || true
           PREFIX=(); [ "${{ matrix.kind }}" = linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
           "${PREFIX[@]}" python "$PREFS_PY" prefs --binary "$EXE" --out prefs-out/candidate.json --root prefs-profile
+      - name: The two official builds of a port, dumped with the same command, folders and profile path
+        if: env.PREFS_STOCK_NEW != ''
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          set -euo pipefail
+          for which in old new; do
+            if [ "$which" = old ]; then version="$PREFS_STOCK_OLD"; else version="$PREFS_STOCK_NEW"; fi
+            python .core-retail/scripts/retail/firefox_build.py fetch --version "$version" --work "stock-$which"
+            cp "stock-$which/build.json" "prefs-out/stock-$which-build.json"
+            rm -rf ff
+            case "${{ matrix.kind }}" in
+              win)   mv "stock-$which/extracted/core" ff; EXE="ff/firefox.exe";;
+              linux) mv "stock-$which/extracted/firefox" ff; EXE="ff/firefox";;
+            esac
+            [ -e "$EXE" ] || { echo "ERROR: firefox binary not found at $EXE"; exit 1; }
+            PREFIX=(); if [ "${{ matrix.kind }}" = linux ]; then PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset"); fi
+            "${PREFIX[@]}" python "$PREFS_PY" prefs --binary "$EXE" --out "prefs-out/stock-$which.json" --root prefs-profile
+          done
+          echo "PREFS_STOCK_ARGS=--stock prefs-out/stock-old.json prefs-out/stock-new.json" >> "$GITHUB_ENV"
       - name: Published against candidate - zero differences after the declared rows
         shell: bash
-        run: python "$PREFS_PY" prefs-compare prefs-out/published-1.json prefs-out/candidate.json --declared engine-series/tools/prefs-declared.json --out prefs-out/diff.json
+        run: python "$PREFS_PY" prefs-compare prefs-out/published-1.json prefs-out/candidate.json --declared engine-series/tools/prefs-declared.json --out prefs-out/diff.json $PREFS_STOCK_ARGS
       - name: The differences
         if: always()
         shell: bash

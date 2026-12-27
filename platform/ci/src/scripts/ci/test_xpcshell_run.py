@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+import tarfile
 import tempfile
 import urllib.error
 import xml.etree.ElementTree as ET
@@ -30,6 +31,7 @@ import git_network  # noqa: E402
 import known_defects  # noqa: E402
 import test_known_defects as kdt  # noqa: E402
 import xpcshell_run as x  # noqa: E402
+from zip_fixture import zipped  # noqa: E402
 
 FAKE = r'''
 import json, os, re, sys, time
@@ -1073,6 +1075,114 @@ def cases() -> list:
     add("prefs-compare: a pref the dump could not read is a difference when only one engine has it, and is listed as unreadable",
         code == 1 and "app.x" in text and "could not read" in text)
 
+    # --- a port: the candidate is another Firefox than the published engine, so the base is the published dump with Mozilla's change between the two official builds
+    on_linux = {"os": "linux"}
+
+    def official(default=None, **edits):
+        d = changed(**edits)
+        if default is not None:
+            d["default"] = default
+        return dict(d, meta=dict(on_linux))
+
+    def ported(published, candidate, stock_old, stock_new, declared=None):
+        """(exit code, output, the diff JSON) of prefs-compare --stock, through the command line as the workflow calls it."""
+        with tempfile.TemporaryDirectory() as tmpd:
+            paths = {n: Path(tmpd) / (n + ".json") for n in ("published", "candidate", "old", "new", "diff", "declared")}
+            for n, d in (("published", published), ("candidate", candidate), ("old", stock_old), ("new", stock_new)):
+                paths[n].write_text(d if isinstance(d, str) else json.dumps(d), encoding="utf-8")
+            argv = ["prefs-compare", str(paths["published"]), str(paths["candidate"]), "--out", str(paths["diff"]), "--stock", str(paths["old"]), str(paths["new"])]
+            if declared is not None:
+                paths["declared"].write_text(json.dumps(declared), encoding="utf-8")
+                argv += ["--declared", str(paths["declared"])]
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = x.main(argv)
+            return code, buf.getvalue(), json.loads(paths["diff"].read_text(encoding="utf-8")) if paths["diff"].is_file() else None
+
+    new_b, new_e = {"type": "int", "value": 7, "locked": False}, {"type": "bool", "value": True, "locked": False}
+    ours_b = {"type": "int", "value": 99, "locked": False}
+    # Mozilla between the two official builds: app.a removed, app.b changed, app.e added
+    stock_a, stock_b = official(), official(app_a=None, app_b=new_b, app_e=new_e)
+    port_candidate = official(app_a=None, app_b=new_b, app_e=new_e)
+    code, text, diff = compare(official(), port_candidate)
+    add("port: without --stock the three changes of Mozilla read as differences of ours (the comparison of today): red",
+        code == 1 and len(diff["differences"]) == 3 and "mozilla" not in diff)
+    code, text, diff = ported(official(), port_candidate, stock_a, stock_b)
+    add("port: a pref that Mozilla added, removed or changed is in the base: green, three changes of Mozilla and none shared with us",
+        code == 0 and diff["differences"] == [] and diff["mozilla"] == {"changed": 3, "both": []} and "the 3 changes of Mozilla" in text)
+
+    published = official(app_b=ours_b)
+    code, text, diff = ported(published, official(app_a=None, app_b=new_b, app_e=new_e), stock_a, stock_b)
+    add("port: the difference of the official builds never hides a change of ours: a candidate that holds Mozilla's new value where we had our own is red, "
+        "and the pref is named with the three values",
+        code == 1 and [(i["name"], i["kind"]) for i in diff["differences"]] == [("app.b", "changed")]
+        and "changed by Mozilla and by us: default app.b: published=int:99 locked=false official old=int:5 locked=false official new=int:7 locked=false" in text)
+    code, text, diff = ported(published, official(app_a=None, app_b=ours_b, app_e=new_e), stock_a, stock_b)
+    add("port: a pref changed by Mozilla and by us that keeps our value is green and is still named",
+        code == 0 and [i["name"] for i in diff["mozilla"]["both"]] == ["app.b"] and "changed by Mozilla and by us: default app.b" in text)
+    code, text, diff = ported(official(app_a=None), official(app_a=None, app_b=new_b, app_e=new_e), stock_a, stock_b)
+    add("port: a pref that we removed and Mozilla changed or removed stays as published: absent stays absent, and it is named",
+        code == 0 and [i["name"] for i in diff["mozilla"]["both"]] == ["app.a"] and "published=absent" in text)
+    code, text, diff = ported(official(app_c=None), official(app_a=None, app_b=new_b, app_e=new_e, app_c=None), official(), official(app_a=None, app_b=new_b, app_e=new_e, app_c={"type": "string", "value": "z", "locked": False}))
+    add("port: a pref we removed that Mozilla changed does not come back into the base: a candidate without it is green", code == 0 and [i["name"] for i in diff["mozilla"]["both"]] == ["app.c"])
+    code, text, diff = ported(official(), official(app_a=None, app_b=new_b, app_e=new_e, app_c={"type": "string", "value": "y", "locked": False}), stock_a, stock_b)
+    add("port: a new change of ours on a pref that Mozilla did not touch is red as before", code == 1 and [i["name"] for i in diff["differences"]] == ["app.c"])
+    code, text, diff = ported(official(), official(app_a=None, app_b=ours_b, app_e=new_e), stock_a, stock_b,
+                              declared=[{"name": "app.b", "branch": "default", "type": "int", "value": 99, "reason": "ours", "decided_by": "the release"}])
+    add("port: a declared row is applied on top of Mozilla's change: a new value of ours on a pref that Mozilla changed is green with its row", code == 0 and diff["differences"] == [])
+    code, text, diff = ported(official(), port_candidate, stock_a, "not a dump")
+    add("port: an official dump that is not usable is red, named", code == 1 and "the official dump new.json is not usable" in text)
+    code, text, diff = ported(official(), port_candidate, stock_a, dict(stock_b, meta={"os": "windows"}))
+    add("port: an official dump of another system is red", code == 1 and "not of one system" in text)
+    buf = io.StringIO()
+    with tempfile.TemporaryDirectory() as tmpd:
+        _, _, data = ported(published, official(app_a=None, app_b=ours_b, app_e=new_e), stock_a, stock_b)
+        (Path(tmpd) / "diff.json").write_text(json.dumps(data), encoding="utf-8")
+        with contextlib.redirect_stdout(buf):
+            x.prefs_summary(Path(tmpd), "prefs")
+    add("port: the summary of the job says how many prefs Mozilla changed and names the ones changed by us too",
+        "Mozilla changed 3 prefs" in buf.getvalue() and "changed by Mozilla and by us `default app.b`" in buf.getvalue())
+    with tempfile.TemporaryDirectory() as tmpd:
+        for name in ("a.json", "b.json"):
+            (Path(tmpd) / name).write_text(json.dumps(dump()), encoding="utf-8")
+        a, b = str(Path(tmpd) / "a.json"), str(Path(tmpd) / "b.json")
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                x.main(["prefs-compare", a, b, "--control", "--stock", a, b])
+            refused = False
+        except SystemExit as stop:
+            refused = stop.code == 2
+    add("port: --stock with --control is refused (the control is one engine dumped twice)", refused)
+
+    def versions(published_ini, candidate_ini):
+        """(exit code, output, what was appended to the job's environment) of prefs-versions on two folders holding one archive each."""
+        with tempfile.TemporaryDirectory() as tmpd:
+            for folder, ini, kind in (("art-pub", published_ini, "zip"), ("art-cand", candidate_ini, "tar")):
+                (Path(tmpd) / folder).mkdir()
+                body = b"" if ini is None else ("[App]\nName=Firefox\nVersion=%s\n" % ini).encode("ascii")
+                member = "readme.txt" if ini is None else "application.ini"
+                if kind == "zip":
+                    (Path(tmpd) / folder / "firefox-80-stealth-leg.zip").write_bytes(zipped({"browser/application.ini": b"[App]\nVersion=1.0\n", member: body}))
+                else:
+                    with tarfile.open(Path(tmpd) / folder / "firefox-80-stealth-leg.tar.gz", "w:gz") as box:
+                        info = tarfile.TarInfo("./" + member)
+                        info.size = len(body)
+                        box.addfile(info, io.BytesIO(body))
+            env_file = Path(tmpd) / "env"
+            env_file.write_text("", encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                code = x.main(["prefs-versions", "--published", str(Path(tmpd) / "art-pub"), "--candidate", str(Path(tmpd) / "art-cand"), "--leg", "leg", "--env", str(env_file)])
+            return code, buf.getvalue(), env_file.read_text(encoding="utf-8")
+
+    code, text, env_text = versions("159.0", "162.0.2")
+    add("prefs-versions: two Firefox versions are read from the application.ini at the root of the zip and of the tar, and both are written for the job",
+        code == 0 and env_text == "PREFS_STOCK_OLD=159.0\nPREFS_STOCK_NEW=162.0.2\n")
+    code, text, env_text = versions("159.0", "159.0")
+    add("prefs-versions: the same Firefox version writes nothing (the comparison is the one of today)", code == 0 and env_text == "" and "both engines are Firefox 159.0" in text)
+    code, text, env_text = versions("159.0", None)
+    add("prefs-versions: an archive without an application.ini is red", code == 1 and "no application.ini" in text and env_text == "")
+
     # --- the declared changes: rows of the series' tools/prefs-declared.json, applied to the baseline, still zero differences to allow
     def row(name, value=-1, kind="int", branch="default", **edits):
         return dict({"name": name, "branch": branch, "type": kind, "value": value, "reason": "window frame of a restored window: sentinels the core sets; -1 = not declared",
@@ -1401,8 +1511,18 @@ def cases() -> list:
             len(control_i) == 1 and len(cand_i) == 1 and control_i[0] < cand_i[0] < cmp_i[0]
             and runs_text[control_i[0]].count("prefs --binary") == 2 and "art-pub" in runs_text[control_i[0]] and "art-cand" not in runs_text[control_i[0]]
             and "art-cand" in runs_text[cand_i[0]])
+        ver_i, stock_i = idx("prefs-versions --published art-pub --candidate art-cand"), idx("firefox_build.py fetch")
+        core = [st for st in ps if (st.get("with") or {}).get("repository") == "oss-invisible/core"]
+        add("xpcshell.yml prefs: the versions of the two archives are read before the control, and the official builds are fetched and dumped only when they differ, "
+            "by the core's script of the main the run pinned, before the comparison, which takes their dumps only then",
+            len(ver_i) == 1 and ver_i[0] < control_i[0] and len(stock_i) == 1 and ver_i[0] < stock_i[0] < cmp_i[0] and len(core) == 1
+            and core[0]["if"] == ps[stock_i[0]]["if"] == "env.PREFS_STOCK_NEW != ''" and core[0]["with"]["ref"] == "${{ needs.mains.outputs.core_main }}"
+            and all(w in runs_text[stock_i[0]] for w in ('"$PREFS_STOCK_OLD"', '"$PREFS_STOCK_NEW"', "stock-$which.json", "stock-$which-build.json", "rm -rf ff"))
+            and 'echo "PREFS_STOCK_ARGS=--stock prefs-out/stock-old.json prefs-out/stock-new.json" >> "$GITHUB_ENV"' in runs_text[stock_i[0]]
+            and runs_text[cmp_i[0]].endswith(" $PREFS_STOCK_ARGS") and "continue-on-error" not in ps[stock_i[0]] and "|| true" not in runs_text[stock_i[0]])
         add("xpcshell.yml prefs: both engines are extracted to `ff` and every dump uses the same profile folder (so no value that holds a path can differ)",
-            sum(t.count("--root prefs-profile") for t in runs_text) == 3 and sum(t.count("-C ff") for t in runs_text) == 2
+            all(ln.rstrip().endswith("--root prefs-profile") for t in runs_text for ln in t.splitlines() if "prefs --binary" in ln)
+            and sum(t.count("prefs --binary") for t in runs_text) == 4 and sum(t.count("--root prefs-profile") for t in runs_text) == 4 and sum(t.count("-C ff") for t in runs_text) == 2
             and all("rm -rf ff" in runs_text[i] for i in (control_i[0], cand_i[0])))
         add("xpcshell.yml prefs: the control and the comparison bind (no continue-on-error, no `|| true`), the diff is written, the dumps and the diff are uploaded even when red",
             all("continue-on-error" not in ps[i] and not any("|| true" in ln for ln in ps[i]["run"].splitlines() if "xpcshell_run.py" in ln or "$PREFS_PY" in ln)

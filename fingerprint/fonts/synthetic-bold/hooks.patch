@@ -28,7 +28,7 @@ index 4be131b94a6d73232a321e0969925365943e92b8..7404356c6ff4a9f8e1a722b036cd23fd
      options.flags |= wr::FontInstanceFlags::EMBEDDED_BITMAPS;
    }
 diff --git a/gfx/thebes/gfxFcPlatformFontList.cpp b/gfx/thebes/gfxFcPlatformFontList.cpp
-index a30bd3b47f65346ae75f942b2b5dac93c845e34c..6ed1229075702a2b5e71e88fd88766d6dd83ba83 100644
+index a30bd3b47f65346ae75f942b2b5dac93c845e34c..bb447037e4f45c94f0b81042d3951f8da2be1762 100644
 --- a/gfx/thebes/gfxFcPlatformFontList.cpp
 +++ b/gfx/thebes/gfxFcPlatformFontList.cpp
 @@ -61,6 +61,8 @@
@@ -52,7 +52,7 @@ index a30bd3b47f65346ae75f942b2b5dac93c845e34c..6ed1229075702a2b5e71e88fd88766d6
                       aLoadFlags, aEmbolden),
        mPattern(aPattern) {
    mAdjustedSize = aAdjustedSize;
-+  mApplySyntheticBold = mozilla::gfx::StealthMultistrikeBoldApplied(aPattern, mApplySyntheticBold);  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)
++  if (mozilla::gfx::StealthSyntheticBoldLeavesTheMeasureToTheEntry(aPattern, &mApplySyntheticBold)) return;  // STEALTH-HOOK(fingerprint/fonts/synthetic-bold)
    InitMetrics();
  }
  

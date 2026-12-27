@@ -1044,5 +1044,15 @@
   "decided_by": "the engine lead 26/12 (design and diff read)",
   "date": "2026-12-26",
   "test": "wrapper:tests/test_the_input_of_a_client_is_heard_no_earlier_than_that_of_a_user_e2e.py::test_no_input_of_a_client_is_lost_or_heard_before_a_user_could_be"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
+  "from": 11,
+  "to": 12,
+  "folder": "fingerprint/screen-window/geometry",
+  "reason": "port to Firefox 162: GetRoundedClientSize is a NEW function of 162 that DispatchResized and GetCompositorWidgetInitData call instead of GetClientSize, so our guard of the declared frame does not run there: one guard line more, a new birth of the value and not a rewrite (look at it again at 163)",
+  "decided_by": "the pm 26/12, in the port to 162",
+  "date": "2026-12-26",
+  "test": "wrapper:tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py::test_the_main_window_with_no_viewport_reads_the_retail_sizes"
  }
 ]

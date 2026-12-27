@@ -228,6 +228,21 @@ struct Witness {
   uint16_t mPort;
 };
 
+// A plain socket on a port of the dynamic range, the only ports after which the next one is tried: a system can give a
+// socket bound to port 0 one below it (the default range of Linux starts at 32768).
+PRFileDesc* PlainSocketInTheDynamicRange() {
+  for (uint32_t port = StealthHostPorts::kFirst; port <= StealthHostPorts::kLast; ++port) {
+    PRFileDesc* s = PR_NewUDPSocket();
+    PRNetAddr any;
+    PR_InitializeNetAddr(PR_IpAddrAny, static_cast<uint16_t>(port), &any);
+    if (PR_Bind(s, &any) == PR_SUCCESS) {
+      return s;
+    }
+    PR_Close(s);
+  }
+  return nullptr;
+}
+
 }  // namespace
 
 // A socket whose context the content never told: the layer is there all the same, with no road it is Blocked.
@@ -331,7 +346,8 @@ TEST(StealthPcSocketOfTheParent, APortAnotherSocketHoldsGivesTheNextOne)
   const std::string host = HostAddressString();
   DeclaredNetwork network(host);
   ASSERT_TRUE(network.Ok()) << "the address of this host is not private: " << host;
-  PRFileDesc* holder = PlainSocketOnAnyPort();
+  PRFileDesc* holder = PlainSocketInTheDynamicRange();
+  ASSERT_TRUE(holder) << "every port of the dynamic range is held";
   const uint16_t busy = PortOf(holder);
   {
     PcSocket pc;

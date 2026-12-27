@@ -378,6 +378,15 @@
  },
  {
   "file": "widget/gtk/nsWindow.cpp",
+  "function": "LayoutDeviceIntSize nsWindow::GetRoundedClientSize() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthGtkHasDeclaredFrame(this)) return GetClientSize();  // STEALTH-HOOK(fingerprint/screen-window/geometry)",
+  "test": "wrapper:tests/test_the_windowless_viewport_and_screen_origin_read_retail_e2e.py::test_the_main_window_with_no_viewport_reads_the_retail_sizes",
+  "red_on_old": "https://github.com/oss-invisible/firefox_antidetect_patch/actions/runs/52005971726"
+ },
+ {
+  "file": "widget/gtk/nsWindow.cpp",
   "function": "LayoutDeviceIntRect nsWindow::GetClientBounds() {",
   "kind": "add",
   "form": "guard",

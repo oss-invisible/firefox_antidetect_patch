@@ -28,7 +28,7 @@ CI_DIR = MAIN_CHECKOUT + "/platform/ci/src/scripts/ci/"
 #: script name -> (the folder of main's checkout that holds it, the subcommands that judge or measure; None = every call is held)
 REGISTRY = {
     "ab_package.py": (CI_DIR, None),
-    "xpcshell_run.py": (CI_DIR, frozenset({"check", "verify-asset", "run", "prefs", "prefs-compare", "prefs-stale", "prefs-summary"})),
+    "xpcshell_run.py": (CI_DIR, frozenset({"check", "verify-asset", "run", "prefs", "prefs-compare", "prefs-versions", "prefs-stale", "prefs-summary"})),
     "hook_tests_judge.py": (MAIN_CHECKOUT + "/tools/", None),
     "hooks_list.py": (MAIN_CHECKOUT + "/tools/", frozenset({"wrapper-refs"})),
     "prefs_os.py": (MAIN_CHECKOUT + "/tools/", None),
