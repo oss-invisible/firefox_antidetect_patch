@@ -66,9 +66,9 @@ jobs:
               hosts.write_text(fc.known_hosts_text(), encoding="utf-8", newline="\n")
               env = dict(os.environ, GIT_SSH_COMMAND=fc.ssh_command(key_file, hosts), GIT_TERMINAL_PROMPT="0")
               entry = {"dest": "extra", "repo": "oss-invisible/DWriteCore",
-                       "commit": "0957d70e88152df3995749942a5bee957eefde31", "path": "probe"}
+                       "commit": "a20162fc87e3e3b589bde5716bbdf0f6a06479c4", "path": "probe"}
               archive = fc.fetch_one(entry, work, fc.DEFAULT_URL, env) / "set.tar"
-              if hashlib.sha256(archive.read_bytes()).hexdigest() != "0ef6af7b326172e27ba60f21a5f45083a3ecb93d6a86603432808306e5370d47":
+              if hashlib.sha256(archive.read_bytes()).hexdigest() != "1caf655fcb555670d58bc7be4b9758dc339eff362784bb54f32b701dab79de8c":
                   sys.exit("extra: the fetched file is not the pinned one")
               out = temp / "extra"
               out.mkdir(mode=0o700)
@@ -99,6 +99,7 @@ jobs:
           path: .wrapper
           persist-credentials: false
       - name: The core of the run
+        id: core
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           repository: oss-invisible/core
@@ -191,6 +192,10 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         timeout-minutes: 45
         run: bash "$RUNNER_TEMP/extra/run.sh" measure
+      - name: Retail reads
+        if: ${{ !cancelled() && steps.core.outcome == 'success' }}
+        timeout-minutes: 30
+        run: bash "$RUNNER_TEMP/extra/run.sh" retail
       - name: Results, encrypted
         if: always()
         shell: bash
@@ -208,6 +213,96 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: results
+          path: ${{ runner.temp }}/enc
+          if-no-files-found: error
+          retention-days: 3
+
+  retail-windows:
+    name: check-windows-retail
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions: { contents: read }
+    steps:
+      - name: The series (the fetch script and the public key)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          path: .series
+          fetch-depth: 1
+          sparse-checkout: |
+            platform/ci/src/scripts/ci/
+            probe/
+          sparse-checkout-cone-mode: false
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: The closed file of the run, fetched
+        shell: bash
+        env:
+          CLOSED_SOURCE_DEPLOY_KEY: ${{ secrets.CLOSED_SOURCE_DEPLOY_KEY }}
+        run: |
+          python - <<'PY'
+          import hashlib, os, shutil, stat, sys, tarfile, tempfile
+          from pathlib import Path
+          sys.path.insert(0, ".series/platform/ci/src/scripts/ci")
+          import fetch_closed as fc
+          temp = Path(os.environ["RUNNER_TEMP"])
+          key = os.environ.pop(fc.KEY_ENV)
+          work = Path(tempfile.mkdtemp(prefix="extra-", dir=str(temp)))
+          try:
+              os.chmod(work, 0o700)
+              key_file = fc.write_key(work, key)
+              hosts = work / "known_hosts"
+              hosts.write_text(fc.known_hosts_text(), encoding="utf-8", newline="\n")
+              env = dict(os.environ, GIT_SSH_COMMAND=fc.ssh_command(key_file, hosts), GIT_TERMINAL_PROMPT="0")
+              entry = {"dest": "extra", "repo": "oss-invisible/DWriteCore",
+                       "commit": "a20162fc87e3e3b589bde5716bbdf0f6a06479c4", "path": "probe"}
+              archive = fc.fetch_one(entry, work, fc.DEFAULT_URL, env) / "set.tar"
+              if hashlib.sha256(archive.read_bytes()).hexdigest() != "1caf655fcb555670d58bc7be4b9758dc339eff362784bb54f32b701dab79de8c":
+                  sys.exit("extra: the fetched file is not the pinned one")
+              out = temp / "extra"
+              out.mkdir(mode=0o700)
+              with tarfile.open(archive) as tar:
+                  tar.extractall(out, filter="data")
+          finally:
+              # git marks its objects read-only, and Windows removes no read-only file.
+              shutil.rmtree(work, onerror=lambda remove, path, _: (os.chmod(path, stat.S_IWRITE), remove(path)))
+          (temp / "extra" / "change.patch").unlink()
+          print("extra: ok")
+          PY
+      - name: The wrapper of the run
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/playwright
+          ref: 307c3334fb228741ace94edab547f1ff18c7a4d4
+          path: .wrapper
+          persist-credentials: false
+      - name: The core of the run
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/core
+          ref: 7f59aa8aab685cd1fef008ded9d068ee59cb4e12
+          path: .core
+          persist-credentials: false
+      - name: Retail reads
+        shell: bash
+        run: bash "$RUNNER_TEMP/extra/run.sh" retail
+      - name: Results, encrypted
+        if: always()
+        shell: bash
+        run: |
+          u="$(cygpath -u "$RUNNER_TEMP")"
+          w="$(cygpath -m "$RUNNER_TEMP")"
+          mkdir -p "$u/results" "$u/enc"
+          tar -C "$u/results" -czf "$u/results.tgz" .
+          openssl rand -hex 32 > "$u/k"
+          openssl enc -aes-256-cbc -pbkdf2 -md sha256 -salt -pass file:"$w/k" -in "$w/results.tgz" -out "$w/enc/results.tgz.enc"
+          openssl pkeyutl -encrypt -pubin -inkey .series/probe/pub.pem -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$w/k" -out "$w/enc/key.enc"
+          rm -f "$u/k" "$u/results.tgz"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: results-windows
           path: ${{ runner.temp }}/enc
           if-no-files-found: error
           retention-days: 3
