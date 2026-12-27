@@ -209,6 +209,7 @@ jobs:
             platform/ci/src/scripts/ci
             platform/ci/src/scripts/upstream_toolchain.py
             platform/ci/src/scripts/linux_sanitize.py
+            platform/ci/src/scripts/stock_parity.py
           sparse-checkout-cone-mode: false
       - name: The comparator exists on main
         shell: bash

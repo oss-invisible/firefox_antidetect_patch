@@ -8,6 +8,7 @@ import contextlib
 import hashlib
 import io
 import json
+import lzma
 import os
 import re
 import shutil
@@ -24,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ab_package  # noqa: E402
 import lavapipe_build  # noqa: E402
 import published_release  # noqa: E402
+import stock_parity  # noqa: E402  (scripts/, on the path ab_package adds)
 import py_junit  # noqa: E402
 from zip_fixture import zipped  # noqa: E402
 
@@ -2382,6 +2384,122 @@ def test_explain_names_the_languages_pinned_on_each_side_when_the_pins_or_the_mo
         assert ab_package.explain(repo, first, pinned)["language_packs"] == {"by": ["scripts/ci/language_packs.json"], "old": [], "new": ["de", "ja"]}
         assert ab_package.explain(repo, pinned, other)["language_packs"] == {}
         assert ab_package.explain(repo, other, mount)["language_packs"] == {"by": ["scripts/ci/language_packs.py"], "old": ["de", "ja"], "new": ["de", "ja"]}
+
+
+# ---------------------------------------------------------------- a change of Firefox version: what Mozilla changed, judged against its official builds (rule 11)
+
+X64_ELF = ELF[:18] + b"\x3e\x00" + ELF[20:]  # an ELF for x86-64: the platform is read from the executable
+INI_159, INI_162 = b"[App]\nVersion=159.0\nBuildID=1\n", b"[App]\nVersion=162.0.2\nBuildID=1\n"
+JA_159 = dict(JA_FILES, **{"modules/Gone.sys.mjs": b"gone\n"})
+JA_162 = dict(JA_FILES, **{"modules/Other.sys.mjs": b"other v2\n", "modules/New.sys.mjs": b"new\n", "chrome/loose.css": b"b{}\n"})
+
+
+def _build_of(ini, ja, **files):
+    """The package of one version (published or candidate side), with a loose file in the Linux layout."""
+    return package(ja=ja, **dict({"application.ini": ini, "firefox": X64_ELF}, **files))
+
+
+def _official(asked=None, **new_files):
+    """The complete MARs of the two official builds, as the comparator asks them: (version, platform) -> {path: bytes}."""
+    builds = {"159.0": {"application.ini": INI_159, "omni.ja": make_ja(JA_159, optimized=True), "dictionary.txt": b"old\n"},
+              "162.0.2": dict({"application.ini": INI_162, "omni.ja": make_ja(JA_162, optimized=True), "dictionary.txt": b"new\n"}, **new_files)}
+
+    def fetch(version, platform):
+        if asked is not None:
+            asked.append((version, platform))
+        return builds[version]
+    return fetch
+
+
+def test_a_port_explains_the_files_that_are_the_official_builds_byte_for_byte():
+    published = _build_of(INI_159, JA_159, **{"dictionary.txt": b"old\n", "gone.txt": b"g\n"})
+    ja = {name: data for name, data in JA_162.items() if name != "chrome/loose.css"}  # the candidate keeps it loose, the official build packs it
+    candidate = _build_of(INI_162, ja, **{"dictionary.txt": b"new\n", "chrome/loose.css": b"b{}\n"})
+    asked = []
+    official = _official(asked)
+    old_build = official("159.0", "linux-x86_64")
+    old_build["gone.txt"] = b"g\n"  # Mozilla's in 159, not in 162
+    del asked[:]
+    report = compare(published, candidate, retail=official)
+    assert report["verdict"] == "green", report["red"]
+    assert sorted(asked) == [("159.0", "linux-x86_64"), ("162.0.2", "linux-x86_64")], asked
+    why = {r["path"]: r["explained"] for k in ("added", "changed_non_binary", "changed_ja_entry") for r in report[k]}
+    mozilla = ["Mozilla's Firefox 162.0.2"]
+    for path in ("application.ini", "dictionary.txt", "chrome/loose.css", "omni.ja!modules/Other.sys.mjs", "omni.ja!modules/New.sys.mjs"):
+        assert why[path] == mozilla, (path, why.get(path))
+    gone = {r["path"]: r["explained"] for r in report["missing"]}
+    assert set(gone) == {"gone.txt", "omni.ja!modules/Gone.sys.mjs"} and all("drops it" in e[0] for e in gone.values()), gone
+    assert report["firefox"] == {"published": "159.0", "candidate": "162.0.2", "platform": "linux-x86_64"}
+    assert "Firefox 159.0 -> 162.0.2 (linux-x86_64)" in ab_package.summary(report)
+
+
+def test_a_port_file_that_is_neither_side_and_has_no_source_of_ours_is_red():
+    ja = dict(JA_162, **{"modules/juggler/Helper.js": b"helper v3\n"})
+    candidate = _build_of(INI_162, ja, **{"dictionary.txt": b"neither\n", "extra.txt": b"x\n"})
+    published = _build_of(INI_159, JA_159, **{"dictionary.txt": b"old\n"})
+    report = compare(published, candidate, retail=_official())
+    assert report["verdict"] == "red", report["counts"]
+    assert [r["path"] for r in report["added"] if not r["explained"]] == ["extra.txt"]
+    assert [r["path"] for r in report["changed_non_binary"] if r["red"]] == ["dictionary.txt"]
+    assert [r["path"] for r in report["changed_ja_entry"] if r["red"]] == ["omni.ja!modules/juggler/Helper.js"]
+    # the rules of the same version stand: a source of ours still explains its file
+    named = compare(published, candidate, sources=["juggler/Helper.js"], retail=_official())
+    assert [r["explained"] for r in named["changed_ja_entry"] if r["path"] == "omni.ja!modules/juggler/Helper.js"] == [["juggler/Helper.js"]]
+
+
+def test_a_port_file_gone_that_mozilla_did_not_drop_is_red():
+    published = _build_of(INI_159, JA_159, **{"dictionary.txt": b"old\n", "ours.txt": b"ours\n"})
+    candidate = _build_of(INI_162, JA_162)  # dictionary.txt is still in the official 162; ours.txt never was Mozilla's
+    report = compare(published, candidate, retail=_official())
+    assert report["verdict"] == "red", report["counts"]
+    assert sorted(r["path"] for r in report["missing"] if r["red"]) == ["dictionary.txt", "ours.txt"], report["missing"]
+
+
+def test_the_same_version_asks_no_official_build_and_changes_no_line():
+    def never(version, platform):
+        raise AssertionError("the official build of %s %s was asked for" % (version, platform))
+    published = _build_of(INI_159, JA_159, **{"dictionary.txt": b"old\n"})
+    candidate = _build_of(INI_159.replace(b"BuildID=1", b"BuildID=2"), JA_162, **{"dictionary.txt": b"new\n"})
+    report = compare(published, candidate, retail=never)
+    assert report == dict(compare(published, candidate, retail=None), published=report["published"], candidate=report["candidate"])
+    assert report["verdict"] == "red" and "firefox" not in report and "Firefox" not in ab_package.summary(report)
+
+
+def _mar(files):
+    """A MAR of {name: bytes}, each entry xz as in a complete update."""
+    body, index = b"", b""
+    for name, data in files.items():
+        packed = lzma.compress(data)
+        index += struct.pack(">III", 8 + len(body), len(packed), 0o644) + name.encode() + b"\0"
+        body += packed
+    return b"MAR1" + struct.pack(">I", 8 + len(body)) + body + struct.pack(">I", len(index)) + index
+
+
+def test_the_official_build_is_the_mar_stock_parity_downloads_and_the_platform_is_the_executables():
+    pe = b"MZ" + b"\0" * 58 + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("<H", 0x8664) + b"\0" * 64
+    real = stock_parity.retail_mar
+    asked = []
+
+    def fetch(version, platform):
+        asked.append((version, platform))
+        return _mar({"application.ini": INI_162, "firefox.exe": pe})
+    stock_parity.retail_mar = fetch
+    try:
+        published = _build_of(INI_159, JA_FILES, firefox=None, **{"firefox.exe": pe})
+        report = compare(published, dict(published, **{"application.ini": INI_162}), zipped=True)
+        assert report["verdict"] == "green" and asked == [("162.0.2", "win64")], (report["red"], asked)
+
+        def missing(version, platform):
+            raise stock_parity.ParityError("cannot download the judge")
+        stock_parity.retail_mar = missing
+        try:
+            compare(published, dict(published, **{"application.ini": INI_162}), zipped=True)
+        except ab_package.Unreadable as exc:
+            assert "cannot download the judge" in str(exc)
+        else:
+            raise AssertionError("a judge that cannot be downloaded passed")
+    finally:
+        stock_parity.retail_mar = real
 
 
 def cases() -> list:
