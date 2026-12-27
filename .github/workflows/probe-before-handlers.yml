@@ -1,8 +1,9 @@
 # A probe, not a round: how long after its own timestamp a pointer event reaches the first listener of a page, on builds turn and turn about.
 # porto = the archives of run 52000685673, unione = the archives of run 52005967326, each with the core and the wrapper its gate built.
-# c, d, e = unione with only juggler/content/FrameTree.js rewritten inside omni.ja (patch_omni.py): c the record made at the ack,
-# d is c without the look at the first frame after a press, e is c with that frame and without its hit test.
-# f = the build of c driven by the core and the wrapper of porto. porto300 and c300 = porto and c with each press held 300 ms.
+# c, h, i = unione with only juggler/content/FrameTree.js rewritten inside omni.ja (patch_omni.py): c the record made at the ack
+# before it is sent, h the same record made after the ack is sent, i is h without the run that records before anyone asks.
+# portou = the porto build driven by the core and the wrapper of the union build, which hold a press when asked to.
+# portou300, c300, h300, i300 = those builds with each press held 300 ms.
 # Three machines per system. Nothing is compiled.
 name: probe before-handlers
 
@@ -66,15 +67,15 @@ jobs:
             esac
             chmod +x "ff/$s/${{ matrix.exe }}" 2>/dev/null || true
           done
-          for v in c d e; do
+          for v in c h i; do
             cp -a ff/unione "ff/$v"
             python probe/before-handlers/patch_omni.py "ff/$v" "$v" "FrameTree.$v.mjs"
             node --check "FrameTree.$v.mjs"
           done
-          for s in porto c d e f; do
+          for s in porto portou c h i; do
             deps=unione; build=$s
             [ "$s" = porto ] && deps=porto
-            [ "$s" = f ] && { deps=porto; build=c; }
+            [ "$s" = portou ] && build=porto
             PY="v-$deps/bin/python"; [ -e "v-$deps/Scripts/python.exe" ] && PY="v-$deps/Scripts/python.exe"
             INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow "$PY" -m invisible_core seal --binary "ff/$build/${{ matrix.exe }}" --tag firefox-80 -o "seal-$s.json"
           done
@@ -86,27 +87,29 @@ jobs:
         run: |
           set -e
           mkdir -p out
-          # one <label> <round>: porto and f run on the packages of porto; f runs the build of c
+          # one <label> <round>: porto runs on the packages of porto; portou is the porto build on the packages of the union
           one() {
             deps=unione; build=${1%300}
             [ "$build" = porto ] && deps=porto
-            [ "$build" = f ] && { deps=porto; build=c; }
+            [ "$build" = portou ] && build=porto
             PY="v-$deps/bin/python"; [ -e "v-$deps/Scripts/python.exe" ] && PY="v-$deps/Scripts/python.exe"
             echo "== $1 $2"
             INVISIBLE_SEAL_FILE="$PWD/seal-${1%300}.json" "$PY" probe/before-handlers/measure.py "$PWD/ff/$build/${{ matrix.exe }}" "out/$1-$2.json" || echo "== $1 $2 FAILED"
           }
           i=0
-          # two Williams squares of five: every build follows every other one the same number of times
-          for order in "porto c f d e" "c d porto e f" "d e c f porto" "e f d porto c" "f porto e c d" \
-                       "e d f c porto" "f e porto d c" "porto f c e d" "c porto d f e" "d c e porto f"; do
-            i=$((i+1))
-            for s in $order; do one "$s" "$i"; done
+          # three Williams squares of four: every build follows every other one the same number of times
+          for square in 1 2 3; do
+            for order in "porto c i h" "c h porto i" "h i c porto" "i porto h c"; do
+              i=$((i+1))
+              for s in $order; do one "$s" "$i"; done
+            done
           done
           i=0
-          for order in "porto300 c300" "c300 porto300" "c300 porto300" "porto300 c300" \
-                       "porto300 c300" "c300 porto300" "c300 porto300" "porto300 c300"; do
-            i=$((i+1))
-            for s in $order; do HOLD_MS=300 CLICKS=40 MOVES=1 one "$s" "$i"; done
+          for square in 1 2; do
+            for order in "portou c i h" "c h portou i" "h i c portou" "i portou h c"; do
+              i=$((i+1))
+              for s in $order; do HOLD_MS=300 CLICKS=40 MOVES=1 one "${s}300" "$i"; done
+            done
           done
       - name: The table
         if: always()

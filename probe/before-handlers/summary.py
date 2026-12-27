@@ -1,5 +1,5 @@
 """Two tables from the files of the builds: per reading, the median of the medians of the turns, and the difference from porto.
-The first has the builds with the client's own press, the second porto and c with each press held 300 ms.
+The first has the builds with the client's own press, the second those builds with each press held 300 ms.
 
 A difference counts when it is over 5% of porto's median or over the 0.1 ms ceiling; both are printed.
 """
@@ -8,7 +8,7 @@ import glob
 import json
 import statistics
 
-GROUPS = [["porto", "c", "d", "e", "f"], ["porto300", "c300"]]
+GROUPS = [["porto", "c", "h", "i"], ["portou300", "c300", "h300", "i300"]]
 TYPES = ["mousemove", "pointerdown", "mousedown", "mouseup", "click", "held", "down_to_up"]
 
 
