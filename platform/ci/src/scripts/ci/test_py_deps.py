@@ -584,6 +584,7 @@ def cases() -> list:
         all(ARTIFACT.match(n) for n in ("py-deps-tools-linux", "py-deps-gate-windows", "py-deps-core-checks-linux"))
         and not any(ARTIFACT.match(n) for n in ("py-deps-tools", "wheels-tools-linux", "py-deps-tools-macos", "py-deps--linux ")))
     retail_workflow_cases(add, text)
+    retail_locale_workflow_cases(add, text)
     retail_ref_cases(add)
     return out
 
@@ -723,6 +724,113 @@ def retail_workflow_cases(add, text: str) -> None:
                                                                                 "      TEMP: /tmp\n      TMP: /tmp\n    strategy:\n      fail-fast: false\n      matrix:\n        runner: ${{ fromJSON(inputs.runners) }}\n    steps:\n      - name: The core is named"), "TEMP and TMP")
     red("a header without the retail paragraph", text.replace("# THE RETAIL REFERENCE (input", "# THE RETAIL (input"), "THE RETAIL REFERENCE paragraph")
 
+
+def shell_calls(run: str, env: dict) -> list:
+    """The `python` calls of a step's shell, one line of arguments each, run by bash with `python` replaced by a function that records them; RUNNER_TEMP reads $RT."""
+    import os
+    import shutil
+    import subprocess
+    with tempfile.TemporaryDirectory() as raw:
+        root = Path(raw).as_posix()
+        log = Path(raw) / "calls"
+        script = 'python() { printf "%s\\n" "$*" >> "$CALLS"; }\n' + run
+        done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=raw, capture_output=True, text=True,
+                              env=dict(os.environ, RUNNER_TEMP=root, CALLS=log.as_posix(), **env))
+        if done.returncode != 0 or not log.is_file():
+            return []
+        return log.read_text(encoding="utf-8").replace(root, "$RT").splitlines()
+
+
+def retail_locale_problems(text: str) -> list:
+    """What is wrong with the localized builds in the job retail-ref of a py-deps.yml: Windows alone, in the key, fetched by the one fetch step, proved."""
+    import yaml
+    doc = yaml.safe_load(text)
+    problems = []
+    on = doc[True] if True in doc else doc["on"]
+    declared = on["workflow_call"]["inputs"].get("retail_locales", {})
+    if declared.get("type") != "string" or declared.get("default") != "":
+        problems.append("no string input retail_locales with an empty default")
+    steps = doc["jobs"]["retail-ref"]["steps"]
+    key = [s for s in steps if s.get("id") == "key"][0]
+    fetch = [s for s in steps if "firefox_build.py fetch" in str(s.get("run", ""))][0]
+    verify = [s for s in steps if "retail_ref.py verify" in str(s.get("run", ""))][0]
+    if key["env"].get("LOCALES") != "${{ startsWith(matrix.runner, 'windows') && inputs.retail_locales || '' }}":
+        problems.append("the languages are not those of the input on Windows alone")
+    if '--locales "$LOCALES"' not in key["run"] or 'echo "locales=$LOCALES" >> "$GITHUB_OUTPUT"' not in key["run"]:
+        problems.append("the key step does not put the languages in the key and in its outputs")
+    if any(s["env"].get("LOCALES") != "${{ steps.key.outputs.locales }}" for s in (fetch, verify)):
+        problems.append("the fetch and the verification do not read the languages of the key step")
+    env = {"VERSION": "159.0", "PLATFORM": "win64", "LOCALES": "de ja"}
+    base = "py-deps-core/scripts/retail/firefox_build.py fetch --version 159.0 --work $RT/retail-fetch"
+    calls = shell_calls(fetch["run"], env)
+    if calls[:3] != [base + " --platform win64", base + "/localized/de --platform win64 --locale de", base + "/localized/ja --platform win64 --locale ja"] \
+            or len(calls) != 4 or "retail_ref.py house " not in calls[3] or not calls[3].endswith("--locales de ja"):
+        problems.append("the fetch step does not fetch en-US and each language into localized/<language>, then make the house with them")
+    calls = shell_calls(fetch["run"], dict(env, LOCALES=""))
+    if len(calls) != 2 or calls[0] != base + " --platform win64" or "retail_ref.py house " not in calls[1]:
+        problems.append("with no language the fetch step is not the one en-US fetch and the house")
+    calls = shell_calls(verify["run"], env)
+    if len(calls) != 1 or "retail_ref.py verify " not in calls[0] or not calls[0].endswith("--locales de ja"):
+        problems.append("the house is not proved with its languages")
+    return problems
+
+
+def retail_locale_workflow_cases(add, text: str) -> None:
+    found = retail_locale_problems(text)
+    add("py-deps.yml: the localized builds of the retail Firefox are keyed, fetched and proved, on Windows alone%s" % ("" if not found else ": " + "; ".join(found)), not found)
+
+    def red(label, mutated, expect):
+        got = retail_locale_problems(mutated) if mutated != text else []
+        add("py-deps.yml: %s is red (%s)" % (label, expect), any(expect in p for p in got))
+
+    red("languages asked on Linux too", text.replace("LOCALES: ${{ startsWith(matrix.runner, 'windows') && inputs.retail_locales || '' }}", "LOCALES: ${{ inputs.retail_locales }}"),
+        "on Windows alone")
+    red("a key without the languages", text.replace('--sums-dir "$RUNNER_TEMP/retail-sums" --locales "$LOCALES")', '--sums-dir "$RUNNER_TEMP/retail-sums")'), "in the key")
+    red("a fetch of en-US alone", re.sub(r"          for locale in \$LOCALES; do\n.*\n          done\n", "", text), "each language")
+    red("a house proved without its languages", text.replace('--work "$RUNNER_TEMP/retail-verify" --locales "$LOCALES"', '--work "$RUNNER_TEMP/retail-verify"'), "proved with its languages")
+
+
+# what FAKE_CORE becomes in a core whose fetch takes a language: the same names, each with `locale`, a build of its own per language and build.json in the work folder
+FAKE_LOCALES = r'''
+import json
+
+
+def build_path(version, platform, locale="en-US"):
+    if platform not in BUILD_PATHS:
+        raise VerifyError("unknown platform %r" % platform)
+    return BUILD_PATHS[platform].replace("en-US", locale).format(version=version)
+
+
+def sums_line(text, version, platform="win64", locale="en-US"):
+    path = build_path(version, platform, locale)
+    for line in text.splitlines():
+        digest, _, name = line.partition("  ")
+        if name == path:
+            return digest, line
+    raise VerifyError("SHA256SUMS has no line for %r" % path)
+
+
+def fetch(version, work, get=download, gpg=None, sevenzip=None, unpack=None, key=None, fingerprint=None, platform="win64", locale="en-US"):
+    path = build_path(version, platform, locale)
+    build = work / ("firefox.tar.xz" if platform == "linux-x86_64" else "installer.exe")
+    sums, asc = work / SHA256SUMS, work / SIGNATURE
+    work.mkdir(parents=True, exist_ok=True)
+    release = "%s%s/" % (BASE, version)
+    get(check_url(release + SHA256SUMS, version), sums)
+    get(check_url(release + SIGNATURE, version), asc)
+    verify_signature(sums, asc, key=key, fingerprint=fingerprint, gpg=gpg)
+    sha, _line = sums_line(sums.read_text(encoding="utf-8"), version, platform, locale)
+    get(check_url(release + path.replace(" ", "%20"), version), build)
+    got = hashlib.sha256(build.read_bytes()).hexdigest()
+    if got != sha:
+        raise VerifyError("installer sha256 %s is not the %s that SHA256SUMS names" % (got, sha))
+    exe = work / "extracted" / LAYOUT[platform]
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    exe.write_bytes(build.read_bytes())
+    info = {"firefox_version": version, "platform": platform, "locale": locale, "binary": "extracted/" + LAYOUT[platform], "file_sha256": sha}
+    (work / "build.json").write_text(json.dumps(info), encoding="utf-8")
+    return info
+'''
 
 FAKE_CORE = r'''
 """A core checkout's scripts/retail/firefox_build.py, as far as retail_ref.py uses it: the same names and the same order of fetch (sums, signature, signature check,
@@ -926,6 +1034,74 @@ def retail_ref_cases(add) -> None:
         add("retail_ref verify: RED when the core checkout has no scripts/retail/firefox_build.py", rc == 1 and "reference unavailable" in err and "firefox_build.py" in err)
         add("retail_ref: the core's module is imported from its file and no bytecode is written next to it",
             not (core / "scripts" / "retail" / "__pycache__").exists())
+
+        # THE LOCALIZED BUILDS (--locales), with a core whose fetch takes a language; every case above ran on one that takes none, with no language
+        lang_core = tmp / "core-languages"
+        shutil.copytree(core, lang_core)
+        (lang_core / "scripts" / "retail" / "firefox_build.py").write_text(FAKE_CORE + FAKE_LOCALES, encoding="utf-8")
+        builds_of = {"en-US": content, "de": content + " de", "ja": content + " ja"}
+        signed = "".join("%s  win64/%s/Firefox Setup %s.exe\n" % (sha(data), name, version) for name, data in builds_of.items())
+        release = tmp / "languages"
+        release.mkdir()
+        (release / "SHA256SUMS").write_bytes(signed.encode("utf-8"))
+        (release / "SHA256SUMS.asc").write_text("GOODSIG " + sha(signed), encoding="utf-8")
+        args = ["--core", str(lang_core), "--version", version, "--platform", "win64"]
+
+        def key_of(locales: str):
+            return run(["key", *args, "--sums-dir", str(tmp / "sums-lang"), "--locales", locales], release)
+
+        alone = "retail-firefox-%s-win64-%s" % (version, sha(content))
+        both = key_of("de ja")
+        add("retail_ref key --locales: the key ends with the sha256 of the signed line of each language%s" % ("" if both[0] == 0 else ": " + both[2]),
+            both[:2] == (0, "%s-%s\n" % (alone, sha("de %s\nja %s\n" % (sha(builds_of["de"]), sha(builds_of["ja"]))))))
+        add("retail_ref key --locales: the order does not change the key, another list does, and no language is the key of the en-US build alone",
+            key_of("ja de")[1] == both[1] and key_of("de")[0] == 0 and key_of("de")[1] not in (both[1], alone + "\n") and key_of("")[:2] == (0, alone + "\n"))
+        rc, out, err = key_of("de fr")
+        add("retail_ref key --locales: RED on a language the signed SHA256SUMS has no line for", rc == 1 and "reference unavailable" in err and "no line" in err and out == "")
+
+        work, house = tmp / "work-lang", tmp / "house-lang"
+
+        def fetched(folder: Path, data: str) -> None:
+            folder.mkdir(parents=True, exist_ok=True)
+            for name in ("SHA256SUMS", "SHA256SUMS.asc"):
+                (folder / name).write_bytes((release / name).read_bytes())
+            (folder / "installer.exe").write_text(data, encoding="utf-8")
+
+        fetched(work, content)
+        fetched(work / "localized" / "de", builds_of["de"])
+        rc, out, err = run(["house", *args, "--work", str(work), "--house", str(tmp / "house-half"), "--locales", "de ja"], release)
+        add("retail_ref house --locales: RED when the fetch of a language left nothing", rc == 1 and "reference unavailable" in err and "the fetch left no" in err)
+        fetched(work / "localized" / "ja", builds_of["ja"])
+        rc, out, err = run(["house", *args, "--work", str(work), "--house", str(house), "--locales", "de ja"], release)
+        three = ["SHA256SUMS", "SHA256SUMS.asc", "installer.exe"]
+        add("retail_ref house --locales: the house holds the three downloads of en-US and, under localized/<language>/, of each language%s" % ("" if rc == 0 else ": " + err),
+            rc == 0 and sorted(p.relative_to(house).as_posix() for p in house.rglob("*") if p.is_file())
+            == sorted(three + ["localized/%s/%s" % (name, f) for name in ("de", "ja") for f in three]))
+
+        def proved(name: str, house_dir: Path, locales: str, core_dir: Path = lang_core):
+            env_file = tmp / ("env-" + name)
+            got = run(["verify", "--core", str(core_dir), "--version", version, "--platform", "win64", "--house", str(house_dir), "--work", str(tmp / ("check-" + name)),
+                       "--env", "INVPW_RETAIL_FIREFOX", "--localized-env", "INVPW_RETAIL_LOCALIZED", "--locales", locales], tmp / "no-archive-here", env_file)
+            return got + (env_file.read_text(encoding="utf-8") if env_file.exists() else None,)
+
+        rc, out, err, env_text = proved("lang", house, "de ja")
+        localized = (tmp / "check-lang" / "localized").resolve()
+        built = [json.loads((localized / name / "build.json").read_text(encoding="utf-8")) if (localized / name / "build.json").is_file() else {} for name in ("de", "ja")]
+        add("retail_ref verify --locales: green, each language proved into localized/<language> with its build.json and binary, INVPW_RETAIL_LOCALIZED=<work>/localized%s" % ("" if rc == 0 else ": " + err),
+            rc == 0 and env_text == "INVPW_RETAIL_FIREFOX=%s\nINVPW_RETAIL_LOCALIZED=%s\n" % (out.strip(), localized)
+            and [b.get("locale") for b in built] == ["de", "ja"] and all((localized / name / b["binary"]).is_file() for name, b in zip(("de", "ja"), built) if b))
+        rc, out, err, env_text = proved("lang-missing", house, "de fr")
+        add("retail_ref verify --locales: RED on a language the house does not hold, with nothing in $GITHUB_ENV", rc == 1 and "the house has no localized/fr/SHA256SUMS" in err and env_text is None)
+        tampered = tmp / "house-tampered"
+        shutil.copytree(house, tampered)
+        (tampered / "localized" / "ja" / "installer.exe").write_text(content, encoding="utf-8")
+        rc, out, err, env_text = proved("lang-tampered", tampered, "de ja")
+        add("retail_ref verify --locales: RED on a language whose build is another file, with nothing in $GITHUB_ENV", rc == 1 and "reference unavailable" in err and "sha256" in err and env_text is None)
+        rc, out, err, env_text = proved("lang-none", house, "")
+        add("retail_ref verify: with no language the languages of a house are not read and INVPW_RETAIL_LOCALIZED is not written",
+            rc == 0 and env_text == "INVPW_RETAIL_FIREFOX=%s\n" % out.strip() and not (tmp / "check-lang-none" / "localized").exists())
+        rc, out, err, env_text = proved("lang-oldcore", house, "de", core)
+        add("retail_ref verify --locales: RED, as reference unavailable, with a core whose fetch takes no language", rc == 1 and "reference unavailable" in err and env_text is None)
 
 
 def hashlib_hex(text: str) -> str:

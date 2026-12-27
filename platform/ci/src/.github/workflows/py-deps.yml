@@ -63,6 +63,10 @@
 # network replaced by the house: the signature, the signed sha256 of the build, the extraction and the version in application.ini are proved again by the code that
 # proved them at the archive, on a miss (before the entry is saved) AND on a hit (a restored house is proved before it is used), and by every leg that downloads
 # the artifact. A reference that cannot be had or proved is a red step, "reference unavailable": no skip, no fallback.
+# THE LOCALIZED BUILDS (input retail_locales, Windows only): the official builds of those languages of the same version, fetched by the same step (`--locale`, so the
+# core at core_ref has it when the input is not empty), held under localized/<language>/ of the same house and artifact, proved by the same check. The key of the
+# Windows house then ends with the sha256 of their signed lines, so a house without them, or with another list, is never taken for it. A leg proves them, and
+# has INVPW_RETAIL_LOCALIZED, only when its row declares them (gate.yml, retail_locales).
 # ─────────────────────────────────────────────────────────────────────────────
 name: py-deps
 
@@ -127,6 +131,10 @@ on:
         default: '["ubuntu-24.04"]'
       retail_firefox:
         description: the official Firefox version whose signed build each runner gets as artifact retail-firefox-<version>-<os> (e.g. 162.0.2); needs core_ref; empty for none
+        type: string
+        default: ''
+      retail_locales:
+        description: languages, space separated (e.g. "de ja"), whose official builds of that version the Windows artifact also holds, under localized/<language>/; needs retail_firefox and a core whose firefox_build.py takes --locale; empty for none
         type: string
         default: ''
     outputs:
@@ -381,11 +389,13 @@ jobs:
         env:
           VERSION: ${{ inputs.retail_firefox }}
           PLATFORM: ${{ startsWith(matrix.runner, 'windows') && 'win64' || 'linux-x86_64' }}
+          LOCALES: ${{ startsWith(matrix.runner, 'windows') && inputs.retail_locales || '' }}
         run: |
           set -euo pipefail
-          KEY="$(python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py key --core py-deps-core --version "$VERSION" --platform "$PLATFORM" --sums-dir "$RUNNER_TEMP/retail-sums")"
+          KEY="$(python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py key --core py-deps-core --version "$VERSION" --platform "$PLATFORM" --sums-dir "$RUNNER_TEMP/retail-sums" --locales "$LOCALES")"
           echo "key=$KEY" | tee -a "$GITHUB_OUTPUT"
           echo "platform=$PLATFORM" >> "$GITHUB_OUTPUT"
+          echo "locales=$LOCALES" >> "$GITHUB_OUTPUT"
       - name: The house of this build
         id: restore
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -398,19 +408,24 @@ jobs:
         env:
           VERSION: ${{ inputs.retail_firefox }}
           PLATFORM: ${{ steps.key.outputs.platform }}
+          LOCALES: ${{ steps.key.outputs.locales }}
         run: |
           set -euo pipefail
           python py-deps-core/scripts/retail/firefox_build.py fetch --version "$VERSION" --work "$RUNNER_TEMP/retail-fetch" --platform "$PLATFORM"
+          for locale in $LOCALES; do
+            python py-deps-core/scripts/retail/firefox_build.py fetch --version "$VERSION" --work "$RUNNER_TEMP/retail-fetch/localized/$locale" --platform "$PLATFORM" --locale "$locale"
+          done
           rm -rf "$RUNNER_TEMP/retail-house"
-          python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py house --core py-deps-core --version "$VERSION" --platform "$PLATFORM" --work "$RUNNER_TEMP/retail-fetch" --house "$RUNNER_TEMP/retail-house"
+          python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py house --core py-deps-core --version "$VERSION" --platform "$PLATFORM" --work "$RUNNER_TEMP/retail-fetch" --house "$RUNNER_TEMP/retail-house" --locales "$LOCALES"
       - name: The house is proved (a hit or a miss; red as reference unavailable)
         shell: bash
         env:
           VERSION: ${{ inputs.retail_firefox }}
           PLATFORM: ${{ steps.key.outputs.platform }}
+          LOCALES: ${{ steps.key.outputs.locales }}
         run: |
           set -euo pipefail
-          python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py verify --core py-deps-core --version "$VERSION" --platform "$PLATFORM" --house "$RUNNER_TEMP/retail-house" --work "$RUNNER_TEMP/retail-verify"
+          python py-deps-tools/platform/ci/src/scripts/ci/retail_ref.py verify --core py-deps-core --version "$VERSION" --platform "$PLATFORM" --house "$RUNNER_TEMP/retail-house" --work "$RUNNER_TEMP/retail-verify" --locales "$LOCALES"
       - name: Keep the house
         if: steps.restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

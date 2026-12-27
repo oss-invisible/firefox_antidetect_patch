@@ -653,12 +653,12 @@ def ci03_cases() -> list:
     # the step that reads the row, run as written against a list of its own: the system of the leg decides, and a listed suite with no row is red
     code = re.search(r'-c "(import json,os; rows = .*)"\s*$', str(flag_step[0].get("run", "")) if flag_step else "", re.M)
 
-    def row_env(suite_id, system, listed="1"):
+    def row_env(suite_id, system, listed="1", rows=None):
         import os
         with tempfile.TemporaryDirectory() as d:
             (Path(d) / "ci").mkdir()
             (Path(d) / "ci" / "required-suites.json").write_text(json.dumps(
-                [{"id": "s.win", "needs_retail": ["windows"], "stock_firefox": True}, {"id": "s.none"}]), encoding="utf-8")
+                rows or [{"id": "s.win", "needs_retail": ["windows"], "stock_firefox": True}, {"id": "s.none"}]), encoding="utf-8")
             out = Path(d) / "env"
             got = subprocess.run([sys.executable, "-c", code.group(1)], cwd=d, capture_output=True, text=True,
                                  env=dict(os.environ, SUITE=suite_id, SYSTEM=system, LISTED=listed, GITHUB_ENV=str(out)))
@@ -667,6 +667,16 @@ def ci03_cases() -> list:
         bool(code) and row_env("s.win", "windows") == (0, ["STOCK_FIREFOX=1", "NEEDS_RETAIL=1"]) and row_env("s.win", "linux") == (0, ["STOCK_FIREFOX=1", "NEEDS_RETAIL=0"])
         and row_env("s.none", "windows") == (0, ["STOCK_FIREFOX=0", "NEEDS_RETAIL=0"]) and row_env("s.absent", "linux", "0") == (0, ["STOCK_FIREFOX=0", "NEEDS_RETAIL=0"])
         and row_env("s.absent", "linux")[0] != 0)
+    languages = ["de", "ja", "ar", "pt-BR", "zh-CN"]
+    lang_rows = [{"id": "s.lang", "needs_retail": ["windows"], "retail_locales": languages}, {"id": "s.nowin", "needs_retail": ["linux"], "retail_locales": ["de"]}]
+    add("ci-03 gate.yml: the row's step writes RETAIL_LOCALES from retail_locales on Windows alone, and is red for a row that lists languages without needs_retail windows",
+        bool(code) and row_env("s.lang", "windows", rows=lang_rows) == (0, ["STOCK_FIREFOX=0", "NEEDS_RETAIL=1", "RETAIL_LOCALES=de"] + languages[1:])
+        and row_env("s.lang", "linux", rows=lang_rows) == (0, ["STOCK_FIREFOX=0", "NEEDS_RETAIL=0"])
+        and row_env("s.nowin", "linux", rows=lang_rows) == (0, ["STOCK_FIREFOX=0", "NEEDS_RETAIL=1"])
+        and row_env("s.nowin", "windows", rows=lang_rows)[0] != 0)
+    add("ci-03 gate.yml: py-deps-gate asks py-deps.yml for the official builds in de, ja, ar, pt-BR and zh-CN, and the leg's verification proves those of its row (RETAIL_LOCALES) and writes INVPW_RETAIL_LOCALIZED",
+        (gate["jobs"]["py-deps-gate"]["with"] or {}).get("retail_locales") == " ".join(languages)
+        and '--locales "${RETAIL_LOCALES:-}" --localized-env INVPW_RETAIL_LOCALIZED' in retail_run)
     resolver = yaml.safe_load((WORKFLOWS / "py-deps.yml").read_text(encoding="utf-8"))
     r_outputs = (resolver.get("on") or resolver.get(True))["workflow_call"]["outputs"]
     add("ci-03 gate.yml: py-deps-gate asks py-deps.yml for the retail Firefox 162.0.2, and the legs name the artifact and the version from its outputs, which py-deps.yml's retail-ref job uploads",
@@ -710,6 +720,36 @@ def ci03_cases() -> list:
         done, other_env = results[(platform, "other build")]
         add("ci-03 gate.yml: the leg's verification step is RED, as reference unavailable, on a house whose build file is another file (%s), and sets nothing" % platform,
             done is not None and done.returncode != 0 and "reference unavailable" in (done.stdout + done.stderr) and other_env is None)
+    # the same shell for a row with languages, on a core whose fetch takes a language: green with them in the house, red with one missing
+    with tempfile.TemporaryDirectory() as raw:
+        tmp = Path(raw)
+        (tmp / "engine-ci" / "platform" / "ci" / "src" / "scripts" / "ci").mkdir(parents=True)
+        shutil.copyfile(Path(__file__).resolve().parent / "retail_ref.py", tmp / "engine-ci" / "platform" / "ci" / "src" / "scripts" / "ci" / "retail_ref.py")
+        (tmp / "core-retail" / "scripts" / "retail").mkdir(parents=True)
+        (tmp / "core-retail" / "captures" / "runner").mkdir(parents=True)
+        (tmp / "core-retail" / "scripts" / "retail" / "firefox_build.py").write_text(test_py_deps.FAKE_CORE + test_py_deps.FAKE_LOCALES, encoding="utf-8")
+        (tmp / "core-retail" / "captures" / "runner" / "mozilla-release-key.asc").write_text("key", encoding="utf-8")
+        (tmp / "core-retail" / "captures" / "runner" / "mozilla-release-key.fingerprint").write_text("F" * 40, encoding="utf-8")
+        data = {"en-US": "Firefox 159.0", "de": "Firefox 159.0 de"}
+        sums = "".join("%s  win64/%s/Firefox Setup 159.0.exe\n" % (hashlib.sha256(v.encode("utf-8")).hexdigest(), k) for k, v in data.items()).encode("utf-8")
+        for name, folder in (("en-US", tmp / "retail-house"), ("de", tmp / "retail-house" / "localized" / "de")):
+            folder.mkdir(parents=True)
+            (folder / "SHA256SUMS").write_bytes(sums)
+            (folder / "SHA256SUMS.asc").write_text("GOODSIG " + hashlib.sha256(sums).hexdigest(), encoding="utf-8")
+            (folder / "installer.exe").write_text(data[name], encoding="utf-8")
+        script = verify_run.replace(py_line, 'PY="%s"' % sys.executable.replace("\\", "/"))
+        results = {}
+        for label, asked in (("held", "de"), ("missing", "de fr")):
+            env = {k: v for k, v in os.environ.items() if k not in ("GITHUB_ENV",)}
+            env.update({"RUNNER_TEMP": str(tmp), "VERSION": "159.0", "PLATFORM": "win64", "RETAIL_LOCALES": asked, "GITHUB_ENV": str(tmp / (label + ".env"))})
+            done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=tmp, env=env, capture_output=True, text=True, timeout=60)
+            results[label] = (done, (tmp / (label + ".env")).read_text(encoding="utf-8") if (tmp / (label + ".env")).exists() else None)
+        done, text_env = results["held"]
+        add("ci-03 gate.yml: the leg's verification step of a row with languages writes INVPW_RETAIL_LOCALIZED, with <language>/build.json under it%s" % ("" if done.returncode == 0 else ": " + done.stderr),
+            done.returncode == 0 and "\nINVPW_RETAIL_LOCALIZED=" in (text_env or "") and (tmp / "retail" / "localized" / "de" / "build.json").is_file())
+        done, text_env = results["missing"]
+        add("ci-03 gate.yml: the leg's verification step is RED, as reference unavailable, for a language the house does not hold, and sets nothing",
+            done.returncode != 0 and "reference unavailable" in (done.stdout + done.stderr) and text_env is None)
     with tempfile.TemporaryDirectory() as raw:
         tmp = Path(raw)
         env = {"RUNNER_TEMP": str(tmp), "RUNNER_OS": "Windows", "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")}
