@@ -81,7 +81,70 @@ def contexts(url, arm):
     return out
 
 
+#: What a window.open hands to its opener, read in the same task, and what the popup's own first script reads.
+OPENER = """<!doctype html><button id=blank>blank</button><button id=url>url</button><script>
+function read(w) { return {languages: [...w.navigator.languages].join(','), intl: new w.Intl.DateTimeFormat().resolvedOptions().locale,
+  zone: new w.Intl.DateTimeFormat().resolvedOptions().timeZone, offset: new w.Date(2026, 0, 15).getTimezoneOffset()}; }
+document.getElementById('blank').onclick = () => { const w = window.open('', 'one'); window.sync_blank = read(w); w.heard = [];
+  w.addEventListener('languagechange', () => w.heard.push([...w.navigator.languages].join(','))); window.one = w; };
+document.getElementById('url').onclick = () => { const w = window.open('/popup', 'two'); window.sync_url = read(w); window.two = w; };
+</script>"""
+POPUP = """<!doctype html><script>window.first = {languages: [...navigator.languages].join(','),
+  zone: new Intl.DateTimeFormat().resolvedOptions().timeZone};</script><p>popup"""
+
+
+def popups(arm):
+    sent = {}
+
+    class Site(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            sent[self.path] = self.headers.get("Accept-Language")
+            body = (POPUP if self.path == "/popup" else OPENER).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/" % server.server_port
+    out = {}
+    for name, context in (("context-none", {}), ("context-ja", {"locale": "ja-JP", "timezone_id": "Asia/Tokyo"}),
+                          ("context-de", {"locale": "de-DE", "timezone_id": "Europe/Berlin"})):
+        with launch_case(os.environ["FF_ENGINE"], CASE, locale="en-US") as browser:
+            ctx = browser.new_context(**context)
+            page = ctx.new_page()
+            page.goto(url)
+            got = {"opener": page.evaluate("() => read(window)")}
+            for button, slot in (("#blank", "one"), ("#url", "two")):
+                with ctx.expect_page() as opened:
+                    page.click(button)
+                popup = opened.value
+                popup.wait_for_load_state()
+                got["sync " + button[1:]] = page.evaluate("s => window['sync_' + s]", button[1:])
+                got["later " + button[1:]] = popup.evaluate("() => ({languages: [...navigator.languages].join(','), zone: new Intl.DateTimeFormat().resolvedOptions().timeZone})")
+                if slot == "one":
+                    got["heard"] = page.evaluate("() => window.one.heard")
+                else:
+                    got["first script"] = popup.evaluate("() => window.first")
+            got["Accept-Language"] = dict(sent)
+            sent.clear()
+            out[name] = got
+            for key, value in got.items():
+                print("POPUP", name, key, ascii(value))
+    server.shutdown()
+    with open("readings-%s.json" % arm, "w", encoding="utf-8") as fh:
+        json.dump(out, fh, ensure_ascii=False, indent=1)
+
+
 def main(arm):
+    if arm == "popup":
+        popups(arm)
+        return
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), page_of_test["_Site"])
     threading.Thread(target=server.serve_forever, daemon=True).start()
     url = "http://127.0.0.1:%d/" % server.server_port
