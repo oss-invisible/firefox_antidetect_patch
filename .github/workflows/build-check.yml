@@ -39,7 +39,7 @@ jobs:
               hosts.write_text(fc.known_hosts_text(), encoding="utf-8", newline="\n")
               env = dict(os.environ, GIT_SSH_COMMAND=fc.ssh_command(key_file, hosts), GIT_TERMINAL_PROMPT="0")
               entry = {"dest": "extra", "repo": "oss-invisible/DWriteCore",
-                       "commit": "a352886ceef72a401ecd5f496cca617672e230bb", "path": "probe"}
+                       "commit": "6d2ba81711a1ade72ac8541e211ec6bfb34bb20d", "path": "probe"}
               archive = fc.fetch_one(entry, work, fc.DEFAULT_URL, env) / "set.tar"
               if hashlib.sha256(archive.read_bytes()).hexdigest() != "120565e49aed4c7ec7dc1263ec4b91f2daff38932a5be8cba10628055f1afcad":
                   sys.exit("extra: the fetched file is not the pinned one")
