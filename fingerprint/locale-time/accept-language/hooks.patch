@@ -1,17 +1,17 @@
 diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
-index 97421580fde6eb06a5ee4f240d9e8939c9dae553..e6c00caa1a796d88167a81284df2f27c99a90eea 100644
+index 96092f0406067190441650d193e20d8cd17764c5..9c22357b5514bd21e08c54148fc67c5c923fc6cc 100644
 --- a/netwerk/protocol/http/HttpBaseChannel.cpp
 +++ b/netwerk/protocol/http/HttpBaseChannel.cpp
-@@ -112,6 +112,8 @@
- #include "nsThreadUtils.h"
+@@ -113,6 +113,8 @@
  #include "nsURLHelper.h"
  
+ #include "StealthLoadContext.h"  // STEALTH-HOOK(network/load-context)
 +#include "StealthLoadLanguage.h"  // STEALTH-HOOK(fingerprint/locale-time/accept-language)
 +
  using mozilla::dom::ForceMediaDocument;
  using mozilla::dom::RequestMode;
  
-@@ -410,7 +412,7 @@ nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,
+@@ -411,7 +413,7 @@ nsresult HttpBaseChannel::Init(nsIURI* aURI, uint32_t aCaps,
        &mRequestHead, aURI, isHTTPS, contentPolicyType,
        nsContentUtils::ShouldResistFingerprinting(this,
                                                   RFPTarget::HttpUserAgent),

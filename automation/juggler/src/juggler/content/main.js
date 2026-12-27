@@ -102,9 +102,12 @@ export function initialize(browsingContext, docShell) {
       applySetting[name](value);
       remember(name, value);
     }
+    // The picture of a visited address (StealthThumbnailContext.sys.mjs) takes the settings of its context and runs
+    // nothing of the client's: no init script, no binding.
+    const forThePicture = browsingContext.originAttributes.geckoViewSessionContextId === 'thumbnail';
     data.frameTree.applyCrossProcessState(
-        [...contextCrossProcessCookie.initScripts, ...pageCrossProcessCookie.initScripts],
-        [...contextCrossProcessCookie.bindings, ...pageCrossProcessCookie.bindings]);
+        forThePicture ? [] : [...contextCrossProcessCookie.initScripts, ...pageCrossProcessCookie.initScripts],
+        forThePicture ? [] : [...contextCrossProcessCookie.bindings, ...pageCrossProcessCookie.bindings]);
     const interceptFileChooser = !!pageCrossProcessCookie.interceptFileChooserDialog;
     if (!isApplied('interceptFileChooser', interceptFileChooser)) {
       data.frameTree.setDocShellSettings({ interceptFileChooser });

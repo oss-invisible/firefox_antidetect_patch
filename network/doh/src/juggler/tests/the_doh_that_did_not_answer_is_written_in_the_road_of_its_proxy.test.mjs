@@ -88,6 +88,7 @@ function fakePrefs() {
     getStringPref: (name, fallback) => user.has(name) || fallback === undefined ? need(name) : fallback,
     setIntPref: set, setStringPref: set, setBoolPref: set,
     clearUserPref: name => { user.delete(name); },
+    getDefaultBranch: () => ({ setStringPref: set }),
   };
 }
 

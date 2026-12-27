@@ -484,10 +484,10 @@ index b671ebde5ed5bb1cbf1fd24d7020d3de576e5121..b6d0c9d0421bea152d1b54925e88a8f8
    uint32_t idleTimeout = StaticPrefs::network_http_http3_idle_timeout();
  
 diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
-index 8cb9da392c4b85674742f7e4b6bbe31fe63b4a7d..97421580fde6eb06a5ee4f240d9e8939c9dae553 100644
+index c7ac094faf5d23058852db108db55b4baed0e20e..96092f0406067190441650d193e20d8cd17764c5 100644
 --- a/netwerk/protocol/http/HttpBaseChannel.cpp
 +++ b/netwerk/protocol/http/HttpBaseChannel.cpp
-@@ -118,6 +118,7 @@ using mozilla::dom::RequestMode;
+@@ -119,6 +119,7 @@ using mozilla::dom::RequestMode;
  #define LOGORB(msg, ...)                \
    MOZ_LOG(GetORBLog(), LogLevel::Debug, \
            ("%s: %p " msg, __func__, this, ##__VA_ARGS__))
@@ -495,7 +495,7 @@ index 8cb9da392c4b85674742f7e4b6bbe31fe63b4a7d..97421580fde6eb06a5ee4f240d9e8939
  
  namespace mozilla {
  namespace net {
-@@ -6800,7 +6801,7 @@ bool HttpBaseChannel::Http3Allowed() const {
+@@ -6802,7 +6803,7 @@ bool HttpBaseChannel::Http3Allowed() const {
    // proxy host's HTTPS RR).
    nsProxyInfo* proxyInfo = static_cast<nsProxyInfo*>(mProxyInfo.get());
    bool allowedProxyInfo =
@@ -548,7 +548,7 @@ index 99a617278170712e9267c5eaff0c391d037b3f32..994f741117dfe12048eed91ede0144bc
    }
    if (LoadBeConservative()) {
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
-index 3501426d5bf81b960153a1086041f1f971b0940f..480ac6c5a4116ee0fda13420f2c71c96a4ad82b3 100644
+index 55ed4631dec967c2c1e573f4cf7d5bb1c78c283d..d1ed19c7aeb3b98ae19a4b7256212b40b48a1521 100644
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
 @@ -171,6 +171,7 @@ UNIFIED_SOURCES += [
@@ -557,8 +557,8 @@ index 3501426d5bf81b960153a1086041f1f971b0940f..480ac6c5a4116ee0fda13420f2c71c96
  ]
 +UNIFIED_SOURCES += ["StealthHttp3Socks.cpp"]  # STEALTH-HOOK(network/proxy-udp)
  UNIFIED_SOURCES += ["StealthCoalescing.cpp", "StealthConnectTarget.cpp", "StealthTunnelCost.cpp", "StealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
+ EXPORTS.mozilla.net += ["StealthContextRequest.h"]  # STEALTH-HOOK(network/load-context)
  
- if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
 diff --git a/netwerk/socket/moz.build b/netwerk/socket/moz.build
 index 67ac576bb7413faea57ec5e51a3b4cc6dc53fa5a..b11b32946aeba44160ce960d8cd569ce752495c9 100644
 --- a/netwerk/socket/moz.build

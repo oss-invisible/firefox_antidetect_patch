@@ -250,7 +250,7 @@ def run_mach(args, log) -> tuple:
     proc = subprocess.Popen(["./mach", "build", "--keep-going", *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                             text=True, encoding="utf-8", errors="replace", bufsize=1)
     for line in proc.stdout:
-        sys.stdout.write(line)
+        phase.console(line)
         log.write(line)
         lines.append(line.rstrip("\n"))
     return proc.wait(), lines

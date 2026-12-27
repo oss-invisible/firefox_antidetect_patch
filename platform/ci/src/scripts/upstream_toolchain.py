@@ -4,6 +4,13 @@
     python3 scripts/upstream_toolchain.py --leg win-x86_64 pgo --out DIR
     python3 scripts/upstream_toolchain.py lock --tag FIREFOX_162_0_2_RELEASE --out scripts/ci/locks/upstream-FIREFOX_162_0_2_RELEASE.json
 
+The lock also says how far that profile reaches in Mozilla's own build (`profile_use`): the
+paths the build ran in, which are part of the name of every static C and C++ function in the
+profile, and the functions it compiled without their record because their code was not the
+profiled one (their number in the lock, their names beside it, upstream-<mozilla_tag>.mismatch.json.gz,
+whose digest the lock holds). Both are read from the retail build task's log; scripts/ci/profile_use.py
+holds our builds to them.
+
 `rust-version` and `pgo` (what a build runs) read only scripts/ci/locks/upstream-<mozilla_tag>.json,
 the lock of the tag browser/config/upstream_source.txt describes, and verify every byte they
 download against it: per leg the Rust release, and the PGO profile as its exact Taskcluster URL
@@ -19,6 +26,7 @@ follows Mozilla's own records:
 
   Taskcluster index  gecko.v2.<project>.shippable.revision.<changeset>.firefox.<platform>-opt
     -> the retail build task of this changeset and platform
+    -> its public/logs/live_backing.log: GECKO_PATH, MOZ_OBJDIR and the "hash mismatch" warnings
     -> its MOZ_FETCHES: the rustc toolchain task and the PGO profile task it used
     -> rustc: the toolchain task's repack command (--channel X.Y.Z), the
        official Rust release Mozilla repackages. rustup installs that release.
@@ -34,6 +42,7 @@ after the build.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import io
 import json
@@ -50,6 +59,18 @@ UPSTREAM_SOURCE = ROOT / "browser" / "config" / "upstream_source.txt"
 LOCKS = ROOT / "scripts" / "ci" / "locks"
 TC = "https://firefox-ci-tc.services.mozilla.com/api"
 PROFILE = "public/build/profdata.tar.xz"
+BUILD_LOG = "public/logs/live_backing.log"
+
+#: clang's and rustc's words for a function compiled without its profile record because its control flow is not
+#: the one the record was taken on: "<source file or crate unit>: <this> <mangled symbol> Hash = N up to M count
+#: discarded", M the weight of the record that was thrown away.
+MISMATCH = re.compile(r"warning: (.*?): [Ff]unction control flow change detected \(hash mismatch\) (\S+) Hash = \d+"
+                      r"(?: up to (\d+) count discarded)?")
+#: A compile unit the build numbers: a chunk of a unified source, of the WebIDL bindings, of the IPDL protocols.
+CHUNK = re.compile(r"^(Unified.*?)\d+(\.\w+)$")
+C_SOURCES = (".c", ".cc", ".cpp", ".cxx", ".m", ".mm")
+#: The lines of a build's log that say where it ran.
+BUILD_PATHS = {"topsrcdir": re.compile(r"GECKO_PATH is (/\S+)"), "objdir": re.compile(r"\bMOZ_OBJDIR[ =](/\S+)")}
 
 #: release.yml's legs -> Mozilla's build platform names.
 PLATFORMS = {"win-x86_64": "win64", "linux-x86_64": "linux64"}
@@ -137,6 +158,78 @@ def leg_entry(lock: dict, leg: str) -> dict:
     return entry
 
 
+def profile_use(lock: dict, leg: str) -> dict:
+    """How far the locked profile reaches in Mozilla's build of `leg` (its paths, its mismatched functions),
+    validated; UpstreamError when the lock does not say it."""
+    got = leg_entry(lock, leg).get("profile_use")
+    where = lock.get("mozilla_tag", "the lock")
+    paths = [got.get(k) if isinstance(got, dict) else None for k in sorted(BUILD_PATHS)]
+    counts = got.get("mismatch") if isinstance(got, dict) else None
+    if (not all(isinstance(p, str) and p.startswith("/") for p in paths)
+            or not isinstance(counts, dict) or sorted(counts) != ["cxx", "rust"]
+            or not all(isinstance(n, int) and n >= 0 for n in counts.values())
+            or not is_sha256(got.get("log_sha256")) or not is_sha256(got.get("names_sha256"))):
+        raise UpstreamError("the lock of %s does not say how far the profile reaches for %s: write it again "
+                            "(`upstream_toolchain.py lock`)" % (where, leg))
+    return got
+
+
+def hash_mismatches(lines) -> dict:
+    """{"cxx": {(source, symbol): weight}, "rust": {...}}: the functions a build's log says were compiled without
+    their profile record. The unit's and the symbol's hashes are dropped: they are the build's, not the function's."""
+    found = {"cxx": {}, "rust": {}}
+    for line in lines:
+        m = MISMATCH.search(line)
+        if m:
+            source = re.sub(r"\.[0-9a-f]{16}-cgu\.\d+$", "", m.group(1).strip().replace("\\", "/"))
+            symbol = re.sub(r"17h[0-9a-f]{16}E", "", m.group(2))
+            kind = found["cxx" if source.lower().endswith(C_SOURCES) else "rust"]
+            kind[source, symbol] = max(kind.get((source, symbol), 0), int(m.group(3) or 0))
+    return found
+
+
+def unit_key(unit: str) -> str:
+    """The name of a compile unit as two builds of one tree both write it: the number of a unified source's chunk is
+    out of it (a file added to a directory moves the others between chunks)."""
+    m = CHUNK.match(unit.rsplit("/", 1)[-1])
+    return m.group(1) + m.group(2) if m else unit
+
+
+def mismatch_names(found: dict) -> dict:
+    """{"cxx": [[unit, symbol]], "rust": [...]}: `hash_mismatches` as the file beside the lock keeps it."""
+    return {kind: [list(pair) for pair in sorted({(unit_key(source), symbol) for source, symbol in names})]
+            for kind, names in found.items()}
+
+
+def names_digest(names: dict) -> str:
+    return hashlib.sha256(json.dumps(names, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def names_path(lock_path: Path) -> Path:
+    """The file beside `lock_path` with the functions Mozilla's builds compiled without their record, by leg."""
+    return lock_path.with_name(lock_path.stem + ".mismatch.json.gz")
+
+
+def write_names(path: Path, names: dict):
+    text = json.dumps(names, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    with open(path, "wb") as handle, gzip.GzipFile(filename="", mode="wb", fileobj=handle, mtime=0) as packed:
+        packed.write(text)
+
+
+def mozilla_names(lock: dict, leg: str, path: Path | None = None) -> dict:
+    """{"cxx": {(unit, symbol)}, "rust": {...}} of Mozilla's build of `leg`, only if they are the ones the lock pins."""
+    path = path or names_path(LOCKS / ("upstream-%s.json" % lock.get("mozilla_tag")))
+    want = profile_use(lock, leg)["names_sha256"]
+    try:
+        got = json.loads(gzip.decompress(path.read_bytes()))[leg]
+    except (OSError, ValueError, KeyError) as exc:
+        raise UpstreamError("%s does not give the functions of %s: %s" % (path, leg, exc)) from None
+    if names_digest(got) != want:
+        raise UpstreamError("%s is not the one the lock pins for %s: write both again (`upstream_toolchain.py lock`)"
+                            % (path, leg))
+    return {kind: {tuple(pair) for pair in pairs} for kind, pairs in got.items()}
+
+
 def rust_version(leg: str, source: dict | None = None, lock: dict | None = None) -> str:
     """The Rust release the retail build of this tree used, as the lock says. No network."""
     return leg_entry(lock or load_lock(source), leg)["rust_version"]
@@ -206,9 +299,33 @@ def fetched_task(build: dict, artifact_suffix: str) -> str:
     return found[0]
 
 
-def locked_leg(leg: str, get=http_get, source: dict | None = None) -> dict:
-    """Mozilla's retail build of `leg`, as the lock's entry: the Rust release and the
-    profile (task, exact URL, size, sha256), the profile checked against the chain of trust."""
+def build_log_facts(data: bytes, task: str, names: dict | None = None) -> dict:
+    """The `profile_use` entry of the lock, read from the log of the retail build task; `names` is given the
+    functions of `mismatch_names`, whose digest the entry holds."""
+    raw = gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
+    text = raw.decode("utf-8", "replace")
+    facts = {"log_sha256": hashlib.sha256(raw).hexdigest()}
+    for key, pattern in BUILD_PATHS.items():
+        found = sorted(set(pattern.findall(text)))
+        if len(found) != 1:
+            raise UpstreamError("the log of %s names %d values for its %s: %s" % (task, len(found), key, found))
+        facts[key] = found[0]
+    found = hash_mismatches(text.split("\n"))
+    facts["mismatch"] = {kind: len(functions) for kind, functions in found.items()}
+    listed = mismatch_names(found)
+    facts["names_sha256"] = names_digest(listed)
+    if names is not None:
+        names.update(listed)
+    if not facts["mismatch"]["cxx"]:
+        raise UpstreamError("the log of %s names no C/C++ function compiled without its profile: the log is cut, "
+                            "or the compiler words the warning another way now" % task)
+    return facts
+
+
+def locked_leg(leg: str, get=http_get, source: dict | None = None, names: dict | None = None) -> dict:
+    """Mozilla's retail build of `leg`, as the lock's entry: the Rust release, the
+    profile (task, exact URL, size, sha256), checked against the chain of trust, and how
+    far that profile reached in the build itself."""
     build_id, build = retail_build(leg, get, source)
     rust_task = fetched_task(build, "/rustc.tar.zst")
     toolchain = json.loads(get("%s/queue/v1/task/%s" % (TC, rust_task)))
@@ -226,11 +343,13 @@ def locked_leg(leg: str, get=http_get, source: dict | None = None) -> dict:
     got = hashlib.sha256(data).hexdigest()
     if got != want:
         raise UpstreamError("%s of %s is %s, its chain of trust says %s" % (PROFILE, task, got, want))
+    log = get("%s/queue/v1/task/%s/artifacts/%s" % (TC, build_id, BUILD_LOG))
     return {"build_task": build_id, "rust_version": m.group(1), "rust_task": rust_task,
-            "pgo": {"task": task, "url": url, "sha256": got, "size": len(data)}}
+            "pgo": {"task": task, "url": url, "sha256": got, "size": len(data)},
+            "profile_use": build_log_facts(log, build_id, None if names is None else names.setdefault(leg, {}))}
 
 
-def make_lock(tag: str, get=http_get, source: dict | None = None) -> dict:
+def make_lock(tag: str, get=http_get, source: dict | None = None, names: dict | None = None) -> dict:
     cus = check_source()
     source = source or upstream_source()
     if tag != cus.tag_of(source["version"]):
@@ -242,7 +361,7 @@ def make_lock(tag: str, get=http_get, source: dict | None = None) -> dict:
         raise UpstreamError(str(exc)) from None
     return {"mozilla_tag": tag, "version": source["version"], "repo": source["repo"],
             "changeset": source["changeset"], "records": {"build_record": record},
-            "legs": {leg: locked_leg(leg, get, source) for leg in sorted(PLATFORMS)}}
+            "legs": {leg: locked_leg(leg, get, source, names) for leg in sorted(PLATFORMS)}}
 
 
 def main(argv) -> int:
@@ -259,11 +378,13 @@ def main(argv) -> int:
     a = ap.parse_args(argv)
     try:
         if a.what == "lock":
-            text = json.dumps(make_lock(a.tag), indent=1, sort_keys=True) + "\n"
+            names = {}
+            text = json.dumps(make_lock(a.tag, names=names), indent=1, sort_keys=True) + "\n"
             a.out.parent.mkdir(parents=True, exist_ok=True)
             with open(a.out, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
-            print("wrote %s" % a.out)
+            write_names(names_path(a.out), names)
+            print("wrote %s and %s" % (a.out, names_path(a.out)))
             return 0
         if not a.leg:
             ap.error("--leg is required for %s" % a.what)

@@ -63,7 +63,7 @@ function pageHandlerOn(obs) {
   modules['resource://gre/modules/juggler/FrameNavigations.js'] = { FrameNavigations };
 
   const helper = new Helper();
-  const network = {};
+  const network = { attachSession() {}, setFrameGate() {} };
   helper.decorateAsEventEmitter(network);
   modules['resource://gre/modules/juggler/NetworkObserver.js'] = {
     NetworkObserver: class {},

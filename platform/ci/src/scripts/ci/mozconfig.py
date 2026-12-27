@@ -6,10 +6,10 @@ writes the reason it exists into the file as comments, so the final
 .mozconfig a build log prints explains itself.
 
   cache      the compile cache's sccache, by absolute path, or none
-  symbols    line tables for C, C++ and Rust (crash dumps -> file:line)
+  symbols    line tables for C and C++ (crash dumps -> file:line)
   toolchain  the retail's PGO profile and LTO mode for this leg
   platform   target, host, and the Windows C++ runtime
-  machine    parallelism and objdir of the runner
+  machine    parallelism of the runner, and Mozilla's object directory
 
 A layer is a function (leg, plan) -> Layer. The order and the active lines
 are fixed by scripts/ci/test_ci.py: a flag that changes is a decision, and
@@ -23,6 +23,10 @@ from pathlib import Path
 from typing import Callable, List
 
 from legs import Leg
+
+#: The object directory of Mozilla's build (scripts/ci/mozilla_paths.sh mounts obj-rel there; test_profile_use.py holds the
+#: two, release.yml and the lock of Mozilla's build together).
+OBJDIR = "/builds/worker/workspace/obj-build"
 
 
 @dataclass
@@ -59,37 +63,29 @@ def cache(leg: Leg, plan: Plan) -> Layer:
 
 
 def symbols(leg: Leg, plan: Plan) -> Layer:
-    # The first build with symbols lost all three legs out of memory: the run is in the history of this repository (40437686466 is the run that proved it);
-    # the text below says what it showed, without naming it.
+    # The first build with symbols lost all three legs out of memory, on runners with 16 GB (run 40437686466 of this repository).
+    # The 138 of 4639 below was measured on a test build of the same crates (run 52078112562 of the repository of the probes).
     return Layer("symbols", (
         "Line tables and function names, the least that turns a crash dump into "
         "file:line; the shipped files carry none (Linux strips, Windows keeps the "
         ".pdb in the symbols artifact). The value reaches C and C++ only: with any "
-        "debug symbols rust.configure asks rustc for FULL debuginfo, and the first "
-        "run with symbols lost all three legs out of memory. "
-        "rust.mk puts the environment's RUSTFLAGS after its defaults, so line "
-        "tables win for Rust too."), [
-        "ac_add_options --enable-debug-symbols=-gline-tables-only",
-        "mk_add_options 'export RUSTFLAGS=-Cdebuginfo=line-tables-only'"])
+        "debug symbols rust.configure asks rustc for debuginfo=2, and it stays so. "
+        "The profile was recorded on Rust compiled that way: at line tables rustc "
+        "makes other code, and 138 of 4639 functions of a test build lost their "
+        "record."), [
+        "ac_add_options --enable-debug-symbols=-gline-tables-only"])
 
 
 def toolchain(leg: Leg, plan: Plan) -> Layer:
-    lines = list(plan.pgo(leg.leg, plan.pgo_dir))
-    # APPENDED to what the repository's .mozconfig (and the environment) already put
-    # in CFLAGS/CXXFLAGS, never assigned: the base file makes the thread-safety
-    # analysis an error there, and an assignment here would drop it.
-    lines += ['export CFLAGS="${CFLAGS:+$CFLAGS }-Wno-backend-plugin"',
-              'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Wno-backend-plugin"']
     return Layer("toolchain", (
         "PGO and LTO as the retail build of this tree: Mozilla's own profile, "
         "verified against its chain of trust, and the LTO mode its CI uses on this "
-        "platform (scripts/upstream_toolchain.py). The profile was recorded on "
-        "Mozilla's source, so every function we changed reports 'function control "
-        "flow change detected (hash mismatch)': harmless, and tens of thousands "
-        "of lines on Windows, whose log stream stopped under them (run "
-        "40446702889). -Wno-backend-plugin silences them; the rest stays, and "
-        "so does what the repository's .mozconfig put in CFLAGS/CXXFLAGS "
-        "(-Werror=thread-safety-analysis): the flag is appended."), lines)
+        "platform (scripts/upstream_toolchain.py). A function whose code is not the "
+        "profiled one is compiled without its record and says so ('hash mismatch', "
+        "hundreds in Mozilla's build too): the warning stays on, the console leaves "
+        "those lines to the step's log file (scripts/ci/phase.py), and "
+        "scripts/ci/profile_use.py holds their number to Mozilla's after the build."),
+        list(plan.pgo(leg.leg, plan.pgo_dir)))
 
 
 def platform(leg: Leg, plan: Plan) -> Layer:
@@ -131,13 +127,15 @@ def node_parallel(cpus: int, ram_bytes: int) -> int:
 
 
 def machine(leg: Leg, plan: Plan) -> Layer:
-    why = "The runner's 4 cores, and the objdir every later step reads."
+    why = "The runner's 4 cores."
     if plan.parallel != 4:
-        why = ("The node's compile jobs, min(CPU, (RAM GB - %d) / %s) because it has no swap, "
-               "and the objdir every later step reads." % (LINK_DURING_COMPILE_GB + MARGIN_GB, GB_PER_JOB))
+        why = ("The node's compile jobs, min(CPU, (RAM GB - %d) / %s) because it has no swap."
+               % (LINK_DURING_COMPILE_GB + MARGIN_GB, GB_PER_JOB))
+    why += (" The objdir is Mozilla's, as the source tree is (scripts/ci/mozilla_paths.sh): every later step reads it "
+            "as obj-rel, the same directory under its other name.")
     return Layer("machine", why, [
         "mk_add_options MOZ_PARALLEL_BUILD=%d" % plan.parallel,
-        "mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-rel"])
+        "mk_add_options MOZ_OBJDIR=%s" % OBJDIR])
 
 
 LAYERS = (cache, symbols, toolchain, platform, machine)

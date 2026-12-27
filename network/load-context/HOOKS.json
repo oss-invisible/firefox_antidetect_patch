@@ -1,0 +1,291 @@
+[
+ {
+  "file": "browser/components/genai/LinkPreview.sys.mjs",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "import { StealthPageDataInContext } from \"chrome://browser/content/genai/content/link-preview-card-stealth.mjs\";  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "browser/components/genai/LinkPreview.sys.mjs",
+  "function": "export const LinkPreview = {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    const pageData = await StealthPageDataInContext(win, actor.fetchPageData(url));  // STEALTH-HOOK(network/load-context)",
+  "removed": "    const pageData = await actor.fetchPageData(url);",
+  "test": ""
+ },
+ {
+  "file": "browser/components/genai/content/link-preview-card.mjs",
+  "function": "import {",
+  "kind": "add",
+  "form": "registration",
+  "line": "import { StealthImageOfPage } from \"chrome://browser/content/genai/content/link-preview-card-stealth.mjs\";  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "browser/components/genai/content/link-preview-card.mjs",
+  "function": "class LinkPreviewCard extends MozLitElement {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "            ? html` <img class=\"og-card-img\" src=${StealthImageOfPage(this.pageData, ogImageUrl)} alt=${title} /> ` // STEALTH-HOOK(network/load-context)",
+  "removed": "            ? html` <img class=\"og-card-img\" src=${ogImageUrl} alt=${title} /> `",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsGlobalWindowInner.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthWindowOffline.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/base/nsGlobalWindowInner.cpp",
+  "function": "ChromeMessageBroadcaster* nsGlobalWindowInner::GetGroupMessageManager(",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "void nsGlobalWindowInner::InitWasOffline() { mWasOffline = StealthWindowWasOffline(this, NS_IsOffline()); }  // STEALTH-HOOK(network/load-context)",
+  "removed": "void nsGlobalWindowInner::InitWasOffline() { mWasOffline = NS_IsOffline(); }",
+  "test": ""
+ },
+ {
+  "file": "dom/ipc/ContentChild.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthFetchDecodedImage.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/ipc/ContentChild.cpp",
+  "function": "mozilla::ipc::IPCResult ContentChild::RecvDecodeImage(",
+  "kind": "rewrite",
+  "form": "wrap-call",
+  "line": "  image::StealthFetchDecodedImage(aURI, size, aPrincipal)  // STEALTH-HOOK(network/load-context)",
+  "removed": "  image::FetchDecodedImage(aURI, size, aPrincipal)",
+  "test": ""
+ },
+ {
+  "file": "dom/reporting/ReportDeliver.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/net/StealthContextRequest.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/reporting/ReportDeliver.cpp",
+  "function": "void ReportDeliver::SetGlobalAndUserAgentData(",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    net::StealthGiveTheReportItsUserAgent(aReportData.mPrincipal, aReportData.mUserAgent);  // STEALTH-HOOK(network/load-context)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "import { stealthApplyPageContext, stealthKeepPageContext } from \"moz-src:///dom/webauthn/StealthRelatedOriginContext.sys.mjs\";  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs",
+  "function": "async function fetchAndValidateRelatedOrigin(aRpId, aCallerOrigin, aSignal) {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "      stealthApplyPageContext(xhr, aSignal);  // STEALTH-HOOK(network/load-context)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs",
+  "function": "export class WebAuthnRelatedOriginFetcher {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    stealthKeepPageContext(this._abortController.signal, aManager);  // STEALTH-HOOK(network/load-context)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "dom/webauthn/moz.build",
+  "function": "with Files(\"**\"):",
+  "kind": "add",
+  "form": "registration",
+  "line": "MOZ_SRC_FILES += [\"StealthRelatedOriginContext.sys.mjs\"]  # STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthWorkerOffline.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/RuntimeService.cpp",
+  "function": "void RuntimeService::SendOfflineStatusChangeEventToAllWorkers(bool aIsOffline) {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    worker.OfflineStatusChangeEvent(StealthWorkerIsOffline(worker, aIsOffline));  // STEALTH-HOOK(network/load-context)",
+  "removed": "    worker.OfflineStatusChangeEvent(aIsOffline);",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/WorkerNavigator.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/net/StealthContextRequest.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/WorkerNavigator.cpp",
+  "function": "class GetUserAgentRunnable final : public WorkerMainThreadRunnable {",
+  "kind": "add",
+  "form": "rewire",
+  "line": "    mUA = net::StealthUserAgentOfThePage(workerPrivate->GetPrincipal(), mUA);  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/WorkerPrivate.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthWorkerOffline.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/workers/WorkerPrivate.cpp",
+  "function": "WorkerPrivate::WorkerPrivate(",
+  "kind": "add",
+  "form": "anchor",
+  "line": "    mWorkerThreadAccessible.Access()->mOnLine = StealthWorkerOnLine(mLoadInfo, mWorkerThreadAccessible.Access()->mOnLine);  // STEALTH-HOOK(network/load-context)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "dom/xhr/XMLHttpRequestMainThread.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/net/StealthContextRequest.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "dom/xhr/XMLHttpRequestMainThread.cpp",
+  "function": "void XMLHttpRequestMainThread::SetOriginAttributes(",
+  "kind": "add",
+  "form": "notice",
+  "line": "  net::StealthGiveTheRequestItsContext(mChannel, aAttrs);  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthLoadContext.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+  "function": "HttpBaseChannel::SetDocshellUserAgentOverride() {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthDeclareTheUserAgentOfTheLoad(this)) return NS_OK;  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/moz.build",
+  "function": "UNIFIED_SOURCES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXPORTS.mozilla.net += [\"StealthContextRequest.h\"]  # STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"StealthLoadContext.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+  "function": "bool nsHttpChannel::IsForcedOffline() const {",
+  "kind": "add",
+  "form": "guard",
+  "line": "  if (StealthIsOfflineForTheLoad(mLoadInfo)) return true;  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "security/manager/ssl/nsNSSCallbacks.cpp",
+  "function": "",
+  "kind": "add",
+  "form": "registration",
+  "line": "#include \"mozilla/net/StealthContextRequest.h\"  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "security/manager/ssl/nsNSSCallbacks.cpp",
+  "function": "OCSPRequest::Run() {",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  mozilla::net::StealthGiveTheRequestItsContext(channel, loadInfo->GetOriginAttributes());  // STEALTH-HOOK(network/load-context)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
+  "file": "toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs",
+  "function": "import {",
+  "kind": "add",
+  "form": "registration",
+  "line": "import { stealthHoldsThumbnail, stealthThumbnailBrowser, stealthThumbnailElement } from \"resource://gre/modules/StealthThumbnailContext.sys.mjs\";  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs",
+  "function": "export const BackgroundPageThumbs = {",
+  "kind": "rewrite",
+  "form": "unknown",
+  "line": "    this._parentWin.document.documentElement.appendChild(stealthThumbnailElement(this, browser));  // STEALTH-HOOK(network/load-context)",
+  "removed": "    this._parentWin.document.documentElement.appendChild(browser);",
+  "test": ""
+ },
+ {
+  "file": "toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs",
+  "function": "export const BackgroundPageThumbs = {",
+  "kind": "add",
+  "form": "guard",
+  "line": "    if (stealthHoldsThumbnail(this, TEL_CAPTURE_DONE_LOAD_FAILED)) { return; }  // STEALTH-HOOK(network/load-context)",
+  "test": ""
+ },
+ {
+  "file": "toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs",
+  "function": "export const BackgroundPageThumbs = {",
+  "kind": "rewrite",
+  "form": "unknown",
+  "line": "    this._captureQueue[0].start(stealthThumbnailBrowser(this, TEL_CAPTURE_DONE_LOAD_FAILED, this._thumbBrowser));  // STEALTH-HOOK(network/load-context)",
+  "removed": "    this._captureQueue[0].start(this._thumbBrowser);",
+  "test": ""
+ },
+ {
+  "file": "toolkit/components/thumbnails/moz.build",
+  "function": "EXTRA_JS_MODULES += [",
+  "kind": "add",
+  "form": "registration",
+  "line": "EXTRA_JS_MODULES += [\"StealthThumbnailContext.sys.mjs\"]  # STEALTH-HOOK(network/load-context)",
+  "test": ""
+ }
+]

@@ -2036,6 +2036,31 @@ function writeContainerLanguages(registry) {
     Services.prefs.getDefaultBranch('').setStringPref('stealthfox.language.containers', value);
 }
 
+// The user agent of each live context and the contexts with no network, for the pref `stealthfox.requests.containers`:
+// one "<userContextId> User-Agent: <value>" or "<userContextId> !offline" entry per line, in the order of the ids. The
+// default context is the container 0.
+function containerRequests(registry) {
+  const contexts = Array.from(registry._browserContextIdToBrowserContext.values());
+  contexts.sort((a, b) => a.userContextId - b.userContextId);
+  const lines = [];
+  for (const context of contexts) {
+    if (context.forceOffline)
+      lines.push(context.userContextId + ' !offline');
+    if (context.defaultUserAgent)
+      lines.push(context.userContextId + ' User-Agent: ' + context.defaultUserAgent);
+  }
+  return lines.filter(line => !/[\r\n]/.test(line)).join('\n');
+}
+
+// The engine reads that pref (netwerk/protocol/http/StealthContextRequest.h) for a request the browser makes for a page:
+// no page of Juggler's makes it, so nothing else gives it these. Written after the pages are updated, and only when the
+// value changes, as the zones are. Written as the DEFAULT value, which is not saved in prefs.js.
+function writeContainerRequests(registry) {
+  const value = containerRequests(registry);
+  if (Services.prefs.getStringPref('stealthfox.requests.containers', '') !== value)
+    Services.prefs.getDefaultBranch('').setStringPref('stealthfox.requests.containers', value);
+}
+
 class BrowserContext {
   constructor(registry, browserContextId, removeOnDetach) {
     this._registry = registry;
@@ -2082,6 +2107,38 @@ class BrowserContext {
       settings: {},
     };
     this.pages = new Set();
+    // What stops each load made with no page behind it (dressOutsideAPage), and whether the context is ending.
+    this.loadsOutsidePages = new Set();
+    this.closed = false;
+  }
+
+  // Firefox loads a page of this context with no page of the client behind it for the picture of a visited address
+  // (toolkit/components/thumbnails/StealthThumbnailContext.sys.mjs). Such a load is made only when what the client asked
+  // of this context holds without a page: a context that is closed or offline makes none, and one whose requests the
+  // client watches or rewrites (routes, extra headers, HTTP credentials) makes none either.
+  canLoadOutsidePages() {
+    return !this.closed && !this.forceOffline && !this.requestInterceptionEnabled && !this.extraHTTPHeaders?.length && !this.httpCredentials;
+  }
+
+  // Writes on the BrowsingContext of such a load what a page of this context carries, by the writers a page uses
+  // (PageTarget.updateOverridesForBrowsingContext), so there is one source. `stop` is called if the context closes or
+  // goes offline before the load is over; the function returned forgets it.
+  dressOutsideAPage(browsingContext, stop) {
+    const page = Object.assign(Object.create(PageTarget.prototype), {
+      _browserContext: this,
+      _initialDPPX: browsingContext.overrideDPPX,
+      mediumOverride: '',
+      disableCache: false,
+      colorScheme: undefined,
+    });
+    page.updateOverridesForBrowsingContext(browsingContext);
+    this.loadsOutsidePages.add(stop);
+    return () => void this.loadsOutsidePages.delete(stop);
+  }
+
+  _stopLoadsOutsidePages() {
+    for (const stop of [...this.loadsOutsidePages])
+      stop();
   }
 
   // Set here, deleted when the context is removed (destroy()): see the page's.
@@ -2119,6 +2176,8 @@ class BrowserContext {
   // script is `for (;;) {}` never answers the shutdown, no shutdown starts for its process, and nothing else ends
   // it (measured with MOZ_LOG: no MaybeBeginShutDown for the child), so each such context left a process alive.
   async destroy() {
+    this.closed = true;
+    this._stopLoadsOutsidePages();
     if (this.userContextId !== 0) {
       ContextualIdentityService.remove(this.userContextId);
       for (const page of this.pages)
@@ -2326,6 +2385,7 @@ class BrowserContext {
     this.defaultUserAgent = userAgent;
     for (const page of this.pages)
       page.updateUserAgent();
+    writeContainerRequests(this._registry);
   }
 
   // A language list ("de-DE, de, en-US, en") or a single tag. Clearing goes
@@ -2372,6 +2432,9 @@ class BrowserContext {
     this.forceOffline = forceOffline;
     for (const page of this.pages)
       page.updateForceOffline();
+    if (forceOffline)
+      this._stopLoadsOutsidePages();
+    writeContainerRequests(this._registry);
   }
 
   setCacheDisabled(disabled) {

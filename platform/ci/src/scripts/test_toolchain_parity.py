@@ -3,7 +3,8 @@
 
   known-bad
     1. rustc of another version than the retail's (the 157 candidates: 1.99.0
-       from the CI runner's "stable" against the retail's 1.95.0);
+       from the CI runner's "stable" against the retail's 1.95.0), or with a flag
+       the retail does not pass (a debug info level changes what the profile matches);
     2. Rust SIMD off where the retail has it on;
     3. another C++ optimisation level;
     4. a declared exception whose difference is gone (a stale declaration);
@@ -33,9 +34,9 @@ import toolchain_parity as t  # noqa: E402
 
 
 def page(rustc="1.95.0", cxx_flags="-TP -O2 -Oy", options="--enable-rust-simd MOZ_LTO=cross",
-         rows=3, target="x86_64-pc-mingw32"):
+         rows=3, target="x86_64-pc-mingw32", rustc_flags=""):
     tools = [("['clang-cl']", "22.1.8", "-Gy"), ("['clang-cl', '-std:c++20']", "22.1.8", cxx_flags),
-             ("/x/rustc", rustc, "")][:rows]
+             ("/x/rustc", rustc, rustc_flags)][:rows]
     body = "".join("<tr>\n<td>%s</td>\n<td>%s</td>\n<td>%s</td>\n</tr>\n" % r for r in tools)
     return ("<table><tbody><tr><th>target</th></tr><tr><td>%s</td></tr></tbody></table>\n" % target +
             "<table><tbody><tr><th>Compiler</th><th>Version</th><th>Compiler flags</th></tr>\n%s"
@@ -121,6 +122,7 @@ def main() -> int:
     cases.append(("a declaration cannot excuse it: judge adds it after the exceptions", lambda: _judge_refuses()))
     same_jarlog = " --with-pgo-jarlog=/home/runner/en-US.log"
     cases.append(("another rustc", lambda: "rustc version" in diff(page(rustc="1.99.0", options="--enable-rust-simd MOZ_LTO=cross" + same_jarlog))))
+    cases.append(("a Rust flag the retail does not pass", lambda: "rustc flags" in diff(page(rustc_flags="-Cdebuginfo=line-tables-only", options="--enable-rust-simd MOZ_LTO=cross" + same_jarlog))))
     cases.append(("Rust SIMD off", lambda: "option --enable-rust-simd" in diff(page(options="MOZ_LTO=cross" + same_jarlog))))
     cases.append(("another C++ optimisation", lambda: "c++ optimisation" in diff(page(cxx_flags="-TP -O1", options="--enable-rust-simd MOZ_LTO=cross" + same_jarlog))))
     cases.append(("a stale declaration", lambda: stale(["rustc version"], page(options="--enable-rust-simd MOZ_LTO=cross" + same_jarlog))[1] == ["rustc version"]))

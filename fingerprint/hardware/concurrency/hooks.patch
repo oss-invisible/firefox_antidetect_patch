@@ -11,19 +11,18 @@ index 32c8cf8e1ba415b35aad5289b3876e7e31866f99..c4a64e23c4ff245658fcc6cba89e659c
  LOCAL_INCLUDES += ["/dom/base"]
  
 diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
-index 1d041a62f2e580d85f41d165d93316630e0a4cd6..7a236de39978d96ab982b69a59d2f0c1a1c08931 100644
+index a9d3ed51366d4e5e8b860f708406eb611cab7e6e..ec8fd4d6a50cf5127fc42f7a97a196c0f566ab5e 100644
 --- a/dom/workers/RuntimeService.cpp
 +++ b/dom/workers/RuntimeService.cpp
-@@ -89,6 +89,8 @@
+@@ -89,6 +89,7 @@
  #  include "nsICookieJarSettings.h"
  #endif
  
 +#include "StealthHardwareConcurrency.h"  // STEALTH-HOOK(fingerprint/hardware/concurrency)
-+
- #define WORKERS_SHUTDOWN_TOPIC "web-workers-shutdown"
+ #include "StealthWorkerOffline.h"  // STEALTH-HOOK(network/load-context)
  
- static mozilla::LazyLogModule gWorkerShutdownDumpLog("WorkerShutdownDump");
-@@ -2102,6 +2104,7 @@ void RuntimeService::MemoryPressureAllWorkers() {
+ #define WORKERS_SHUTDOWN_TOPIC "web-workers-shutdown"
+@@ -2104,6 +2105,7 @@ void RuntimeService::MemoryPressureAllWorkers() {
  
  uint32_t RuntimeService::ClampedHardwareConcurrency(bool aRFPHardcoded,
                                                      bool aRFPTiered) const {

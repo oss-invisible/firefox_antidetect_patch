@@ -93,7 +93,7 @@
   "netwerk/test/gtest/TestStealthLookupLoadInfo.cpp": "e7ac7626c2e0337731d6b638634bf2d2ca4dcdd7acf80f866ca46eb851244052",
   "netwerk/test/gtest/TestStealthRefusedUdp.cpp": "c03402e98672f1fbd6b2dc3e5b999d58113a96b7b1cda1475dc90fbcd2cd6941",
   "netwerk/test/gtest/TestStealthSocksUdp.cpp": "40671d1512ba464eb642ff8b08173b3007698c9ded2c4fbc2b0f52a13bb41438",
-  "netwerk/test/gtest/stealth.build": "ec248dc908c05d08ab41a9c8e8d943ad9486dae2162398e870503f996749dc1e"
+  "netwerk/test/gtest/stealth.build": "4f7118a7ed7c36ed9cbd1f8325cbdde7800ffa61db2f28805e8df25e628ef979"
  },
  "inventory": [
   {

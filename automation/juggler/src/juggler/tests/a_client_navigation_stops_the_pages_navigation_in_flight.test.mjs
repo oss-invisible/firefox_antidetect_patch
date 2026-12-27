@@ -158,7 +158,7 @@ test('5b a download the handler takes is told by its own frame, and leaves that 
         importESModule: url => url.endsWith('Helper.js') ? { Helper } : new Proxy({}, { get: () => any }) },
   }, ['DownloadInterceptor', 'PageTarget']);
   const helper = new Helper();
-  const network = {};
+  const network = { attachSession() {}, setFrameGate() {} };
   helper.decorateAsEventEmitter(network);
   const stubs = {
     Helper: { Helper, EventWatcher: class {} },

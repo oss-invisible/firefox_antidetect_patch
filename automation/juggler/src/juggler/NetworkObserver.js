@@ -37,6 +37,9 @@ const MAX_NAVIGATION_STARTS = 100;
 
 const pageNetworkSymbol = Symbol('PageNetwork');
 
+// The tap (juggler/nettap/), the C++ that tells the client the network of the pages; NetworkObserver makes it.
+let netTap = null;
+
 // Stealthfox 2026-12-11: the bodies of the responses live on disk, not in the JS heap of the parent process. A page
 // held up to 100 MiB of them (MAX_RESPONSE_STORAGE_SIZE) as strings; now it holds one small entry per response and the
 // bytes are in `<local profile dir>/juggler-bodies/<page id>/<request id>`, outside cache2 and storage/ (the quota
@@ -85,13 +88,28 @@ class BodyFile {
   // `owner` is the set of the page's files that are not removed yet (PageNetwork._bodyFiles): the folder of the
   // page is removed once the last of them has settled. Throws when there is no service to write the copy.
   constructor(directory, name, owner, originalListener) {
-    this.directory = directory;
-    this.path = PathUtils.join(directory, name);
+    const path = PathUtils.join(directory, name);
     const service = bodyTeeService();
     if (!service)
       throw new Error('There is no service to copy the body of a response');
-    this._copy = service.open(this.path, originalListener);
-    this.listener = this._copy.listener;
+    const copy = service.open(path, originalListener);
+    this._hold(directory, path, copy, copy.listener, owner);
+  }
+
+  // The body of a request the tap finished (nsIJugglerNetBody): its copy has all its bytes and nothing listens to it.
+  static ofTap(body, owner) {
+    const file = Object.create(BodyFile.prototype);
+    file._hold(body.directory, body.path, body.copy, null, owner);
+    // Said here for `ready`, which the folder of the page waits for; the copy answers the promise it already has.
+    file.finish();
+    return file;
+  }
+
+  _hold(directory, path, copy, listener, owner) {
+    this.directory = directory;
+    this.path = path;
+    this._copy = copy;
+    this.listener = listener;
     this._finished = null;
     this._gone = null;
     this._removed = false;
@@ -219,7 +237,8 @@ export class PageNetwork {
     // not invented here. The price is paid because without this
     // response.text() is refused, and the traces and the HARs come out with empty bodies
     // without telling anyone.
-    this._responseStorage = new ResponseStorage(MAX_RESPONSE_STORAGE_SIZE, MAX_RESPONSE_STORAGE_SIZE / 10);
+    this._responseStorage = new ResponseStorage(MAX_RESPONSE_STORAGE_SIZE, MAX_RESPONSE_STORAGE_SIZE / 10, undefined,
+        () => this.takeTapBodies());
     // Stealthfox 2026-12-11: the files of this page's bodies that are not removed yet (BodyFile).
     this._bodyFiles = new Set();
     this._bodiesWritten = false;
@@ -227,10 +246,20 @@ export class PageNetwork {
     // This is requestId => NetworkRequest map, only contains requests that are
     // awaiting interception action (abort, resume, fulfill) over the protocol.
     this._interceptedRequests = new Map();
+    this.sayExtraHeaders();
   }
 
   setExtraHTTPHeaders(headers) {
     this._extraHTTPHeaders = headers;
+    this.sayExtraHeaders();
+  }
+
+  // The tap sets the extra headers itself on the requests it takes, with or without a session: it is told when the page
+  // is made and at every change of the page's or of its context's.
+  sayExtraHeaders() {
+    if (!netTap)
+      return;
+    netTap.setExtraHeaders(this._target._browserId, this.combinedExtraHTTPHeaders().flatMap(header => [header.name, header.value]));
   }
 
   // The main frame committed a navigation: the bodies of the documents it left are not readable any more, as in
@@ -238,6 +267,46 @@ export class PageNetwork {
   // tab keeps up to MAX_RESPONSE_STORAGE_SIZE of bodies of pages nobody can ask about.
   onMainFrameNavigationCommitted(navigationId) {
     this._responseStorage?.evictBeforeNavigation(navigationId);
+  }
+
+  // The session of the page, from the PageHandler: the tap writes the events of the page to it. Every frame of the page
+  // is closed until the handler opens it (setFrameGate).
+  attachSession(session) {
+    if (!netTap)
+      return;
+    this._tapAttached = true;
+    netTap.attachSession(this._target._browserId, session.sessionId(), this._bodiesDirectory(), MAX_RESPONSE_STORAGE_SIZE / 10);
+  }
+
+  // The tap writes the records of an open frame on the pipe itself; those of a closed one it hands to holdRecord.
+  setFrameGate(frameId, open) {
+    if (this._tapAttached)
+      netTap.setFrameGate(this._target._browserId, frameId, open);
+  }
+
+  // A record of a closed frame goes the way of the events of its name, into the queue of the frame. It is not a plain
+  // object: it travels whole, with the requestId the handler reads.
+  holdRecord(record) {
+    this.emit(tapRecordEvents.get(record.name), {tapRecord: record, requestId: record.requestId}, record.frameId || undefined);
+  }
+
+  // A record that left the queue of the handler.
+  sendRecord(record) {
+    netTap?.sendRecord(record);
+  }
+
+  // The bodies the tap finished go into the store, in the order of the ends of their requests.
+  takeTapBodies() {
+    if (!this._tapAttached)
+      return;
+    for (const body of netTap.takeFinishedBodies(this._target._browserId)) {
+      let file = null;
+      if (body.copy) {
+        this._bodiesWritten = true;
+        file = BodyFile.ofTap(body, this._bodyFiles);
+      }
+      this._responseStorage.addTapBody(body, file);
+    }
   }
 
   // Stealthfox 2026-12-11: a promise, the bytes are read from the file (Network.getResponseBody awaits it).
@@ -261,6 +330,9 @@ export class PageNetwork {
 
   enableRequestInterception() {
     this._requestInterceptionEnabled = true;
+    // From the next request the page is on the JavaScript road; one of the tap already on its way is taken over when
+    // its channel asks whether to intercept it (takeForInterception).
+    netTap?.setPageRoad(this._target._browserId, true);
   }
 
   // The answer always means interception is off and nothing is held: every
@@ -269,6 +341,7 @@ export class PageNetwork {
   // command nor keeps the others held.
   disableRequestInterception() {
     this._requestInterceptionEnabled = false;
+    netTap?.setPageRoad(this._target._browserId, false);
     const held = [...this._interceptedRequests.values()];
     this._interceptedRequests.clear();
     for (const intercepted of held) {
@@ -320,6 +393,9 @@ export class PageNetwork {
   dispose() {
     for (const request of [...this._requests])
       request._endWithItsPage();
+    // The requests of the tap end silently with their page, and the copies of their bodies are given up.
+    if (netTap?.detachSession(this._target._browserId))
+      this._bodiesWritten = true;
     this._responseStorage.dispose();
     if (this._target[pageNetworkSymbol] === this)
       delete this._target[pageNetworkSymbol];
@@ -347,16 +423,98 @@ function loadIdentifierOf(httpChannel) {
   return properties.hasKey('juggler.loadIdentifier') ? properties.getPropertyAsACString('juggler.loadIdentifier') : '0';
 }
 
+// A context changed what its requests go through (BrowserHandler): the tap is told the road of the context and the extra
+// headers of its pages.
+export function netTapContextChanged(browserContext) {
+  if (!netTap)
+    return;
+  netTap.setContextRoad(browserContext.userContextId,
+      !!(browserContext.requestInterceptionEnabled || browserContext.serviceWorkersBlocked));
+  for (const target of browserContext.pages)
+    PageNetwork.forPageTarget(target).sayExtraHeaders();
+}
+
+// A context is gone, its pages with it (BrowserHandler): the tap forgets the road it was told for it.
+export function netTapContextGone(userContextId) {
+  netTap?.setContextRoad(userContextId, false);
+}
+
+// The browsing context a request is made for. A request the parent makes for a page (a fetch with keepalive, which
+// FetchService runs in the parent process) has no browsingContext in its loadInfo: Gecko names the page in
+// `associatedBrowsingContext`. Without it the request belonged to no page, and the client heard no `request` event for it
+// (stock Playwright's Firefox reports it).
+function browsingContextOf(loadInfo) {
+  return loadInfo?.frameBrowsingContext || loadInfo?.workerAssociatedBrowsingContext || loadInfo?.associatedBrowsingContext || loadInfo?.browsingContext;
+}
+
+// The answer to a 401 or a 407 of `channel`, a request of the page of `target` (none: a request of no page). It fills
+// `authInfo`; false when there are no credentials to give.
+function answerChallenge(targetRegistry, target, channel, authInfo) {
+  if (authInfo.flags & Ci.nsIAuthInformation.PREVIOUS_FAILED)
+    return false;
+  if (authInfo.flags & Ci.nsIAuthInformation.AUTH_PROXY) {
+    // The credentials of the proxy are the record's the request leaves by (the browser's proxy for context 0), whether the
+    // request has a page or not: the challenge of a proxy is not about a page. One rule, the same as the pingsender's
+    // (SessionRoute.answerProxyChallenge).
+    return answerProxyChallenge(targetRegistry.getProxyInfo(channel), authInfo);
+  }
+  const credentials = target?.browserContext().httpCredentials;
+  if (!credentials)
+    return false;
+  const origin = channel.URI.scheme + '://' + channel.URI.hostPort;
+  if (credentials.origin && origin.toLowerCase() !== credentials.origin.toLowerCase())
+    return false;
+  authInfo.username = credentials.username;
+  authInfo.password = credentials.password;
+  return true;
+}
+
+// nsIAuthPrompt2.asyncPromptAuth of `prompt`, which answers through its own promptAuth, one task later.
+function promptAuthLater(prompt, channel, callback, context, level, authInfo) {
+  let canceled = false;
+  Promise.resolve().then(() => {
+    if (canceled)
+      return;
+    const hasAuth = prompt.promptAuth(channel, level, authInfo);
+    if (hasAuth)
+      callback.onAuthAvailable(context, authInfo);
+    else
+      callback.onAuthCancelled(context, true);
+  });
+  return {
+    QueryInterface: ChromeUtils.generateQI([Ci.nsICancelable]),
+    cancel: () => {
+      callback.onAuthCancelled(context, false);
+      canceled = true;
+    }
+  };
+}
+
+// Whether the callbacks Juggler replaced, or the load group of the channel, offer a way to ask a person for credentials:
+// the three things nsHttpChannelAuthProvider asks them for (nsHttpChannelAuthProvider.cpp, PromptForIdentity and GetAuthPrompt).
+function aWindowWouldBeOffered(previousCallbacks, channel) {
+  const offers = callbacks => {
+    if (!callbacks)
+      return false;
+    for (const iid of [Ci.nsIAuthPromptProvider, Ci.nsIAuthPrompt2, Ci.nsIAuthPrompt]) {
+      try {
+        if (callbacks.getInterface(iid))
+          return true;
+      } catch (e) {}
+    }
+    return false;
+  };
+  return offers(previousCallbacks) || offers(channel?.loadGroup?.notificationCallbacks);
+}
+
 class NetworkRequest {
-  constructor(networkObserver, httpChannel, redirectedFrom) {
+  // `headersSet`: the channel comes from the tap, which put the extra headers of the page on it already.
+  constructor(networkObserver, httpChannel, redirectedFrom, headersSet = false) {
     this._networkObserver = networkObserver;
     this.httpChannel = httpChannel;
 
     const loadInfo = this.httpChannel.loadInfo;
-    // A request the parent makes for a page (a fetch with keepalive, which FetchService runs in the parent process) has no
-    // browsingContext in its loadInfo: Gecko names the page in `associatedBrowsingContext`. Without it the request belonged to
-    // no page, and the client heard no `request` event for it (stock Playwright's Firefox reports it).
-    const browsingContext = loadInfo?.frameBrowsingContext || loadInfo?.workerAssociatedBrowsingContext || loadInfo?.associatedBrowsingContext || loadInfo?.browsingContext;
+    const browsingContext = browsingContextOf(loadInfo);
 
     this._frameId = helper.browsingContextToFrameId(browsingContext);
 
@@ -402,6 +560,7 @@ class NetworkRequest {
     if (this._networkObserver._channelToRequest.has(this.httpChannel))
       throw new Error(`Internal Error: invariant is broken for _channelToRequest map`);
     this._networkObserver._channelToRequest.set(this.httpChannel, this);
+    netTap?.own(this.httpChannel);
 
     if (redirectedFrom) {
       this._pageNetwork = redirectedFromPageNetwork;
@@ -432,7 +591,7 @@ class NetworkRequest {
 
     if (this._overriddenHeadersForRedirect)
       overrideRequestHeaders(httpChannel, this._overriddenHeadersForRedirect);
-    else if (this._pageNetwork)
+    else if (this._pageNetwork && !headersSet)
       appendExtraHTTPHeaders(httpChannel, this._pageNetwork.combinedExtraHTTPHeaders());
 
     httpChannel.QueryInterface(Ci.nsITraceableChannel);
@@ -507,9 +666,11 @@ class NetworkRequest {
     // but inherits notificationCallbacks and the listener,
     // and should be used instead of an old channel.
     this._networkObserver._channelToRequest.delete(this.httpChannel);
+    netTap?.disown(this.httpChannel);
     this._replacedChannel = this.httpChannel;
     this.httpChannel = newChannel;
     this._networkObserver._channelToRequest.set(this.httpChannel, this);
+    netTap?.own(this.httpChannel);
     if (!this._expectingResumedRequest)
       this._replacementPending = true;
   }
@@ -548,7 +709,7 @@ class NetworkRequest {
       // request of the browser itself) is offered the window only where the callbacks Juggler replaced, or the load group of
       // the channel, would have offered one: where nobody offers a window the 407 stays the answer, as in the retail. Offering
       // it anyway made Gecko read the refusal of the page-less answer as a person closing the window of the proxy.
-      if (!this._pageNetwork && !this._aWindowWouldBeOffered())
+      if (!this._pageNetwork && !aWindowWouldBeOffered(this._previousCallbacks, this.httpChannel))
         throw Cr.NS_ERROR_NO_INTERFACE;
       return this;
     }
@@ -568,70 +729,18 @@ class NetworkRequest {
 
   // nsIAuthPrompt2
   asyncPromptAuth(aChannel, aCallback, aContext, level, authInfo) {
-    let canceled = false;
-    Promise.resolve().then(() => {
-      if (canceled)
-        return;
-      const hasAuth = this.promptAuth(aChannel, level, authInfo);
-      if (hasAuth)
-        aCallback.onAuthAvailable(aContext, authInfo);
-      else
-        aCallback.onAuthCancelled(aContext, true);
-    });
-    return {
-      QueryInterface: ChromeUtils.generateQI([Ci.nsICancelable]),
-      cancel: () => {
-        aCallback.onAuthCancelled(aContext, false);
-        canceled = true;
-      }
-    };
-  }
-
-  // Whether the callbacks this request replaced, or the load group of its channel, offer a way to ask a person for credentials:
-  // the three things nsHttpChannelAuthProvider asks them for (nsHttpChannelAuthProvider.cpp, PromptForIdentity and GetAuthPrompt).
-  _aWindowWouldBeOffered() {
-    const offers = callbacks => {
-      if (!callbacks)
-        return false;
-      for (const iid of [Ci.nsIAuthPromptProvider, Ci.nsIAuthPrompt2, Ci.nsIAuthPrompt]) {
-        try {
-          if (callbacks.getInterface(iid))
-            return true;
-        } catch (e) {}
-      }
-      return false;
-    };
-    return offers(this._previousCallbacks) || offers(this.httpChannel?.loadGroup?.notificationCallbacks);
+    return promptAuthLater(this, aChannel, aCallback, aContext, level, authInfo);
   }
 
   // nsIAuthPrompt2
   promptAuth(aChannel, level, authInfo) {
-    if (authInfo.flags & Ci.nsIAuthInformation.PREVIOUS_FAILED)
+    if (!answerChallenge(this._networkObserver._targetRegistry, this._pageNetwork?._target, aChannel, authInfo))
       return false;
-    let credentials = null;
-    if (authInfo.flags & Ci.nsIAuthInformation.AUTH_PROXY) {
-      // The credentials of the proxy are the record's the request leaves by (the browser's proxy for context 0), whether the
-      // request has a page or not: the challenge of a proxy is not about a page. One rule, the same as the pingsender's
-      // (SessionRoute.answerProxyChallenge).
-      if (!answerProxyChallenge(this._networkObserver._targetRegistry.getProxyInfo(aChannel), authInfo))
-        return false;
-    } else {
-      const pageNetwork = this._pageNetwork;
-      if (!pageNetwork)
-        return false;
-      credentials = pageNetwork._target.browserContext().httpCredentials;
-      if (!credentials)
-        return false;
-      const origin = aChannel.URI.scheme + '://' + aChannel.URI.hostPort;
-      if (credentials.origin && origin.toLowerCase() !== credentials.origin.toLowerCase())
-        return false;
-      authInfo.username = credentials.username;
-      authInfo.password = credentials.password;
-    }
     // This will produce a new request with respective auth header set.
     // It will have the same id as ours. We expect it to arrive as new request and
     // will treat it as our own redirect.
     this._networkObserver._expectRedirect(this.httpChannel.channelId + '', this);
+    netTap?.expectAuthRetry(this.httpChannel);
     return true;
   }
 
@@ -1145,6 +1254,7 @@ class NetworkRequest {
       pageNetwork._requests?.delete(this);
     }
     this._networkObserver._channelToRequest.delete(this.httpChannel);
+    netTap?.disown(this.httpChannel);
     // A redirect that was expected of this request and never came (the new channel did not reach
     // http-on-modify-request) would keep it, with its channel and load info, for as long as the browser lives.
     this._networkObserver._forgetExpectedRedirects(this);
@@ -1252,19 +1362,20 @@ export class NetworkObserver {
     else
       Cc['@mozilla.org/network/protocol-proxy-service;1'].getService().registerChannelFilter(this._channelProxyFilter, 0 /* position */);
 
-    // Register self as ChannelEventSink to track redirects.
-    ChannelEventSinkFactory.getService().registerCollector({
-      _onChannelRedirect: this._onRedirect.bind(this),
-    });
+    // The tap (juggler/nettap/) observes the channels, listens to those of the requests it takes and writes their events
+    // itself. It calls this observer for the requests of the JavaScript road, in place of the notifications, so nothing
+    // of the network is observed here. Without it there is no network to tell: no other way is kept.
+    netTap = Cc['@mozilla.org/juggler/nettap;1'].getService(Ci.nsIJugglerNetTap);
+    // The shadow mode is how the tap is compared with JavaScript: JavaScript does everything as without the tap, and the
+    // pipe writes in this file each message it sends («S», a tab, the JSON) and each record of the tap («T»). The path is
+    // absolute and belongs to one launch. The core never writes the pref and this is the one place that reads it.
+    const shadowPath = Services.prefs.getStringPref('juggler.nettap.shadowFile', '');
+    // Before the observers of the shadow mode: the observers of a topic are called the last registered first, and the
+    // tap is to read the channel as JavaScript left it.
+    netTap.start(this._tapClient(), contentTypeNames(), tlsVersionNames(), shadowPath);
 
     this._eventListeners = [
-      helper.addObserver(this._onRequest.bind(this), 'http-on-modify-request'),
-      helper.addObserver(this._onResponse.bind(this, false /* fromCache */), 'http-on-examine-response'),
-      helper.addObserver(this._onResponse.bind(this, true /* fromCache */), 'http-on-examine-cached-response'),
-      helper.addObserver(this._onResponse.bind(this, true /* fromCache */), 'http-on-examine-merged-response'),
-      // Gecko's own notification, the one the devtools read, sent before the
-      // synthesized response reaches http-on-examine-response.
-      helper.addObserver(this._onServiceWorkerResponse.bind(this), 'service-worker-synthesized-response'),
+      ...(shadowPath ? this._observeTheNetwork() : []),
       // Stealthfox 2026-12-11: nothing of the bodies on disk outlives the browser.
       helper.addObserver(() => {
         try {
@@ -1285,6 +1396,82 @@ export class NetworkObserver {
     }
   }
 
+  // The shadow mode: JavaScript follows every request itself, as without the tap.
+  _observeTheNetwork() {
+    // Register self as ChannelEventSink to track redirects.
+    ChannelEventSinkFactory.getService().registerCollector({
+      _onChannelRedirect: this._onRedirect.bind(this),
+    });
+    return [
+      helper.addObserver(this._onRequest.bind(this), 'http-on-modify-request'),
+      helper.addObserver(this._onResponse.bind(this, false /* fromCache */), 'http-on-examine-response'),
+      helper.addObserver(this._onResponse.bind(this, true /* fromCache */), 'http-on-examine-cached-response'),
+      helper.addObserver(this._onResponse.bind(this, true /* fromCache */), 'http-on-examine-merged-response'),
+      // Gecko's own notification, the one the devtools read, sent before the
+      // synthesized response reaches http-on-examine-response.
+      helper.addObserver(this._onServiceWorkerResponse.bind(this), 'service-worker-synthesized-response'),
+    ];
+  }
+
+  // What the tap asks (nsIJugglerNetTapClient): the notifications of the channels of the JavaScript road, the takeover of
+  // a route put while a request was on its way, the records of a closed frame, the answer to a challenge, the text of an
+  // error and the bodies that wait.
+  _tapClient() {
+    return {
+      QueryInterface: ChromeUtils.generateQI([Ci.nsIJugglerNetTapClient]),
+      onRequest: channel => this._onRequest(channel),
+      onResponse: (channel, fromCache) => this._onResponse(fromCache, channel.QueryInterface(Ci.nsIHttpChannel)),
+      onServiceWorkerResponse: channel => this._onServiceWorkerResponse(channel),
+      onRedirect: (oldChannel, newChannel, flags) => this._onRedirect(oldChannel, newChannel, flags),
+      takeForInterception: (uri, channel) => this._takeForInterception(uri, channel),
+      onHeldRecord: (browserId, record) => this._pageNetworkOf(browserId)?.holdRecord(record),
+      authPrompt: (channel, previousCallbacks) => this._authPrompt(channel, previousCallbacks),
+      errorText: status => helper.getNetworkErrorStatusText(status),
+      // In a later task, as the contract asks: the tap is in the middle of the end of a request.
+      bodiesReady: browserId => Services.tm.dispatchToMainThread(() => this._pageNetworkOf(browserId)?.takeTapBodies()),
+    };
+  }
+
+  // The network of a page that has one; none is made here.
+  _pageNetworkOf(browserId) {
+    return this._targetRegistry.targetForBrowserId(browserId)?.[pageNetworkSymbol];
+  }
+
+  // A route was put while a request of the tap was on its way: its channel asks whether to intercept it, and from here
+  // it is a request of JavaScript.
+  _takeForInterception(uri, channel) {
+    const httpChannel = channel.QueryInterface(Ci.nsIHttpChannel);
+    return new NetworkRequest(this, httpChannel, undefined, true /* headersSet */).shouldPrepareForIntercept(uri, httpChannel);
+  }
+
+  // The object that answers the challenge of a channel of the tap, by the rules of NetworkRequest.getInterface; null for
+  // no interface.
+  _authPrompt(channel, previousCallbacks) {
+    const browsingContext = browsingContextOf(channel.loadInfo);
+    const target = browsingContext ? this._targetRegistry.targetForBrowserId(browsingContext.browserId) : undefined;
+    if (!target && !aWindowWouldBeOffered(previousCallbacks, channel))
+      return null;
+    const prompt = {
+      QueryInterface: ChromeUtils.generateQI([Ci.nsIAuthPrompt2, Ci.nsIAuthPromptProvider]),
+      getAuthPrompt: () => prompt,
+      asyncPromptAuth: (aChannel, aCallback, aContext, level, authInfo) =>
+        promptAuthLater(prompt, aChannel, aCallback, aContext, level, authInfo),
+      promptAuth: (aChannel, level, authInfo) => {
+        if (!answerChallenge(this._targetRegistry, target, aChannel, authInfo))
+          return false;
+        netTap?.expectAuthRetry(channel);
+        return true;
+      },
+    };
+    return prompt;
+  }
+
+  // Before the pipe stops (Juggler.js): the tap writes on it.
+  stopTap() {
+    netTap?.stop();
+    netTap = null;
+  }
+
   // The one line that says why channels wait (see EarlyProxyHold.noteHeld, which
   // writes it when the hold has the channels; this is the same line for an
   // observer that registered its own filter).
@@ -1299,8 +1486,35 @@ export class NetworkObserver {
     sayWhenHeldTooLong(() => this._pendingProxyFilters.length > 0);
   }
 
+  // The road, the cookies and the cache of a request are the ones of the context on its channel (originAttributes, the one
+  // TargetRegistry.getProxyInfo asks), and a request made for a page leaves by the road of the page's context. A load born right
+  // names one context: the principals and the browsing context of its load info carry the one of the channel, or the default
+  // one (0). A request that names another is a load born wrong, and it
+  // stays off the network: an HTTP request can still be answered by the cache or by a service worker (LOAD_ONLY_FROM_CACHE is
+  // read before anything is connected), any other channel is cancelled. The line has a fixed text and no address in it, so a test
+  // run looks for it.
+  _keepOffTheNetworkARequestOfAnotherContext(channel) {
+    const loadInfo = channel.loadInfo;
+    if (!loadInfo)
+      return;
+    const own = loadInfo.originAttributes.userContextId;
+    const named = [loadInfo.triggeringPrincipal, loadInfo.loadingPrincipal, loadInfo.browsingContext];
+    if (!named.some(holder => {
+      const id = holder?.originAttributes.userContextId;
+      return !!id && id !== own;
+    }))
+      return;
+    say('Juggler: held back a request born outside the context of its page\n');
+    if (channel instanceof Ci.nsICachingChannel)
+      channel.loadFlags |= Ci.nsICachingChannel.LOAD_ONLY_FROM_CACHE;
+    else
+      channel.cancel(Cr.NS_ERROR_NET_RESET);
+  }
+
   // The answer of the filter for one channel, once the session's road is decided.
   _answerProxyFilter(channel, defaultProxyInfo, proxyFilter) {
+    // Before the answer: the channel reads its load flags when the answer reaches it.
+    this._keepOffTheNetworkARequestOfAnotherContext(channel);
     const proxy = this._targetRegistry.getProxyInfo(channel);
     if (!proxy) {
       proxyFilter.onProxyFilterResult(defaultProxyInfo);
@@ -1540,6 +1754,25 @@ const protocolVersionNames = {
   [Ci.nsITransportSecurityInfo.TLS_VERSION_1_3]: 'TLS 1.3',
 };
 
+// What the tap names by index (nsIJugglerNetTap.start): the values of nsContentPolicyType, each by its first key in
+// Ci.nsIContentPolicy as causeTypeToString does, and those of nsITransportSecurityInfo.protocolVersion.
+function contentTypeNames() {
+  const names = [];
+  for (const key in Ci.nsIContentPolicy) {
+    const value = Ci.nsIContentPolicy[key];
+    if (typeof value === 'number' && names[value] === undefined)
+      names[value] = key;
+  }
+  return Array.from(names, name => name ?? '');
+}
+
+function tlsVersionNames() {
+  const names = [];
+  for (const [version, name] of Object.entries(protocolVersionNames))
+    names[version] = name;
+  return Array.from(names, name => name ?? '');
+}
+
 // Upstream's, unchanged: what Playwright's response.securityDetails() reads.
 function getSecurityDetails(httpChannel) {
   const securityInfo = httpChannel.securityInfo;
@@ -1731,6 +1964,14 @@ PageNetwork.Events = {
   RequestFailed: Symbol('PageNetwork.Events.RequestFailed'),
 };
 
+// The event of PageNetwork that tells each record of the tap, by the name of the record.
+const tapRecordEvents = new Map([
+  ['Network.requestWillBeSent', PageNetwork.Events.Request],
+  ['Network.responseReceived', PageNetwork.Events.Response],
+  ['Network.requestFinished', PageNetwork.Events.RequestFinished],
+  ['Network.requestFailed', PageNetwork.Events.RequestFailed],
+]);
+
 // Stealthfox 2026-08-30: PUT BACK, identical to what they were before 2026-08-24.
 // They had gone out when NetworkObserver was stripped to the bone, together with
 // Network.getResponseBody. A user reported the consequence: without the
@@ -1742,7 +1983,10 @@ PageNetwork.Events = {
 // a tenth of that per single response, with eviction when it is exceeded.
 
 class ResponseStorage {
-  constructor(maxTotalSize, maxResponseSize, maxEntries = MAX_RESPONSE_STORAGE_ENTRIES) {
+  // `takeWaiting` adds the bodies that wait outside the store (those the tap finished). It is asked before the store is
+  // read, marked or added to, so that everything keeps the order of the ends of the requests.
+  constructor(maxTotalSize, maxResponseSize, maxEntries = MAX_RESPONSE_STORAGE_ENTRIES, takeWaiting = () => {}) {
+    this._takeWaiting = takeWaiting;
     this._totalSize = 0;
     this._maxResponseSize = maxResponseSize;
     this._maxTotalSize = maxTotalSize;
@@ -1776,6 +2020,7 @@ class ResponseStorage {
 
   // The main document of a navigation was requested.
   noteNavigationStart(navigationId) {
+    this._takeWaiting();
     this._navigationStarts.set(navigationId, this._sequence);
     // A navigation that never commits (aborted, replaced) leaves its mark: only the latest ones are kept.
     for (const id of this._navigationStarts.keys()) {
@@ -1792,6 +2037,7 @@ class ResponseStorage {
   evictBeforeNavigation(navigationId) {
     if (navigationId === undefined)
       return;
+    this._takeWaiting();
     // A restored document (a navigation id of its own, no request) has no start: everything stored is older.
     const boundary = this._navigationStarts.has(navigationId) ? this._navigationStarts.get(navigationId) : this._sequence;
     this._navigationStarts.delete(navigationId);
@@ -1827,9 +2073,23 @@ class ResponseStorage {
   // Stealthfox 2026-12-11: `lost` says the copy of the bytes was lost while they arrived (not that the body was over the cap): the
   // entry counts its size as any body, as the body held in memory would, and answers as an evicted one.
   addResponseBody(request, file, size, lost = false) {
+    this._takeWaiting();
+    let contentEncoding = '';
+    // Note: fulfilled request comes with decoded body right away.
+    if (size <= this._maxResponseSize && (request.httpChannel instanceof Ci.nsIEncodedChannel) && request.httpChannel.contentEncodings && !request.httpChannel.applyConversion && !request._fulfilled)
+      contentEncoding = request.httpChannel.getResponseHeader("Content-Encoding");
+    this._store(request.requestId, request.navigationId, file, size, contentEncoding, lost);
+  }
+
+  // A body the tap kept: it says a Content-Encoding only when the bytes it kept are still encoded.
+  addTapBody(body, file) {
+    this._store(body.requestId, undefined, file, body.size, body.contentEncoding, body.lost);
+  }
+
+  _store(requestId, navigationId, file, size, contentEncoding, lost) {
     if (size > this._maxResponseSize) {
       file?.remove();
-      this._responses.set(request.requestId, {
+      this._responses.set(requestId, {
         evicted: true,
         size: 0,
         sequence: ++this._sequence,
@@ -1837,13 +2097,8 @@ class ResponseStorage {
       this._trimEntries();
       return;
     }
-    let encodings = [];
-    // Note: fulfilled request comes with decoded body right away.
-    if ((request.httpChannel instanceof Ci.nsIEncodedChannel) && request.httpChannel.contentEncodings && !request.httpChannel.applyConversion && !request._fulfilled) {
-      const encodingHeader = request.httpChannel.getResponseHeader("Content-Encoding");
-      encodings = encodingHeader.split(/\s*\t*,\s*\t*/);
-    }
-    this._responses.set(request.requestId, {file, size, encodings, lost, navigationId: request.navigationId, sequence: ++this._sequence});
+    const encodings = contentEncoding ? contentEncoding.split(/\s*\t*,\s*\t*/) : [];
+    this._responses.set(requestId, {file, size, encodings, lost, navigationId, sequence: ++this._sequence});
     this._totalSize += size;
     if (this._totalSize > this._maxTotalSize) {
       for (let [requestId, response] of this._responses) {
@@ -1856,6 +2111,7 @@ class ResponseStorage {
   }
 
   async getBase64EncodedResponse(requestId) {
+    this._takeWaiting();
     const response = this._responses.get(requestId);
     if (!response)
       throw new Error(`Request "${requestId}" is not found`);

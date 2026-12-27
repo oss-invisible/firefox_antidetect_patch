@@ -27,6 +27,7 @@ Run it directly: `python3 scripts/test_upstream_toolchain.py`.
 from __future__ import annotations
 
 import contextlib
+import gzip
 import hashlib
 import io
 import json
@@ -61,10 +62,45 @@ def profile_url(task: str) -> str:
     return "%s/queue/v1/task/%s/artifacts/public/build/profdata.tar.xz" % (u.TC, task)
 
 
+def log_url(task: str) -> str:
+    return "%s/queue/v1/task/%s/artifacts/public/logs/live_backing.log" % (u.TC, task)
+
+
+def mismatch_line(source: str, symbol: str, prefix: str = "[task] 15:29:15     INFO -  ") -> str:
+    return ("%swarning: %s: function control flow change detected (hash mismatch) %s Hash = 784007059655560962 "
+            "up to 4306 count discarded [-Wbackend-plugin]" % (prefix, source, symbol))
+
+
+#: Mozilla's lines as a retail build log has them: two C++ functions, one of them printed by two tasks of the
+#: build, one C function, and one Rust function that two units print with their own hashes.
+BUILD_LOG = "\n".join([
+    "[setup] GECKO_PATH is /builds/worker/checkouts/gecko",
+    "[task] 15:28:00     INFO -  + : MOZ_OBJDIR /builds/worker/workspace/obj-build",
+    "[task] 15:28:00     INFO -  export MOZ_OBJDIR=/builds/worker/workspace/obj-build",
+    mismatch_line("/builds/worker/checkouts/gecko/mozglue/misc/ProcessType.cpp", "?Set@mozilla@@YAXXZ"),
+    mismatch_line("/builds/worker/checkouts/gecko/mozglue/misc/ProcessType.cpp", "?Set@mozilla@@YAXXZ"),
+    mismatch_line("Unified_cpp_desktop-launcher0.cpp", "wmain"),
+    mismatch_line("ISimpleDOM_dlldata.c", "DllMain"),
+    mismatch_line("ron.fa6e8ab41c707d67-cgu.0", "_ZN3ron5parse10identifier17h219542a2bcec0684E"),
+    mismatch_line("ron.0123456789abcdef-cgu.3", "_ZN3ron5parse10identifier17h0000000000000000E"),
+    "warning: something else entirely [-Wbackend-plugin]",
+    "",
+]).encode()
+#: The same functions as the file beside the lock keeps them: without the number of a unified chunk or the hashes.
+NAMES = {"cxx": [["/builds/worker/checkouts/gecko/mozglue/misc/ProcessType.cpp", "?Set@mozilla@@YAXXZ"],
+                 ["ISimpleDOM_dlldata.c", "DllMain"],
+                 ["Unified_cpp_desktop-launcher.cpp", "wmain"]],
+         "rust": [["ron", "_ZN3ron5parse10identifier"]]}
+PROFILE_USE = {"topsrcdir": "/builds/worker/checkouts/gecko", "objdir": "/builds/worker/workspace/obj-build",
+               "mismatch": {"cxx": 3, "rust": 1}, "log_sha256": hashlib.sha256(BUILD_LOG).hexdigest(),
+               "names_sha256": u.names_digest(NAMES)}
+
+
 def lock_of(profile: bytes, source: dict = SOURCE, tasks: dict = TASKS, **over) -> dict:
     legs = {leg: {"build_task": "B" * 22, "rust_version": "1.95.0", "rust_task": "R" * 22,
                   "pgo": {"task": task, "url": profile_url(task), "sha256": hashlib.sha256(profile).hexdigest(),
-                          "size": len(profile)}}
+                          "size": len(profile)},
+                  "profile_use": dict(PROFILE_USE)}
             for leg, task in tasks.items()}
     lock = {"mozilla_tag": c.tag_of(source["version"]), "version": source["version"], "repo": source["repo"],
             "changeset": source["changeset"],
@@ -118,7 +154,8 @@ def run_main(argv, get):
 
 # ---- the generator's Taskcluster -------------------------------------------------------
 
-def fake_tc(profile=None, cot_sha="right", indexed=True, fetches=("rustc", "profdata"), channel="1.95.0"):
+def fake_tc(profile=None, cot_sha="right", indexed=True, fetches=("rustc", "profdata"), channel="1.95.0",
+            build_log=BUILD_LOG):
     profile = profile if profile is not None else profile_tar()
     sha = hashlib.sha256(profile).hexdigest() if cot_sha == "right" else cot_sha
     fetch = []
@@ -143,6 +180,8 @@ def fake_tc(profile=None, cot_sha="right", indexed=True, fetches=("rustc", "prof
                 return json.dumps(obj).encode()
         if url == profile_url("P" * 22):
             return profile
+        if url == log_url("B" * 22):
+            return build_log
         if url == c.CANDIDATES.format(v="159.0"):
             return listing
         if url == RECORD_URL:
@@ -287,6 +326,64 @@ def main() -> int:
              refuses(lambda: u.make_lock(TAG, fake_tc(fetches=("rustc",)), SOURCE), "fetched 0"))
         case("lock: a Rust toolchain with no X.Y.Z release",
              refuses(lambda: u.make_lock(TAG, fake_tc(channel="nightly"), SOURCE), "X.Y.Z"))
+        case("lock: the build log's paths, and its mismatched functions once each, C/C++ and Rust apart",
+             generated["legs"]["linux-x86_64"]["profile_use"] == PROFILE_USE)
+        names = {}
+        u.make_lock(TAG, fake_tc(), SOURCE, names=names)
+        case("lock: the functions of each leg, as many as the digest in its entry covers",
+             names == {leg: NAMES for leg in u.PLATFORMS})
+        case("each mismatched function has the heaviest record its lines name",
+             u.hash_mismatches([mismatch_line("a.c", "f"), mismatch_line("a.c", "f").replace("4306", "9999"),
+                                mismatch_line("a.c", "g").replace("up to 4306 count discarded ", "")])["cxx"]
+             == {("a.c", "f"): 9999, ("a.c", "g"): 0})
+        with tempfile.TemporaryDirectory() as tmp:
+            beside = u.names_path(Path(tmp) / "upstream-X.json")
+            u.write_names(beside, names)
+            first = beside.read_bytes()
+            u.write_names(beside, names)
+            case("the file beside the lock: its name, the same bytes each time it is written",
+                 beside.name == "upstream-X.mismatch.json.gz" and beside.read_bytes() == first)
+            case("its functions are read back for the leg asked",
+                 u.mozilla_names(lock_of(prof), "linux-x86_64", beside)
+                 == {kind: {tuple(pair) for pair in pairs} for kind, pairs in NAMES.items()})
+            u.write_names(beside, {leg: {"cxx": NAMES["cxx"][1:], "rust": NAMES["rust"]} for leg in u.PLATFORMS})
+            case("functions that are not the ones the lock pins are refused",
+                 refuses(lambda: u.mozilla_names(lock_of(prof), "linux-x86_64", beside), "not the one the lock pins"))
+            beside.unlink()
+            case("a lock whose functions are not there is refused",
+                 refuses(lambda: u.mozilla_names(lock_of(prof), "linux-x86_64", beside), "does not give the functions"))
+            saved = u.make_lock
+            u.make_lock = lambda tag, names: names.update({leg: NAMES for leg in u.PLATFORMS}) or lock_of(prof)
+            try:
+                code = run_main(["lock", "--tag", TAG, "--out", str(Path(tmp) / "new.json")], Pinned({}))[0]
+            finally:
+                u.make_lock = saved
+            case("the lock command writes the lock and the functions beside it",
+                 code == 0 and u.mozilla_names(json.loads((Path(tmp) / "new.json").read_text(encoding="utf-8")), "win-x86_64",
+                                               u.names_path(Path(tmp) / "new.json"))["rust"] == {("ron", "_ZN3ron5parse10identifier")})
+        case("the functions committed beside the lock are the ones it pins",
+             all(u.mozilla_names(committed, leg)["cxx"] for leg in u.PLATFORMS))
+        case("lock: a gzipped build log reads as the plain one",
+             u.make_lock(TAG, fake_tc(build_log=gzip.compress(BUILD_LOG)), SOURCE)["legs"] == generated["legs"])
+        case("lock: a build log that does not say where it ran",
+             refuses(lambda: u.make_lock(TAG, fake_tc(build_log=BUILD_LOG.replace(b"GECKO_PATH is", b"x")), SOURCE),
+                     "topsrcdir"))
+        case("lock: a build log with two object directories",
+             refuses(lambda: u.make_lock(TAG, fake_tc(build_log=BUILD_LOG + b"MOZ_OBJDIR=/elsewhere\n"), SOURCE),
+                     "objdir"))
+        case("lock: a build log that names no C/C++ mismatch (a cut log, another wording)",
+             refuses(lambda: u.make_lock(TAG, fake_tc(build_log=BUILD_LOG.replace(b"hash mismatch", b"x")), SOURCE),
+                     "no C/C++ function"))
+        case("the lock's profile_use is read as written", u.profile_use(lock, "win-x86_64") == PROFILE_USE)
+        for what, broken in (("no profile_use", None), ("a relative path", dict(PROFILE_USE, objdir="obj-rel")),
+                             ("a count that is missing", dict(PROFILE_USE, mismatch={"cxx": 3})),
+                             ("a log without its sha256", dict(PROFILE_USE, log_sha256="")),
+                             ("no digest of Mozilla's functions", dict(PROFILE_USE, names_sha256=""))):
+            thinned = lock_of(prof)
+            thinned["legs"]["win-x86_64"]["profile_use"] = broken
+            case("a lock with %s: refused when the reach is asked, not when the profile is" % what,
+                 refuses(lambda: u.profile_use(thinned, "win-x86_64"), "how far the profile reaches")
+                 and u.leg_entry(thinned, "win-x86_64") is not None)
         case("lock: a tag that is not the tree's", refuses(lambda: u.make_lock("FIREFOX_160_0_RELEASE", fake_tc(), SOURCE), TAG))
 
         case("Taskcluster busy (503) twice, then the answer: asked again", busy_then(503, 2) == (b"OK", [15, 60]))

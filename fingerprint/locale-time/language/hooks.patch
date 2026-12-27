@@ -26,7 +26,7 @@ index 15d27c3948038436782d0817f26ed8c737139048..a291fabc38da8b7ba7508cb68aed2c43
      return true;
    }
 diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
-index 5e9b2ab38f1ecf041882e4a6a825a84beb35820f..f472c7b2a0a2e328d4e7137d395891bf741bb0b7 100644
+index 978bee2cbcca6c56818445cddc7d4c7ad7b01ed3..48ff8770cd11a51dd5939b0945b9a45057868ee8 100644
 --- a/dom/base/nsGlobalWindowInner.cpp
 +++ b/dom/base/nsGlobalWindowInner.cpp
 @@ -323,6 +323,7 @@
@@ -34,10 +34,10 @@ index 5e9b2ab38f1ecf041882e4a6a825a84beb35820f..f472c7b2a0a2e328d4e7137d395891bf
  #include "xpcpublic.h"
  
 +#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/language)
+ #include "StealthWindowOffline.h"  // STEALTH-HOOK(network/load-context)
  #ifdef MOZ_WEBSPEECH
  #  include "mozilla/dom/SpeechSynthesis.h"
- #endif
-@@ -5569,7 +5570,7 @@ nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,
+@@ -5570,7 +5571,7 @@ nsresult nsGlobalWindowInner::Observe(nsISupports* aSubject, const char* aTopic,
      }
  
      // The event has to be dispatched only to the current inner window.
@@ -46,6 +46,27 @@ index 5e9b2ab38f1ecf041882e4a6a825a84beb35820f..f472c7b2a0a2e328d4e7137d395891bf
        return NS_OK;
      }
  
+diff --git a/dom/svg/SVGTests.cpp b/dom/svg/SVGTests.cpp
+index 558fb7d87672bf622d7d525e56e19ca5e32fb1ce..2806aa34b668851990dc3f04b2554211973c8340 100644
+--- a/dom/svg/SVGTests.cpp
++++ b/dom/svg/SVGTests.cpp
+@@ -12,6 +12,8 @@
+ #include "nsIContent.h"
+ #include "nsIContentInlines.h"
+ 
++#include "mozilla/dom/StealthSessionDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/language)
++
+ namespace mozilla::dom {
+ 
+ nsStaticAtom* const SVGTests::sStringListNames[2] = {
+@@ -67,6 +69,7 @@ static int32_t FindBestLanguage(const nsTArray<nsCString>& aAvailLangs,
+   } else {
+     nsCString acceptLangs;
+     intl::LocaleService::GetInstance()->GetAcceptLanguages(acceptLangs);
++    acceptLangs = StealthDocumentAcceptLanguages(aDoc, acceptLangs);  // STEALTH-HOOK(fingerprint/locale-time/language)
+     nsCCharSeparatedTokenizer languageTokenizer(acceptLangs, ',');
+     while (languageTokenizer.hasMoreTokens()) {
+       reqLangs.AppendElement(languageTokenizer.nextToken());
 diff --git a/intl/locale/OSPreferences.cpp b/intl/locale/OSPreferences.cpp
 index b185d97c87a71fec3d9736d429d9bd1c2d73760e..454dee6bd05290b25c5d1032858e1e543301b7cc 100644
 --- a/intl/locale/OSPreferences.cpp

@@ -12,12 +12,20 @@
 
 #include "gtest/gtest.h"
 #include "js/RealmOptions.h"
+#include "mozilla/BasePrincipal.h"
+#include "mozilla/OriginAttributes.h"
 #include "mozilla/Preferences.h"
+#include "mozilla/dom/Document.h"
+#include "mozilla/dom/Element.h"
+#include "mozilla/dom/SVGTests.h"
 #include "mozilla/dom/StealthSessionDeclaration.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "nsAtom.h"
+#include "nsCOMPtr.h"
 #include "nsGkAtoms.h"
+#include "nsIURI.h"
 #include "nsLanguageAtomService.h"
+#include "nsNetUtil.h"
 #include "nsString.h"
 
 // In the namespace itself, not by using-directives: this file shares a unified translation unit with
@@ -32,6 +40,52 @@ struct DeclaredLanguage {
   }
   ~DeclaredLanguage() { Preferences::ClearUser("juggler.locale.override"); }
 };
+
+// The list a context of its own declares, as Juggler writes it, and the list
+// of the process (intl.accept_languages), for the life of a test.
+struct ContainerAndProcessLanguages {
+  ContainerAndProcessLanguages(const char* aContainers, const char* aProcess) {
+    Preferences::SetCString("stealthfox.language.containers", aContainers);
+    Preferences::SetCString("intl.accept_languages", aProcess);
+  }
+  ~ContainerAndProcessLanguages() {
+    Preferences::ClearUser("stealthfox.language.containers");
+    Preferences::ClearUser("intl.accept_languages");
+  }
+};
+
+// The document of an SVG image: no window, no context, and a principal that
+// keeps the container (userContextId) of the page that loaded it.
+already_AddRefed<Document> CreateImageLikeDoc(uint32_t aUserContextId) {
+  nsCOMPtr<nsIURI> uri;
+  NS_NewURI(getter_AddRefs(uri), "https://example.org/flag.svg");
+  OriginAttributes attributes;
+  attributes.mUserContextId = aUserContextId;
+  RefPtr<BasePrincipal> principal =
+      BasePrincipal::CreateContentPrincipal(uri, attributes);
+  MOZ_RELEASE_ASSERT(principal);
+  nsCOMPtr<Document> doc;
+  MOZ_ALWAYS_SUCCEEDS(NS_NewDOMDocument(getter_AddRefs(doc), u""_ns, u""_ns,
+                                        nullptr, uri, uri, principal,
+                                        LoadedAsData::No, nullptr,
+                                        DocumentFlavor::HTML));
+  MOZ_RELEASE_ASSERT(doc);
+  return doc.forget();
+}
+
+// Whether a new <g systemLanguage="..."> of `aDoc` is drawn: the test a
+// <switch> makes of its children.
+bool SystemLanguageMatches(Document* aDoc, const char16_t* aLanguage) {
+  RefPtr<Element> element =
+      aDoc->CreateElem(u"g"_ns, nullptr, kNameSpaceID_SVG);
+  MOZ_RELEASE_ASSERT(element);
+  MOZ_ALWAYS_SUCCEEDS(element->SetAttr(kNameSpaceID_None,
+                                       nsGkAtoms::systemLanguage,
+                                       nsDependentString(aLanguage), false));
+  nsCOMPtr<SVGTests> tests = do_QueryInterface(element);
+  MOZ_RELEASE_ASSERT(tests);
+  return tests->PassesConditionalProcessingTests();
+}
 }  // namespace
 
 TEST(StealthDocumentLanguage, AnEncodingWithoutALanguageTakesTheDeclaredOne)
@@ -208,6 +262,36 @@ TEST(StealthLanguageChange, ABirthIsNotAChange)
   EXPECT_FALSE(intl::StealthLanguageChangeAnnounced(""_ns, "it-IT, it"_ns));
   EXPECT_FALSE(intl::StealthLanguageChangeAnnounced("  "_ns, "it-IT, it"_ns));
   EXPECT_FALSE(intl::StealthLanguageChangeAnnounced(""_ns, ""_ns));
+}
+
+// The <switch> of SVG (systemLanguage) reads the list of the document's context,
+// as navigator.languages does, not the list of the process: a context with a
+// locale of its own never sees the session's there. Each of these asks the
+// element itself, so the line of the hook in SVGTests.cpp is what they test.
+
+TEST(StealthSwitchLanguage, AnImageDocumentTakesTheListOfItsContainer)
+{
+  ContainerAndProcessLanguages declared("7=ja,en-US,en", "de");
+  RefPtr<Document> doc = CreateImageLikeDoc(7);
+  EXPECT_TRUE(SystemLanguageMatches(doc, u"ja"));
+  EXPECT_FALSE(SystemLanguageMatches(doc, u"de"));
+}
+
+TEST(StealthSwitchLanguage, AContainerWithoutAListTakesTheSessionsList)
+{
+  ContainerAndProcessLanguages declared("7=ja,en-US,en", "de");
+  DeclaredLanguage session("fr,en-US,en");
+  RefPtr<Document> doc = CreateImageLikeDoc(8);
+  EXPECT_TRUE(SystemLanguageMatches(doc, u"fr"));
+  EXPECT_FALSE(SystemLanguageMatches(doc, u"ja"));
+}
+
+TEST(StealthSwitchLanguage, NothingDeclaredKeepsTheListOfTheProcess)
+{
+  ContainerAndProcessLanguages declared("", "de");
+  RefPtr<Document> doc = CreateImageLikeDoc(8);
+  EXPECT_TRUE(SystemLanguageMatches(doc, u"de"));
+  EXPECT_FALSE(SystemLanguageMatches(doc, u"ja"));
 }
 
 }  // namespace mozilla::dom

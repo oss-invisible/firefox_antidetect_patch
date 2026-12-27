@@ -52,6 +52,17 @@ const weakly = nodes => nodes.map(node => new WeakRef(node));
 // the document.
 const lookAt = (press, top) => ({top, stayed: press.chain.filter(ref => ref.deref()?.isConnected)});
 
+// Refuses a kind nobody defined, and one that is not the kind of the world declared under that name (`declared`, or
+// nothing): the client would believe its code runs where it does not.
+function checkWorldKind(worldName, kind, declared) {
+  if (kind === undefined)
+    return;
+  if (!worldName || !WORLD_KINDS.has(kind))
+    throw new Error(`worldKind "${kind}" needs a worldName and one of: ${[...WORLD_KINDS].join(', ')}`);
+  if (declared && kind !== declared._kind)
+    throw new Error(`world "${worldName}" is already a ${declared._kind} world`);
+}
+
 // Who tells the end of a navigation, for the parent: the browsing context of the docShell and this process, by its child id
 // (Services.appinfo.uniqueProcessID, which is what the parent reads as ContentParent::ChildID, and 0 in the parent process): the
 // system pid is not the same on both sides when a sandbox gives the child a pid namespace of its own. The parent knows
@@ -413,8 +424,9 @@ export class FrameTree {
       if (worldName && !existing) {
         // A frame with no window (one that is not here, or whose document is not yet) has nothing to run a
         // world in: it gets it in _onGlobalObjectCleared, which creates the contexts of every world declared.
+        // A world a client asked for before the script named it is there already (ensureWorldContext).
         for (const frame of this.frames()) {
-          if (frame.domWindow())
+          if (frame.domWindow() && !frame._worldNameToContext.has(worldName))
             frame._createIsolatedContext(worldName);
         }
       }
@@ -424,17 +436,18 @@ export class FrameTree {
   // `kind` is what the client declared, or nothing for a world named by a
   // binding or by an older client: an existing world keeps its kind, a new one
   // is isolated. Declaring an existing name with ANOTHER kind is refused rather
-  // than ignored: the client would believe its code runs where it does not.
+  // than ignored (checkWorldKind).
+  //
+  // The worlds here are the ones made in every document: what init scripts and
+  // bindings name. A world a client asks for one frame at a time is not one of
+  // them (Frame.ensureWorldContext).
   _ensureWorld(worldName, kind) {
     worldName = worldName || '';
-    if (kind !== undefined && (!worldName || !WORLD_KINDS.has(kind)))
-      throw new Error(`worldKind "${kind}" needs a worldName and one of: ${[...WORLD_KINDS].join(', ')}`);
     let world = this._isolatedWorlds.get(worldName);
+    checkWorldKind(worldName, kind, world);
     if (!world) {
       world = new IsolatedWorld(worldName, worldName ? (kind || 'isolated') : null);
       this._isolatedWorlds.set(worldName, world);
-    } else if (kind !== undefined && kind !== world._kind) {
-      throw new Error(`world "${worldName}" is already a ${world._kind} world`);
     }
     return world;
   }
@@ -1158,9 +1171,28 @@ class Frame {
     return world;
   }
 
-  _createIsolatedContext(name) {
+  // `asked` is what a client asked for a world no script names.
+  _createIsolatedContext(name, asked) {
     const declared = this._frameTree._isolatedWorlds.get(name);
-    return this._createWorldContext(name, declared ? declared._kind : 'isolated');
+    return this._createWorldContext(name, declared ? declared._kind : asked || 'isolated');
+  }
+
+  // The id of the context of `worldName` in this document, for a client that asks for it when it first needs it: the
+  // one the frame has, or one made now. A world asked for is not one the init scripts and bindings name, so the
+  // documents that come after do not make it: the client asks there too. A frame with no main world yet (no window,
+  // or the blank of the root of a frame of another process, not committed) answers when its contexts are made
+  // (_onGlobalObjectCleared), and fails when it goes away (dispose).
+  ensureWorldContext(worldName, kind) {
+    checkWorldKind(worldName, kind, this._frameTree._isolatedWorlds.get(worldName));
+    if (this.domWindow() && this._worldNameToContext.has(''))
+      return this._worldContextId(worldName, kind);
+    return new Promise((resolve, reject) => {
+      (this._worldWaiters ||= []).push({ worldName, kind, resolve, reject });
+    });
+  }
+
+  _worldContextId(worldName, kind) {
+    return (this._worldNameToContext.get(worldName) || this._createIsolatedContext(worldName, kind)).id();
   }
 
   _ensureSerializationSandbox() {
@@ -1222,6 +1254,9 @@ class Frame {
     } catch (e) {
       if (e) dump(`[Frame] removing the WebSocket listener failed: ${e.message}\n`);
     }
+    // The frame has no document to come: who waits for a world of it is told so now.
+    for (const { reject } of this._worldWaiters?.splice(0) ?? [])
+      reject(new Error('Failed to find frame with id = ' + this._frameId));
     try {
       for (const context of this._worldNameToContext.values())
         this._runtime.destroyExecutionContext(context);
@@ -1299,6 +1334,10 @@ class Frame {
       this._addBindings(executionContext, world);
       this._runInitScripts(executionContext, world, made);
     }
+
+    // The worlds asked for while the frame had none: made here, with the others. A throw is that waiter's error.
+    for (const { worldName, kind, resolve } of this._worldWaiters?.splice(0) ?? [])
+      resolve((async () => this._worldContextId(worldName, kind))());
 
     this._commitInitialBlank();
   }

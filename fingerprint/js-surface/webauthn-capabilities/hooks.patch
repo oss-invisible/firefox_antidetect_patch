@@ -108,10 +108,10 @@ index 4995c1c6a8cfc4a40958142af55c498f2d15cb87..85b207278b1e905581abeb05c187c5ad
    nsCOMPtr<nsIRunnable> runnable(NS_NewRunnableFunction(
        __func__, [target, resolver = std::move(aResolver)]() {
 diff --git a/dom/webauthn/moz.build b/dom/webauthn/moz.build
-index feeb9ec6dac800f4881d82258f70ee0acd1bd7ef..9418f35f1e1273d41dc79a770f8023a0cea874f8 100644
+index 1c2c95d1776a32368caaf82a7178d1b53478b46d..09495d9ccbbe1fae825a3cd4c96af9002202d8b0 100644
 --- a/dom/webauthn/moz.build
 +++ b/dom/webauthn/moz.build
-@@ -58,6 +58,7 @@ UNIFIED_SOURCES += [
+@@ -59,6 +59,7 @@ UNIFIED_SOURCES += [
      "WebAuthnTransactionParent.cpp",
      "WebAuthnUtil.cpp",
  ]

@@ -11,6 +11,8 @@ stock_parity.py already uses) and compares what changes the machine code:
 
   - the C, C++ and Rust compiler versions;
   - the C and C++ optimisation flags (-O*);
+  - the Rust compiler's flags, all of them: the retail passes none, and a debug
+    info level of ours left Mozilla's profile unused on part of the Rust code;
   - the configure options that change code generation (CODEGEN_OPTIONS).
 
 A page cannot read about:buildconfig (stock_parity.py measured it), so this is
@@ -134,7 +136,9 @@ def facts(config: dict) -> dict:
                              % len(config["tools"]))
     for tool, (name, version, flags) in zip(("c", "c++", "rustc"), config["tools"]):
         out["%s version" % tool] = version
-        if tool != "rustc":
+        if tool == "rustc":
+            out["rustc flags"] = " ".join(flags.split())
+        else:
             out["%s optimisation" % tool] = " ".join(f for f in flags.split() if f.startswith("-O"))
     lto = lto_mode(config)
     if lto is not None:

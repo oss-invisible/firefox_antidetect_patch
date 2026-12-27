@@ -32,11 +32,14 @@ Decision: the path-leak gate exists so that no PERSON's path or name ships.
       * On a runner, accepted: the workspace, RUNNER_TEMP and RUNNER_TOOL_CACHE; the
         home directory (HOME, USERPROFILE, the home the build resolved) when it is
         the runner's, meaning the workspace or RUNNER_TEMP lies inside it; and the
-        source tree, SOURCE_DIR, MOZBUILD_STATE_PATH when they lie under such a home
-        or under the workspace or RUNNER_TEMP.
+        source tree, SOURCE_DIR, MOZBUILD_STATE_PATH when they lie under such a home,
+        under the workspace or RUNNER_TEMP, or under /builds/worker. The leg binds its
+        tree there because Mozilla's profile names each static function by the path of
+        its file; retail ships the same strings.
       * On a runner, still a leak: a home that does not contain the runner's work
         folders (a HOME or USERPROFILE that is another account's), and any source
-        tree or build state outside the runner's home and workspace.
+        tree or build state outside the runner's home, the workspace and
+        /builds/worker.
       * The site-name scan (STEALTH_EXTRA_LEAK_PATTERNS) is not touched by any of this.
       * Paths are compared with the semantics of their own shape (posixpath for a
         path that starts with a slash, ntpath for one with a drive), on any host.
@@ -88,6 +91,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # and the build state is scripts/linux_sanitize.py's (build_prefixes), the same one that
 # rewrites them in the binaries; this adds the user profile and the CI runner's folders.
 _CI_ENV = ("GITHUB_WORKSPACE", "RUNNER_TEMP", "RUNNER_TOOL_CACHE")
+# Where Mozilla's builds run, and where a leg binds its tree (scripts/ci/mozilla_paths.sh).
+_MOZILLA_BUILD_ROOT = "/builds/worker"
 # One separator, in every spelling a path takes inside a file: two backslashes (one
 # escaped), a slash escaped as in JSON, one backslash, a slash.
 _SEP = rb"(?:\\\\|\\/|\\|/)"
@@ -159,7 +164,7 @@ def _accepted_by_rule(env, sources):
     """The set of labels whose path is the CI runner's own and is accepted by rule (empty
     when this is not a runner). The runner's home is a home directory that contains the
     runner's work folders; the source tree and the build state are accepted when they lie
-    under it or under the work folders."""
+    under it, under the work folders or under the root of Mozilla's builds."""
     if not ci_runner(env):
         return set()
     work = [env["GITHUB_WORKSPACE"], env["RUNNER_TEMP"]]
@@ -172,7 +177,7 @@ def _accepted_by_rule(env, sources):
         elif label in _HOME_LABELS:
             if path in homes:
                 ok.add(label)
-        elif any(_under(path, base) for base in homes + work):
+        elif any(_under(path, base) for base in homes + work + [_MOZILLA_BUILD_ROOT]):
             ok.add(label)
     return ok
 
@@ -1085,6 +1090,17 @@ def _selftest() -> int:
              lambda: with_archive("omni.ja", {"NetworkObserver.sys.mjs": ('// ' + retail_me).encode()}),
              False, chk),
         ]
+    # The leg's tree is the one of Mozilla's builds: accepted on a runner (retail ships the
+    # same strings), a leak anywhere else, and no excuse for a sibling of that root.
+    mozilla_root = sl + "builds" + sl + "worker"
+    for tag, env, tree_root, refuse in (
+            ("on a CI runner: the tree of Mozilla's builds", ci_env, mozilla_root + sl + "checkouts" + sl + "gecko", False),
+            ("not on a CI runner: the tree of Mozilla's builds", plain_env, mozilla_root + sl + "checkouts" + sl + "gecko", True),
+            ("on a CI runner: a tree beside /builds/worker", ci_env, mozilla_root + "x" + sl + "gecko", True)):
+        chk = leak_check(machine_leak_patterns(env, home=env["HOME"], root=tree_root)[0])
+        cases.append((f"{tag}, in a binary",
+                      lambda p=tree_root: loose("libxul.so", b"\x7fELF\x00\x00" + os.fsencode(p) + b"/dom/x.cpp\x00\x00"),
+                      refuse, chk))
     for tag, env in (("on a CI runner whose HOME is a person's", ci_person),
                      ("not on a CI runner, HOME a person's", plain_person)):
         chk = on_env(env)

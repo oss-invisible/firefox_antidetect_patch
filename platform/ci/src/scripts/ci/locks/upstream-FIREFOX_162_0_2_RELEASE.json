@@ -9,6 +9,16 @@
     "task": "VkfD00XEShqLrI2L0rEoFg",
     "url": "https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/VkfD00XEShqLrI2L0rEoFg/artifacts/public/build/profdata.tar.xz"
    },
+   "profile_use": {
+    "log_sha256": "85c0567f387c6241da1ae6697879cf137cd93907192ef42a6498bf52c46dfefc",
+    "mismatch": {
+     "cxx": 585,
+     "rust": 0
+    },
+    "names_sha256": "f661a8b738f10427eeedd02a2c0953b165848f8c1439e0c7d673b566816819f0",
+    "objdir": "/builds/worker/workspace/obj-build",
+    "topsrcdir": "/builds/worker/checkouts/gecko"
+   },
    "rust_task": "eDmo6cuZRNWgufu0g8ydOA",
    "rust_version": "1.95.0"
   },
@@ -19,6 +29,16 @@
     "size": 20209100,
     "task": "O8WbwLb7R2Sbxu791ZZMtw",
     "url": "https://firefox-ci-tc.services.mozilla.com/api/queue/v1/task/O8WbwLb7R2Sbxu791ZZMtw/artifacts/public/build/profdata.tar.xz"
+   },
+   "profile_use": {
+    "log_sha256": "606158be56c79295d235f940582215d935ed95292a3c768f998ae1cabf042048",
+    "mismatch": {
+     "cxx": 686,
+     "rust": 4
+    },
+    "names_sha256": "7c34e76b9898708317c60c3be1c48847d5e51cf8a26f47631b13e7ac0369515b",
+    "objdir": "/builds/worker/workspace/obj-build",
+    "topsrcdir": "/builds/worker/checkouts/gecko"
    },
    "rust_task": "SjkjI0KCRluovEKE6uG9dA",
    "rust_version": "1.95.0"

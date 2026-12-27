@@ -81,17 +81,14 @@ def expected(leg, cache):
              'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Werror=thread-safety-analysis"']
     if cache == "disk":
         lines += ["ac_add_options --with-ccache=/s/sccache", "mk_add_options 'export RUSTC_WRAPPER=/s/sccache'"]
-    lines += ["ac_add_options --enable-debug-symbols=-gline-tables-only",
-              "mk_add_options 'export RUSTFLAGS=-Cdebuginfo=line-tables-only'"]
+    lines += ["ac_add_options --enable-debug-symbols=-gline-tables-only"]
     lines += fake_pgo(leg, "pgo")
-    lines += ['export CFLAGS="${CFLAGS:+$CFLAGS }-Wno-backend-plugin"',
-              'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Wno-backend-plugin"']
     lines += {"linux-x86_64": ["ac_add_options --host=x86_64-unknown-linux-gnu",
                                "export MOZ_STDCXX_COMPAT=1"],
               "win-x86_64": ["ac_add_options --target=x86_64-pc-windows-msvc",
                              "ac_add_options --host=x86_64-unknown-linux-gnu",
                              "ac_add_options --with-redist"]}[leg]
-    lines += ["mk_add_options MOZ_PARALLEL_BUILD=4", "mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj-rel"]
+    lines += ["mk_add_options MOZ_PARALLEL_BUILD=4", "mk_add_options MOZ_OBJDIR=/builds/worker/workspace/obj-build"]
     return lines
 
 
@@ -158,12 +155,14 @@ def main() -> int:
                                                  if k not in ("CFLAGS", "CXXFLAGS")})
         return out.stdout.split("|") if out.returncode == 0 else None
     for leg in ("linux-x86_64", "win-x86_64"):
-        want = "-Werror=thread-safety-analysis -Wno-backend-plugin"
+        want = "-Werror=thread-safety-analysis"
         text = compose(leg, "off")
+        flags = [l for l in mozconfig.active(text) if l.startswith(("export CFLAGS=", "export CXXFLAGS="))]
+        # No layer adds a compiler flag of its own: the retail's build has none, and a warning turned off here hid
+        # what profile_use.py counts.
         cases.append(("the layer keeps the thread-safety error in CFLAGS and CXXFLAGS, %s (text)" % leg,
-                      'export CFLAGS="${CFLAGS:+$CFLAGS }-Wno-backend-plugin"' in text
-                      and 'export CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }-Wno-backend-plugin"' in text
-                      and "export CFLAGS=-Wno-backend-plugin" not in text))
+                      len(flags) == 2 and all('FLAGS:+$' in l and l.endswith('-Werror=thread-safety-analysis"') for l in flags)
+                      and "backend-plugin" not in "\n".join(mozconfig.active(text))))
         got = flags_after_sourcing(leg)
         cases.append(("the sourced mozconfig has both flags in CFLAGS and CXXFLAGS, %s" % leg,
                       got is None or got == [want, want]))

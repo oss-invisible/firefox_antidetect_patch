@@ -38,6 +38,9 @@ namespace mozilla::dom::workerinternals {
  * worker's. Like a window's, a container with no entry follows nothing: the
  * session's language is its floor at birth, not a live source.
  *
+ * The same registration follows stealthfox.requests.containers for the online
+ * state of the workers of a context (StealthWorkerOffline.h).
+ *
  * Main thread only. RuntimeService::Init registers, RuntimeService::Cleanup
  * unregisters; both may be called more than once.
  */

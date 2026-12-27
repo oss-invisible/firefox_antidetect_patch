@@ -99,7 +99,10 @@ function observe(registry) {
   const { NetworkObserver: Observer } = load('NetworkObserver.js', {
     Components: { classes: { '@mozilla.org/network/protocol-proxy-service;1': { getService: () => ({
       registerChannelFilter: f => { registered = f; },
-    }) } }, interfaces: Ci, utils: {}, results: Cr, manager: {},
+    }) },
+      // The tap observes the network for NetworkObserver; nothing of it is under test here.
+      '@mozilla.org/juggler/nettap;1': { getService: () => ({ start() {}, stop() {} }) },
+    }, interfaces: Ci, utils: {}, results: Cr, manager: {},
                   Constructor: () => function () {} },
     ChromeUtils: {
       importESModule: () => ({
@@ -111,7 +114,8 @@ function observe(registry) {
       }),
       generateQI: () => () => {},
     },
-    Services: { obs: { addObserver() {}, notifyObservers() {} } },
+    // getStringPref: the shadow file of the tap, none here.
+    Services: { obs: { addObserver() {}, notifyObservers() {} }, prefs: { getStringPref: (name, dflt) => dflt } },
     dump: () => {},
   }, ['NetworkObserver']);
   new Observer(registry);

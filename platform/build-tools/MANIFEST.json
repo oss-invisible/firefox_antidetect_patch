@@ -16,7 +16,7 @@
  },
  "sha256": {
   "build/stealth_check_build_files.py": "2f469ad8d566f0f4f1756453283e882c14e9451cb6487f61d20c8c4d7898d3e9",
-  "build/stealth_check_sources.py": "3ae2fce84fe9edb3bb68e1b7e588b9088ad2e54646a04190facbd02ab08c0c1b",
+  "build/stealth_check_sources.py": "e8ce625295bf361dbdb8cfdc8c20d9d628299da1f5616810e09a4363d9a46097",
   "build/stealth_check_version_reads.py": "309580857ca4efd2d67b92d0790d76e688807c23c3bba4dba43cccc277c5ee7f",
   "build/stealth_version_reads.json": "d233d2d377b6bdf799f864312b5b1a1fd3f5d50144f82dd2348df9cb59556f95",
   "python/mozbuild/mozbuild/stealth_build_tools.py": "26044afebe7c9cfd92abf092b5d2e2c4f9d06c8366dc7e55888e81e0a37fc3e4",

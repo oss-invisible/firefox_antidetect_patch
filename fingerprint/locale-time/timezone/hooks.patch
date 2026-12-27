@@ -1,5 +1,5 @@
 diff --git a/docshell/base/BrowsingContext.cpp b/docshell/base/BrowsingContext.cpp
-index a291fabc38da8b7ba7508cb68aed2c43152569e0..97c3fce91d1f0ca0ee3773a07a7745e1ae606064 100644
+index a291fabc38da8b7ba7508cb68aed2c43152569e0..4342bc5baf343d25fca92fc640a4f5333227c42a 100644
 --- a/docshell/base/BrowsingContext.cpp
 +++ b/docshell/base/BrowsingContext.cpp
 @@ -104,6 +104,8 @@
@@ -15,7 +15,7 @@ index a291fabc38da8b7ba7508cb68aed2c43152569e0..97c3fce91d1f0ca0ee3773a07a7745e1
    if (XRE_IsParentProcess()) {
      Canonical()->CanonicalAttach();
    }
-+  SeedDeclaredTimezoneAndLanguage(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
++  SeedDeclaredContextState(this);  // STEALTH-HOOK(fingerprint/locale-time/timezone)
  }
  
  void BrowsingContext::Detach(bool aFromIPC) {

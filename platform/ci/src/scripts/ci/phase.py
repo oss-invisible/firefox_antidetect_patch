@@ -134,6 +134,14 @@ class BuildMarks:
             self.mark = None
 
 
+def console(line: str) -> None:
+    """A line of a compile, to the console. The functions compiled without their profile record (hundreds in any
+    build, Mozilla's too) stay in the step's log file, where profile_use.py counts them and names their sources:
+    a console's stream has stopped under them (run 40446702889)."""
+    if "(hash mismatch)" not in line:
+        sys.stdout.write(line)
+
+
 def run(phase: str, argv: list) -> int:
     LOGS.mkdir(parents=True, exist_ok=True)
     log_path = LOGS / ("%s.log" % phase)
@@ -144,7 +152,7 @@ def run(phase: str, argv: list) -> int:
         proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, encoding="utf-8", errors="replace", bufsize=1)
         for line in proc.stdout:
-            sys.stdout.write(line)
+            console(line)
             log.write(line)
             marks.see(line)
         code = proc.wait()

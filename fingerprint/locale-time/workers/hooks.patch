@@ -44,7 +44,7 @@ index 519f454db69802ccbc2bbd9690ce9c855546a060..0a278470553a89d8e2e1ed25487c1899
  IPDL_SOURCES += [
      "IPCNavigationPreloadState.ipdlh",
 diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
-index 7a236de39978d96ab982b69a59d2f0c1a1c08931..e445e96464bf24b877a5533ff217d1d644156d9c 100644
+index ec8fd4d6a50cf5127fc42f7a97a196c0f566ab5e..a7b8e039f9dc824fa537ef8fa90d4a9abca64ffa 100644
 --- a/dom/workers/RuntimeService.cpp
 +++ b/dom/workers/RuntimeService.cpp
 @@ -89,6 +89,7 @@
@@ -53,9 +53,9 @@ index 7a236de39978d96ab982b69a59d2f0c1a1c08931..e445e96464bf24b877a5533ff217d1d6
  
 +#include "StealthContainerTimezone.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
  #include "StealthHardwareConcurrency.h"  // STEALTH-HOOK(fingerprint/hardware/concurrency)
+ #include "StealthWorkerOffline.h"  // STEALTH-HOOK(network/load-context)
  
- #define WORKERS_SHUTDOWN_TOPIC "web-workers-shutdown"
-@@ -1540,6 +1541,7 @@ bool RuntimeService::ScheduleWorker(WorkerPrivate& aWorkerPrivate) {
+@@ -1541,6 +1542,7 @@ bool RuntimeService::ScheduleWorker(WorkerPrivate& aWorkerPrivate) {
  }
  
  nsresult RuntimeService::Init() {
@@ -63,7 +63,7 @@ index 7a236de39978d96ab982b69a59d2f0c1a1c08931..e445e96464bf24b877a5533ff217d1d6
    AssertIsOnMainThread();
  
    nsLayoutStatics::AddRef();
-@@ -1793,6 +1795,7 @@ Maybe<nsCString> RuntimeService::GetHangingWorkersInfo() {
+@@ -1794,6 +1796,7 @@ Maybe<nsCString> RuntimeService::GetHangingWorkersInfo() {
  // This spins the event loop until all workers are finished and their threads
  // have been joined.
  void RuntimeService::Cleanup() {
@@ -85,7 +85,7 @@ index f4c9fc969b977f32b16eaadc4fcef71c32c02d7a..3dd20cf14b30db36da931de1f3f274cf
    void BroadcastAllWorkers(const Func& aFunc);
  };
 diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
-index 2e9a51d2b1a1094bc0f7274757572cd3a410c811..37d9d5ebd658e6df9768b6e1cedd37a5a3fe2450 100644
+index ad06a352e66a8fdf8a97d65bd6e3c8f77e5286a8..f91b0991e0e487b769d5a148bc5761e25de5afd6 100644
 --- a/dom/workers/WorkerPrivate.cpp
 +++ b/dom/workers/WorkerPrivate.cpp
 @@ -122,6 +122,7 @@
@@ -93,18 +93,18 @@ index 2e9a51d2b1a1094bc0f7274757572cd3a410c811..37d9d5ebd658e6df9768b6e1cedd37a5
  #include "nsUTF8Utils.h"
  
 +#include "StealthWorkerDeclaration.h"  // STEALTH-HOOK(fingerprint/locale-time/workers)
+ #include "StealthWorkerOffline.h"  // STEALTH-HOOK(network/load-context)
  #ifdef XP_WIN
  #  undef PostMessage
- #endif
-@@ -2959,6 +2960,7 @@ WorkerPrivate::WorkerPrivate(
+@@ -2960,6 +2961,7 @@ WorkerPrivate::WorkerPrivate(
    } else {
      AssertIsOnMainThread();
  
 +    StealthDeclareWorkerLanguageAndZone(mLoadInfo);  // STEALTH-HOOK(fingerprint/locale-time/workers)
+     mWorkerThreadAccessible.Access()->mOnLine = StealthWorkerOnLine(mLoadInfo, mWorkerThreadAccessible.Access()->mOnLine);  // STEALTH-HOOK(network/load-context)
      RuntimeService::GetDefaultJSSettings(mJSSettings);
  
-     {
-@@ -6333,6 +6335,7 @@ void WorkerPrivate::UpdateContextOptionsInternal(
+@@ -6335,6 +6337,7 @@ void WorkerPrivate::UpdateContextOptionsInternal(
  void WorkerPrivate::UpdateLanguageOverrideInternal(
      const nsCString& aLanguageOverride,
      const nsTArray<nsString>& aResolvedLanguages) {
@@ -112,7 +112,7 @@ index 2e9a51d2b1a1094bc0f7274757572cd3a410c811..37d9d5ebd658e6df9768b6e1cedd37a5
    mLoadInfo.mLanguageOverrideLocale = aLanguageOverride;
    if (aLanguageOverride.IsEmpty()) {
      mLoadInfo.mLanguageOverride.Clear();
-@@ -6349,7 +6352,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
+@@ -6351,7 +6354,7 @@ void WorkerPrivate::UpdateLanguageOverrideInternal(
          if (aLanguageOverride.IsEmpty()) {
            JS::SetRealmLocaleOverride(realm, nullptr);
          } else {
@@ -121,7 +121,7 @@ index 2e9a51d2b1a1094bc0f7274757572cd3a410c811..37d9d5ebd658e6df9768b6e1cedd37a5
          }
        }
      }
-@@ -6395,6 +6398,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
+@@ -6397,6 +6400,7 @@ void WorkerPrivate::UpdateTimezoneOverrideInternal(JSContext* aCx,
  
  void WorkerPrivate::UpdateLanguagesInternal(
      const nsTArray<nsString>& aLanguages) {

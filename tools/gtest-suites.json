@@ -20,6 +20,16 @@
   "linux_only": false
  },
  {
+  "suite": "JugglerNetLife",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "JugglerNetRecord",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthAcceptLanguageOfALoadWithNoContext",
   "windows_only": false,
   "linux_only": false
@@ -138,6 +148,11 @@
  },
  {
   "suite": "StealthContentTypes",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthContextRequest",
   "windows_only": false,
   "linux_only": false
  },
@@ -547,6 +562,11 @@
  },
  {
   "suite": "StealthStackFrames",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "StealthSwitchLanguage",
   "windows_only": false,
   "linux_only": false
  },

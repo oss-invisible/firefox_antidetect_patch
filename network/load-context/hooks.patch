@@ -1,0 +1,354 @@
+diff --git a/browser/components/genai/LinkPreview.sys.mjs b/browser/components/genai/LinkPreview.sys.mjs
+index 780c64420e5ec13c24b79edcf0d3454c97a10a9b..ba56f811db2b1154549e6c6b78bb8a9f89519370 100644
+--- a/browser/components/genai/LinkPreview.sys.mjs
++++ b/browser/components/genai/LinkPreview.sys.mjs
+@@ -6,6 +6,8 @@
+ import { AIFeature } from "chrome://global/content/ml/AIFeature.sys.mjs";
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
++import { StealthPageDataInContext } from "chrome://browser/content/genai/content/link-preview-card-stealth.mjs";  // STEALTH-HOOK(network/load-context)
++
+ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   LinkPreviewModel:
+@@ -1137,7 +1139,7 @@ export const LinkPreview = {
+     const browsingContext = win.browsingContext;
+     const actor = browsingContext.currentWindowGlobal.getActor("LinkPreview");
+     const fetchTime = Date.now();
+-    const pageData = await actor.fetchPageData(url);
++    const pageData = await StealthPageDataInContext(win, actor.fetchPageData(url));  // STEALTH-HOOK(network/load-context)
+     // Skip updating content if we've moved on to showing something else.
+     const skipped = pageData.url != panel.previewUrl;
+     Glean.genaiLinkpreview.fetch.record({
+diff --git a/browser/components/genai/content/link-preview-card.mjs b/browser/components/genai/content/link-preview-card.mjs
+index 0469e94e30ea9cfcba7c21347f16e44012583805..654f4af937bdd4fbaef874d0228a762c58ab08a4 100644
+--- a/browser/components/genai/content/link-preview-card.mjs
++++ b/browser/components/genai/content/link-preview-card.mjs
+@@ -11,6 +11,8 @@ import {
+ } from "chrome://global/content/vendor/lit.all.mjs";
+ import { MozLitElement } from "chrome://global/content/lit-utils.mjs";
+ 
++import { StealthImageOfPage } from "chrome://browser/content/genai/content/link-preview-card-stealth.mjs";  // STEALTH-HOOK(network/load-context)
++
+ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
+   BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
+@@ -526,7 +528,7 @@ class LinkPreviewCard extends MozLitElement {
+       <div class="og-card">
+         <div class="og-card-content">
+           ${imageUrl.startsWith("https://")
+-            ? html` <img class="og-card-img" src=${ogImageUrl} alt=${title} /> `
++            ? html` <img class="og-card-img" src=${StealthImageOfPage(this.pageData, ogImageUrl)} alt=${title} /> ` // STEALTH-HOOK(network/load-context)
+             : ""}
+           ${siteName
+             ? html`
+diff --git a/dom/base/nsGlobalWindowInner.cpp b/dom/base/nsGlobalWindowInner.cpp
+index 5e9b2ab38f1ecf041882e4a6a825a84beb35820f..978bee2cbcca6c56818445cddc7d4c7ad7b01ed3 100644
+--- a/dom/base/nsGlobalWindowInner.cpp
++++ b/dom/base/nsGlobalWindowInner.cpp
+@@ -323,6 +323,7 @@
+ #include "xpcprivate.h"
+ #include "xpcpublic.h"
+ 
++#include "StealthWindowOffline.h"  // STEALTH-HOOK(network/load-context)
+ #ifdef MOZ_WEBSPEECH
+ #  include "mozilla/dom/SpeechSynthesis.h"
+ #endif
+@@ -7412,7 +7413,7 @@ ChromeMessageBroadcaster* nsGlobalWindowInner::GetGroupMessageManager(
+       .get();
+ }
+ 
+-void nsGlobalWindowInner::InitWasOffline() { mWasOffline = NS_IsOffline(); }
++void nsGlobalWindowInner::InitWasOffline() { mWasOffline = StealthWindowWasOffline(this, NS_IsOffline()); }  // STEALTH-HOOK(network/load-context)
+ 
+ int16_t nsGlobalWindowInner::Orientation(CallerType aCallerType) {
+   // GetOrientationAngle() returns 0, 90, 180 or 270.
+diff --git a/dom/ipc/ContentChild.cpp b/dom/ipc/ContentChild.cpp
+index 5a9dddcc05404d03f01c215c28388776a2e627ac..6288ccbe9747f14dbc8b2659b019b3ac9be41174 100644
+--- a/dom/ipc/ContentChild.cpp
++++ b/dom/ipc/ContentChild.cpp
+@@ -311,6 +311,8 @@
+ #  include "mozilla/dom/MediaKeySystemAccess.h"
+ #endif
+ 
++#include "StealthFetchDecodedImage.h"  // STEALTH-HOOK(network/load-context)
++
+ extern mozilla::LazyLogModule gSHIPBFCacheLog;
+ 
+ using namespace mozilla;
+@@ -1460,7 +1462,7 @@ mozilla::ipc::IPCResult ContentChild::RecvDecodeImage(
+   MaybeBecomeUntrusted();
+ 
+   auto size = aSize.ToUnknownSize();
+-  image::FetchDecodedImage(aURI, size, aPrincipal)
++  image::StealthFetchDecodedImage(aURI, size, aPrincipal)  // STEALTH-HOOK(network/load-context)
+       ->Then(
+           GetCurrentSerialEventTarget(), __func__,
+           [size, aStretch, aColorScheme,
+diff --git a/dom/reporting/ReportDeliver.cpp b/dom/reporting/ReportDeliver.cpp
+index ae268553c9d155476f448b26cea086612fe1b5bc..59f19abc07f40b0175d12d89c892b41a992db9a9 100644
+--- a/dom/reporting/ReportDeliver.cpp
++++ b/dom/reporting/ReportDeliver.cpp
+@@ -20,6 +20,7 @@
+ #include "mozilla/ipc/BackgroundChild.h"
+ #include "mozilla/ipc/PBackgroundChild.h"
+ #include "mozilla/ipc/PBackgroundSharedTypes.h"
++#include "mozilla/net/StealthContextRequest.h"  // STEALTH-HOOK(network/load-context)
+ #include "nsGlobalWindowInner.h"
+ #include "nsIGlobalObject.h"
+ #include "nsIXPConnect.h"
+@@ -323,6 +324,7 @@ void ReportDeliver::SetGlobalAndUserAgentData(
+   if (auto reportingGlobal = mGlobalsEndpointLists.Lookup(aGlobalKey)) {
+     aReportData.mUserAgent = reportingGlobal->mUserAgentData;
+     aReportData.mCookieJarSettings = reportingGlobal->mCookieJarSettings;
++    net::StealthGiveTheReportItsUserAgent(aReportData.mPrincipal, aReportData.mUserAgent);  // STEALTH-HOOK(network/load-context)
+   }
+ }
+ 
+diff --git a/dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs b/dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs
+index 5310f5980feaca76acedf6e8e33a2c9c85fabfda..15c9814b56161b7813b734378aa18776bca25e62 100644
+--- a/dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs
++++ b/dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs
+@@ -4,6 +4,8 @@
+ 
+ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ 
++import { stealthApplyPageContext, stealthKeepPageContext } from "moz-src:///dom/webauthn/StealthRelatedOriginContext.sys.mjs";  // STEALTH-HOOK(network/load-context)
++
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+@@ -110,6 +112,7 @@ async function fetchAndValidateRelatedOrigin(aRpId, aCallerOrigin, aSignal) {
+     req = await new Promise((resolve, reject) => {
+       const xhr = new XMLHttpRequest({ mozAnon: true });
+       xhr.open("GET", `https://${aRpId}/.well-known/webauthn`);
++      stealthApplyPageContext(xhr, aSignal);  // STEALTH-HOOK(network/load-context)
+       xhr.setRequestHeader("Sec-Fetch-Site", "none");
+       xhr.setRequestHeader("Sec-Fetch-Mode", "no-cors");
+       xhr.setRequestHeader("Sec-Fetch-Dest", "empty");
+@@ -179,6 +182,7 @@ export class WebAuthnRelatedOriginFetcher {
+ 
+   async _run(aManager, aRpId, aIsCreate, aShowPrompt) {
+     this._abortController = new AbortController();
++    stealthKeepPageContext(this._abortController.signal, aManager);  // STEALTH-HOOK(network/load-context)
+     let ok;
+     try {
+       ok = await fetchAndValidateRelatedOrigin(
+diff --git a/dom/webauthn/moz.build b/dom/webauthn/moz.build
+index feeb9ec6dac800f4881d82258f70ee0acd1bd7ef..1c2c95d1776a32368caaf82a7178d1b53478b46d 100644
+--- a/dom/webauthn/moz.build
++++ b/dom/webauthn/moz.build
+@@ -8,6 +8,7 @@ with Files("**"):
+ MOZ_SRC_FILES += [
+     "WebAuthnRelatedOriginFetcher.sys.mjs",
+ ]
++MOZ_SRC_FILES += ["StealthRelatedOriginContext.sys.mjs"]  # STEALTH-HOOK(network/load-context)
+ 
+ IPDL_SOURCES += ["PWebAuthnTransaction.ipdl"]
+ 
+diff --git a/dom/workers/RuntimeService.cpp b/dom/workers/RuntimeService.cpp
+index 1d041a62f2e580d85f41d165d93316630e0a4cd6..a9d3ed51366d4e5e8b860f708406eb611cab7e6e 100644
+--- a/dom/workers/RuntimeService.cpp
++++ b/dom/workers/RuntimeService.cpp
+@@ -89,6 +89,8 @@
+ #  include "nsICookieJarSettings.h"
+ #endif
+ 
++#include "StealthWorkerOffline.h"  // STEALTH-HOOK(network/load-context)
++
+ #define WORKERS_SHUTDOWN_TOPIC "web-workers-shutdown"
+ 
+ static mozilla::LazyLogModule gWorkerShutdownDumpLog("WorkerShutdownDump");
+@@ -2092,7 +2094,7 @@ void RuntimeService::CycleCollectAllWorkers() {
+ 
+ void RuntimeService::SendOfflineStatusChangeEventToAllWorkers(bool aIsOffline) {
+   BroadcastAllWorkers([aIsOffline](auto& worker) {
+-    worker.OfflineStatusChangeEvent(aIsOffline);
++    worker.OfflineStatusChangeEvent(StealthWorkerIsOffline(worker, aIsOffline));  // STEALTH-HOOK(network/load-context)
+   });
+ }
+ 
+diff --git a/dom/workers/WorkerNavigator.cpp b/dom/workers/WorkerNavigator.cpp
+index 50dbb0847d352e5ba07e01319d0c9013fbfb4bc9..8c3bcb01f65b2e81ba6a8b8dec35f5234f87cbb9 100644
+--- a/dom/workers/WorkerNavigator.cpp
++++ b/dom/workers/WorkerNavigator.cpp
+@@ -20,6 +20,7 @@
+ #include "mozilla/dom/WorkerNavigatorBinding.h"
+ #include "mozilla/dom/WorkerStatus.h"
+ #include "mozilla/dom/network/Connection.h"
++#include "mozilla/net/StealthContextRequest.h"  // STEALTH-HOOK(network/load-context)
+ #include "mozilla/webgpu/Instance.h"
+ #include "nsCOMPtr.h"
+ #include "nsDebug.h"
+@@ -203,6 +204,7 @@ class GetUserAgentRunnable final : public WorkerMainThreadRunnable {
+     nsresult rv =
+         dom::Navigator::GetUserAgent(window, workerPrivate->GetDocument(),
+                                      Some(mShouldResistFingerprinting), mUA);
++    mUA = net::StealthUserAgentOfThePage(workerPrivate->GetPrincipal(), mUA);  // STEALTH-HOOK(network/load-context)
+     if (NS_FAILED(rv)) {
+       NS_WARNING("Failed to retrieve user-agent from the worker thread.");
+     }
+diff --git a/dom/workers/WorkerPrivate.cpp b/dom/workers/WorkerPrivate.cpp
+index 2e9a51d2b1a1094bc0f7274757572cd3a410c811..ad06a352e66a8fdf8a97d65bd6e3c8f77e5286a8 100644
+--- a/dom/workers/WorkerPrivate.cpp
++++ b/dom/workers/WorkerPrivate.cpp
+@@ -122,6 +122,7 @@
+ #include "nsThreadUtils.h"
+ #include "nsUTF8Utils.h"
+ 
++#include "StealthWorkerOffline.h"  // STEALTH-HOOK(network/load-context)
+ #ifdef XP_WIN
+ #  undef PostMessage
+ #endif
+@@ -2959,6 +2960,7 @@ WorkerPrivate::WorkerPrivate(
+   } else {
+     AssertIsOnMainThread();
+ 
++    mWorkerThreadAccessible.Access()->mOnLine = StealthWorkerOnLine(mLoadInfo, mWorkerThreadAccessible.Access()->mOnLine);  // STEALTH-HOOK(network/load-context)
+     RuntimeService::GetDefaultJSSettings(mJSSettings);
+ 
+     {
+diff --git a/dom/xhr/XMLHttpRequestMainThread.cpp b/dom/xhr/XMLHttpRequestMainThread.cpp
+index e5ff1a593814e2bcb3b46f231fb8301ddf99895b..903a716cbb786044d43f0d2b9779e8beeebf4c0d 100644
+--- a/dom/xhr/XMLHttpRequestMainThread.cpp
++++ b/dom/xhr/XMLHttpRequestMainThread.cpp
+@@ -110,6 +110,8 @@
+ #include "private/pprio.h"
+ #include "xpcpublic.h"
+ 
++#include "mozilla/net/StealthContextRequest.h"  // STEALTH-HOOK(network/load-context)
++
+ // Undefine the macro of CreateFile to avoid FileCreatorHelper#CreateFile being
+ // replaced by FileCreatorHelper#CreateFileW.
+ #ifdef CreateFile
+@@ -1719,6 +1721,7 @@ void XMLHttpRequestMainThread::Open(const nsACString& aMethod,
+ 
+ void XMLHttpRequestMainThread::SetOriginAttributes(
+     const OriginAttributesDictionary& aAttrs) {
++  net::StealthGiveTheRequestItsContext(mChannel, aAttrs);  // STEALTH-HOOK(network/load-context)
+   MOZ_ASSERT((mState == XMLHttpRequest_Binding::OPENED) && !mFlagSend);
+ 
+   OriginAttributes attrs(aAttrs);
+diff --git a/netwerk/protocol/http/HttpBaseChannel.cpp b/netwerk/protocol/http/HttpBaseChannel.cpp
+index 8cb9da392c4b85674742f7e4b6bbe31fe63b4a7d..c7ac094faf5d23058852db108db55b4baed0e20e 100644
+--- a/netwerk/protocol/http/HttpBaseChannel.cpp
++++ b/netwerk/protocol/http/HttpBaseChannel.cpp
+@@ -112,6 +112,7 @@
+ #include "nsThreadUtils.h"
+ #include "nsURLHelper.h"
+ 
++#include "StealthLoadContext.h"  // STEALTH-HOOK(network/load-context)
+ using mozilla::dom::ForceMediaDocument;
+ using mozilla::dom::RequestMode;
+ 
+@@ -536,6 +537,7 @@ HttpBaseChannel::SetTRRMode(nsIRequest::TRRMode aTRRMode) {
+ 
+ NS_IMETHODIMP
+ HttpBaseChannel::SetDocshellUserAgentOverride() {
++  if (StealthDeclareTheUserAgentOfTheLoad(this)) return NS_OK;  // STEALTH-HOOK(network/load-context)
+   RefPtr<dom::BrowsingContext> bc;
+   MOZ_ALWAYS_SUCCEEDS(mLoadInfo->GetBrowsingContext(getter_AddRefs(bc)));
+   if (!bc) {
+diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
+index 3501426d5bf81b960153a1086041f1f971b0940f..55ed4631dec967c2c1e573f4cf7d5bb1c78c283d 100644
+--- a/netwerk/protocol/http/moz.build
++++ b/netwerk/protocol/http/moz.build
+@@ -172,6 +172,7 @@ UNIFIED_SOURCES += [
+     "ZeroRttHandle.cpp",
+ ]
+ UNIFIED_SOURCES += ["StealthCoalescing.cpp", "StealthConnectTarget.cpp", "StealthTunnelCost.cpp", "StealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
++EXPORTS.mozilla.net += ["StealthContextRequest.h"]  # STEALTH-HOOK(network/load-context)
+ 
+ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
+     UNIFIED_SOURCES += [
+diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsHttpChannel.cpp
+index d48b970516d5b639624141fae7b943cc46eff3c0..4f13da6548921d4d491cc64572ebb50c94ccb9d5 100644
+--- a/netwerk/protocol/http/nsHttpChannel.cpp
++++ b/netwerk/protocol/http/nsHttpChannel.cpp
+@@ -159,6 +159,8 @@
+ #include "mozilla/dom/ReportingHeader.h"
+ 
+ #include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
++#include "StealthLoadContext.h"  // STEALTH-HOOK(network/load-context)
++
+ namespace mozilla {
+ 
+ using namespace dom;
+@@ -8618,6 +8620,7 @@ void nsHttpChannel::MaybeStartDNSPrefetch() {
+ }
+ 
+ bool nsHttpChannel::IsForcedOffline() const {
++  if (StealthIsOfflineForTheLoad(mLoadInfo)) return true;  // STEALTH-HOOK(network/load-context)
+   RefPtr<mozilla::dom::BrowsingContext> bc;
+   mLoadInfo->GetBrowsingContext(getter_AddRefs(bc));
+   if (!bc) {
+diff --git a/security/manager/ssl/nsNSSCallbacks.cpp b/security/manager/ssl/nsNSSCallbacks.cpp
+index d6c78f94c33309927adc939867d7fec15cd590d8..3402801016709b9479359b4e33530a0f3cb3f94f 100644
+--- a/security/manager/ssl/nsNSSCallbacks.cpp
++++ b/security/manager/ssl/nsNSSCallbacks.cpp
+@@ -45,6 +45,7 @@
+ #include "ssl.h"
+ #include "sslproto.h"
+ 
++#include "mozilla/net/StealthContextRequest.h"  // STEALTH-HOOK(network/load-context)
+ #include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
+ 
+ using namespace mozilla;
+@@ -286,6 +287,7 @@ OCSPRequest::Run() {
+       return NotifyDone(rv, lock);
+     }
+   }
++  mozilla::net::StealthGiveTheRequestItsContext(channel, loadInfo->GetOriginAttributes());  // STEALTH-HOOK(network/load-context)
+ 
+   nsCOMPtr<nsIInputStream> uploadStream;
+   rv = NS_NewByteInputStream(getter_AddRefs(uploadStream), mPOSTData,
+diff --git a/toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs b/toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs
+index 9e3e1ac816925491f0e1c5d6fe3262172d8ff0fe..b9bc0036d36487c9645c18c3c17402cbe9d699a5 100644
+--- a/toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs
++++ b/toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs
+@@ -21,6 +21,7 @@ import {
+   PageThumbs,
+   PageThumbsStorage,
+ } from "resource://gre/modules/PageThumbs.sys.mjs";
++import { stealthHoldsThumbnail, stealthThumbnailBrowser, stealthThumbnailElement } from "resource://gre/modules/StealthThumbnailContext.sys.mjs";  // STEALTH-HOOK(network/load-context)
+ 
+ // possible FX_THUMBNAILS_BG_CAPTURE_DONE_REASON_2 telemetry values
+ const TEL_CAPTURE_DONE_OK = 0;
+@@ -395,7 +396,7 @@ export const BackgroundPageThumbs = {
+     browser.style.height = (bwidth * sheight.value) / swidth.value + "px";
+     browser.style.colorScheme = "env(-moz-content-preferred-color-scheme)";
+ 
+-    this._parentWin.document.documentElement.appendChild(browser);
++    this._parentWin.document.documentElement.appendChild(stealthThumbnailElement(this, browser));  // STEALTH-HOOK(network/load-context)
+ 
+     browser.addProgressListener(this, Ci.nsIWebProgress.NOTIFY_STATE_WINDOW);
+     browser.browsingContext?.mediaController?.mute();
+@@ -468,6 +469,7 @@ export const BackgroundPageThumbs = {
+    * initialized.
+    */
+   _processCaptureQueue() {
++    if (stealthHoldsThumbnail(this, TEL_CAPTURE_DONE_LOAD_FAILED)) { return; }  // STEALTH-HOOK(network/load-context)
+     if (!this._captureQueue.length) {
+       if (this._thumbBrowser) {
+         BackgroundPageThumbs._loadAboutBlank();
+@@ -485,7 +487,7 @@ export const BackgroundPageThumbs = {
+ 
+     // Ready to start the first capture in the queue.
+     this._ensureBrowser();
+-    this._captureQueue[0].start(this._thumbBrowser);
++    this._captureQueue[0].start(stealthThumbnailBrowser(this, TEL_CAPTURE_DONE_LOAD_FAILED, this._thumbBrowser));  // STEALTH-HOOK(network/load-context)
+     if (this._destroyBrowserTimer) {
+       this._destroyBrowserTimer.cancel();
+       delete this._destroyBrowserTimer;
+diff --git a/toolkit/components/thumbnails/moz.build b/toolkit/components/thumbnails/moz.build
+index 5fa66789d8c917df13843883bf2be103c109719f..6b0595fca4f14c63baf3606005ab085540e131fe 100644
+--- a/toolkit/components/thumbnails/moz.build
++++ b/toolkit/components/thumbnails/moz.build
+@@ -15,6 +15,7 @@ EXTRA_JS_MODULES += [
+     "PageThumbsStorageService.sys.mjs",
+     "PageThumbUtils.sys.mjs",
+ ]
++EXTRA_JS_MODULES += ["StealthThumbnailContext.sys.mjs"]  # STEALTH-HOOK(network/load-context)
+ 
+ XPIDL_SOURCES += [
+     "nsIPageThumbsStorageService.idl",

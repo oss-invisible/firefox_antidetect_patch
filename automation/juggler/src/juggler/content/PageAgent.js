@@ -205,6 +205,7 @@ export class PageAgent {
         // _afterTheCommitsBelow). It says whether the frame's document has its root element, which is when it is told.
         barrier: ({frameId}) => ({documentInserted: !!this._frameTree.frame(frameId)?.domWindow()?.document?.documentElement}),
         firstPaint: this._firstPaint.bind(this),
+        ensureExecutionContext: this._ensureExecutionContext.bind(this),
         adoptNode: this._adoptNode.bind(this),
         getContentSecurityPolicy: this._getContentSecurityPolicy.bind(this),
         describeNode: this._describeNode.bind(this),
@@ -600,6 +601,15 @@ export class PageAgent {
       target.addEventListener('MozAfterPaint', onPaint);
       win.addEventListener('pagehide', onHide);
     });
+  }
+
+  // The context of a world in the document of a frame (FrameTree.js, ensureWorldContext). Its creation has been told
+  // to the client, as that of every context, before this answers.
+  async _ensureExecutionContext({frameId, worldName, worldKind}) {
+    const frame = this._frameTree.frame(frameId);
+    if (!frame)
+      throw new Error('Failed to find frame with id = ' + frameId);
+    return {executionContextId: await frame.ensureWorldContext(worldName, worldKind)};
   }
 
   async _adoptNode({frameId, objectId, executionContextId}) {

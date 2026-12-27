@@ -138,6 +138,19 @@
   value: ""
   mirror: always
 
+# STEALTHFOX: the user agent of each container and whether it has a network,
+# written by Juggler (juggler/TargetRegistry.js), one entry per line.
+#   <userContextId> User-Agent: <value>
+#   <userContextId> !offline                  the context has no network
+# The reader is netwerk/protocol/http/StealthContextRequest.h: a request the
+# browser makes for a page carries the page's origin attributes, and these.
+# Written as the DEFAULT value, never saved in prefs.js. Empty = no container
+# declares any. DataMutexString for the same reason as the two above.
+- name: stealthfox.requests.containers
+  type: DataMutexString
+  value: ""
+  mirror: always
+
 #---------------------------------------------------------------------------
 # Prefs starting with "zoom."
 #---------------------------------------------------------------------------

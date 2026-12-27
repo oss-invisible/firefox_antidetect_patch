@@ -46,10 +46,17 @@ test('the one call of ResolveProxy in MaybeResolveProxyAndBeginConnect is wrappe
     'the status is used before the rule');
 });
 
-test('no Mozilla line is added to nsHttpChannel.cpp: it keeps its nine tagged lines', () => {
+test('no line of network/doh is added to nsHttpChannel.cpp: it keeps its nine tagged lines', () => {
   const text = read(CHANNEL);
-  assert.ok(text.split('\n').filter(l => /STEALTH-HOOK\(/.test(l)).length <= 9);
-  assert.equal(text.match(/\n#include [^\n]*STEALTH-HOOK/g).length, 1, 'a new include');
+  const tagged = text.split('\n').filter(l => /STEALTH-HOOK\(/.test(l));
+  const doh = tagged.filter(l => l.includes('STEALTH-HOOK(network/doh)'));
+  assert.ok(doh.length <= 9);
+  // The lines of another folder have their own ceiling in tools/hook-budget.json; each is named here, so a new one shows.
+  assert.deepEqual(tagged.filter(l => !doh.includes(l)).map(l => l.trim()), [
+    '#include "StealthLoadContext.h"  // STEALTH-HOOK(network/load-context)',
+    'if (StealthIsOfflineForTheLoad(mLoadInfo)) return true;  // STEALTH-HOOK(network/load-context)',
+  ]);
+  assert.equal(doh.filter(l => l.startsWith('#include ')).length, 1, 'a new include');
   assert.doesNotMatch(text, /StealthSessionResolver\.h/);
   let diff = null;
   try {
@@ -59,7 +66,8 @@ test('no Mozilla line is added to nsHttpChannel.cpp: it keeps its nine tagged li
     diff = null;
   }
   if (diff) {
-    const added = diff.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')).length;
+    const added = diff.split('\n').filter(l => l.startsWith('+') && !l.startsWith('+++')
+      && !(l.includes('STEALTH-HOOK(') && !l.includes('STEALTH-HOOK(network/doh)'))).length;
     // The nine tagged lines and the blank line after the include. The ceiling is the one of tools/hook-budget.json of the series for
     // netwerk/protocol/http/nsHttpChannel.cpp|network/doh: 10, the 4 of main plus the raises of tools/hook-budget-raises.json: +1 the strategy
     // of the DNS of the origin (ComputeProxyDNSStrategy), +1 the HTTPS record inside a tunnel of the session (BeginConnect), +3 the scopes of

@@ -376,7 +376,7 @@ function namedPage({ ownRoot = true, answer }) {
   handler._pageTarget = { nameSaidByTheEmbedder: id => handler.said.get(id) || '', frameIdToBrowsingContext: frameId => (frameId === 'subframe-7' ? browsingContext : undefined) };
   handler._contentChannel = { frameRootOf: bc => (ownRoot ? bc.id : 1) };
   handler._contentPage = { send: (method, params) => { asked.push([method, params]); return answer(); } };
-  handler._pageNetwork = { onMainFrameNavigationCommitted() {} };
+  handler._pageNetwork = { onMainFrameNavigationCommitted() {}, setFrameGate() {} };
   handler._frameNavigations = { forget() {}, onCommitNamed() {} };
   handler._heldBackFrames = new Map();
   handler._onFrameAttached({ frameId: 'subframe-7', parentFrameId: 'mainframe-1' });

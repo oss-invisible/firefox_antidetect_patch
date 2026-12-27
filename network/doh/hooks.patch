@@ -697,19 +697,18 @@ index d98ebf3cbc6962b3c68131fb4502c85c48a8f933..3501426d5bf81b960153a1086041f1f9
  if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
      UNIFIED_SOURCES += [
 diff --git a/netwerk/protocol/http/nsHttpChannel.cpp b/netwerk/protocol/http/nsHttpChannel.cpp
-index 52d213224f505d33fe6ec7517c485e977afa4198..201fb6492c697fc3e55f533cde76ef7ca4e24cee 100644
+index 52d213224f505d33fe6ec7517c485e977afa4198..d48b970516d5b639624141fae7b943cc46eff3c0 100644
 --- a/netwerk/protocol/http/nsHttpChannel.cpp
 +++ b/netwerk/protocol/http/nsHttpChannel.cpp
-@@ -158,6 +158,8 @@
+@@ -158,6 +158,7 @@
  #include "mozilla/dom/ReportDeliver.h"
  #include "mozilla/dom/ReportingHeader.h"
  
 +#include "mozilla/net/StealthTRRContext.h"  // STEALTH-HOOK(network/doh)
-+
  namespace mozilla {
  
  using namespace dom;
-@@ -1081,6 +1083,7 @@ static bool canUseHTTPSRRonNetwork(bool& aTRREnabled) {
+@@ -1081,6 +1082,7 @@ static bool canUseHTTPSRRonNetwork(bool& aTRREnabled) {
  
  nsresult nsHttpChannel::MaybeUseHTTPSRRForUpgrade(bool aShouldUpgrade,
                                                    nsresult aStatus) {
@@ -717,7 +716,7 @@ index 52d213224f505d33fe6ec7517c485e977afa4198..201fb6492c697fc3e55f533cde76ef7c
    if (NS_FAILED(aStatus)) {
      return aStatus;
    }
-@@ -8080,7 +8083,7 @@ void nsHttpChannel::MaybeResolveProxyAndBeginConnect() {
+@@ -8080,7 +8082,7 @@ void nsHttpChannel::MaybeResolveProxyAndBeginConnect() {
      if (pps2 && pps2->IsEffectivelyDirect()) {
        mozilla::glean::networking::proxy_fast_path_used.Add(1);
        MaybeStartDNSPrefetch();
@@ -726,7 +725,7 @@ index 52d213224f505d33fe6ec7517c485e977afa4198..201fb6492c697fc3e55f533cde76ef7c
        return;
      }
    }
-@@ -8120,6 +8123,7 @@ nsHttpChannel::GetOrCreateChannelClassifier() {
+@@ -8120,6 +8122,7 @@ nsHttpChannel::GetOrCreateChannelClassifier() {
  
  nsIHttpChannelInternal::ProxyDNSStrategy
  nsHttpChannel::ComputeProxyDNSStrategy() {
@@ -734,7 +733,7 @@ index 52d213224f505d33fe6ec7517c485e977afa4198..201fb6492c697fc3e55f533cde76ef7c
    // When network_dns_force_use_https_rr is true, return DNS_PREFETCH_ORIGIN.
    // This ensures that we always perform HTTPS RR query.
    nsCOMPtr<nsProxyInfo> proxyInfo(static_cast<nsProxyInfo*>(mProxyInfo.get()));
-@@ -8144,6 +8148,7 @@ nsHttpChannel::GetProxyDNSStrategy(
+@@ -8144,6 +8147,7 @@ nsHttpChannel::GetProxyDNSStrategy(
  // MaybeResolveProxyAndBeginConnect and OnProxyAvailable ever call
  // BeginConnect.
  nsresult nsHttpChannel::BeginConnect() {
@@ -742,7 +741,7 @@ index 52d213224f505d33fe6ec7517c485e977afa4198..201fb6492c697fc3e55f533cde76ef7c
    LOG(("nsHttpChannel::BeginConnect [this=%p]\n", this));
  
    AUTO_PROFILER_FLOW_MARKER("nsHttpChannel::BeginConnect", NETWORK,
-@@ -8355,7 +8360,7 @@ nsresult nsHttpChannel::BeginConnect() {
+@@ -8355,7 +8359,7 @@ nsresult nsHttpChannel::BeginConnect() {
          mLoadInfo->GetExternalContentPolicyType() !=
              ExtContentPolicy::TYPE_DOCUMENT) &&
        dnsStrategy == nsIHttpChannelInternal::PROXY_DNS_STRATEGY_ORIGIN &&
@@ -751,7 +750,7 @@ index 52d213224f505d33fe6ec7517c485e977afa4198..201fb6492c697fc3e55f533cde76ef7c
        StaticPrefs::network_dns_use_https_rr_as_altsvc();
    if (!httpsRRAllowed) {
      DisallowHTTPSRR(mCaps);
-@@ -8374,7 +8379,7 @@ nsresult nsHttpChannel::BeginConnect() {
+@@ -8374,7 +8378,7 @@ nsresult nsHttpChannel::BeginConnect() {
        return false;
      }
  
@@ -760,7 +759,7 @@ index 52d213224f505d33fe6ec7517c485e977afa4198..201fb6492c697fc3e55f533cde76ef7c
          !StaticPrefs::network_http_happy_eyeballs_proxy_enabled()) {
        return false;
      }
-@@ -8541,6 +8546,7 @@ nsresult nsHttpChannel::BeginConnect() {
+@@ -8541,6 +8545,7 @@ nsresult nsHttpChannel::BeginConnect() {
  }
  
  void nsHttpChannel::MaybeStartDNSPrefetch() {
@@ -768,7 +767,7 @@ index 52d213224f505d33fe6ec7517c485e977afa4198..201fb6492c697fc3e55f533cde76ef7c
    // Start a DNS lookup very early in case the real open is queued the DNS can
    // happen in parallel. Do not do so in the presence of an HTTP proxy as
    // all lookups other than for the proxy itself are done by the proxy.
-@@ -8860,6 +8866,7 @@ nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
+@@ -8860,6 +8865,7 @@ nsHttpChannel::OnProxyAvailable(nsICancelable* request, nsIChannel* channel,
    mProxyRequest = nullptr;
  
    nsresult rv;

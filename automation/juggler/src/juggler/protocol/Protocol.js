@@ -676,6 +676,20 @@ const Runtime = {
     },
   },
   methods: {
+    // The context of a world in a frame's document, made if the frame has none: a client asks for a world when it
+    // first needs it instead of naming it in an init script, which makes it in every document.
+    // content/FrameTree.js, ensureWorldContext.
+    'ensureExecutionContext': {
+      params: {
+        frameId: t.String,
+        worldName: t.String,
+        worldKind: t.Optional(t.Enum(['isolated', 'caller'])),
+      },
+
+      returns: {
+        executionContextId: t.String,
+      },
+    },
     'evaluate': {
       params: {
         // Pass frameId here.

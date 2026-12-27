@@ -29,6 +29,7 @@
                                   log who moves build input F; after the build, refuse a changed F
   sccache-build --tag T --patches DIR --out DIR
                                   the sccache the candidates use, built from T and our patches
+  profile-use --leg LEG [--out FILE]           the build's paths and its functions without their profile record, against Mozilla's build (profile_use.py)
 """
 from __future__ import annotations
 
@@ -57,6 +58,10 @@ def main(argv) -> int:
     if argv[:1] == ["objects"]:
         import objects_first
         return objects_first.main(argv[1:])
+
+    if argv[:1] == ["profile-use"]:
+        import profile_use
+        return profile_use.main(argv[1:])
 
     ap = argparse.ArgumentParser(prog="scripts/ci")
     sub = ap.add_subparsers(dest="cmd", required=True)

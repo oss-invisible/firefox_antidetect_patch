@@ -54,7 +54,7 @@ index 401fd2d321f5df17ccb56881312c45eee0bca493..1658d1002bc5c7049e5e677aa4b9c87e
    /**
     *  InterceptionTimeStamps is used to record the time stamps of the
 diff --git a/netwerk/protocol/http/moz.build b/netwerk/protocol/http/moz.build
-index 480ac6c5a4116ee0fda13420f2c71c96a4ad82b3..5f842e4333f6e8c75486319658849e7365464393 100644
+index d1ed19c7aeb3b98ae19a4b7256212b40b48a1521..52def48884cec6f52d87a10a6384ff473ed1262b 100644
 --- a/netwerk/protocol/http/moz.build
 +++ b/netwerk/protocol/http/moz.build
 @@ -171,6 +171,7 @@ UNIFIED_SOURCES += [
@@ -64,4 +64,4 @@ index 480ac6c5a4116ee0fda13420f2c71c96a4ad82b3..5f842e4333f6e8c75486319658849e73
 +UNIFIED_SOURCES += ["StealthInterception.cpp"]  # STEALTH-HOOK(automation/network-interception)
  UNIFIED_SOURCES += ["StealthHttp3Socks.cpp"]  # STEALTH-HOOK(network/proxy-udp)
  UNIFIED_SOURCES += ["StealthCoalescing.cpp", "StealthConnectTarget.cpp", "StealthTunnelCost.cpp", "StealthTunnelSpeculation.cpp"]  # STEALTH-HOOK(network/doh)
- 
+ EXPORTS.mozilla.net += ["StealthContextRequest.h"]  # STEALTH-HOOK(network/load-context)

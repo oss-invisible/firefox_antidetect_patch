@@ -569,6 +569,13 @@ jobs:
       # Every inherited CARGO_* variable enters sccache's key for Rust, and no runner's
       # image sets this one: stated here, so the key is the same on every leg.
       CARGO_HOME: /home/runner/.cargo
+      # The object directory of Mozilla's build (the mozconfig's MOZ_OBJDIR), for the `make` of the package: the same directory as obj-rel.
+      CI_OBJDIR: /builds/worker/workspace/obj-build
+    # THE PATHS OF MOZILLA'S BUILD: the steps work in the source tree the retail build worked in, or its profile reaches no static C/C++ function of ours
+    # (scripts/ci/mozilla_paths.sh, which makes the path out of the workspace; the steps up to it run in the workspace).
+    defaults:
+      run:
+        working-directory: /builds/worker/checkouts/gecko
     strategy:
       fail-fast: false
       # The legs are data in scripts/ci/legs.py (runner, host, target, asset
@@ -583,7 +590,11 @@ jobs:
       # slice, so that an out-of-memory kill takes the build and not the VM (scripts/ci/leg_memcap.sh). The memory watch of the build (scripts/memory_watch.py)
       # still judges the machine and kills the largest process before the kernel has to.
       - name: The leg - its memory ceiling
+        working-directory: ${{ github.workspace }}
         run: bash .series/platform/ci/src/scripts/ci/leg_memcap.sh set
+      - name: The leg - the paths of Mozilla's build
+        working-directory: ${{ github.workspace }}
+        run: bash .series/platform/ci/src/scripts/ci/mozilla_paths.sh "$GITHUB_WORKSPACE"
       # THE APT PACKAGES of the leg, resolved against the leg's OWN image and kept per image state and list (scripts/ci/leg_apt_closure.sh): `key` reads the machine's
       # dpkg database and the list and names the closure; a miss is resolved here, against the leg's own archive, and kept; the install reads the closure and no
       # mirror. A closure fixed once failed on an image newer than it (libpam-systemd asked for systemd 8.18 and 8.19 was installed). The leg's own packages
@@ -1583,6 +1594,35 @@ jobs:
           retention-days: 14
           overwrite: true
 
+      # THE PROFILE, held to Mozilla's build: the paths this leg compiled in and the functions that did not get their record, against the retail build's
+      # own numbers (the lock of the tree's tag). Last, so that everything the build made is already kept (scripts/ci/profile_use.py). The step writes the
+      # leg's report and does not fail the build: a red build job would skip the gate and the gtests, which judge these same binaries.
+      - name: The profile reaches the functions it reaches in Mozilla's build
+        if: needs.plan.outputs.stop_after == ''
+        # continue-on-error: the job `profile-use` carries the error (red on a report that says something is wrong, or that is not there).
+        continue-on-error: true
+        run: python3 scripts/ci profile-use --leg "$CI_LEG" --out "profile-use-$CI_LEG.json"
+      - name: Upload this leg's profile report
+        if: needs.plan.outputs.stop_after == ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_8
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: profile-use-${{ matrix.leg }}
+          path: profile-use-${{ matrix.leg }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload this leg's profile report (second attempt)
+        if: needs.plan.outputs.stop_after == '' && steps.upload_8.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: profile-use-${{ matrix.leg }}
+          path: profile-use-${{ matrix.leg }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
+
   # The Windows leg's gtests, run where its binary runs. Its build job compiled them
   # on its leg; here they run as the Linux leg's do (scripts/ci/gtest_run.py).
   # The job always runs and its steps ask for gtests=true, because the gate needs it. A
@@ -1819,6 +1859,31 @@ jobs:
           python3 .series/platform/ci/src/scripts/ci/cache_rules.py trim \
             --run "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" --ref "$GITHUB_REF"
 
+  # WHAT EACH LEG'S PROFILE REPORT SAYS (scripts/ci/profile_use_verdict.py). The build leaves its report and goes on, so that the gate and the gtests
+  # judge its binaries whatever the profile says; the error is here: red when a leg's report says something is wrong, or is not there. It runs with a
+  # red leg too. The verdict of the run and the publish wait for it.
+  profile-use:
+    needs: [plan, build]
+    if: "!cancelled() && needs.plan.result == 'success' && needs.build.result != 'skipped' && needs.plan.outputs.stop_after == '' && needs.plan.outputs.kind != 'red-on-old'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { actions: read, contents: read }
+    steps:
+      - name: The series (this repository, this commit)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with: { path: .series, fetch-depth: 1, persist-credentials: false }
+      - name: The legs' profile reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: profile-use-*
+          path: profile-use
+          merge-multiple: true
+      - name: Every leg's profile reaches what it reaches in Mozilla's build
+        shell: bash
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: python3 .series/platform/ci/src/scripts/ci/profile_use_verdict.py --reports profile-use --matrix "$MATRIX"
+
   # One table for the whole run, on its summary page: leg x phase, result,
   # time, memory peak, compile cache hits (scripts/ci/report.py). Always,
   # so a failed or cancelled run says which leg stopped where, and why.
@@ -1936,15 +2001,16 @@ jobs:
       wrapper_main: ${{ needs.plan.outputs.wrapper_main }}
 
   publish:
-    # the verdicts: the gate, the gtests, the named hook tests and the wrapper tests they name (a gtest job with gtests=false runs and succeeds, its steps are skipped)
-    needs: [plan, checks, build, gate, gtest-cross, gtest-linux, hook-tests-judge, wrapper-refs]
+    # the verdicts: the gate, the gtests, the named hook tests and the wrapper tests they name (a gtest job with gtests=false runs and succeeds, its steps are skipped),
+    # and the profile's reach (the job profile-use)
+    needs: [plan, checks, build, gate, gtest-cross, gtest-linux, hook-tests-judge, wrapper-refs, profile-use]
     # a candidate publishes nothing: skipped, and the run is green. Every need must have succeeded, said here and not left to the implicit success(): the
     # judge is after `junit-py`, which is after the reuse gate (skipped in a run that builds), and a skipped ancestor skips the publish (actions/runner#2205).
     # The checks too: the build runs beside them, so a green build says nothing of them.
     if: >-
       !cancelled() && needs.plan.outputs.kind == 'release' && needs.plan.result == 'success' && needs.checks.result == 'success' && needs.build.result == 'success' && needs.gate.result == 'success'
       && needs.gtest-cross.result == 'success' && needs.gtest-linux.result == 'success' && needs.hook-tests-judge.result == 'success'
-      && needs.wrapper-refs.result == 'success'
+      && needs.wrapper-refs.result == 'success' && needs.profile-use.result == 'success'
     permissions: { actions: read, contents: write }
     uses: ./.github/workflows/publish.yml
     secrets:
@@ -2293,7 +2359,7 @@ jobs:
     name: verdict
     needs: [plan, wrapper-refs, checks, supersede, still-head, junit-py, py-deps-build-core, py-deps-build-mach, py-deps-build-lavapipe, build, gtest-cross,
             linux-deps-gtest, gtest-linux, cache-trim, report, gate,
-            gate-reuse, hook-tests-judge, hook-tests-judge-reuse, publish, seal, wrapper-closed]
+            gate-reuse, hook-tests-judge, hook-tests-judge-reuse, publish, seal, wrapper-closed, profile-use]
     if: always() && github.event_name == 'workflow_dispatch' && inputs.kind != 'red-on-old' && needs.plan.outputs.stop_after == ''
     runs-on: ubuntu-24.04
     timeout-minutes: 15

@@ -1186,6 +1186,7 @@ jobs:
           python3 scripts/test_check_upstream_source.py || rc=1
           python3 scripts/test_toolchain_parity.py || rc=1
           python3 scripts/test_upstream_toolchain.py || rc=1
+          python3 scripts/ci/test_profile_use.py || rc=1
           python3 scripts/test_memory_watch.py || rc=1
           python3 scripts/test_cpu_watch.py || rc=1
           python3 scripts/test_workflow_cache_rules.py || rc=1

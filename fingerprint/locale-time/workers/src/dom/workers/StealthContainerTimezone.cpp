@@ -14,6 +14,7 @@
 #include "mozilla/dom/Navigator.h"
 #include "mozilla/dom/WorkerPrivate.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
+#include "nsNetUtil.h"
 #include "nsString.h"
 #include "nsTArray.h"
 
@@ -117,6 +118,17 @@ static void StealthContainerMapChanged(const char* /* aPrefName */,
   }
 }
 
+// The online state of the workers follows the entries of their contexts
+// (StealthWorkerOffline.h): on a change every top-level worker is told its
+// state, and the one of a context that did not change says nothing.
+static void StealthContextRequestsChanged(const char* /* aPrefName */,
+                                          void* /* aClosure */) {
+  AssertIsOnMainThread();
+  if (RuntimeService* runtime = RuntimeService::GetService()) {
+    runtime->SendOfflineStatusChangeEventToAllWorkers(NS_IsOffline());
+  }
+}
+
 void StealthRegisterContainerTimezone() {
   AssertIsOnMainThread();
   if (sStealthContainerZonesRegistered) {
@@ -128,6 +140,8 @@ void StealthRegisterContainerTimezone() {
         StealthContainerMapChanged, nsDependentCString(containers.mPref),
         &containers);
   }
+  (void)Preferences::RegisterCallback(StealthContextRequestsChanged,
+                                      "stealthfox.requests.containers"_ns);
 }
 
 void StealthUnregisterContainerTimezone() {
@@ -136,6 +150,8 @@ void StealthUnregisterContainerTimezone() {
     return;
   }
   sStealthContainerZonesRegistered = false;
+  (void)Preferences::UnregisterCallback(StealthContextRequestsChanged,
+                                        "stealthfox.requests.containers"_ns);
   for (ContainerMap& containers : sStealthContainerMaps) {
     (void)Preferences::UnregisterCallback(
         StealthContainerMapChanged, nsDependentCString(containers.mPref),

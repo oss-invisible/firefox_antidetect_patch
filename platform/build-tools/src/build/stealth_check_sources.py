@@ -78,6 +78,14 @@ sends authrs its commands on a queue, and a cancel there holds authrs' lock
 while it joins the udev thread: a call that reaches authrs on the main thread
 waits for that lock, and WebAuthnService.cpp makes one after every answer. No
 test can force that wait on a runner, so the line is checked here.
+12. A quoted #include of a file of ours (the Stealth* sources and every C and
+    C++ file under juggler/) names a header the build can give: a file of the
+    tree, one written from an .idl, .ipdl or .webidl that is in the tree, or one
+    of the few the build writes from another file of the tree (GENERATED, and
+    StaticPrefs_*.h). nsIIdentChannel is an interface of nsIChannel.idl with no
+    header of its own, and the include of "nsIIdentChannel.h" stopped both
+    platforms. The header is found by its name, since the build exports headers
+    under other directories.
 
 These are text checks, not a compiler: they can miss, but what they report
 is wrong.
@@ -93,6 +101,16 @@ import sys
 
 TREE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 OURS = re.compile(r"(^|/)((Test)?Stealth[A-Za-z0-9]*|nr_stealth\w*)\.(h|c|cpp|mm)$")
+# The C and C++ files of ours under juggler/, which the series adds as a whole.
+JUGGLER = re.compile(r"^juggler/.*\.(h|c|cpp|mm)$")
+INCLUDE = re.compile(r'''^[ \t]*#[ \t]*include[ \t]+"([^"\n]+)"''', re.M)
+# The headers the build writes from something else than an interface file, each with the file of the tree that writes it; the
+# StaticPrefs_<group>.h headers come from STATIC_PREF_LIST.
+GENERATED = {"Components.h": "xpcom/components/gen_static_components.py",
+             "rust_helper.h": "netwerk/base/rust-helper/cbindgen.toml",
+             "fog_ffi_generated.h": "toolkit/components/glean/cbindgen.toml",
+             "ServoStyleConsts.h": "servo/ports/geckolib/cbindgen.toml"}
+STATIC_PREF_LIST = "modules/libpref/init/StaticPrefList.yaml"
 # Lower-case or short names that Windows headers #define (windef.h, rpcndr.h,
 # objbase.h, wingdi.h, winnt.h, minwindef.h).
 WINDOWS_MACROS = {"near", "far", "NEAR", "FAR", "small", "hyper", "interface", "pascal", "cdecl",
@@ -246,6 +264,35 @@ def include_problems(rel, text):
             for use, header in OWN_INCLUDES
             if use.search(code) and not re.search(
                 r'^[ \t]*#[ \t]*include[ \t]+["<](?:[\w/]*/)?%s[">]' % re.escape(header), text, re.M)]
+
+
+def header_names(tree):
+    """The names a quoted #include can reach: every file of the tree, and the headers the build writes from its files (rule 12)."""
+    paths = set(tree)
+    names = {header for header, source in GENERATED.items() if source in paths}
+    for path in paths:
+        base = path.rsplit("/", 1)[-1]
+        stem, _, ext = base.rpartition(".")
+        names.add(base)
+        if ext == "idl":
+            names.add(stem + ".h")
+        elif ext == "webidl":
+            names.add(stem + "Binding.h")
+        elif ext in ("ipdl", "ipdlh"):
+            names.update((stem + ".h", stem + "Parent.h", stem + "Child.h"))
+    return names
+
+
+def missing_header_problems(rel, text, names):
+    """Rule 12 on one file of ours (raw text)."""
+    code = COMMENTS.sub(lambda m: " " if m.group(0)[0] == "/" else m.group(0), text)
+    prefs = STATIC_PREF_LIST.rsplit("/", 1)[-1] in names
+    bad = []
+    for inc in INCLUDE.findall(code):
+        name = inc.rsplit("/", 1)[-1]
+        if name not in names and not (prefs and name.startswith("StaticPrefs_") and name.endswith(".h")):
+            bad.append(f'{rel}: #include "{inc}": no such header in the tree, and nothing in the tree writes it')
+    return bad
 
 
 FACE = re.compile(r"[{}]|\bUnlockFTFace\s*\(\s*\)\s*;\s*return\b[^;]*|\bUnlockFTFace\b|\b(?:LockFTFace|gfxFT2LockedFace)\b"
@@ -406,6 +453,14 @@ def main(argv):
         bad += text_problems(rel, read(rel))
         bad += include_problems(rel, read(rel))
         bad += face_lock_problems(rel, read(rel))
+    tree = git("ls-files", "-z").split("\0")
+    reachable = header_names(tree)
+    mine = [p for p in (argv or tree) if OURS.search(p) or JUGGLER.search(p)]
+    if not argv and not any(JUGGLER.search(p) for p in mine):
+        print("no C or C++ file found under juggler/: the scan is not reading the tree")
+        return 1
+    for rel in mine:
+        bad += missing_header_problems(rel, read(rel), reachable)
     marked = argv or [p for p in git("grep", "-lz", "STEALTH-FLAG-SPACE(", "--", "*.h", "*.cpp").split(chr(0)) if p]
     for rel in marked:
         bad += flag_problems(rel, read(rel), read)
@@ -418,7 +473,8 @@ def main(argv):
         bad += startup_cache_problems(read(STARTUP_CPP))
     for line in bad:
         print(line)
-    print(f"{len(files)} Stealth* sources, {len(names)} mozilla:: names, {len(headers)} headers read: {len(bad)} problems")
+    print(f"{len(files)} Stealth* sources, {len(names)} mozilla:: names, {len(headers)} headers read, "
+          f"{len(mine)} files of ours with their includes read: {len(bad)} problems")
     return 1 if bad else 0
 
 
@@ -452,6 +508,20 @@ def self_test():
     assert include_problems("a.cpp", '#include "nsCharSeparatedTokenizer.h"\n' + split) == []
     assert include_problems("a.cpp", "// s.Split(',') would need it\nint x;\n") == [], "a comment uses nothing"
     assert include_problems("a.cpp", "nsCCharSeparatedTokenizer t(s, ',');\n")
+    reachable = header_names(["netwerk/base/nsIChannel.idl", "dom/webidl/Node.webidl", "ipc/PThing.ipdl",
+                              "xpcom/ds/nsTHashMap.h"])
+    ident = '#include "nsIChannel.h"\n#include "nsIIdentChannel.h"\n'
+    assert missing_header_problems("juggler/a.cpp", ident, reachable) == [
+        'juggler/a.cpp: #include "nsIIdentChannel.h": no such header in the tree, and nothing in the tree writes it'
+    ], "the network tap failure"
+    built = '#include "mozilla/Components.h"\n#include "mozilla/StaticPrefs_network.h"\n'
+    assert len(missing_header_problems("a.cpp", built, reachable)) == 2, "no source of theirs in this tree"
+    assert missing_header_problems("a.cpp", built, header_names([GENERATED["Components.h"], STATIC_PREF_LIST])) == []
+    assert missing_header_problems("a.cpp", '#include "mozilla/dom/NodeBinding.h"\n#include "mozilla/PThingParent.h"\n'
+                                   '#include "mozilla/PThingChild.h"\n#include "nsTHashMap.h"\n', reachable) == []
+    assert missing_header_problems("a.cpp", '// #include "Gone.h"\n/* a\n#include "Gone2.h"\n*/\n', reachable) == []
+    assert missing_header_problems("a.cpp", '  #  include "Gone.h"  // why\n', reachable), "an indented include counts"
+    assert JUGGLER.search("juggler/nettap/nsJugglerNetTap.cpp") and not JUGGLER.search("juggler/NetworkObserver.js")
     held = "void F(Font& f) {\n  FT_Face face = f.LockFTFace();\n%s  f.UnlockFTFace();\n  f.UnitsPerEm();\n}\n"
     assert face_lock_problems("a.h", held % "  Read(face);\n") == [], "taken after the unlock"
     assert face_lock_problems("a.h", held % "  f.UnitsPerEm();\n") == ["a.h: UnitsPerEm while the FreeType face is held"]

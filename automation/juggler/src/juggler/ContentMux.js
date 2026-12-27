@@ -90,6 +90,8 @@ export const ROUTES = {
   // nothing but its answer, which leaves after what the root had queued: a held cut waits for it (PageHandler._confirmCut),
   // and so does the `load` of a frame, for each process below it (PageHandler._holdLoadBehindBarrier)
   barrier: retryingOnRootGone(byFrame),
+  // a world of the frame's document, which its page does not see; asked again of another root it is made there, or found
+  ensureExecutionContext: retryingOnRootGone(byFrame),
   // the frame's parent: the box of a child frame is measured where its element is
   frameBoxTransform: retryingOnRootGone(p => ({kind: 'parentOf', id: p.childFrameId})),
   // without an object: the context the node is adopted into; with one: the frame of the object

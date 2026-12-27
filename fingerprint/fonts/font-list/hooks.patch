@@ -1,17 +1,16 @@
 diff --git a/dom/ipc/ContentChild.cpp b/dom/ipc/ContentChild.cpp
-index 5a9dddcc05404d03f01c215c28388776a2e627ac..77c479c4905942078b9694c3dae28f86018e2e46 100644
+index 6288ccbe9747f14dbc8b2659b019b3ac9be41174..efe18325755c2204530618688cdd6ece05892620 100644
 --- a/dom/ipc/ContentChild.cpp
 +++ b/dom/ipc/ContentChild.cpp
-@@ -311,6 +311,8 @@
+@@ -311,6 +311,7 @@
  #  include "mozilla/dom/MediaKeySystemAccess.h"
  #endif
  
 +#include "StealthCjkOrder.h"  // STEALTH-HOOK(fingerprint/fonts/font-list)
-+
- extern mozilla::LazyLogModule gSHIPBFCacheLog;
+ #include "StealthFetchDecodedImage.h"  // STEALTH-HOOK(network/load-context)
  
- using namespace mozilla;
-@@ -2703,6 +2705,7 @@ already_AddRefed<LoadedOriginSet> CurrentLoadedOriginSet() {
+ extern mozilla::LazyLogModule gSHIPBFCacheLog;
+@@ -2705,6 +2706,7 @@ already_AddRefed<LoadedOriginSet> CurrentLoadedOriginSet() {
  
  mozilla::ipc::IPCResult ContentChild::RecvSetRemoteType(
      const RemoteType& aRemoteType, const nsCString& aProfile) {

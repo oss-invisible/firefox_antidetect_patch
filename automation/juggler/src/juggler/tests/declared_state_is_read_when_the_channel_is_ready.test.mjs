@@ -54,6 +54,7 @@ function fakeFrame(tree, speaks) {
     domWindow: () => ({}),
     contexts: [],
     bindings: [],
+    _worldNameToContext: new Map(),
     _createIsolatedContext(name) { this.contexts.push(name); if (speaks) tree.say?.(name); },
     _addBinding(world, name) { this.bindings.push([world, name]); },
     _removeBinding(world, name) { this.bindings = this.bindings.filter(([w, n]) => w !== world || n !== name); },

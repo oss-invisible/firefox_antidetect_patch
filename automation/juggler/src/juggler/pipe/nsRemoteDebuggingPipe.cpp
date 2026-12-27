@@ -15,8 +15,10 @@
 #endif
 
 #include "mozilla/StaticPtr.h"
+#include "nsIFile.h"
 #include "nsISupportsPrimitives.h"
 #include "nsThreadUtils.h"
+#include "nsXPCOM.h"
 
 namespace mozilla {
 
@@ -154,6 +156,10 @@ nsresult nsRemoteDebuggingPipe::Stop() {
   mReaderThread = nullptr;
   mWriterThread->Shutdown();
   mWriterThread = nullptr;
+  if (mShadow) {
+    fclose(mShadow);
+    mShadow = nullptr;
+  }
   return NS_OK;
 }
 
@@ -223,13 +229,79 @@ nsresult nsRemoteDebuggingPipe::SendMessage(const nsAString& aMessage) {
   NS_ConvertUTF16toUTF8 utf8(aMessage);
   nsCOMPtr<nsIRunnable> runnable = NS_NewRunnableFunction(
       "nsRemoteDebuggingPipe::SendMessage",
-      [message = std::move(utf8)] {
-        const nsCString& flat = PromiseFlatCString(message);
-        WriteBytes(flat.Data(), flat.Length());
-        WriteBytes("\0", 1);
+      [self = RefPtr<nsRemoteDebuggingPipe>(this), message = std::move(utf8)] {
+        self->WriteMessage(message);
       });
   MOZ_ALWAYS_SUCCEEDS(mWriterThread->Dispatch(runnable.forget(), nsIThread::DISPATCH_NORMAL));
   return NS_OK;
+}
+
+// static
+already_AddRefed<nsRemoteDebuggingPipe> nsRemoteDebuggingPipe::Writable() {
+  MOZ_ASSERT(NS_IsMainThread());
+  RefPtr<nsRemoteDebuggingPipe> pipe;
+  if (gPipe && gPipe->mWriterThread) {
+    pipe = gPipe.get();
+  }
+  return pipe.forget();
+}
+
+// static
+void nsRemoteDebuggingPipe::SetShadow(const nsAString& aPath) {
+  MOZ_ASSERT(NS_IsMainThread());
+  nsCOMPtr<nsIRemoteDebuggingPipe> pipe = GetSingleton();
+  if (!gPipe->mWriterThread) {
+    gPipe->mShadowPath = aPath;
+    return;
+  }
+  nsCOMPtr<nsIRunnable> runnable = NS_NewRunnableFunction(
+      "nsRemoteDebuggingPipe::SetShadow",
+      [self = RefPtr<nsRemoteDebuggingPipe>(gPipe.get()), path = nsString(aPath)] { self->mShadowPath = path; });
+  (void)gPipe->mWriterThread->Dispatch(runnable.forget(), nsIThread::DISPATCH_NORMAL);
+}
+
+void nsRemoteDebuggingPipe::WriteShadow(const nsACString& aMessage) { AppendShadow('T', aMessage); }
+
+// The messages that are ready go out in one write: the flush runs behind every message already waiting on the writer
+// thread, and waits for nothing else.
+void nsRemoteDebuggingPipe::WriteMessage(const nsACString& aMessage) {
+  AppendShadow('S', aMessage);
+  mBatch.Append(aMessage);
+  mBatch.Append('\0');
+  if (mFlushPending) {
+    return;
+  }
+  mFlushPending = true;
+  nsCOMPtr<nsIRunnable> flush =
+      NewRunnableMethod("nsRemoteDebuggingPipe::Flush", this, &nsRemoteDebuggingPipe::Flush);
+  if (NS_FAILED(NS_DispatchToCurrentThread(flush.forget()))) {
+    Flush();
+  }
+}
+
+void nsRemoteDebuggingPipe::Flush() {
+  mFlushPending = false;
+  const nsCString batch = std::move(mBatch);
+  WriteBytes(batch.Data(), batch.Length());
+}
+
+void nsRemoteDebuggingPipe::AppendShadow(char aSource, const nsACString& aMessage) {
+  if (mShadowPath.IsEmpty()) {
+    return;
+  }
+  if (!mShadow) {
+    nsCOMPtr<nsIFile> file;
+    if (NS_FAILED(NS_NewLocalFile(mShadowPath, getter_AddRefs(file))) ||
+        NS_FAILED(file->OpenANSIFileDesc("ab", &mShadow))) {
+      mShadow = nullptr;
+      return;
+    }
+  }
+  fputc(aSource, mShadow);
+  fputc('\t', mShadow);
+  fwrite(aMessage.BeginReading(), 1, aMessage.Length(), mShadow);
+  fputc('\n', mShadow);
+  fflush(mShadow);
 }
 
 }  // namespace mozilla

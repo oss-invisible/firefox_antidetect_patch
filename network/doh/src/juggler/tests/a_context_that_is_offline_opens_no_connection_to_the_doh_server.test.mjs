@@ -73,7 +73,8 @@ function session() {
     Ci, Cc, Components: { results: Cr, utils: { reportError: e => { throw e; } } },
     ChromeUtils: { importESModule: () => modules, getAllDOMProcesses: () => [] },
     Services: {
-      prefs: {},
+      // Setting a context offline writes what its context puts on its requests (stealthfox.requests.containers).
+      prefs: { getStringPref: (name, fallback) => fallback, getDefaultBranch: () => ({ setStringPref() {} }) },
       obs: { notifyObservers() {} },
       ppmm: { sharedData: { has: () => false, set() {}, delete() {}, flush() {} } },
     },

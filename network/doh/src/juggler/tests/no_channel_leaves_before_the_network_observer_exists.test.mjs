@@ -89,6 +89,8 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
         },
       }) },
       '@mozilla.org/gfx/info;1': { getService: () => ({ isHeadless: false }) },
+      // The tap observes the network for NetworkObserver; nothing of it is under test here.
+      '@mozilla.org/juggler/nettap;1': { getService: () => ({ start() {}, stop() {} }) },
       '@mozilla.org/juggler/remotedebuggingpipe;1': { getService: () => ({ init() {}, stop() {}, sendMessage() {} }) },
     },
     interfaces: Ci, utils: {}, results: Cr, manager: {},
@@ -106,6 +108,7 @@ function browser({ flag = true, failFirstRegistration = false } = {}) {
     prefs: {
       prefHasUserValue: () => false,
       getBoolPref: (name, dflt) => dflt,
+      getStringPref: (name, dflt) => dflt,   // the shadow file of the tap: none
       setBoolPref() {},
       clearUserPref() {},
       getDefaultBranch: () => ({setBoolPref() {}}),   // the gate for user input is another test's

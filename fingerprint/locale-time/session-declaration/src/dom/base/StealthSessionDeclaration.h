@@ -84,6 +84,22 @@ void GetDeclaredTimezone(const Document* aDocument, nsAString& aZone);
 void GetDeclaredLanguage(const Document* aDocument, nsACString& aLanguage);
 
 /**
+ * STEALTHFOX: the languages a page of `aDocument` asks its content to match
+ * (SVG `systemLanguage`), for the list the process carries (`aProcessList`,
+ * what LocaleService answered): the list the document's context declares, as
+ * navigator.languages reads it, so a context with a locale of its own never
+ * sees the session's in a <switch>. A document with no context of its own: the
+ * resource document of a paint server speaks for the document that uses it,
+ * and the document of an SVG image has no context at all, but its principal
+ * keeps the container (userContextId) the page loaded it in, so it takes the
+ * list of that container (`stealthfox.language.containers`), or the session's.
+ * `aProcessList` stays only when nothing is declared, i.e. the engine was
+ * launched without invisible_core. Main thread only.
+ */
+nsCString StealthDocumentAcceptLanguages(const Document* aDocument,
+                                         const nsCString& aProcessList);
+
+/**
  * STEALTHFOX (firefox-50): the declaration of this document's context, or the
  * session's when the context carries none, for the realm that is created for
  * the global of `aDocument`. Same values that GetDeclaredLanguage /
@@ -130,9 +146,13 @@ void SetDeclaredRealmTimeAndLanguage(JS::RealmOptions& aOptions,
  * realm's default Intl locale stays at the build app locale (en-US), a
  * navigator-vs-Intl mismatch flagged for non-US locales.
  *
+ * The top context of a page whose userContextId has no network
+ * (stealthfox.requests.containers) is born with ForceOffline: a page reads the
+ * state from the first read, and Juggler writes the changes that follow.
+ *
  * The zone is seeded first, then the language. Main thread only.
  */
-void SeedDeclaredTimezoneAndLanguage(BrowsingContext* aContext);
+void SeedDeclaredContextState(BrowsingContext* aContext);
 
 /**
  * Sets the default Intl locale of a window realm from the declared language.

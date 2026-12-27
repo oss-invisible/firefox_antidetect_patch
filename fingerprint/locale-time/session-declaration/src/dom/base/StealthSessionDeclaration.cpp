@@ -11,6 +11,7 @@
 #include "mozilla/Assertions.h"
 #include "mozilla/ErrorResult.h"
 #include "mozilla/Maybe.h"
+#include "mozilla/OriginAttributes.h"
 #include "mozilla/Services.h"
 #include "mozilla/Span.h"
 #include "mozilla/dom/BrowsingContext.h"
@@ -21,10 +22,12 @@
 #include "mozilla/intl/Locale.h"
 #include "mozilla/intl/StealthSessionPrefs.h"
 #include "mozilla/intl/TimeZone.h"
+#include "mozilla/net/StealthContextRequest.h"
 #include "nsAtom.h"
 #include "nsCharSeparatedTokenizer.h"
 #include "nsGlobalWindowInner.h"
 #include "nsIObserverService.h"
+#include "nsIPrincipal.h"
 #include "nsIGlobalObject.h"
 #include "nsLanguageAtomService.h"
 #include "nsPresContext.h"
@@ -115,6 +118,22 @@ void GetDeclaredLanguage(const Document* aDocument, nsACString& aLanguage) {
   GetDeclaredLanguage(ContextOf(aDocument), aLanguage);
 }
 
+nsCString StealthDocumentAcceptLanguages(const Document* aDocument,
+                                         const nsCString& aProcessList) {
+  MOZ_ASSERT(NS_IsMainThread());
+  const Document* document = aDocument->GetDisplayDocument()
+                                 ? aDocument->GetDisplayDocument()
+                                 : aDocument;
+  nsCString list;
+  if (BrowsingContext* context = ContextOf(document)) {
+    GetDeclaredLanguage(context, list);
+  } else {
+    intl::OrContainerLanguage(
+        document->NodePrincipal()->OriginAttributesRef().mUserContextId, list);
+  }
+  return list.IsEmpty() ? aProcessList : list;
+}
+
 nsCString GetDeclaredRealmLanguage(Document* aDocument) {
   nsCString language;
   GetDeclaredLanguage(aDocument->GetBrowsingContext(), language);
@@ -127,7 +146,7 @@ nsString GetDeclaredRealmTimezone(Document* aDocument) {
   return zone;
 }
 
-void SeedDeclaredTimezoneAndLanguage(BrowsingContext* aContext) {
+void SeedDeclaredContextState(BrowsingContext* aContext) {
   MOZ_ASSERT(aContext);
   if (aContext->IsTop() && aContext->GetTimezoneOverride().IsEmpty() &&
       XRE_IsParentProcess()) {
@@ -145,6 +164,15 @@ void SeedDeclaredTimezoneAndLanguage(BrowsingContext* aContext) {
     if (!language.IsEmpty()) {
       MOZ_ALWAYS_SUCCEEDS(aContext->SetLanguageOverrideInternal(language));
     }
+  }
+
+  // A page of a context with no network is born offline, so navigator.onLine
+  // says it from the first read, one by the opener of a window included.
+  if (aContext->IsTop() && aContext->IsContent() &&
+      !aContext->GetForceOffline() && XRE_IsParentProcess() &&
+      net::StealthContextIsOffline(
+          aContext->OriginAttributesRef().mUserContextId)) {
+    (void)aContext->SetForceOffline(true);
   }
 }
 

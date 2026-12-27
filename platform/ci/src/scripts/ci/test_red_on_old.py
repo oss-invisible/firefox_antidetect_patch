@@ -47,7 +47,7 @@ GATE_IF = "needs.plan.outputs.stop_after == '' && needs.plan.outputs.kind != 're
 #: What runs for red-on-old, and what never does.
 RUNS = ["plan", "py-deps-build-core", "py-deps-build-mach", "py-deps-build-lavapipe", "build", "linux-deps-gtest", "gtest-cross", "gtest-linux",
         "cache-trim", "report", "red-on-old-verdict"]
-NEVER = ["checks", "still-head", "junit-py", "gate", "gate-reuse", "hook-tests-judge", "hook-tests-judge-reuse", "wrapper-refs", "supersede", "publish"]
+NEVER = ["checks", "still-head", "junit-py", "gate", "gate-reuse", "hook-tests-judge", "hook-tests-judge-reuse", "wrapper-refs", "supersede", "publish", "profile-use"]
 #: The workflows a job of the forbidden kind calls.
 NEVER_CALLS = ("checks.yml", "gate.yml", "hook-tests-judge.yml", "publish.yml")
 

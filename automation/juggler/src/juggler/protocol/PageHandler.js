@@ -229,6 +229,8 @@ export class PageHandler {
     // The frameLoaders whose document has been seen painted (_awaitFirstPaint), emptied by each new document of the top.
     this._paintedFrameLoaders = new WeakSet();
     this._pageNetwork = PageNetwork.forPageTarget(target);
+    // The tap (juggler/nettap/) writes the network of the page to this session itself; _moveGate says which frames it may.
+    this._pageNetwork?.attachSession(this._session);
 
     const emitProtocolEvent = eventName => {
       return (...args) => this._session.emitEvent(eventName, ...args);
@@ -478,7 +480,10 @@ export class PageHandler {
   // (_onFrameAttached) and what waited behind a name or a `load` all come out here. The page is ready, and the dialogs
   // that were open are told, when `Page.ready` is WRITTEN, not when `pageReady` arrives.
   _leaveForTheClient(protocolEventName, payload) {
-    this._session.emitEvent(protocolEventName, payload);
+    if (payload?.tapRecord)
+      this._pageNetwork.sendRecord(payload.tapRecord);
+    else
+      this._session.emitEvent(protocolEventName, payload);
     if (protocolEventName !== 'Page.ready')
       return;
     this._isPageReady = true;
@@ -648,6 +653,13 @@ export class PageHandler {
   }
 
   _tellNetworkEvent(protocolEventName, eventDetails, frameId) {
+    // A record of the tap (PageNetwork.holdRecord) has nothing of a document, which stays in JavaScript: it goes on
+    // as it is, never copied.
+    if (eventDetails.tapRecord) {
+      if (!this._isDropped(frameId))
+        this._emitFrameKeyed(protocolEventName, eventDetails, frameId);
+      return;
+    }
     if (protocolEventName === 'Network.requestWillBeSent' && eventDetails.navigationId)
       tracePageHandler('page-handler', 'Network.requestWillBeSent of a document', {frameId, navigationId: eventDetails.navigationId, url: eventDetails.url, dropped: this._isDropped(frameId)});
     if (protocolEventName === 'Network.requestFailed')
@@ -801,6 +813,7 @@ export class PageHandler {
   _holdLoadBehindBarrier(frameId, protocolEventName, payload, targets) {
     const queue = [[protocolEventName, payload]];
     this._barrierQueues().set(frameId, queue);
+    this._moveGate(frameId);
     const asks = targets.map(id => {
       try {
         return this._contentPage.send('barrier', {frameId: id});
@@ -815,7 +828,14 @@ export class PageHandler {
       this._pastBarrier().add(payload);
       for (const [name, held] of queue)
         this._emitFrameKeyed(name, held, frameId);
+      this._moveGate(frameId);
     });
+  }
+
+  // The gate of a frame in the tap: open once the client has the frame and nothing waits behind its `load`. While it is
+  // closed the tap hands the records of the frame here (PageNetwork.holdRecord), and they keep their place in its queue.
+  _moveGate(frameId) {
+    this._pageNetwork?.setFrameGate(frameId, this._reportedFrameIds.has(frameId) && !this._barrierQueues().has(frameId));
   }
 
   // A browsing context of this page that went without the client ever hearing of it: nothing waits for it.
@@ -1209,6 +1229,7 @@ export class PageHandler {
     this._frameEventsBeforeFrame.delete(frameId);
     for (const {protocolEventName, payload} of events)
       this._leaveForTheClient(protocolEventName, payload);
+    this._moveGate(frameId);
     if (!this._restoreBeingSaid)
       this._tellWorkersNotToldYet();
   }
@@ -1239,7 +1260,8 @@ export class PageHandler {
       this._session.emitEvent('Page.frameDetached', {frameId});
     }
     // A frame whose own `load` waited for a barrier goes with its queue: the answer, when it comes, finds nothing.
-    this._barrierQueues().delete(frameId);
+    if (this._barrierQueues().delete(frameId))
+      this._moveGate(frameId);
   }
 
   // What the queue behind the `load` of a frame that detaches holds of the network: each `Network.requestFinished` and
@@ -1320,6 +1342,10 @@ export class PageHandler {
 
   async ['Runtime.disposeObject'](options) {
     return await this._contentPage.send('disposeObject', options);
+  }
+
+  async ['Runtime.ensureExecutionContext'](options) {
+    return await this._contentPage.send('ensureExecutionContext', options);
   }
 
   // page.requestGC(): the collection Playwright asks for, then the release about:memory's "Minimize memory usage" does
