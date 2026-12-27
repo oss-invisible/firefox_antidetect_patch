@@ -95,6 +95,12 @@ Three records are explained by their content, never by their name alone:
      packaging script of the series copies into the staged package (cp ... "$STAGING/<name>") comes after precomplete is written, so no line is due for it
   9. components.manifest (the build concatenates the *.manifest files): every line it gains is a line that a *.manifest source of ours gained between the two
      commits, every line it loses one that such a source lost, as many times; lines that only changed place are red
+The languages of the package are a fourth case, only when one of the two files that mount them (LANGUAGE_PACK_SOURCES: the pins and the script) changed:
+ 10. language_packs.py mounts every language language_packs.json pins on omni.ja and browser/omni.ja, from Mozilla's language packs. A file under
+     chrome/<language>/ or localization/<language>/ of those two is explained when the pins name the language (the newer commit's for a file added or changed,
+     the older commit's for a file gone). A *.manifest of an omni.ja is explained by its content: every line it gains is a `locale` line it has for en-US,
+     written for a pinned language, every line it loses one it had; a file whose lines only changed place is red. res/multilocale.txt is explained when it
+     names exactly the pinned languages and en-US, as Mozilla's gen_multilocale.py writes it
 A changed source that maps to nothing is no reason: a package file that changed and that no source maps to is red. A hooks.patch is named by its files,
 not by its hunks: a section that changed explains its whole file. An explained file always says which source explained it: "explained" is the list of
 those sources (empty when none does), and the report and the summary print it: "(explained by <source>, <source>)".
@@ -146,6 +152,9 @@ IDENTITY_TOKENS = tuple((name, re.compile(rx)) for name, rx in (
     ("MOZ_BUILDID", r"^(?P<p>)(?P<v>\d{14})(?P<s>\s*)$"),  # sourcestamp.txt, line 1
     ("MOZ_SOURCE_URL", r"^(?P<p>)(?P<v>" + _SOURCE_URL + r")(?P<s>\s*)$"),  # sourcestamp.txt, line 2
 ))
+# What mounts the language packs on the package (rule 10): the pins of the packs, and the script.
+LANGUAGE_PINS_SOURCE = "scripts/ci/language_packs.json"
+LANGUAGE_PACK_SOURCES = (LANGUAGE_PINS_SOURCE, "scripts/ci/language_packs.py")
 DIFF_LINES = 40
 DIFF_LINE_CHARS = 200
 MAX_DIFF_BYTES = 4 << 20
@@ -863,7 +872,8 @@ def explain(series: str, old: str, new: str) -> dict:
         elif "/src/" in path:
             sources.add(path.split("/src/", 1)[1])
     prefs, fonts = changed_prefs(series, old, new, names), removed_fonts(series, old, new)
-    return {"from": old, "to": new, "changed_files_of_the_series": len(names), "sources": sorted(sources), "prefs": prefs, "removed_fonts": fonts, "staged": staged_files(series, new),
+    return {"language_packs": changed_language_packs(series, old, new, sources),
+            "from": old, "to": new, "changed_files_of_the_series": len(names), "sources": sorted(sources), "prefs": prefs, "removed_fonts": fonts, "staged": staged_files(series, new),
             "removed_sources": removed_sources(series, old, new), "manifests": changed_manifests(series, old, new, names)}
 
 
@@ -935,6 +945,52 @@ def changed_manifests(series: str, old: str, new: str, names) -> dict:
             a, b = (collections.Counter(l.strip() for l in _git(series, "show", "%s:%s" % (c, path)).splitlines() if l.strip()) for c in (old, new))
             out[path.split("/src/", 1)[1]] = {"added": sorted((b - a).elements()), "removed": sorted((a - b).elements())}
     return out
+
+
+def pinned_languages(series: str, commit: str) -> list:
+    """The languages language_packs.json pins at a commit of the series; [] where the series has no such file."""
+    for path in _git(series, "ls-tree", "-r", "--name-only", commit).splitlines():
+        if path.endswith("/src/" + LANGUAGE_PINS_SOURCE):
+            return sorted(json.loads(_git(series, "show", "%s:%s" % (commit, path)))["sha256"])
+    return []
+
+
+def changed_language_packs(series: str, old: str, new: str, sources) -> dict:
+    """What rule 10 needs: which of the files that mount the language packs changed and the languages pinned on each side; {} when none changed."""
+    by = sorted(set(sources) & set(LANGUAGE_PACK_SOURCES))
+    return {"by": by, "old": pinned_languages(series, old), "new": pinned_languages(series, new)} if by else {}
+
+
+_LANGUAGE_FILE = re.compile(r"(?:browser/)?omni\.ja!(?:chrome|localization)/([^/]+)/")
+_JAR_MANIFEST = re.compile(r"(?:browser/)?omni\.ja!.*\.manifest$")
+
+
+def language_file_explained(path: str, packs: dict, side: str) -> list:
+    """The files that mount the language packs, when the path is a file of a language that the pins of that side name."""
+    found = _LANGUAGE_FILE.match(path)
+    return packs["by"] if found and found.group(1) in packs.get(side, ()) else []
+
+
+def locale_lines_explained(old: bytes, new: bytes, packs: dict) -> list:
+    """For a manifest of an omni.ja: the files that mount the language packs when every line it gains or loses is a `locale` line of en-US, in the same file,
+    written for a pinned language; [] otherwise, and when no line is gained or lost."""
+    if not packs:
+        return []
+    a, b = _text(old), _text(new)
+    gained, lost = collections.Counter(b) - collections.Counter(a), collections.Counter(a) - collections.Counter(b)
+
+    def of_the_languages(lines, text, languages) -> bool:
+        english = [l for l in text if l.split()[:1] == ["locale"] and l.split()[2:3] == ["en-US"]]
+        return not lines - collections.Counter(l.replace("en-US", code) for l in english for code in languages)
+
+    if (gained or lost) and of_the_languages(gained, b, packs["new"]) and of_the_languages(lost, a, packs["old"]):
+        return packs["by"]
+    return []
+
+
+def multilocale_explained(new: bytes, packs: dict) -> list:
+    """For res/multilocale.txt: the files that mount the language packs when it names exactly the pinned languages and en-US, as gen_multilocale writes it."""
+    return packs["by"] if packs and new == (",".join(packs["new"] + ["en-US"]) + "\n").encode() else []
 
 
 STAGED_COPY = re.compile(r'^\s*cp\s+(?:-\S+\s+)*\S+\s+"?\$STAGING/([^"\s*]+[^"\s*/])"?\s*$', re.M)
@@ -1129,7 +1185,8 @@ def unified_diff(old: bytes, new: bytes, cap: int = DIFF_LINES) -> list:
 # ---------------------------------------------------------------- compare
 
 def compare(published: dict, candidate: dict, sources=(), published_archive=None, candidate_archive=None, expect_identical=False,
-            intended=None, source=None, newer_is_release=False, prefs=None, removed_fonts=(), staged=(), removed_sources=(), manifests=None) -> dict:
+            intended=None, source=None, newer_is_release=False, prefs=None, removed_fonts=(), staged=(), removed_sources=(), manifests=None,
+            language_packs=None) -> dict:
     """The A/B of two lists. The archives (when given) are read for the content of the changed text files: their diff and the proof of build identity.
     intended: the rows of the declared imports (None: the file next to this script); source: (root, in_series) of the files they cite (None: from this script),
     or (root, True, commit) to read them with git at a commit. newer_is_release: the newer side is a sealed release, whose rows can no longer be edited: a stale
@@ -1140,14 +1197,15 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
     same = 0
     changed = []
     sanitizer_changed = SANITIZER_SOURCE in set(sources)
+    packs = language_packs or {}
     for path in sorted(set(pub) | set(cand)):
         a, b = pub.get(path), cand.get(path)
         if a is None:
-            out["added"].append({"path": path, "kind": b["kind"], "explained": _explained_by(path, sources)})
+            out["added"].append({"path": path, "kind": b["kind"], "explained": _explained_by(path, sources) or language_file_explained(path, packs, "new")})
         elif b is None:
             folder, name = posixpath.split(path)
             gone = folder == "fonts" and name in removed_fonts
-            why = [FONT_MANIFEST] if gone else [] if folder == "fonts" else _explained_by(path, removed_sources)
+            why = [FONT_MANIFEST] if gone else [] if folder == "fonts" else _explained_by(path, removed_sources) or language_file_explained(path, packs, "old")
             out["missing"].append({"path": path, "kind": a["kind"], "explained": why, "red": not why})
         elif a["sha256"] == b["sha256"] and a["kind"] == b["kind"]:
             same += 1
@@ -1158,7 +1216,8 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
     old_data = read_entries(published_archive, texts) if published_archive and texts else {}
     new_data = read_entries(candidate_archive, texts) if candidate_archive and texts else {}
     for path, a, b in changed:
-        row = {"path": path, "kind": b["kind"], "was": a["kind"], "size": [a["size"], b["size"]], "explained": _explained_by(path, sources)}
+        row = {"path": path, "kind": b["kind"], "was": a["kind"], "size": [a["size"], b["size"]],
+               "explained": _explained_by(path, sources) or language_file_explained(path, packs, "new")}
         compiled = a["kind"] in BINARY_KINDS and b["kind"] in BINARY_KINDS
         row["build_identity"] = []
         if path in old_data and path in new_data:
@@ -1173,6 +1232,10 @@ def compare(published: dict, candidate: dict, sources=(), published_archive=None
                 row["explained"] = greprefs_explained(old_data[path], new_data[path], prefs or {}, sources)
             elif posixpath.basename(path.rsplit("!", 1)[-1]) == "components.manifest":
                 row["explained"] = components_explained(old_data[path], new_data[path], manifests or {})
+            elif _JAR_MANIFEST.match(path):
+                row["explained"] = locale_lines_explained(old_data[path], new_data[path], packs)
+            elif path.endswith("omni.ja!res/multilocale.txt"):
+                row["explained"] = multilocale_explained(new_data[path], packs)
             elif path == "precomplete" and precomplete_explained(old_data[path], new_data[path], pub, cand, out["added"], out["missing"], staged):
                 row["explained"] = ["the files the package gains and loses"]
         # green when the build wrote the whole difference (proved by the content) or a source of ours explains it; compiled files are only reported
@@ -1212,7 +1275,8 @@ def summary(report: dict, limit: int = 40) -> str:
     if report["red"]:
         lines.append("  red: " + ", ".join("%s %d" % (k.replace("_", " "), n) for k, n in report["red"].items()))
     for key in ("added", "missing", "changed_non_binary", "changed_build_identity", "changed_ja_entry"):
-        for row in report[key][:limit]:
+        # the red rows first: with thousands of explained rows (the files of the languages) a red one must not fall beyond the limit
+        for row in sorted(report[key], key=lambda r: not r.get("red", not r.get("explained")))[:limit]:
             if key in ("added", "missing") and not row["explained"]:
                 mark = "  <-- RED"
             elif key in ("added", "missing"):
@@ -1439,7 +1503,8 @@ def main(argv=None) -> int:
                              a.candidate_archive or (None if a.candidate.endswith(".json") else a.candidate), a.expect_identical,
                              intended=rows, source=source, newer_is_release=a.newer_is_release, prefs=explained.get("prefs"),
                              removed_fonts=explained.get("removed_fonts", ()), staged=explained.get("staged", ()),
-                             removed_sources=explained.get("removed_sources", ()), manifests=explained.get("manifests"))
+                             removed_sources=explained.get("removed_sources", ()), manifests=explained.get("manifests"),
+                             language_packs=explained.get("language_packs"))
             text = json.dumps(result, indent=1)
             print(summary(result))
             notices, plain = declared_by_branch_lines(rows, a.intended, at, main_commit)
