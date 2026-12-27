@@ -1,4 +1,4 @@
-# Probe, never merged: the e2e of the OffscreenCanvases against the canvas of their page and retail 162.0.2, on the engine of a candidate.
+# Probe, never merged: the e2e of the fonts with CJK bitmap strikes against retail 162.0.2 ja, on the engine of a candidate.
 # Windows reads retail and writes the records; Linux reads those records, as the test does with the ones kept in tests/data.
 name: lang-startup
 on:
@@ -10,8 +10,8 @@ permissions:
 env:
   ENGINE_RUN: "52114180458"
   CORE_REF: ee40e0640ca8ea8faf54926834306282cfae0de7
-  WRAPPER_REF: 956d039fe746a928f46780e05a2e94afc72cef75
-  E2E: tests/test_an_offscreen_canvas_has_the_language_of_its_context_e2e.py
+  WRAPPER_REF: af87ae2695f34e782f77c7b24dbd7ff82c07025f
+  E2E: tests/test_a_font_with_cjk_bitmap_strikes_measures_as_on_windows_e2e.py
   INVISIBLE_CORE_AUTOFIX: "off"
   INVISIBLE_CORE_PIN: allow
   PYTHONUNBUFFERED: "1"
@@ -121,7 +121,7 @@ jobs:
           app="$PWD/$(dirname "$ini")"
           chmod +x "$app/firefox"
           echo "INVPW_BINARY_PATH=$app/firefox" >> "$GITHUB_ENV"
-          cp records/retail_records/offscreen_language_retail_162_*.json wrapper/tests/data/
+          cp records/retail_records/bitmap_strikes*_retail_162_ja.json wrapper/tests/data/
       - name: the security state, the GeoIP database and the seal
         run: |
           ( cd wrapper && python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json && python scripts/ci_lab_geoip.py build )
