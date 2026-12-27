@@ -211,6 +211,11 @@ function isMultipartDocument(channel) {
   }
 }
 
+// What the client listens to that has the tap observe the requests of a page, and their bodies (TargetRegistry's
+// PageTarget.listens). `networkIdle` is not an event: the core waits for it and needs the requests, never a body.
+const bodyListeners = ['request', 'response', 'requestFinished'];
+const requestListeners = [...bodyListeners, 'requestFailed', 'networkIdle'];
+
 export class PageNetwork {
   static forPageTarget(target) {
     if (!target)
@@ -247,6 +252,8 @@ export class PageNetwork {
     // awaiting interception action (abort, resume, fulfill) over the protocol.
     this._interceptedRequests = new Map();
     this.sayExtraHeaders();
+    // PageTarget.updateListenedEvents says the level again at every change of what the client listens to.
+    target.sayNetworkLevel = () => this.sayObservationLevel();
   }
 
   setExtraHTTPHeaders(headers) {
@@ -276,6 +283,24 @@ export class PageNetwork {
       return;
     this._tapAttached = true;
     netTap.attachSession(this._target._browserId, session.sessionId(), this._bodiesDirectory(), MAX_RESPONSE_STORAGE_SIZE / 10);
+    // A popup has the listeners of its context from birth, before the client can say anything about it.
+    this.sayObservationLevel();
+  }
+
+  // The tap observes the requests of the page only as far as the client listens: with neither events nor bodies it keeps
+  // to the authentication callbacks. `quietMs` is the longest quiet of the network since the last document of the main
+  // frame ended, or 0 (nsIJugglerNetTap.setPageLevel): the core knows from it that the network was idle before it listened.
+  sayObservationLevel() {
+    if (!netTap)
+      return {quietMs: 0};
+    const listens = name => this._target.listens(name);
+    return {quietMs: netTap.setPageLevel(this._target._browserId, requestListeners.some(listens), bodyListeners.some(listens))};
+  }
+
+  // The requests nothing listened for that the tap kept, told now as past ones.
+  takePastRequests() {
+    if (this._tapAttached)
+      netTap.takePastRequests(this._target._browserId);
   }
 
   // The tap writes the records of an open frame on the pipe itself; those of a closed one it hands to holdRecord.
@@ -397,8 +422,10 @@ export class PageNetwork {
     if (netTap?.detachSession(this._target._browserId))
       this._bodiesWritten = true;
     this._responseStorage.dispose();
-    if (this._target[pageNetworkSymbol] === this)
+    if (this._target[pageNetworkSymbol] === this) {
       delete this._target[pageNetworkSymbol];
+      delete this._target.sayNetworkLevel;
+    }
     // Stealthfox 2026-12-11: the folder of the page goes once the writes in flight have settled (a write that lands
     // after the removal of its folder would leave a file nobody owns until the next start).
     if (this._bodiesWritten) {
@@ -2083,6 +2110,12 @@ class ResponseStorage {
 
   // A body the tap kept: it says a Content-Encoding only when the bytes it kept are still encoded.
   addTapBody(body, file) {
+    // Nothing listened for the response when it arrived, so the tap kept no byte of it: asked for, it says so.
+    if (body.notKept) {
+      this._responses.set(body.requestId, {notKept: true, size: 0, sequence: ++this._sequence});
+      this._trimEntries();
+      return;
+    }
     this._store(body.requestId, undefined, file, body.size, body.contentEncoding, body.lost);
   }
 
@@ -2115,6 +2148,8 @@ class ResponseStorage {
     const response = this._responses.get(requestId);
     if (!response)
       throw new Error(`Request "${requestId}" is not found`);
+    if (response.notKept)
+      throw new Error(`The body of request "${requestId}" was not kept: nothing listened for its response when it arrived`);
     if (response.evicted)
       return {base64body: '', evicted: true};
     // Stealthfox 2026-12-11: a copy that could not be written, was lost, or was taken from the disk is an evicted body, never an error

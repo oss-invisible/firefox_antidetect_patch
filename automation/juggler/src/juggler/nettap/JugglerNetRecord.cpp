@@ -295,6 +295,9 @@ void JugglerNetRecord::Write(nsACString& aOut) const {
     aOut.AppendASCII(aFields.kName);
     aOut.AppendLiteral("\",\"params\":{");
     AppendParams(aOut, mHead, aFields);
+    if (mHead.mLate) {
+      aOut.AppendLiteral(",\"late\":true");
+    }
     aOut.AppendLiteral("},\"sessionId\":");
     AppendText(aOut, mHead.mSessionId);
     aOut.Append('}');

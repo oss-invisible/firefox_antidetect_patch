@@ -183,6 +183,14 @@ StealthProxySessionHasNoKeys::~StealthProxySessionHasNoKeys() {
   }
 }
 
+bool StealthRetiredByCoalescing(HttpConnectionBase* aNewConn, HttpConnectionBase* aOtherConn, bool aOther) {
+  RefPtr<nsHttpConnection> session = do_QueryObject(aNewConn);
+  RefPtr<nsHttpConnection> other = do_QueryObject(aOtherConn);
+  // The session with the proxy is the connection that still needs a tunnel (StealthProxySessionHasNoKeys).
+  const bool tunnelKept = session && session->NeedSpdyTunnel() && RoadCanHaveAKey(session->ConnectionInfo()) && other && other->StealthIsInSpdyTunnel();
+  return aOther && !tunnelKept;
+}
+
 void StealthCoalescing::LookupEnded(nsHttpConnectionMgr* aMgr, nsHttpConnectionInfo* aCi, bool aTunnelNext) {
   // The pref that turns the keys off for a browser with no proxy turns them off here.
   if (!aMgr || !aCi->UsingProxy() || !StaticPrefs::network_http_http2_coalesce_hostnames()) {

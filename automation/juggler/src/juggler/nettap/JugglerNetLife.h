@@ -44,16 +44,50 @@ enum class NetWatch : uint8_t {
 };
 
 // Every channel that is not of the JavaScript road gets the callbacks, whether it has a page and a session or not: they
-// answer the challenge of a proxy. In shadow mode JavaScript has its own callbacks on every channel.
-constexpr NetWatch NetWatchFor(bool aShadow, bool aJavaScriptRoad, bool aHasSession) {
+// answer the challenge of a proxy. A request is recorded when its page listens to the network, and a document always,
+// for the navigation. In shadow mode JavaScript has its own callbacks on every channel, and everything is recorded.
+constexpr NetWatch NetWatchFor(bool aShadow, bool aJavaScriptRoad, bool aHasSession, bool aEvents,
+                               bool aDocument) {
   if (aJavaScriptRoad) {
     return NetWatch::None;
   }
-  if (aHasSession) {
+  if (aHasSession && (aShadow || aEvents || aDocument)) {
     return NetWatch::Record;
   }
   return aShadow ? NetWatch::None : NetWatch::Callbacks;
 }
+
+// What is remembered of a request of a page that does not listen: enough to say it later, if somebody asks. The adapter
+// keeps the channel, which is read only then.
+struct NetQuiet {
+  explicit NetQuiet(uint64_t aChannelId) { mRequestId.AppendInt(aChannelId); }
+
+  void Responded(bool aFromCache) {
+    if (!mResponded) {
+      mResponded = true;
+      mFromCache = aFromCache;
+    }
+  }
+  void Stopped(nsresult aStatus) {
+    mOver = true;
+    mStatus = aStatus;
+  }
+  // An internal redirect: the new channel takes the place of the current one, and nothing answered it yet.
+  void Replaced() { mResponded = false; }
+  // The redirect reached the channel with this id: this request is over, as a hop, and the one returned continues it.
+  NetQuiet Hop(uint64_t aChannelId);
+
+  nsCString mRequestId;
+  nsCString mRedirectedFrom;
+  uint32_t mRedirectIndex = 0;
+  nsresult mStatus = NS_OK;  // of its stop
+  bool mResponded = false;
+  bool mFromCache = false;
+  bool mFromServiceWorker = false;
+  bool mUpgraded = false;  // an upgrade to HTTPS by HSTS leaves it: a 307 is said
+  bool mLeft = false;      // a redirect left it
+  bool mOver = false;
+};
 
 // What a request asks of its adapter.
 class NetLifeSink {
@@ -82,6 +116,10 @@ class NetLife {
 
   // This request continues aFrom on a new channel: aFrom finishes, as a hop, before this one takes its place.
   void Follow(NetLife& aFrom);
+
+  // The request was not observed when it started: it takes what was remembered of it and says it, in the order it
+  // happened. One that is over ends here; one on its way goes on as any other.
+  void Replay(const NetQuiet& aQuiet);
 
   NetWhich Which(const NetChannelKey& aChannel) const;
 

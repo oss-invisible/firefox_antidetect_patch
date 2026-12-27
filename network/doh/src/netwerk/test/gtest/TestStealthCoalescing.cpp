@@ -4,8 +4,8 @@
 
 // STEALTH-HOOK(network/doh)
 //
-// The keys that put two connections of a browser on one, behind a proxy (StealthCoalescing.h). What runs here is Mozilla's own function,
-// ConnectionEntry::MaybeProcessCoalescingKeys, on real entries: without the hook at its head it makes no key behind a proxy, and every test that
+// The keys that put two connections of a browser on one, behind a proxy, and who retires whom (StealthCoalescing.h). What runs here are Mozilla's
+// own functions, ConnectionEntry::MakeAllDontReuseExcept and ConnectionEntry::MaybeProcessCoalescingKeys, on real entries: without the hook at its head it makes no key behind a proxy, and every test that
 // asks for one is red. The control of every case that says two connections must not meet is the text Mozilla writes for the same two with no
 // proxy: it is the same for both, so what keeps them apart is the road and nothing else. network.dns.forceResolve stands for a name the DoH of the
 // session answered; without it a name nobody resolved is a name the cache does not have. What a server and a page read of it is the browser test
@@ -396,6 +396,64 @@ TEST(StealthCoalescing, TheSessionWithAnHttpsProxyIsReportedWithNoKey)
       conn->Close(NS_ERROR_ABORT);
     }
   });
+}
+
+// The session with an HTTPS proxy retires no connection to the site. A second one that is ready late would retire the tunnel that is still in its
+// handshake with the site: that tunnel makes no key, a second one is opened, and the server sees two connections. ConnectionEntry::
+// MakeAllDontReuseExcept runs here on a real entry. The controls are a tunnel that has made its handshake, which retires the tunnels as Mozilla does,
+// and the engine off (no road declared), where the session retires them too. The other sessions with the proxy are retired in every case.
+TEST(StealthCoalescing, TheSessionWithAnHttpsProxyRetiresNoConnectionToTheSite)
+{
+  Kit k;
+  nsProxyInfo* https = k.Proxy("https");
+  nsProxyInfo* http = k.Proxy("http");
+  const struct {
+    const char* mWhat;
+    const char* mRoads;
+    bool mSessionReports;  // who takes the place of the others: a session with the proxy, or a tunnel that has made its handshake
+    bool mTunnelKept;
+  } cases[] = {
+      {"a session with the proxy", "*=http,name,address,v4", true, true},
+      {"a connection to the site that is ready late", "*=http,name,address,v4", false, false},
+      {"a session with the proxy, the engine off", "", true, false},
+  };
+  for (const auto& c : cases) {
+    PrefGuard roads("network.trr.stealth.roads", nsDependentCString(c.mRoads));
+    OnTheSocketThread([&] {
+      nsHttpConnectionInfo* ci = k.ConnInContext(https, "origin.test", 5);
+      nsTHashSet<ConnectionEntry*> queue;
+      RefPtr<ConnectionEntry> ent = new ConnectionEntry(ci, queue);
+      nsTArray<RefPtr<nsHttpConnection>> made;
+      auto active = [&](nsHttpConnectionInfo* aCi) {
+        RefPtr<nsHttpConnection> conn = new nsHttpConnection();
+        EXPECT_NS_SUCCEEDED(conn->Init(aCi, 0, nullptr, nullptr, nullptr, false, NS_ERROR_NOT_CONNECTED, nullptr, 0, false));
+        ent->InsertIntoActiveConns(conn);
+        made.AppendElement(conn);
+        return conn;
+      };
+      // A tunnel in its handshake with the site, and two sessions with the proxy, which still need one.
+      RefPtr<nsHttpConnection> tunnel = active(ci);
+      tunnel->SetInTunnel();
+      RefPtr<nsHttpConnection> other = active(ci);
+      RefPtr<nsHttpConnection> session = active(ci);
+      // A tunnel that needs none: the one of an HTTP proxy stands for a tunnel that has its TLS layer.
+      RefPtr<nsHttpConnection> late = active(k.ConnInContext(http, "origin.test", 5));
+      late->SetInTunnel();
+      // A connection that failed already has its close reason: a retired one is one that Firefox does not keep any more.
+      EXPECT_TRUE(tunnel->IsKeepAlive()) << c.mWhat;
+
+      nsHttpConnection* reported = c.mSessionReports ? session.get() : late.get();
+      ent->MakeAllDontReuseExcept(reported);
+
+      EXPECT_TRUE(reported->IsKeepAlive()) << c.mWhat << ": the one that reports stays";
+      EXPECT_EQ(tunnel->IsKeepAlive(), c.mTunnelKept) << c.mWhat << ": the tunnel in its handshake";
+      EXPECT_FALSE(other->IsKeepAlive()) << c.mWhat << ": the other session";
+      for (nsHttpConnection* conn : made) {
+        EXPECT_NS_SUCCEEDED(ent->RemoveActiveConnection(conn));
+        conn->Close(NS_ERROR_ABORT);
+      }
+    });
+  }
 }
 
 // An entry that has its keys keeps them, and an entry that must not speak HTTP/2 has none: both as with no proxy.

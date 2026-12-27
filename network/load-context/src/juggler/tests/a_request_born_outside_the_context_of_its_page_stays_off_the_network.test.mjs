@@ -52,7 +52,9 @@ function observe() {
   const { NetworkObserver: Observer } = load('NetworkObserver.js', {
     Components: { classes: { '@mozilla.org/network/protocol-proxy-service;1': { getService: () => ({
       registerChannelFilter: f => { registered = f; },
-    }) } }, interfaces: Ci, utils: {}, results: Cr, manager: {},
+    }) },
+                              // The tap of the network, which NetworkObserver starts when it is built.
+                              '@mozilla.org/juggler/nettap;1': { getService: () => ({ start() {} }) } }, interfaces: Ci, utils: {}, results: Cr, manager: {},
                   Constructor: () => function () {} },
     ChromeUtils: {
       importESModule: () => ({
@@ -66,7 +68,7 @@ function observe() {
       }),
       generateQI: () => () => {},
     },
-    Services: { obs: { addObserver() {}, notifyObservers() {} } },
+    Services: { obs: { addObserver() {}, notifyObservers() {} }, prefs: { getStringPref: (name, fallback) => fallback } },
     dump: () => {},
   }, ['NetworkObserver']);
   new Observer(registry);

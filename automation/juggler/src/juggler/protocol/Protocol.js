@@ -80,6 +80,11 @@ browserTypes.Road = {
   },
 };
 
+// What a client can listen to, by the names of its subscriptions (updateSubscription), plus 'networkIdle' for a wait on
+// the network going quiet. What only a listener can ask for is observed only while somebody listens (TargetRegistry.listens).
+browserTypes.ListenedEvent = t.Enum(['console', 'dialog', 'fileChooser', 'pageError', 'worker', 'webSocket',
+  'request', 'response', 'requestFinished', 'requestFailed', 'networkIdle']);
+
 const pageTypes = {};
 pageTypes.DOMPoint = {
   x: t.Number,
@@ -354,6 +359,13 @@ const Browser = {
         cacheDisabled: t.Boolean,
       },
     },
+    // The events the listeners of a context wait for, the whole set each time. A page of the context has them from birth.
+    'setListenedEvents': {
+      params: {
+        browserContextId: t.Optional(t.String),
+        events: t.Array(browserTypes.ListenedEvent),
+      },
+    },
     'setRequestInterception': {
       params: {
         browserContextId: t.Optional(t.String),
@@ -578,6 +590,8 @@ const Network = {
       navigationId: t.Optional(t.String),
       cause: t.String,
       internalCause: t.String,
+      // It happened before the client listened: the client keeps it and announces it to no listener.
+      late: t.Optional(t.Boolean),
     },
     'responseReceived': {
       securityDetails: t.Nullable(networkTypes.SecurityDetails),
@@ -590,6 +604,7 @@ const Network = {
       headers: t.Array(networkTypes.HTTPHeader),
       timing: networkTypes.ResourceTiming,
       fromServiceWorker: t.Boolean,
+      late: t.Optional(t.Boolean),
     },
     'requestFinished': {
       requestId: t.String,
@@ -597,10 +612,12 @@ const Network = {
       transferSize: t.Number,
       encodedBodySize: t.Number,
       protocolVersion: t.Optional(t.String),
+      late: t.Optional(t.Boolean),
     },
     'requestFailed': {
       requestId: t.String,
       errorCode: t.String,
+      late: t.Optional(t.Boolean),
     },
   },
   methods: {
@@ -947,6 +964,20 @@ const Page = {
       params: {
         cacheDisabled: t.Boolean,
       },
+    },
+    // The events the listeners of this page wait for, beside those of its context, the whole set each time. `quietMs` is
+    // the longest quiet of the network since the last document of the main frame ended, or 0 when not known.
+    'setListenedEvents': {
+      params: {
+        events: t.Array(browserTypes.ListenedEvent),
+      },
+      returns: {
+        quietMs: t.Number,
+      },
+    },
+    // The requests nothing listened for that the page still remembers, told now as past ones.
+    'takePastRequests': {
+      params: {},
     },
     'elementAtom': {
       params: {

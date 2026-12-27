@@ -10,12 +10,15 @@
 
 #include <string.h>
 
+#include <algorithm>
+
 #include "JugglerNetLife.h"
 #include "JugglerNetRecord.h"
 #include "mozilla/ClearOnShutdown.h"
 #include "mozilla/OriginAttributes.h"
 #include "mozilla/Services.h"
 #include "mozilla/StaticPtr.h"
+#include "mozilla/TimeStamp.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "nsHashKeys.h"
 #include "nsIAsyncVerifyRedirectCallback.h"
@@ -51,6 +54,7 @@
 #include "nsQueryObject.h"
 #include "nsRemoteDebuggingPipe.h"
 #include "nsServiceManagerUtils.h"
+#include "nsStreamUtils.h"
 #include "nsTHashMap.h"
 #include "nsTHashSet.h"
 #include "nsTHashtable.h"
@@ -66,6 +70,8 @@ constexpr char kTapContractId[] = "@mozilla.org/juggler/nettap;1";
 // The finished bodies that wait before the client is asked to take them.
 constexpr uint64_t kBodiesReadyBytes = 25 * 1024 * 1024;
 constexpr size_t kBodiesReadyCount = 256;
+// The finished requests a page that does not listen remembers: as many as page.requests() of the client lists.
+constexpr uint32_t kQuietKept = 500;
 
 const char* const kTapTopics[] = {
     "http-on-modify-request",
@@ -73,6 +79,7 @@ const char* const kTapTopics[] = {
     "http-on-examine-cached-response",
     "http-on-examine-merged-response",
     "service-worker-synthesized-response",
+    "http-on-stop-request",
 };
 
 uint64_t TapChannelId(nsISupports* aChannel) {
@@ -225,6 +232,7 @@ class TapBody final : public nsIJugglerNetBody {
   uint64_t mSize = 0;
   nsCString mContentEncoding;
   bool mLost = false;
+  bool mNotKept = false;  // nobody listened for it when it arrived
 
  private:
   ~TapBody() = default;
@@ -274,6 +282,12 @@ TapBody::GetLost(bool* aLost) {
   return NS_OK;
 }
 
+NS_IMETHODIMP
+TapBody::GetNotKept(bool* aNotKept) {
+  *aNotKept = mNotKept;
+  return NS_OK;
+}
+
 // NetworkRequest of NetworkObserver.js for a request no route holds.
 class TapRequest final : public nsIStreamListener,
                          public nsIInterfaceRequestor,
@@ -320,6 +334,12 @@ class TapRequest final : public nsIStreamListener,
   nsCString mSessionId;
   nsCString mFrameId;
   bool mHandedOver = false;  // a route took it in flight: only what is forwarded is left
+  // The level of observation. A request without the listener ends at http-on-stop-request.
+  bool mListening = false;
+  bool mReplaying = false;   // what it says now already happened, before anybody listened
+  bool mSendDirect = false;  // it was over by then: it is in no table and waits for no queue of a frame
+  bool mKeepBody = false;
+  bool mMissed = false;  // some of the body may have gone by before the listener was on the channel
   // The body: the folder of the page and the size over which none is kept, then the copy being made.
   nsString mBodiesDir;
   uint64_t mMaxBodyBytes = 0;
@@ -336,7 +356,11 @@ class TapRequest final : public nsIStreamListener,
 
   RefPtr<JugglerBodyCopy> mBodyCopy;
   nsString mBodyPath;
-  uint64_t mBodyBytes = 0;
+
+ public:
+  uint64_t mBodyBytes = 0;  // of the body that passed the listener
+
+ private:
   bool mBodyGivenUp = false;  // no copy from here on
   bool mBodyLost = false;     // the body was there and could not be kept
 };
@@ -352,12 +376,78 @@ struct TapSession {
   bool mBodiesSaid = false;  // bodiesReady was said and nothing was taken since
 };
 
+// What is remembered of a request of a page that does not listen (NetQuiet), with the channel it is read from if
+// somebody asks for it.
+struct TapQuiet {
+  TapQuiet(nsIHttpChannel* aChannel, NetQuiet&& aQuiet, const nsACString& aFrameId)
+      : mChannel(aChannel), mKey(TapObject(aChannel)), mQuiet(std::move(aQuiet)), mFrameId(aFrameId) {}
+
+  nsCOMPtr<nsIHttpChannel> mChannel;
+  nsISupports* mKey;          // the canonical pointer of mChannel, not owned
+  nsCOMPtr<nsIChannel> mHop;  // the channel a redirect goes on, until it reaches http-on-modify-request
+  nsISupports* mHopKey = nullptr;
+  NetQuiet mQuiet;
+  nsCString mFrameId;
+  TimeStamp mStart = TimeStamp::Now();
+  TimeStamp mEnd;  // null while it runs
+};
+
 struct TapPage {
   Maybe<TapSession> mSession;
   nsTArray<nsCString> mExtraHeaders;
   bool mJavaScript = false;
   bool mWroteBodies = false;  // a file was opened in the folder of the bodies
+  // The level of observation: whether the client listens to the requests of the page, and to their bodies.
+  bool mEvents = false;
+  bool mBodies = false;
+  // The requests of a page that does not listen, in the order of their starts.
+  nsTArray<TapQuiet> mQuiet;
+  uint32_t mQuietOver = 0;   // how many of them are over
+  TimeStamp mDocumentEnd;    // when the last document of the page finished; null while it runs
+
+  // The request at aAt is over. The oldest one over goes when there are too many.
+  void QuietEnded(size_t aAt);
+  // The longest the page went without a request since its last document finished, in milliseconds.
+  uint32_t LongestQuietMs() const;
 };
+
+void TapPage::QuietEnded(size_t aAt) {
+  mQuiet[aAt].mEnd = TimeStamp::Now();
+  if (++mQuietOver <= kQuietKept) {
+    return;
+  }
+  for (size_t i = 0; i < mQuiet.Length(); ++i) {
+    if (mQuiet[i].mQuiet.mOver) {
+      // No quiet is looked for before the end of a request that is forgotten.
+      if (!mDocumentEnd.IsNull() && mQuiet[i].mEnd > mDocumentEnd) {
+        mDocumentEnd = mQuiet[i].mEnd;
+      }
+      mQuiet.RemoveElementAt(i);
+      --mQuietOver;
+      return;
+    }
+  }
+}
+
+uint32_t TapPage::LongestQuietMs() const {
+  if (mDocumentEnd.IsNull()) {
+    return 0;
+  }
+  TimeStamp now = TimeStamp::Now();
+  TimeStamp busyUntil = mDocumentEnd;
+  TimeDuration longest;
+  for (const TapQuiet& kept : mQuiet) {
+    if (kept.mStart > busyUntil) {
+      longest = std::max(longest, kept.mStart - busyUntil);
+    }
+    TimeStamp end = kept.mQuiet.mOver ? kept.mEnd : now;
+    if (end > busyUntil) {
+      busyUntil = end;
+    }
+  }
+  longest = std::max(longest, now - busyUntil);
+  return static_cast<uint32_t>(longest.ToMilliseconds());
+}
 
 class NetTap final : public nsIJugglerNetTap, public nsIObserver, public nsIChannelEventSink {
  public:
@@ -369,6 +459,14 @@ class NetTap final : public nsIJugglerNetTap, public nsIObserver, public nsIChan
   void Modify(nsIHttpChannel* aChannel);
   void Open(nsIHttpChannel* aChannel, TapRequest* aFollowed);
   void Response(nsIHttpChannel* aChannel, bool aFromCache);
+  // The stop of every channel, whoever listens.
+  void Stopped(nsIHttpChannel* aChannel);
+  // A request of a page that does not listen starts on this channel, or goes on on it.
+  void Keep(TapPage& aPage, nsIHttpChannel* aChannel, const nsACString& aFrameId);
+  // The page that remembers the request of this channel, not over, and its place; nullptr when none does.
+  TapPage* QuietOf(const nsISupports* aKey, size_t* aAt);
+  // What the page did not listen to is said: the past as it was, and the requests on their way get a listener.
+  void Drain(uint64_t aBrowserId);
   void ServiceWorkerAnswered(nsIHttpChannel* aChannel);
   void Redirect(nsIChannel* aOld, nsIChannel* aNew, uint32_t aFlags);
   // A route or blocked service workers, of the page or of its context.
@@ -617,7 +715,11 @@ TapRequest::ChannelIntercepted(nsIInterceptedChannel* aChannel) {
 
 void TapRequest::Say(NetFields&& aFields) {
   RefPtr<JugglerNetRecord> record = new JugglerNetRecord(
-      NetRecordHead{mSessionId, nsCString(mLife.RequestId()), mFrameId}, std::move(aFields));
+      NetRecordHead{mSessionId, nsCString(mLife.RequestId()), mFrameId, mReplaying}, std::move(aFields));
+  if (mSendDirect) {
+    record->Send(false);
+    return;
+  }
   sTap->Emit(mBrowserId, mFrameId, record);
 }
 
@@ -634,7 +736,9 @@ void TapRequest::SayRequest() {
   fields.mRedirectedFrom = mLife.RedirectedFrom();
   if (nsCOMPtr<nsIUploadChannel> upload = do_QueryInterface(mChannel)) {
     nsCOMPtr<nsIInputStream> stream;
-    if (NS_SUCCEEDED(upload->GetUploadStream(getter_AddRefs(stream)))) {
+    // Said late, the stream is on its way to the network: only one that can be cloned is read, without moving it.
+    if (NS_SUCCEEDED(upload->GetUploadStream(getter_AddRefs(stream))) &&
+        (!mReplaying || NS_InputStreamIsCloneable(stream))) {
       fields.mPostData = ReadNetPostData(stream);
     }
   }
@@ -746,7 +850,7 @@ nsresult TapRequest::KeepChunk(nsIRequest* aRequest, nsIInputStream* aStream, ui
     mBodyLost = true;
     GiveUpBody();
   } else if (!mBodyGivenUp) {
-    if (mBodyBytes > mMaxBodyBytes) {
+    if (!mKeepBody || mBodyBytes > mMaxBodyBytes) {
       GiveUpBody();
     } else if (!mBodyCopy && NS_FAILED(OpenBody())) {
       mBodyLost = true;
@@ -812,6 +916,8 @@ void TapRequest::StoreBody() {
   body->mRequestId = mLife.RequestId();
   body->mSize = mBodyBytes;
   body->mLost = mBodyLost;
+  // An empty body that passed the listener is known to be empty.
+  body->mNotKept = !mListening || mMissed || (!mKeepBody && mBodyBytes > 0);
   if (mBodyCopy) {
     (void)mBodyCopy->FinishCopy();
     body->mCopy = std::move(mBodyCopy);
@@ -959,6 +1065,8 @@ NetTap::Observe(nsISupports* aSubject, const char* aTopic, const char16_t* aData
     Modify(channel);
   } else if (!strcmp(aTopic, "service-worker-synthesized-response")) {
     ServiceWorkerAnswered(channel);
+  } else if (!strcmp(aTopic, "http-on-stop-request")) {
+    Stopped(channel);
   } else {
     Response(channel, strcmp(aTopic, "http-on-examine-response") != 0);
   }
@@ -1008,9 +1116,13 @@ void NetTap::Open(nsIHttpChannel* aChannel, TapRequest* aFollowed) {
   RefPtr<dom::BrowsingContext> context = TapContext(loadInfo);
   uint64_t browserId = aFollowed ? aFollowed->mBrowserId : (context ? context->BrowserId() : 0);
   if (!aFollowed) {
-    bool document = false;
-    if ((NS_SUCCEEDED(aChannel->GetIsMainDocumentChannel(&document)) && document) ||
-        ScriptRoad(loadInfo, browserId)) {
+    bool mainDocument = false;
+    if (NS_SUCCEEDED(aChannel->GetIsMainDocumentChannel(&mainDocument)) && mainDocument) {
+      if (TapPage* page = PageOf(browserId)) {
+        page->mDocumentEnd = TimeStamp();
+      }
+    }
+    if (mainDocument || ScriptRoad(loadInfo, browserId)) {
       if (mShadow) {
         mShadowScript.Insert(TapChannelId(aChannel));
       } else {
@@ -1021,7 +1133,11 @@ void NetTap::Open(nsIHttpChannel* aChannel, TapRequest* aFollowed) {
   }
   TapPage* page = mPages.Lookup(browserId).DataPtrOrNull();
   TapSession* session = page && page->mSession ? page->mSession.ptr() : nullptr;
-  NetWatch watch = aFollowed ? NetWatch::Record : NetWatchFor(mShadow, false, !!session);
+  // The main document went to JavaScript: a document here is the one of a frame.
+  bool document = false;
+  (void)aChannel->GetIsDocument(&document);
+  NetWatch watch =
+      aFollowed ? NetWatch::Record : NetWatchFor(mShadow, false, !!session, page && page->mEvents, document);
   if (watch == NetWatch::None) {
     return;
   }
@@ -1038,6 +1154,9 @@ void NetTap::Open(nsIHttpChannel* aChannel, TapRequest* aFollowed) {
       mine = new TapCallbacks(aChannel, mine ? mine->Previous() : callbacks.get());
       (void)aChannel->SetNotificationCallbacks(mine);
     }
+    if (session) {
+      Keep(*page, aChannel, TapFrameId(context));
+    }
     return;
   }
   nsCOMPtr<nsITraceableChannel> traceable = do_QueryInterface(aChannel);
@@ -1049,6 +1168,7 @@ void NetTap::Open(nsIHttpChannel* aChannel, TapRequest* aFollowed) {
   request->mBodiesDir = aFollowed ? aFollowed->mBodiesDir : session->mBodiesDir;
   request->mMaxBodyBytes = aFollowed ? aFollowed->mMaxBodyBytes : session->mMaxBodyBytes;
   request->mFrameId = TapFrameId(context);
+  request->mKeepBody = mShadow || document || (page && page->mBodies) || (aFollowed && aFollowed->mKeepBody);
   if (aFollowed) {
     // Before the request takes the place of the followed one in the table: the followed one finishes, as a hop.
     request->mLife.Follow(aFollowed->mLife);
@@ -1060,6 +1180,7 @@ void NetTap::Open(nsIHttpChannel* aChannel, TapRequest* aFollowed) {
     mRequests.Remove(key);
     return;
   }
+  request->mListening = true;
   // The listener of a hop carries the followed request, which is over: the request takes the one that request inherited.
   // In shadow mode JavaScript has put its own listener of the hop in front, and that one is taken.
   request->mOriginal = aFollowed && !mShadow && aFollowed->mOriginal ? aFollowed->mOriginal : previous;
@@ -1077,6 +1198,147 @@ void NetTap::Response(nsIHttpChannel* aChannel, bool aFromCache) {
   }
   if (!mShadow && mOwned.Contains(TapObject(aChannel))) {
     (void)mClient->OnResponse(aChannel, aFromCache);
+    return;
+  }
+  size_t at = 0;
+  if (TapPage* page = QuietOf(TapObject(aChannel), &at)) {
+    page->mQuiet[at].mQuiet.Responded(aFromCache);
+  }
+}
+
+void NetTap::Stopped(nsIHttpChannel* aChannel) {
+  nsresult status = NS_OK;
+  (void)aChannel->GetStatus(&status);
+  // A redirect left the channel: the sink has said where the request goes.
+  if (status == NS_BINDING_REDIRECTED) {
+    return;
+  }
+  bool mainDocument = false;
+  if (NS_SUCCEEDED(aChannel->GetIsMainDocumentChannel(&mainDocument)) && mainDocument) {
+    nsCOMPtr<nsILoadInfo> loadInfo = aChannel->LoadInfo();
+    RefPtr<dom::BrowsingContext> context = TapContext(loadInfo);
+    if (TapPage* page = context ? PageOf(context->BrowserId()) : nullptr) {
+      page->mDocumentEnd = TimeStamp::Now();
+    }
+  }
+  nsISupports* key = TapObject(aChannel);
+  if (RefPtr<TapRequest> request = mRequests.Get(key)) {
+    if (!request->mListening) {
+      request->mLife.Stopped(NetWhich::Current, status);
+    }
+    return;
+  }
+  if (RefPtr<TapRequest> followed = mExpected.Get(TapChannelId(aChannel))) {
+    if (!followed->mListening) {
+      followed->mLife.Stopped(NetWhich::Hop, status);
+    }
+    return;
+  }
+  size_t at = 0;
+  if (TapPage* page = QuietOf(key, &at)) {
+    page->mQuiet[at].mQuiet.Stopped(status);
+    page->QuietEnded(at);
+  }
+}
+
+TapPage* NetTap::QuietOf(const nsISupports* aKey, size_t* aAt) {
+  for (auto iter = mPages.Iter(); !iter.Done(); iter.Next()) {
+    TapPage& page = iter.Data();
+    // The newest first: a channel that comes back is one of the last.
+    for (size_t i = page.mQuiet.Length(); i-- > 0;) {
+      const TapQuiet& kept = page.mQuiet[i];
+      if (!kept.mQuiet.mOver && (kept.mKey == aKey || kept.mHopKey == aKey)) {
+        *aAt = i;
+        return &page;
+      }
+    }
+  }
+  return nullptr;
+}
+
+void NetTap::Keep(TapPage& aPage, nsIHttpChannel* aChannel, const nsACString& aFrameId) {
+  nsISupports* key = TapObject(aChannel);
+  uint64_t id = TapChannelId(aChannel);
+  for (size_t i = aPage.mQuiet.Length(); i-- > 0;) {
+    TapQuiet& kept = aPage.mQuiet[i];
+    if (kept.mQuiet.mOver) {
+      continue;
+    }
+    if (kept.mHopKey == key) {
+      // The channel a redirect goes on: the request that follows the one remembered.
+      NetQuiet next = kept.mQuiet.Hop(id);
+      kept.mHop = nullptr;
+      kept.mHopKey = nullptr;
+      aPage.mQuiet.AppendElement(TapQuiet(aChannel, std::move(next), aFrameId));
+      // Last: it can drop an older one, and it moves the others.
+      aPage.QuietEnded(i);
+      return;
+    }
+    if (kept.mKey == key) {
+      // The replacement of an internal redirect, or the same channel again.
+      kept.mQuiet.Replaced();
+      return;
+    }
+  }
+  aPage.mQuiet.AppendElement(TapQuiet(aChannel, NetQuiet(id), aFrameId));
+}
+
+void NetTap::Drain(uint64_t aBrowserId) {
+  TapPage* page = PageOf(aBrowserId);
+  if (!page || !page->mSession || page->mQuiet.IsEmpty()) {
+    return;
+  }
+  // Copied out: what is said can run JavaScript, which can change the pages.
+  nsCString sessionId = page->mSession->mSessionId;
+  nsString bodiesDir = page->mSession->mBodiesDir;
+  uint64_t maxBodyBytes = page->mSession->mMaxBodyBytes;
+  bool bodies = page->mBodies;
+  nsTArray<TapQuiet> kept = std::move(page->mQuiet);
+  page->mQuiet.Clear();
+  page->mQuietOver = 0;
+  for (TapQuiet& entry : kept) {
+    NetQuiet& quiet = entry.mQuiet;
+    // A channel that stopped with no notification of it.
+    bool pending = false;
+    if (!quiet.mOver && !entry.mHop && (NS_FAILED(entry.mChannel->IsPending(&pending)) || !pending)) {
+      nsresult status = NS_OK;
+      (void)entry.mChannel->GetStatus(&status);
+      quiet.Stopped(status);
+    }
+    RefPtr<TapRequest> request = new TapRequest(entry.mChannel, aBrowserId, nullptr);
+    request->mSessionId = sessionId;
+    request->mFrameId = entry.mFrameId;
+    request->mBodiesDir = bodiesDir;
+    request->mMaxBodyBytes = maxBodyBytes;
+    request->mReplaying = true;
+    if (quiet.mOver) {
+      request->mSendDirect = true;
+      request->mLife.Replay(quiet);
+      continue;
+    }
+    nsCOMPtr<nsIInterceptedChannel> intercepted = do_QueryInterface(entry.mChannel);
+    request->mMissed = !!intercepted;
+    request->mKeepBody = bodies && !request->mMissed;
+    mRequests.InsertOrUpdate(request->mKey, request);
+    // nsHttpChannel refuses a listener once its own was called: the request then ends at http-on-stop-request. A
+    // channel a service worker answers never refuses, so its body may be already on its way.
+    nsCOMPtr<nsITraceableChannel> traceable = do_QueryInterface(entry.mChannel);
+    nsCOMPtr<nsIStreamListener> previous;
+    if (traceable && NS_SUCCEEDED(traceable->SetNewListener(request, false, getter_AddRefs(previous)))) {
+      request->mOriginal = previous;
+      request->mListening = true;
+    }
+    nsCOMPtr<nsIInterfaceRequestor> callbacks;
+    (void)entry.mChannel->GetNotificationCallbacks(getter_AddRefs(callbacks));
+    RefPtr<TapCallbacks> mine = do_QueryObject(callbacks);
+    // Before the callbacks are set: the channel reads its load context from them as they are set.
+    request->mPreviousCallbacks = mine ? mine->Previous() : callbacks.get();
+    (void)entry.mChannel->SetNotificationCallbacks(request);
+    request->mLife.Replay(quiet);
+    request->mReplaying = false;
+    if (entry.mHop) {
+      request->Redirected(entry.mHop, false, false);
+    }
   }
 }
 
@@ -1084,6 +1346,15 @@ void NetTap::ServiceWorkerAnswered(nsIHttpChannel* aChannel) {
   uint64_t id = TapChannelId(aChannel);
   for (const auto& request : mRequests.Values()) {
     request->mLife.ServiceWorkerAnswered(id);
+  }
+  nsAutoCString requestId;
+  requestId.AppendInt(id);
+  for (auto iter = mPages.Iter(); !iter.Done(); iter.Next()) {
+    for (TapQuiet& kept : iter.Data().mQuiet) {
+      if (kept.mQuiet.mRequestId == requestId) {
+        kept.mQuiet.mFromServiceWorker = true;
+      }
+    }
   }
   if (!mShadow && mOwned.Contains(TapObject(aChannel))) {
     (void)mClient->OnServiceWorkerResponse(aChannel);
@@ -1108,6 +1379,32 @@ void NetTap::Redirect(nsIChannel* aOld, nsIChannel* aNew, uint32_t aFlags) {
   bool internal = !!(aFlags & nsIChannelEventSink::REDIRECT_INTERNAL);
   if (RefPtr<TapRequest> request = mRequests.Get(TapObject(aOld))) {
     request->Redirected(aNew, internal, !!(aFlags & nsIChannelEventSink::REDIRECT_STS_UPGRADE));
+    return;
+  }
+  size_t at = 0;
+  if (TapPage* page = QuietOf(TapObject(aOld), &at)) {
+    TapQuiet& kept = page->mQuiet[at];
+    nsCOMPtr<nsIHttpChannel> http = do_QueryInterface(aNew);
+    bool fromHop = kept.mHopKey == TapObject(aOld);
+    if (internal) {
+      // To a channel that is not HTTP nothing changes, as for a request that is listened to.
+      if (http && fromHop) {
+        kept.mHop = aNew;
+        kept.mHopKey = TapObject(aNew);
+      } else if (http) {
+        kept.mChannel = http;
+        kept.mKey = TapObject(aNew);
+        kept.mQuiet.Replaced();
+      }
+    } else if (http) {
+      kept.mHop = aNew;
+      kept.mHopKey = TapObject(aNew);
+      kept.mQuiet.mUpgraded = !!(aFlags & nsIChannelEventSink::REDIRECT_STS_UPGRADE);
+    } else {
+      // No request follows a redirect to a channel that is not HTTP.
+      kept.mQuiet.Stopped(NS_OK);
+      page->QuietEnded(at);
+    }
     return;
   }
   // Read before JavaScript is told: it moves what it owns.
@@ -1207,6 +1504,36 @@ NetTap::AttachSession(uint64_t aBrowserId, const nsACString& aSessionId, const n
   page.mSession->mSessionId = aSessionId;
   page.mSession->mBodiesDir = aBodiesDir;
   page.mSession->mMaxBodyBytes = aMaxBodyBytes;
+  page.mQuiet.Clear();
+  page.mQuietOver = 0;
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+NetTap::SetPageLevel(uint64_t aBrowserId, bool aEvents, bool aBodies, uint32_t* aQuietMs) {
+  TapPage& page = mPages.LookupOrInsert(aBrowserId);
+  bool eventsOn = aEvents && !page.mEvents;
+  bool bodiesOn = aBodies && !page.mBodies;
+  *aQuietMs = eventsOn ? page.LongestQuietMs() : 0;
+  page.mEvents = aEvents;
+  page.mBodies = aBodies;
+  if (bodiesOn) {
+    for (const auto& request : mRequests.Values()) {
+      if (request->mBrowserId == aBrowserId && !request->mBodyBytes) {
+        request->mKeepBody = true;
+      }
+    }
+  }
+  // Last: what it says can run JavaScript, and the page is not read after it.
+  if (eventsOn) {
+    Drain(aBrowserId);
+  }
+  return NS_OK;
+}
+
+NS_IMETHODIMP
+NetTap::TakePastRequests(uint64_t aBrowserId) {
+  Drain(aBrowserId);
   return NS_OK;
 }
 

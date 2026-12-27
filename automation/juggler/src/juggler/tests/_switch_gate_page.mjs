@@ -79,6 +79,9 @@ export function makePage() {
   const network = {};
   helper.decorateAsEventEmitter(network);
   network.onMainFrameNavigationCommitted = () => {};
+  // What PageHandler asks of the network of its page about the tap: the session that listens and the gate of a frame.
+  network.attachSession = () => {};
+  network.setFrameGate = () => {};
   modules['resource://gre/modules/juggler/NetworkObserver.js'] = {
     NetworkObserver: class {},
     PageNetwork: { forPageTarget: () => network, Events: Events('Request', 'Response', 'RequestFinished', 'RequestFailed') },

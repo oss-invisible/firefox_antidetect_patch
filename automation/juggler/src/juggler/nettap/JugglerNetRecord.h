@@ -98,6 +98,7 @@ struct NetRecordHead {
   nsCString mSessionId;
   nsCString mRequestId;
   nsCString mFrameId;  // empty: the request has no frame. Written in the request event only.
+  bool mLate = false;  // it happened before the client listened: kept by the client, announced by nobody
 };
 
 // Immutable once built: it is read on the writer thread while JavaScript may hold it on the main thread.

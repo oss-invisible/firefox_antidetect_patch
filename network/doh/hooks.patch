@@ -407,9 +407,18 @@ index 28258af7dcf65c4324222d57083336c65b9f2469..48bf430145081eaf492ddf62176c2e9e
             .Finalize();
    ci.forget(outCI);
 diff --git a/netwerk/protocol/http/ConnectionEntry.cpp b/netwerk/protocol/http/ConnectionEntry.cpp
-index 82a56487aba234e6f6867d9fd704a45856f19e56..0ab3d5e6a7058e98889d5b238673704e23776552 100644
+index 82a56487aba234e6f6867d9fd704a45856f19e56..837a60c61dac2340f619cb6fab604d804994e26e 100644
 --- a/netwerk/protocol/http/ConnectionEntry.cpp
 +++ b/netwerk/protocol/http/ConnectionEntry.cpp
+@@ -627,7 +627,7 @@ void ConnectionEntry::RemoveExtendedCONNECTConns(HttpConnectionBase* conn) {
+ void ConnectionEntry::MakeAllDontReuseExcept(HttpConnectionBase* conn) {
+   for (uint32_t index = 0; index < mActiveConns.Length(); ++index) {
+     HttpConnectionBase* otherConn = mActiveConns[index];
+-    if (otherConn != conn) {
++    if (StealthRetiredByCoalescing(conn, otherConn, otherConn != conn)) {  // STEALTH-HOOK(network/doh)
+       LOG(
+           ("ConnectionEntry::MakeAllDontReuseExcept shutting down old "
+            "connection (%p) "
 @@ -1033,6 +1033,7 @@ void ConnectionEntry::MaybeUpdateEchConfig(nsHttpConnectionInfo* aConnInfo) {
  
  bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,
@@ -824,6 +833,18 @@ index 65b21a3f51e7a64464d556f0ba680377b305233a..a25a424c567de3909d319e5cd30e9860
    if (mTransaction) mTransaction->OnTransportStatus(trans, status, progress);
    return NS_OK;
  }
+diff --git a/netwerk/protocol/http/nsHttpConnection.h b/netwerk/protocol/http/nsHttpConnection.h
+index 5b017b4eba7b5c92a5efcdc436290ded96e12e39..7d59a455f19264489ed09091314229dedac3c0d7 100644
+--- a/netwerk/protocol/http/nsHttpConnection.h
++++ b/netwerk/protocol/http/nsHttpConnection.h
+@@ -171,6 +171,7 @@ class nsHttpConnection final : public HttpConnectionBase,
+ 
+   void SetupSecondaryTLS();
+   void SetInTunnel() override;
++  bool StealthIsInSpdyTunnel() const { return mInSpdyTunnel; }  // STEALTH-HOOK(network/doh)
+ 
+   // Check active connections for traffic (or not). SPDY connections send a
+   // ping, ordinary HTTP connections get some time to get traffic to be
 diff --git a/netwerk/protocol/http/nsHttpConnectionInfo.cpp b/netwerk/protocol/http/nsHttpConnectionInfo.cpp
 index 8ca9fe025d38a9f977d2f3980f36629ba4ca282e..12e7a6044de0eb4983ec96695a4054138be3259e 100644
 --- a/netwerk/protocol/http/nsHttpConnectionInfo.cpp

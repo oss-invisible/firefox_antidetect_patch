@@ -23,7 +23,7 @@ const plain = value => JSON.parse(JSON.stringify(value));
 // A tap that writes down what it is told and keeps its client for the test. It registers no observer of necko: the test
 // calls the client, as nsJugglerNetTap.cpp does.
 function recordingTap() {
-  const tap = { calls: [], client: null, bodies: [], detached: false };
+  const tap = { calls: [], client: null, bodies: [], detached: false, quietMs: 0 };
   const say = name => (...args) => { tap.calls.push([name, ...args]); };
   Object.assign(tap, {
     start(client, ...args) {
@@ -44,6 +44,11 @@ function recordingTap() {
     own: say('own'),
     disown: say('disown'),
     expectAuthRetry: say('expectAuthRetry'),
+    setPageLevel: (...args) => {
+      tap.calls.push(['setPageLevel', ...args]);
+      return tap.quietMs;
+    },
+    takePastRequests: say('takePastRequests'),
     takeFinishedBodies: browserId => {
       tap.calls.push(['takeFinishedBodies', browserId]);
       return tap.bodies.splice(0);
@@ -307,7 +312,8 @@ test('every call of a page names it to the tap by one identifier, the one of its
   page.pageNetwork.disableRequestInterception();
   page.pageNetwork.sayExtraHeaders();
   page.pageNetwork.dispose();
-  for (const name of ['attachSession', 'setFrameGate', 'takeFinishedBodies', 'setPageRoad', 'setExtraHeaders', 'detachSession'])
+  page.pageNetwork.sayObservationLevel();
+  for (const name of ['attachSession', 'setFrameGate', 'takeFinishedBodies', 'setPageRoad', 'setExtraHeaders', 'detachSession', 'setPageLevel'])
     assert.deepEqual([...new Set(w.tap.of(name).map(call => call[0]))], [page.browserId], name);
 });
 

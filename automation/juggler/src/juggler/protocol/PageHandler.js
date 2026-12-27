@@ -1433,6 +1433,14 @@ export class PageHandler {
   async ['Page.setCacheDisabled']({cacheDisabled}) {
     return await this._pageTarget.setCacheDisabled(cacheDisabled);
   }
+
+  async ['Page.setListenedEvents']({events}) {
+    const {quietMs = 0} = await this._pageTarget.setListenedEvents(events);
+    return {quietMs};
+  }
+  async ['Page.takePastRequests']() {
+    this._pageNetwork?.takePastRequests();
+  }
   async ['Page.getContentSecurityPolicy'](options) {
     return await this._contentPage.send('getContentSecurityPolicy', options);
   }

@@ -40,8 +40,9 @@ class nsIDNSAddrRecord;
  *
  * BEHIND AN HTTPS PROXY that speaks HTTP/2 the connections to a site are the tunnels inside the one session with the proxy, and they have their keys
  * too. The session with the proxy has none: it is reported under the entry of the site before the manager moves it to the entry of the proxy, so it is
- * kept out of the keys of that entry while it is reported (StealthProxySessionHasNoKeys). No socket is opened for a tunnel, so the key of an entry
- * whose next connection is one is made when the lookup of the CONNECT ends (LookupEnded).
+ * kept out of the keys of that entry while it is reported (StealthProxySessionHasNoKeys), and it retires none of the connections to the site
+ * (StealthRetiredByCoalescing). No socket is opened for a tunnel, so the key of an entry whose next connection is one is made when the lookup of the
+ * CONNECT ends (LookupEnded).
  *
  * With Happy Eyeballs (that SOCKS5 proxy, addresses sent) the attempt has the addresses of the origin itself, and the keys are made from those
  * (StealthCoalescingKeysOfAttempt), where Mozilla makes them: when its two lookups are over.
@@ -102,6 +103,15 @@ class MOZ_RAII StealthProxySessionHasNoKeys final {
   struct Aside;
   UniquePtr<Aside> mAside;
 };
+
+// ConnectionEntry::MakeAllDontReuseExcept, the condition of its loop. aOther is Mozilla's (aOtherConn is not aNewConn), and the answer is whether
+// aOtherConn is retired because aNewConn takes the place of the other connections of the entry. A session with the proxy is not a connection to
+// the site, so it retires no connection to the site (the principle of StealthProxySessionHasNoKeys). A second session with the proxy that is ready
+// late would retire the tunnel to the site that is still in its handshake: that tunnel makes no key, a second one is opened for the request that
+// waited, and the server sees two connections where a browser with no proxy has one. So where the road has keys the tunnels of the entry stay as
+// they are. Every other answer is Mozilla's: a connection to the site that is ready late retires as before, and so do the other sessions with the
+// proxy. Socket thread.
+bool StealthRetiredByCoalescing(HttpConnectionBase* aNewConn, HttpConnectionBase* aOtherConn, bool aOther);
 
 // What needs the entries of the connection manager (nsHttpConnectionMgr has it as a friend).
 class StealthCoalescing final {

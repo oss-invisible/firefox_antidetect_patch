@@ -1147,6 +1147,8 @@ export class PageTarget {
     // the same key it was set under.
     this._browserId = this._linkedBrowser.browsingContext.browserId;
     this._browserContext = browserContext;
+    // Page.setListenedEvents; those of the context are asked of the context (listens).
+    this.listenedEvents = new Set();
     this._viewportSize = undefined;
     // The page resized its popup after the last viewport of the client.
     this._resizedByPage = false;
@@ -1446,6 +1448,25 @@ export class PageTarget {
 
   updateForceOffline(browsingContext = undefined) {
     (browsingContext || this._linkedBrowser.browsingContext).forceOffline = this._browserContext.forceOffline;
+  }
+
+  // Whether a listener of the client waits for `name`, on this page or on its context. A part of the engine that
+  // observes something only for the client asks here, when it needs it: a popup has the events of its context from birth.
+  listens(name) {
+    return this.listenedEvents.has(name) || this._browserContext.listenedEvents.has(name);
+  }
+
+  setListenedEvents(events) {
+    this.listenedEvents = new Set(events);
+    return this.updateListenedEvents();
+  }
+
+  // The one place where a change of what is listened to reaches the parts of this page that act on it. The command that
+  // made the change is answered when what this returns is done, so a part that must be in place for the next command of
+  // the client returns its promise from here.
+  async updateListenedEvents() {
+    // Before anything is awaited: the network of the page has the new level before the next command of the client.
+    return {...this.sayNetworkLevel?.()};
   }
 
   setCacheDisabled(disabled) {
@@ -2095,6 +2116,8 @@ class BrowserContext {
     this._serviceWorkerError = null;
     this.forceOffline = false;
     this.disableCache = false;
+    // Browser.setListenedEvents.
+    this.listenedEvents = new Set();
     this.colorScheme = 'none';
     // undefined until Browser.setLocaleOverride: see PageTarget.updateLanguageOverride.
     this.languageOverride = undefined;
@@ -2435,6 +2458,11 @@ class BrowserContext {
     if (forceOffline)
       this._stopLoadsOutsidePages();
     writeContainerRequests(this._registry);
+  }
+
+  async setListenedEvents(events) {
+    this.listenedEvents = new Set(events);
+    await Promise.all(Array.from(this.pages).map(page => page.updateListenedEvents()));
   }
 
   setCacheDisabled(disabled) {

@@ -19,6 +19,38 @@ void NetLife::Follow(NetLife& aFrom) {
   aFrom.Finish(true);
 }
 
+NetQuiet NetQuiet::Hop(uint64_t aChannelId) {
+  mLeft = true;
+  mOver = true;
+  NetQuiet next(aChannelId);
+  next.mRedirectIndex = mRedirectIndex + 1;
+  next.mRedirectedFrom = mRequestId;
+  next.mRequestId.AppendLiteral("-redirect");
+  next.mRequestId.AppendInt(next.mRedirectIndex);
+  return next;
+}
+
+void NetLife::Replay(const NetQuiet& aQuiet) {
+  mRequestId = aQuiet.mRequestId;
+  mRedirectedFrom = aQuiet.mRedirectedFrom;
+  mRedirectIndex = aQuiet.mRedirectIndex;
+  mFromServiceWorker = aQuiet.mFromServiceWorker;
+  SayRequest();
+  if (aQuiet.mUpgraded) {
+    SayResponse(false, Some(307u), "Temporary Redirect");
+  } else if (aQuiet.mResponded) {
+    SayResponse(aQuiet.mFromCache);
+  }
+  if (!aQuiet.mOver) {
+    return;
+  }
+  if (aQuiet.mLeft) {
+    Finish(true);
+  } else {
+    Stopped(NetWhich::Current, aQuiet.mStatus);
+  }
+}
+
 bool NetLife::Is(const Maybe<NetChannelKey>& aMine, const NetChannelKey& aChannel) const {
   if (!aMine) {
     return false;

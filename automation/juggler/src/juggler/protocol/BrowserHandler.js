@@ -236,6 +236,10 @@ export class BrowserHandler {
     this._targetRegistry.browserContextForId(browserContextId).setCacheDisabled(cacheDisabled);
   }
 
+  async ['Browser.setListenedEvents']({browserContextId, events}) {
+    await this._targetRegistry.browserContextForId(browserContextId).setListenedEvents(events);
+  }
+
   ['Browser.setIgnoreHTTPSErrors']({browserContextId, ignoreHTTPSErrors}) {
     // The answer may be a promise: the confirmation of a DoH asked again (TargetRegistry.confirmTheDoHOfTheLaunchAgain).
     return this._targetRegistry.browserContextForId(browserContextId).setIgnoreHTTPSErrors(nullToUndefined(ignoreHTTPSErrors));

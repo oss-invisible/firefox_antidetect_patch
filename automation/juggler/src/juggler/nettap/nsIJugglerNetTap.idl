@@ -16,6 +16,9 @@ interface nsIURI;
  * page or a context that intercepts or that blocks service workers, the proxy filter, the answer to an authentication
  * challenge and the store of the bodies.
  *
+ * How much of a page is observed follows what the client listens to (setPageLevel). A request of the tap whose page does
+ * not listen is told to nobody: it gets the callbacks that answer a challenge, and what is needed to say it later is kept.
+ *
  * The road of a request (tap or JavaScript) is chosen at http-on-modify-request and inherited by its redirect hops. A
  * request of the JavaScript road is told to the client interface below; a request of the tap road is told to nobody in
  * JavaScript but through onHeldRecord.
@@ -40,7 +43,7 @@ interface nsIJugglerNetRecord : nsISupports
 /**
  * The body of a finished response, for the store of the bodies.
  */
-[scriptable, builtinclass, uuid(dcbeef26-e857-4025-9bee-e8cd464ff8b9)]
+[scriptable, builtinclass, uuid(f5457b46-08ac-4eec-88b2-c34aaf587bc2)]
 interface nsIJugglerNetBody : nsISupports
 {
   readonly attribute ACString requestId;
@@ -55,6 +58,8 @@ interface nsIJugglerNetBody : nsISupports
   readonly attribute ACString contentEncoding;
   // The body was there and could not be kept.
   readonly attribute boolean lost;
+  // Nothing listened for the bodies when this one arrived, so it was not kept (never a part of it).
+  readonly attribute boolean notKept;
 };
 
 /**
@@ -92,7 +97,7 @@ interface nsIJugglerNetTapClient : nsISupports
   void bodiesReady(in unsigned long long browserId);
 };
 
-[scriptable, uuid(cedd20f1-85fb-45eb-af90-9dda56d63050)]
+[scriptable, uuid(f7c1a8b9-0c35-43a7-ad22-b49a88e4b7e4)]
 interface nsIJugglerNetTap : nsISupports
 {
   // Once, when NetworkObserver starts. Registers the observers and the redirect sink of the tap.
@@ -125,6 +130,20 @@ interface nsIJugglerNetTap : nsISupports
   void setFrameGate(in unsigned long long browserId, in ACString frameId, in boolean open);
   // A record that left the queue of JavaScript.
   void sendRecord(in nsIJugglerNetRecord record);
+
+  // How much of a page is observed, as the listeners of the client ask for it. Said at every change and before the first
+  // request of a new session. Without events a request of the tap is only given the callbacks that answer a challenge: no
+  // listener, no record, no message; the documents are observed as ever. Without bodies no response body is kept. From no
+  // events to events the past requests are told (takePastRequests); from events to no events the requests already
+  // observed end observed. In shadow mode the level is not read: the shadow is told everything.
+  // A call that turns the events on answers the longest the page went without a request of the tap since its last main
+  // document finished, in milliseconds (0 while that document runs, when unknown, and for every other call): a quiet the
+  // client waits for and was not there to see.
+  unsigned long setPageLevel(in unsigned long long browserId, in boolean events, in boolean bodies);
+  // The requests of the page kept while it did not listen, oldest first, as records marked "late" (the client keeps them
+  // and announces nothing): those that ended, and those still on their way, which are observed from here on. The last
+  // 500 that ended are kept.
+  void takePastRequests(in unsigned long long browserId);
 
   // The road of the requests of a page or of a context: true for JavaScript (request interception or blocked service
   // workers). JavaScript says it at every change, and before the first request.

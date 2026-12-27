@@ -86,6 +86,8 @@ function session() {
   const modules = {
     Helper: class {},
     ContextualIdentityService: { create: () => ({ userContextId: next++ }), getPublicIdentities: () => [] },
+    // BrowserHandler tells the tap of the network what a context declares (NetworkObserver.js).
+    netTapContextChanged: () => {}, netTapContextGone: () => {},
   };
   const scope = () => ({
     ChromeUtils: { importESModule: () => modules },

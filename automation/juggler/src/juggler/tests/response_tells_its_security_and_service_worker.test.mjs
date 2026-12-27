@@ -42,7 +42,8 @@ test('the mark lives on the request, not in a set nothing empties', () => {
   // Upstream kept the ids in a Set emptied only when a response was emitted,
   // so a channel with no page left its id there for good.
   assert.doesNotMatch(code, /_channelIdsFulfilledByServiceWorker/);
-  const handler = code.slice(code.indexOf('_onServiceWorkerResponse(channel'));
+  // The method itself, not the call of it in the client of the tap.
+  const handler = code.slice(code.indexOf('\n  _onServiceWorkerResponse(channel'));
   const body = handler.slice(0, handler.indexOf('\n  }\n'));
   assert.match(body, /_fulfilledByServiceWorker = true/);
 });

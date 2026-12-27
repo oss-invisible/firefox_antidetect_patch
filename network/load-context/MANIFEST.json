@@ -1,7 +1,5 @@
 {
  "modified": [
-  "browser/components/genai/LinkPreview.sys.mjs",
-  "browser/components/genai/content/link-preview-card.mjs",
   "dom/base/nsGlobalWindowInner.cpp",
   "dom/ipc/ContentChild.cpp",
   "dom/reporting/ReportDeliver.cpp",
@@ -19,7 +17,6 @@
   "toolkit/components/thumbnails/moz.build"
  ],
  "added": {
-  "browser/components/genai/content/link-preview-card-stealth.mjs": "100644",
   "dom/base/StealthWindowOffline.h": "100644",
   "dom/ipc/StealthFetchDecodedImage.h": "100644",
   "dom/webauthn/StealthRelatedOriginContext.sys.mjs": "100644",
@@ -34,14 +31,13 @@
   "toolkit/components/thumbnails/StealthThumbnailContext.sys.mjs": "100644"
  },
  "sha256": {
-  "browser/components/genai/content/link-preview-card-stealth.mjs": "43286b38308e45ce72638488d8e5e751d916a32198d8aee28c08ca915e693046",
   "dom/base/StealthWindowOffline.h": "9f196b1ddf0bf5729286b2be2d4004b7d3edd2b5895742bcc5ccc30d2d4fa1d4",
   "dom/ipc/StealthFetchDecodedImage.h": "b9f3326db58c220a0f741aa9b222f477801f40cb7250780dff21b5c7ad8bfd4b",
   "dom/webauthn/StealthRelatedOriginContext.sys.mjs": "8cc658f0060814e94fa09169a2e5696fe1a98b82def679b5da057deb054cbf03",
   "dom/workers/StealthWorkerOffline.h": "0cd71d36f1edd7e60771b06604ae84afed9ba12e8d0caa3268a405087a30a725",
-  "juggler/tests/a_request_born_outside_the_context_of_its_page_stays_off_the_network.test.mjs": "55b480e5c2aaec8420c765f90ecabb5304386821dbcc0b0700e95a734f0f98b5",
+  "juggler/tests/a_request_born_outside_the_context_of_its_page_stays_off_the_network.test.mjs": "b25378328f3190649ad1fd6cb8afdb1044c19cdc834d7c2dcd27b789defe56a4",
   "juggler/tests/a_request_made_for_a_page_leaves_by_the_road_of_its_context.test.mjs": "4ec38fec2ead83bff93277017769645eb2806fced611b5604a76c7996ebf0f70",
-  "juggler/tests/a_request_the_browser_makes_for_a_page_carries_the_pages_origin_attributes.test.mjs": "a3560938ba567a189caabf535703f6e4695010ea2b1f18fc20eefc2e1cc1f756",
+  "juggler/tests/a_request_the_browser_makes_for_a_page_carries_the_pages_origin_attributes.test.mjs": "b46e72b6f57dd59e6e4fdafc4492ca4622678337dcbaeaa417ec7bb4ff2ef869",
   "juggler/tests/an_image_the_browser_draws_for_a_page_carries_the_pages_origin_attributes.test.mjs": "ddb6450ce9b125d325f2750c42931747ea88a168b70a3c0ff0cf0083d3d76bc9",
   "netwerk/protocol/http/StealthContextRequest.h": "53348120b3e46eba16919787c65f26276b86e395062637b92d1359a23f105f64",
   "netwerk/protocol/http/StealthLoadContext.h": "0dda6e0132a25b8d1709d1b3630a3fe00ebb19dedfff368a9bd2a892e885bf75",
@@ -49,32 +45,6 @@
   "toolkit/components/thumbnails/StealthThumbnailContext.sys.mjs": "8d661ca4361068e3a9bf740fbe7e4260072fcdb02082d1dd9d3810efe001f524"
  },
  "inventory": [
-  {
-   "file": "browser/components/genai/LinkPreview.sys.mjs",
-   "category": "spoof",
-   "feature": "request-load-context",
-   "prefs": [],
-   "added": 3,
-   "removed": 1,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "_renderPreview, around actor.fetchPageData; the import of StealthPageDataInContext",
-   "notes": "The page data of a link preview is fetched with the origin attributes of the page the link is on."
-  },
-  {
-   "file": "browser/components/genai/content/link-preview-card.mjs",
-   "category": "spoof",
-   "feature": "request-load-context",
-   "prefs": [],
-   "added": 3,
-   "removed": 1,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "the card image in render; the import of StealthImageOfPage",
-   "notes": "The image of a link preview card is asked for in the context of the page."
-  },
   {
    "file": "dom/base/nsGlobalWindowInner.cpp",
    "category": "spoof",

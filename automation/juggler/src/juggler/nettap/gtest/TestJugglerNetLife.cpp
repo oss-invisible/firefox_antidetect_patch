@@ -14,6 +14,7 @@ using mozilla::Maybe;
 using mozilla::juggler::NetChannelKey;
 using mozilla::juggler::NetLife;
 using mozilla::juggler::NetLifeSink;
+using mozilla::juggler::NetQuiet;
 using mozilla::juggler::NetRedirect;
 using mozilla::juggler::NetWatch;
 using mozilla::juggler::NetWatchFor;
@@ -297,14 +298,104 @@ TEST(JugglerNetLife, ARefusedSynthesizedAnswerIsSaidBeforeTheFailure)
 
 TEST(JugglerNetLife, EveryChannelOfTheTapGetsTheCallbacksSessionOrNot)
 {
+  // shadow, JavaScript road, session, events, document
   // The challenge of a proxy (407) comes to channels of no page too.
-  EXPECT_EQ(NetWatch::Callbacks, NetWatchFor(false, false, false));
-  EXPECT_EQ(NetWatch::Record, NetWatchFor(false, false, true));
-  EXPECT_EQ(NetWatch::None, NetWatchFor(false, true, true));
-  EXPECT_EQ(NetWatch::None, NetWatchFor(false, true, false));
-  // In shadow mode JavaScript has its callbacks on every channel.
-  EXPECT_EQ(NetWatch::None, NetWatchFor(true, false, false));
-  EXPECT_EQ(NetWatch::Record, NetWatchFor(true, false, true));
+  EXPECT_EQ(NetWatch::Callbacks, NetWatchFor(false, false, false, false, false));
+  EXPECT_EQ(NetWatch::Callbacks, NetWatchFor(false, false, false, true, true));
+  EXPECT_EQ(NetWatch::Record, NetWatchFor(false, false, true, true, false));
+  EXPECT_EQ(NetWatch::None, NetWatchFor(false, true, true, true, true));
+  EXPECT_EQ(NetWatch::None, NetWatchFor(false, true, false, false, false));
+  // In shadow mode JavaScript has its callbacks on every channel, and the tap records what JavaScript records.
+  EXPECT_EQ(NetWatch::None, NetWatchFor(true, false, false, false, false));
+  EXPECT_EQ(NetWatch::Record, NetWatchFor(true, false, true, false, false));
+}
+
+TEST(JugglerNetLife, ASessionThatDoesNotListenRecordsOnlyDocuments)
+{
+  EXPECT_EQ(NetWatch::Callbacks, NetWatchFor(false, false, true, false, false));
+  EXPECT_EQ(NetWatch::Record, NetWatchFor(false, false, true, false, true));
+}
+
+namespace {
+
+// A request said late: what was remembered of it is replayed on the life of a new channel object.
+struct LateRequest {
+  SinkLog mLog;
+  NetLife mLife{mLog, Http(1)};
+  std::string Say(const NetQuiet& aQuiet) {
+    mLife.Replay(aQuiet);
+    return mLog.Take();
+  }
+  std::string Stop(nsresult aStatus) {
+    mLife.Stopped(mLife.Which(Http(1)), aStatus);
+    return mLog.Take();
+  }
+};
+
+}  // namespace
+
+TEST(JugglerNetLife, ARequestOnItsWayIsSaidLateAndEndsAsAnyOther)
+{
+  LateRequest request;
+  EXPECT_EQ("request;", request.Say(NetQuiet(1)));
+  EXPECT_EQ("response;body;finished;ended;let go;", request.Stop(NS_OK));
+}
+
+TEST(JugglerNetLife, AResponseThatCameBeforeAnybodyListenedIsSaidOnce)
+{
+  LateRequest request;
+  NetQuiet quiet(1);
+  quiet.Responded(false);
+  EXPECT_EQ("request;response;", request.Say(quiet));
+  request.mLife.SayResponse(false);
+  EXPECT_EQ("body;finished;ended;let go;", request.Stop(NS_OK));
+}
+
+TEST(JugglerNetLife, ARequestThatEndedBeforeAnybodyListenedIsSaidWhole)
+{
+  NetQuiet finished(1);
+  finished.Responded(false);
+  finished.Stopped(NS_OK);
+  EXPECT_EQ("request;response;body;finished;ended;let go;", LateRequest().Say(finished));
+
+  NetQuiet failed(1);
+  failed.Stopped(NS_BINDING_ABORTED);
+  EXPECT_EQ(std::string("request;") + kAbortedEnd, LateRequest().Say(failed));
+}
+
+TEST(JugglerNetLife, AChainThatRedirectedBeforeAnybodyListenedKeepsItsNames)
+{
+  NetQuiet first(1);
+  first.Responded(false);
+  NetQuiet second = first.Hop(1);
+  EXPECT_STREQ("1", first.mRequestId.get());
+  EXPECT_STREQ("1-redirect1", second.mRequestId.get());
+  EXPECT_STREQ("1", second.mRedirectedFrom.get());
+  NetQuiet third = second.Hop(1);
+  EXPECT_STREQ("1-redirect2", third.mRequestId.get());
+  EXPECT_STREQ("1-redirect1", third.mRedirectedFrom.get());
+
+  EXPECT_EQ("request;response;finished;ended;", LateRequest().Say(first));
+  LateRequest last;
+  EXPECT_EQ("request;", last.Say(third));
+  EXPECT_STREQ("1-redirect2", last.mLife.RequestId().get());
+  EXPECT_STREQ("1-redirect1", last.mLife.RedirectedFrom().get());
+}
+
+TEST(JugglerNetLife, AnUpgradeThatNobodyHeardOfSaysItsA307Late)
+{
+  NetQuiet first(1);
+  first.mUpgraded = true;
+  (void)first.Hop(1);
+  EXPECT_EQ("request;response 307 Temporary Redirect;finished;ended;", LateRequest().Say(first));
+}
+
+TEST(JugglerNetLife, AnInternalRedirectForgetsTheAnswerOfTheChannelItReplaces)
+{
+  NetQuiet quiet(1);
+  quiet.Responded(true);
+  quiet.Replaced();
+  EXPECT_EQ("request;", LateRequest().Say(quiet));
 }
 
 TEST(JugglerNetLife, ARouteTakesOnlyARequestOfWhichNothingWasSaid)

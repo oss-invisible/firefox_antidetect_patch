@@ -440,6 +440,8 @@ export function fakeNetTap(obs) {
     disown() {},
     expectAuthRetry() {},
     takeFinishedBodies: () => [],
+    setPageLevel: () => 0,
+    takePastRequests() {},
   };
 }
 

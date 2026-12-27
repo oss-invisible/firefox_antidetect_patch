@@ -369,6 +369,15 @@
  },
  {
   "file": "netwerk/protocol/http/ConnectionEntry.cpp",
+  "function": "void ConnectionEntry::MakeAllDontReuseExcept(HttpConnectionBase* conn) {",
+  "kind": "rewrite",
+  "form": "wrap-expression",
+  "line": "    if (StealthRetiredByCoalescing(conn, otherConn, otherConn != conn)) {  // STEALTH-HOOK(network/doh)",
+  "removed": "    if (otherConn != conn) {",
+  "test": ""
+ },
+ {
+  "file": "netwerk/protocol/http/ConnectionEntry.cpp",
   "function": "bool ConnectionEntry::MaybeProcessCoalescingKeys(nsIDNSAddrRecord* dnsRecord,",
   "kind": "add",
   "form": "guard",
@@ -776,6 +785,14 @@
   "form": "guard",
   "line": "  if (StealthTunnelHoldsStatus(this, status, mTlsHandshaker)) return NS_OK;  // STEALTH-HOOK(network/doh)",
   "test": "gtest:StealthTunnelSpeculation.TheSendingToOfATunnelOfTheSessionIsHeldUntilTheTunnelIsUpAndTheHandshakeWithTheSiteIsDone"
+ },
+ {
+  "file": "netwerk/protocol/http/nsHttpConnection.h",
+  "function": "class nsHttpConnection final : public HttpConnectionBase,",
+  "kind": "add",
+  "form": "member",
+  "line": "  bool StealthIsInSpdyTunnel() const { return mInSpdyTunnel; }  // STEALTH-HOOK(network/doh)",
+  "test": ""
  },
  {
   "file": "netwerk/protocol/http/nsHttpConnectionInfo.cpp",
