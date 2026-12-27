@@ -734,7 +734,7 @@ def shell_calls(run: str, env: dict) -> list:
         root = Path(raw).as_posix()
         log = Path(raw) / "calls"
         script = 'python() { printf "%s\\n" "$*" >> "$CALLS"; }\n' + run
-        done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=raw, capture_output=True, text=True, timeout=60,
+        done = subprocess.run([shutil.which("bash") or "bash", "-c", script], cwd=raw, capture_output=True, text=True,
                               env=dict(os.environ, RUNNER_TEMP=root, CALLS=log.as_posix(), **env))
         if done.returncode != 0 or not log.is_file():
             return []

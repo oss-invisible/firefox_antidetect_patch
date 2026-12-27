@@ -334,7 +334,7 @@
   "scripts/ci/test_published_gate.py": "637b8adca6a2990f21c77ccbae19af9d26c963b7edc4ffe2222e75d32208544c",
   "scripts/ci/test_published_gate_workflow.py": "49d79d3fb71364b86bb7bfc0ab4aa62ec4b4b02b48abe2b3e2a8abe56e9911ae",
   "scripts/ci/test_published_mode_is_apart.py": "10f2de9e23102beafdd0bb1fc69b494ffd7a1cacd27862a773fe13dcb20d2dd0",
-  "scripts/ci/test_py_deps.py": "a054e832e04885cee93f8288310f902de9202987e41a2450a72cc3c2791aef79",
+  "scripts/ci/test_py_deps.py": "b075ad1bef6d25e304e6dcce1f4ca3fe1d3b6bf594d4603b0dbf132a58b8f309",
   "scripts/ci/test_py_junit.py": "032837aa8777fd2b3367f2540f598c3f544fc918f05826cec56f278b8bf0cf32",
   "scripts/ci/test_red_on_old.py": "b04c1804bdeef301f2794714190830dfc882c842446ed341c0bb3b597678a85b",
   "scripts/ci/test_refs_hold_main.py": "449157c693d0e2a0519d14b813a6b7c5dba0134450fc923c3e3ead91d0419066",
