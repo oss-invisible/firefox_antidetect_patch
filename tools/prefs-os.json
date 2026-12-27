@@ -441,5 +441,19 @@
   "names": [
    "media.ffvpx-hw.enabled"
   ]
+ },
+ {
+  "why": "new in Firefox 162 and defined by Mozilla only for Windows (StaticPrefList.yaml, XP_WIN)",
+  "names": [
+   "gfx.direct3d11.fences-enabled",
+   "gfx.direct3d11.reuse-decoder-device-force-disabled",
+   "gfx.font-path-set.enabled"
+  ]
+ },
+ {
+  "why": "Mozilla sets it false on Windows and macOS and true elsewhere (StaticPrefList.yaml)",
+  "names": [
+   "media.gmp.use-native-event-processing"
+  ]
  }
 ]

@@ -1,1 +1,50 @@
-[]
+[
+ {
+  "name": "stealthfox.requests.containers",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "New in the 80: the list of what the requests the browser makes for a page carry per container (User-Agent, offline), read by StealthContextRequest.h and written by the automation side. Empty means no container declares anything. No page reads a preference.",
+  "decided_by": "pm 27/12"
+ },
+ {
+  "name": "zoom.stealth.speech.available_first_ms",
+  "branch": "default",
+  "type": "int",
+  "value": 0,
+  "reason": "New in the 80: how long the first call of SpeechRecognition.available() takes to answer on a context with a route of its own (StealthSpeechRoad.h), declared by the core; 0 adds no delay. No page reads a preference.",
+  "decided_by": "pm 27/12"
+ },
+ {
+  "name": "zoom.stealth.speech.available_ms",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "New in the 80: the times of the later calls of SpeechRecognition.available(), comma separated, one drawn at each call, declared by the core; empty adds no delay. No page reads a preference.",
+  "decided_by": "pm 27/12"
+ },
+ {
+  "name": "zoom.stealth.webauthn.platform_authenticator",
+  "branch": "default",
+  "type": "int",
+  "value": -1,
+  "reason": "New in the 80: whether the declared machine has Windows Hello set up, what isUserVerifyingPlatformAuthenticatorAvailable() answers, declared by the core; -1 is undeclared and the launch is refused. No page reads a preference.",
+  "decided_by": "pm 27/12"
+ },
+ {
+  "name": "zoom.stealth.webauthn.uvpaa_first_ms",
+  "branch": "default",
+  "type": "int",
+  "value": 0,
+  "reason": "New in the 80: how long the first call of isUserVerifyingPlatformAuthenticatorAvailable() takes on the declared machine; 0 adds no delay. No page reads a preference.",
+  "decided_by": "pm 27/12"
+ },
+ {
+  "name": "zoom.stealth.webauthn.uvpaa_ms",
+  "branch": "default",
+  "type": "string",
+  "value": "",
+  "reason": "New in the 80: the times of the later calls of isUserVerifyingPlatformAuthenticatorAvailable(), comma separated, one drawn at each call; empty adds no delay. No page reads a preference.",
+  "decided_by": "pm 27/12"
+ }
+]
