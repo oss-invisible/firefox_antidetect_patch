@@ -66,9 +66,9 @@ jobs:
               hosts.write_text(fc.known_hosts_text(), encoding="utf-8", newline="\n")
               env = dict(os.environ, GIT_SSH_COMMAND=fc.ssh_command(key_file, hosts), GIT_TERMINAL_PROMPT="0")
               entry = {"dest": "extra", "repo": "oss-invisible/DWriteCore",
-                       "commit": "5fc02f6e322f6b2d625fb72566a2498757b92335", "path": "probe"}
+                       "commit": "0957d70e88152df3995749942a5bee957eefde31", "path": "probe"}
               archive = fc.fetch_one(entry, work, fc.DEFAULT_URL, env) / "set.tar"
-              if hashlib.sha256(archive.read_bytes()).hexdigest() != "a9fcbc2de5080befb4ee3622fc72c153893fbd453f74ba93d33b807309fc1506":
+              if hashlib.sha256(archive.read_bytes()).hexdigest() != "0ef6af7b326172e27ba60f21a5f45083a3ecb93d6a86603432808306e5370d47":
                   sys.exit("extra: the fetched file is not the pinned one")
               out = temp / "extra"
               out.mkdir(mode=0o700)
@@ -89,6 +89,7 @@ jobs:
           CLOSED_ARGS: ${{ steps.closed.outputs.closed_args }}
         run: python .series/tools/engine.py materialize --into . $CLOSED_ARGS --require-closed
       - name: Apply
+        id: apply
         run: bash "$RUNNER_TEMP/extra/run.sh" apply
       - name: The wrapper of the run
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
@@ -169,10 +170,27 @@ jobs:
           step unit-build ./mach build --keep-going recurse_gtest
       - name: Unit tests
         run: bash "$RUNNER_TEMP/extra/run.sh" gtest
-      - name: Browser tests
+      - name: Script tests
+        if: ${{ !cancelled() && steps.apply.outcome == 'success' }}
+        timeout-minutes: 30
+        run: bash "$RUNNER_TEMP/extra/run.sh" node
+      - name: The package and the wrapper
+        id: prepare
         if: ${{ !cancelled() && steps.compile.outcome == 'success' }}
+        timeout-minutes: 25
+        run: bash "$RUNNER_TEMP/extra/run.sh" prepare
+      - name: Browser tests
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         timeout-minutes: 40
         run: bash "$RUNNER_TEMP/extra/run.sh" e2e
+      - name: Picture tests
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 30
+        run: bash "$RUNNER_TEMP/extra/run.sh" pictures
+      - name: Timing
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        timeout-minutes: 45
+        run: bash "$RUNNER_TEMP/extra/run.sh" measure
       - name: Results, encrypted
         if: always()
         shell: bash
