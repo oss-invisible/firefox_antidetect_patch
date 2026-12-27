@@ -101,5 +101,6 @@
   {"id": "F475", "area": "network", "since": "2026-12-26"},
   {"id": "F476", "area": "network", "since": "2026-12-27"},
   {"id": "F477", "area": "network", "since": "2026-12-27"},
-  {"id": "F478", "area": "input", "since": "2026-12-27"}
+  {"id": "F478", "area": "input", "since": "2026-12-27"},
+  {"id": "F482", "area": "graphics", "since": "2026-12-27"}
 ]
