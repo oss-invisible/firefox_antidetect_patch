@@ -35,8 +35,13 @@ A declared machine that cannot show the Windows Hello dialog (a hidden Windows
 session, and Linux) holds a `create()` or `get()` pending until the page cancels it,
 as retail does while the user has not answered. Cancelling takes 6 ms: a request
 made before the cancel of the one before is over ends with `UnknownError` when it is
-over. On Linux the requests a security key can answer also go to authrs, Firefox's
-service for the keys. Limit: on Linux, when authrs times out, a key inserted
+over. The end of a cancel is an event of its own on the parent's main thread, armed
+before authrs hears of the cancel: a request read before it fails and one read after
+it waits, however long that thread took in between. On Linux the requests a security
+key can answer also go to authrs, Firefox's service for the keys. Its calls run on a
+serial background queue, in the order the requests come in: authrs joins its USB
+thread when it cancels, up to 100 ms, and on the main thread of the parent a page
+would read that wait. Limit: on Linux, when authrs times out, a key inserted
 afterwards is no longer served, while the page stays pending as in retail.
 
 ## Hooks in Mozilla files
@@ -51,10 +56,12 @@ There are four hooks and not one before `MaybeResolve` because each sits where a
 `StealthDeclaredPlatformAuthenticator` answers before the platform service is asked.
 The include of our header.
 
-`dom/webauthn/WebAuthnService.h`, function `DefaultService`: the platform service
-Firefox returns goes through `StealthWebAuthnServiceForSession`, which answers the
-waiting service when the session cannot show the dialog. Every call of that
-transaction, its cancellation included, reaches the same object. The include of our
+`dom/webauthn/WebAuthnService.h`, functions `DefaultService` and `AuthrsService`: the
+service Firefox returns goes through `StealthWebAuthnServiceForSession`, which answers
+the waiting service when the session cannot show the dialog. Every call of that
+transaction, its cancellation included, reaches the same object, and so does the
+`Cancel` that `WebAuthnService` sends to authrs after every answer: called straight,
+it would wait on the main thread for the join the queue is running. The include of our
 header.
 
 `dom/webauthn/WebAuthnTransactionParent.cpp`, function `RecvRequestIsUVPAA`: the
@@ -80,7 +87,7 @@ The preferences are declared in `platform/prefs`, and the launch gate that check
 
 ## Shape
 
-chosen: hooks=15 files=6 removed=5 conflicts=0; one hook that rewrites the answer of getClientCapabilities before the promise resolves: hooks=12 files=6 removed=1 conflicts=0; hooks on create(), get() and cancel in WebAuthnTransactionParent instead of the choice of the service: hooks=17 files=5 removed=4 conflicts=0; why the first corrects values after they are born, and the second puts one choice in three places that a new request type of the next version has to join.
+chosen: hooks=16 files=6 removed=6 conflicts=0; one hook that rewrites the answer of getClientCapabilities before the promise resolves: hooks=13 files=6 removed=2 conflicts=0; hooks on create(), get() and cancel in WebAuthnTransactionParent instead of the choice of the service: hooks=18 files=6 removed=5 conflicts=0; one hook at the call of authrs in WebAuthnService::Cancel instead of the getter: hooks=16 files=6 removed=6 conflicts=0; why the first corrects values after they are born, the second puts one choice in three places that a new request type of the next version has to join, and the last leaves every other call of AuthrsService() on the main thread.
 
 The first other shape would add one call before `promise->MaybeResolve(capabilities)` in PublicKeyCredential::GetClientCapabilities (dom/webauthn/PublicKeyCredential.cpp) and rewrite four entries, found again by their names.
 The platform branches of that function would still append their own `false` entries first.
