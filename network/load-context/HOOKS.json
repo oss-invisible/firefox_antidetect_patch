@@ -1,39 +1,5 @@
 [
  {
-  "file": "browser/components/genai/LinkPreview.sys.mjs",
-  "function": "",
-  "kind": "add",
-  "form": "registration",
-  "line": "import { StealthPageDataInContext } from \"chrome://browser/content/genai/content/link-preview-card-stealth.mjs\";  // STEALTH-HOOK(network/load-context)",
-  "test": ""
- },
- {
-  "file": "browser/components/genai/LinkPreview.sys.mjs",
-  "function": "export const LinkPreview = {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "    const pageData = await StealthPageDataInContext(win, actor.fetchPageData(url));  // STEALTH-HOOK(network/load-context)",
-  "removed": "    const pageData = await actor.fetchPageData(url);",
-  "test": ""
- },
- {
-  "file": "browser/components/genai/content/link-preview-card.mjs",
-  "function": "import {",
-  "kind": "add",
-  "form": "registration",
-  "line": "import { StealthImageOfPage } from \"chrome://browser/content/genai/content/link-preview-card-stealth.mjs\";  // STEALTH-HOOK(network/load-context)",
-  "test": ""
- },
- {
-  "file": "browser/components/genai/content/link-preview-card.mjs",
-  "function": "class LinkPreviewCard extends MozLitElement {",
-  "kind": "rewrite",
-  "form": "wrap-expression",
-  "line": "            ? html` <img class=\"og-card-img\" src=${StealthImageOfPage(this.pageData, ogImageUrl)} alt=${title} /> ` // STEALTH-HOOK(network/load-context)",
-  "removed": "            ? html` <img class=\"og-card-img\" src=${ogImageUrl} alt=${title} /> `",
-  "test": ""
- },
- {
   "file": "dom/base/nsGlobalWindowInner.cpp",
   "function": "",
   "kind": "add",

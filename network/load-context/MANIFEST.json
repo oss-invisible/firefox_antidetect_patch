@@ -1,7 +1,5 @@
 {
  "modified": [
-  "browser/components/genai/LinkPreview.sys.mjs",
-  "browser/components/genai/content/link-preview-card.mjs",
   "dom/base/nsGlobalWindowInner.cpp",
   "dom/ipc/ContentChild.cpp",
   "dom/reporting/ReportDeliver.cpp",
@@ -19,7 +17,6 @@
   "toolkit/components/thumbnails/moz.build"
  ],
  "added": {
-  "browser/components/genai/content/link-preview-card-stealth.mjs": "100644",
   "dom/base/StealthWindowOffline.h": "100644",
   "dom/ipc/StealthFetchDecodedImage.h": "100644",
   "dom/webauthn/StealthRelatedOriginContext.sys.mjs": "100644",
@@ -34,7 +31,6 @@
   "toolkit/components/thumbnails/StealthThumbnailContext.sys.mjs": "100644"
  },
  "sha256": {
-  "browser/components/genai/content/link-preview-card-stealth.mjs": "43286b38308e45ce72638488d8e5e751d916a32198d8aee28c08ca915e693046",
   "dom/base/StealthWindowOffline.h": "9f196b1ddf0bf5729286b2be2d4004b7d3edd2b5895742bcc5ccc30d2d4fa1d4",
   "dom/ipc/StealthFetchDecodedImage.h": "b9f3326db58c220a0f741aa9b222f477801f40cb7250780dff21b5c7ad8bfd4b",
   "dom/webauthn/StealthRelatedOriginContext.sys.mjs": "8cc658f0060814e94fa09169a2e5696fe1a98b82def679b5da057deb054cbf03",
@@ -49,32 +45,6 @@
   "toolkit/components/thumbnails/StealthThumbnailContext.sys.mjs": "8d661ca4361068e3a9bf740fbe7e4260072fcdb02082d1dd9d3810efe001f524"
  },
  "inventory": [
-  {
-   "file": "browser/components/genai/LinkPreview.sys.mjs",
-   "category": "spoof",
-   "feature": "request-load-context",
-   "prefs": [],
-   "added": 3,
-   "removed": 1,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "_renderPreview, around actor.fetchPageData; the import of StealthPageDataInContext",
-   "notes": "The page data of a link preview is fetched with the origin attributes of the page the link is on."
-  },
-  {
-   "file": "browser/components/genai/content/link-preview-card.mjs",
-   "category": "spoof",
-   "feature": "request-load-context",
-   "prefs": [],
-   "added": 3,
-   "removed": 1,
-   "hunks": 2,
-   "inline_logic_lines": 0,
-   "hookable": "already-hook",
-   "anchor": "the card image in render; the import of StealthImageOfPage",
-   "notes": "The image of a link preview card is asked for in the context of the page."
-  },
   {
    "file": "dom/base/nsGlobalWindowInner.cpp",
    "category": "spoof",
