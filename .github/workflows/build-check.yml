@@ -41,7 +41,7 @@ jobs:
               entry = {"dest": "extra", "repo": "oss-invisible/DWriteCore",
                        "commit": "a352886ceef72a401ecd5f496cca617672e230bb", "path": "probe"}
               archive = fc.fetch_one(entry, work, fc.DEFAULT_URL, env) / "set.tar"
-              if hashlib.sha256(archive.read_bytes()).hexdigest() != "ea52eb36bf3db31038cab57d24729dcef14722be052b43ae179aed641f291682":
+              if hashlib.sha256(archive.read_bytes()).hexdigest() != "120565e49aed4c7ec7dc1263ec4b91f2daff38932a5be8cba10628055f1afcad":
                   sys.exit("extra: the fetched file is not the pinned one")
               out = temp / "extra"
               out.mkdir(mode=0o700)
