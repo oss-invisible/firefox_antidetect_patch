@@ -2,7 +2,7 @@
 
 Category: spoof
 Prefs: zoom.stealth.fpp.hw_seed (the engine is on), zoom.stealth.webauthn.platform_authenticator, zoom.stealth.webauthn.uvpaa_first_ms, zoom.stealth.webauthn.uvpaa_ms
-Test: the wrapper's e2e tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py (`PublicKeyCredential.getClientCapabilities()` against the record of retail Firefox for Windows, the declared answer and times of `isUserVerifyingPlatformAuthenticatorAvailable()`, and a `create()`/`get()` that waits), and the gtests StealthWebAuthnCapabilities.*, StealthDeclaredTimes.* and StealthWaitingWebAuthnService.*
+Test: the wrapper's e2e tests/test_webauthn_capabilities_are_the_windows_ones_e2e.py (`PublicKeyCredential.getClientCapabilities()` against the record of retail Firefox for Windows, the declared answer and times of `isUserVerifyingPlatformAuthenticatorAvailable()`, and a `create()`/`get()` that waits), and the gtests StealthWebAuthnCapabilities.*, StealthDeclaredTimes.* and StealthWaitingWebAuthnService.*; for the hook on `AuthrsService`, rule 11 of build/stealth_check_sources.py
 
 ## What it does
 
@@ -61,8 +61,10 @@ service Firefox returns goes through `StealthWebAuthnServiceForSession`, which a
 the waiting service when the session cannot show the dialog. Every call of that
 transaction, its cancellation included, reaches the same object, and so does the
 `Cancel` that `WebAuthnService` sends to authrs after every answer: called straight,
-it would wait on the main thread for the join the queue is running. The include of our
-header.
+it would wait on the main thread for the join the queue is running. No test goes red
+without the hook on `AuthrsService`: the wait shows only when an answer reaches the main
+thread while the queue is inside the join, and no runner can force that. Rule 11 of
+`build/stealth_check_sources.py` reads the line instead. The include of our header.
 
 `dom/webauthn/WebAuthnTransactionParent.cpp`, function `RecvRequestIsUVPAA`: the
 resolver is wrapped in `StealthDeclaredUvpaaTime` when the request arrives, so that
