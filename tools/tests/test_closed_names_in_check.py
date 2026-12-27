@@ -1,5 +1,5 @@
 """series-01: `engine.py check` reads every line of the series for the name of a source file of a closed directory (tools/closed.py name_problems),
-the rule that only the job `plan` of a build ran, so a line that named one was seen after the push.
+the rule that only the jobs that fetch the closed files ran, on GitHub, so a line that named one was seen after the push.
 
   * with `--closed <dest>=<dir>` a line that names a file of the directory is red, with where and without the name;
   * outside GitHub Actions a CLOSED.json with no directory is red too, and the failure and `next:` give the command;

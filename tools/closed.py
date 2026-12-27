@@ -15,7 +15,7 @@ closed. Nothing in CLOSED.json is written by hand: `pin` reads the commit from t
 WHAT THE OPEN CODE AND THE CLOSED CODE SHARE. A symbol of ours that only the closed files call is listed in `closed_callers` of the FOLDER.json of the
 folder that holds the CLOSED.json: tools/dead_code.py accepts exactly those symbols, and a build that has the closed files is red when one of them is not
 used there (`caller_problems`). The names of the closed source files are written nowhere in the series: whoever has the files looks for each of them
-in every file of the series (`name_problems`), the job `plan` of a build and `check` on the directories --closed gives it (outside GitHub Actions
+in every file of the series (`name_problems`): the jobs that fetch the files (scripts/ci/fetch_closed.py) and `check` on the directories --closed gives it (outside GitHub Actions
 `check` is red without them). `check` also refuses, with no list of the files, a path under a closed `dest` that names a file no MANIFEST registers
 (`path_problems`). No failure of the three prints a name of a closed file.
 

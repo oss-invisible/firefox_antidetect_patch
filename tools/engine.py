@@ -75,7 +75,7 @@ closed directories (tools/closed.py): a folder that holds a CLOSED.json instead 
          a missing directory a red stop that names the `dest` and the option, for a run that must check the closed files too. `check` and
          `gtest-list` hand the directories to tools/gtest_list.py, which derives the suites of the closed files again and compares them with the pinned
          rows (the not-verified line of a dest with no directory is printed once per run). `check` also reads every line of the series for the name of
-         a source file of each directory (closed.name_problems, the rule the job `plan` runs on GitHub); outside GitHub Actions a CLOSED.json with no
+         a source file of each directory (closed.name_problems, the rule fetch_closed.py runs on GitHub); outside GitHub Actions a CLOSED.json with no
          directory is red, with the command that gives it. `port` lays the directories into the layers it replays, so the branch holds the closed files
          and the export that follows finds every `dest` in its head.
 
@@ -248,8 +248,8 @@ def closed_path_problems() -> list:
 
 def closed_name_problems(dirs: dict) -> list:
     """series-01: no line of the series names a source file of a closed directory (tools/closed.py name_problems), judged for every CLOSED.json
-    on the directory `dirs` ({dest: directory}, --closed) gives it. Under GitHub Actions a dest with no directory is left to the job `plan`,
-    which fetches the closed files and runs the same rule (scripts/ci/fetch_closed.py): the job `rules` has none. Anywhere else it is red,
+    on the directory `dirs` ({dest: directory}, --closed) gives it. Under GitHub Actions a dest with no directory is left to the jobs that
+    fetch the closed files and run the same rule (scripts/ci/fetch_closed.py): the job `rules` has none. Anywhere else it is red,
     with the command that gives the directory: nothing else reads those names before the push."""
     import closed
     found = []
