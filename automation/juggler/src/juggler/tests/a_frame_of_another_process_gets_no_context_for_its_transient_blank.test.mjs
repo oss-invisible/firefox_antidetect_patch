@@ -51,7 +51,7 @@ function frameOnBlank({ isRoot, parent, uncommitted }) {
     _frameTree: {
       _rootBrowsingContext: isRoot ? browsingContext : {},
       _webSocketEventService: { addListener: () => {} },
-      _isolatedWorlds: new Map([['', { _bindings: new Map(), _scriptsToEvaluateOnNewDocument: ['init()'] }]]),
+      _isolatedWorlds: new Map([['', { _bindings: new Set(), _scriptsToEvaluateOnNewDocument: ['init()'] }]]),
       emit: () => {},
     },
     _removeWebSocketListener: () => {},

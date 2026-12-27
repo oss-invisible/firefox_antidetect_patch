@@ -1336,6 +1336,15 @@ jobs:
           path: ~/.cache/lavapipe
           key: ${{ steps.lavapipe-key.outputs.key }}
 
+      # The official language packs the package mounts (scripts/ci/language_packs.py), kept by the bytes of their pins: each pack is checked against
+      # its sha256, whether it comes from here or from archive.mozilla.org.
+      - name: Language packs - keep them
+        if: needs.plan.outputs.stop_after == ''
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/stealth-language-packs
+          key: language-packs-${{ hashFiles('scripts/ci/language_packs.json') }}
+
       # Packaging per family (scripts/ci/package_linux.sh, package_win.sh):
       # the same gates, the archive layout each platform ships.
       - name: Package + validate

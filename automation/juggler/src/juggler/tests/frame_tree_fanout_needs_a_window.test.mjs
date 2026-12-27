@@ -45,7 +45,8 @@ function frame(name, window) {
     calls: [],
     domWindow: () => window,
     _createIsolatedContext(world) { this.calls.push(['world', world]); },
-    _addBinding(world, binding, script) { this.calls.push(['binding', world, binding, script]); },
+    _addBinding(world, binding) { this.calls.push(['binding', world, binding]); },
+    _removeBinding(world, binding) { this.calls.push(['removed', world, binding]); },
   };
 }
 
@@ -70,16 +71,16 @@ test('a binding is added in the frames with a window, not in the ones without', 
   const here = frame('here', {});
   const remote = frame('remote', undefined);
   const t = tree([here, remote]);
-  t.addBinding('utility', 'send', 'script');
-  assert.deepEqual(here.calls, [['binding', 'utility', 'send', 'script']]);
+  t.addBinding('utility', 'send');
+  assert.deepEqual(here.calls, [['binding', 'utility', 'send']]);
   assert.deepEqual(remote.calls, []);
 });
 
 test('the declaration is kept for the frame that gets its window later', () => {
   const t = tree([frame('remote', undefined)]);
   t.setInitScripts([{ worldName: 'utility', script: 'x' }]);
-  t.addBinding('utility', 'send', 'script');
+  t.addBinding('utility', 'send');
   const world = t._isolatedWorlds.get('utility');
   assert.deepEqual([...world._scriptsToEvaluateOnNewDocument], ['x']);
-  assert.deepEqual([...world._bindings.keys()], ['send']);
+  assert.deepEqual([...world._bindings], ['send']);
 });

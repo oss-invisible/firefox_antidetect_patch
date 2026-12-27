@@ -99,8 +99,8 @@ function declare(tree) {
     { script: 'MAIN-SCRIPT' },
     { worldName: 'caller', worldKind: 'caller', script: 'CALLER-SCRIPT' },
   ]);
-  tree.addBinding('', 'mainBinding', 'b1');
-  tree.addBinding('caller', 'callerBinding', 'b2');
+  tree.addBinding('', 'mainBinding');
+  tree.addBinding('caller', 'callerBinding');
 }
 
 const plain = x => JSON.parse(JSON.stringify(x));
@@ -137,7 +137,7 @@ test('a world declared by the shared state with no context yet gets it, with its
   const { tree, frame, window, log } = setup();
   frame._onGlobalObjectCleared();
   // a world the frame has no context for (declared while the frame had no window, say): the world only is known
-  tree._isolatedWorlds.set('late', { _kind: 'isolated', _scriptsToEvaluateOnNewDocument: ['LATE-SCRIPT'], _bindings: new Map([['lateBinding', 'b3']]) });
+  tree._isolatedWorlds.set('late', { _kind: 'isolated', _scriptsToEvaluateOnNewDocument: ['LATE-SCRIPT'], _bindings: new Set(['lateBinding']) });
   log.length = 0;
 
   tree._onDOMWindowCreated(window);

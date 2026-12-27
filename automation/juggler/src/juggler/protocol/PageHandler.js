@@ -1301,6 +1301,10 @@ export class PageHandler {
     return await this._afterTheCommitsBelow(options.executionContextId, this._contentPage.send('callFunction', options));
   }
 
+  async ['Runtime.deliverBindingResult'](options) {
+    return await this._afterTheCommitsBelow(options.executionContextId, this._contentPage.send('deliverBindingResult', options));
+  }
+
   async ['Runtime.getObjectProperties'](options) {
     return await this._contentPage.send('getObjectProperties', options);
   }
@@ -1363,10 +1367,6 @@ export class PageHandler {
 
   async ['Page.selectOptions'](options) {
     return await this._contentPage.send('selectOptions', options);
-  }
-
-  async ['Page.clickLandedOn'](options) {
-    return await this._contentPage.send('clickLandedOn', options);
   }
 
   async ['Page.setEmulatedMedia']({colorScheme, type, reducedMotion, forcedColors, contrast}) {
@@ -1785,8 +1785,12 @@ export class PageHandler {
     return await this._pageTarget.setInitScripts(scripts);
   }
 
-  async ['Page.addBinding']({ worldName, name, script }) {
-    return await this._pageTarget.addBinding(worldName, name, script);
+  async ['Page.addBinding']({ worldName, name }) {
+    return await this._pageTarget.addBinding(worldName, name);
+  }
+
+  async ['Page.removeBinding']({ worldName, name }) {
+    return await this._pageTarget.removeBinding(worldName, name);
   }
 
   // THE KEYBOARD AND THE MOUSE TOOK DIFFERENT ROADS, AND THE PAGE COULD SEE

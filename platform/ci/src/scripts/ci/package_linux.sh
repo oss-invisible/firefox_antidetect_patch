@@ -12,6 +12,8 @@ set -euo pipefail
 bash scripts/ci/stage_package.sh
 DIST=obj-rel/dist/firefox
 [ -x "$DIST/firefox" ] || { echo "ERROR: mach package did not produce $DIST/firefox"; exit 1; }
+# Every language of the retail, from Mozilla's language packs: a page reads the texts of the declared one.
+python3 scripts/ci/language_packs.py mount "$DIST"
 STAGING=staging
 rm -rf "$STAGING"; mkdir -p "$STAGING" out
 cp -aL "$DIST/." "$STAGING/"                      # -L: dereference ALL symlinks into real files

@@ -153,6 +153,13 @@ function rootKey(browserId, rootId) {
   return browserId + '/' + rootId;
 }
 
+// A cookie keeps one entry per world and name of the functions exposed to a page: that it is there, or that it was
+// removed.
+function setBinding(cookie, binding) {
+  const same = other => other.name === binding.name && (other.worldName || '') === (binding.worldName || '');
+  cookie.bindings = [...cookie.bindings.filter(other => !same(other)), binding];
+}
+
 
 // Chrome flag of a popup whose window.open features give a size: the value
 // of kJugglerWindowExplicitSize in toolkit/components/windowwatcher/
@@ -1744,11 +1751,22 @@ export class PageTarget {
     await this._contentMux.connect('').send('setInitScripts', [...this._browserContext.crossProcessCookie.initScripts, ...this.crossProcessCookie.initScripts]).catch(e => void e);
   }
 
-  async addBinding(worldName, name, script) {
+  async addBinding(worldName, name) {
     this._refuseAfterDispose('addBinding');
-    this.crossProcessCookie.bindings.push({ worldName, name, script });
+    setBinding(this.crossProcessCookie, { worldName, name });
     this._updateCrossProcessCookie();
-    await this._contentMux.connect('').send('addBinding', { worldName, name, script }).catch(e => void e);
+    await this.sendBinding('addBinding', { worldName, name });
+  }
+
+  async removeBinding(worldName, name) {
+    this._refuseAfterDispose('removeBinding');
+    setBinding(this.crossProcessCookie, { worldName, name, removed: true });
+    this._updateCrossProcessCookie();
+    await this.sendBinding('removeBinding', { worldName, name });
+  }
+
+  async sendBinding(method, params) {
+    await this._contentMux.connect('').send(method, params).catch(e => void e);
   }
 
   async applyContextSetting(name, value) {
@@ -2318,10 +2336,17 @@ class BrowserContext {
     await Promise.all(Array.from(this.pages).map(page => page.pushInitScripts()));
   }
 
-  async addBinding(worldName, name, script) {
-    this.crossProcessCookie.bindings.push({ worldName, name, script });
+  // The context's functions are in the context's cookie only, which every new page reads.
+  async addBinding(worldName, name) {
+    setBinding(this.crossProcessCookie, { worldName, name });
     this._updateCrossProcessCookie();
-    await Promise.all(Array.from(this.pages).map(page => page.addBinding(worldName, name, script)));
+    await Promise.all(Array.from(this.pages).map(page => page.sendBinding('addBinding', { worldName, name })));
+  }
+
+  async removeBinding(worldName, name) {
+    setBinding(this.crossProcessCookie, { worldName, name, removed: true });
+    this._updateCrossProcessCookie();
+    await Promise.all(Array.from(this.pages).map(page => page.sendBinding('removeBinding', { worldName, name })));
   }
 
   async applySetting(name, value) {

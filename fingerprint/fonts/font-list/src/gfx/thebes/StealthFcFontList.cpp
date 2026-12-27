@@ -66,6 +66,16 @@ struct StealthFcAccess {
                              const mozilla::dom::SystemFontOptions& aOptions) {
     aList->UpdateSystemFontOptionsFromIpc(aOptions);
   }
+
+  // Mozilla's fontconfig list calls the other family names read as soon as it
+  // is built, since the patterns carry them. The bundle's families carry none:
+  // the localized and legacy names are in the name tables, to be read by
+  // Mozilla's own path, as gfx.font_loader.delay says. Linux has no font info
+  // loader, so only a delay of 0 reads them here.
+  static void LoadOtherFamilyNames(gfxFcPlatformFontList* aList) {
+    aList->mOtherFamilyNamesInitialized = false;
+    aList->InitOtherFamilyNames(true);
+  }
 };
 
 void StealthDeclareFontFile(FcPattern* aPattern, const char* aFile,
@@ -232,7 +242,11 @@ already_AddRefed<UnscaledFont> StealthBundleUnscaledFont(const uint8_t* aData,
 }  // namespace mozilla::gfx
 
 bool StealthPopulateSharedList(gfxFcPlatformFontList* aList) {
-  return StealthPopulateSharedList(aList->SharedFontList());
+  if (!StealthPopulateSharedList(aList->SharedFontList())) {
+    return false;
+  }
+  StealthFcAccess::LoadOtherFamilyNames(aList);
+  return true;
 }
 
 bool StealthPopulateSharedList(fontlist::FontList* aList) {

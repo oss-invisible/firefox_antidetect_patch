@@ -803,6 +803,7 @@ def main() -> int:
     import test_gate_windows_temp
     import test_gate_legs
     import test_git_network
+    import test_language_packs
     import test_suite_parts
     import test_every_download_of_the_gate_has_a_limit_and_a_second_try
     import test_every_upload_is_tried_a_second_time
@@ -886,6 +887,7 @@ def main() -> int:
              "test_refs_hold_main": safe("test_refs_hold_main", test_refs_hold_main.cases),
              "test_round_set": safe("test_round_set", test_round_set.cases),
              "test_git_network": safe("test_git_network", test_git_network.cases),
+             "test_language_packs": safe("test_language_packs", test_language_packs.cases),
              "test_linux_stdcxx": safe("test_linux_stdcxx", test_linux_stdcxx.cases)}
     for module, found in parts.items():
         cases += found

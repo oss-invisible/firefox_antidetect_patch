@@ -28,21 +28,6 @@ let restoredDocuments = 0;
 // declaration; Frame._globalForWorld says what each one is.
 const WORLD_KINDS = new Set(['isolated', 'caller']);
 
-// The elements that show a node, the node included, walked up the flat tree: a slotted node, or what is in a shadow tree,
-// counts for the elements that show it, as the check of the hit target the client makes before it acts counts it.
-// `host` only of a shadow root: an <a> detached from its parent has a `host` too, the one of its address.
-function flatChainOf(node) {
-  const chain = [];
-  for (let n = node; n; n = n.openOrClosedAssignedSlot || n.parentNode || (n.nodeType === 11 ? n.host : null))
-    chain.push(n);
-  return chain;
-}
-
-// What the record of a pointer event keeps of the page's nodes, it keeps weakly: no node of the page stays alive
-// because we looked at it. A page tells by a WeakRef or a FinalizationRegistry whether an element it has taken out
-// of its document is still held, and Firefox lets go of it when the release has been handled.
-const weakly = nodes => nodes.map(node => new WeakRef(node));
-
 // Who tells the end of a navigation, for the parent: the browsing context of the docShell and this process, by its child id
 // (Services.appinfo.uniqueProcessID, which is what the parent reads as ContentParent::ChildID, and 0 in the parent process): the
 // system pid is not the same on both sides when a sandbox gives the child a pid namespace of its own. The parent knows
@@ -208,8 +193,6 @@ export class FrameTree {
     // Where the last pointer event of each type actually landed, per
     // document. Read back by `PageAgent._landingOn`. [B217]
     this._pointerLanding = new Map();
-    // The look at the point of the last press, at the first frame after it (_watchFirstFrame).
-    this._firstFrameWatch = null;
   }
 
   pointerLanding(type) {
@@ -232,107 +215,40 @@ export class FrameTree {
   _installMainFrameInputListeners(docShell) {
     helper.removeListeners(this._inputEventListeners);
     const chromeEventHandler = docShell.chromeEventHandler;
+    const options = {
+      mozSystemGroup: true,
+      capture: true,
+    };
     const emitInputEvent = (event) => this.emit(FrameTree.Events.InputEvent, { type: event.type, jugglerEventId: 0 });
     // ⛔ WHERE A POINTER EVENT LANDED IS RECORDED AT DISPATCH, NOT RE-READ
     // AFTERWARDS. A geometry read after the event cannot tell "the event
     // missed" from "the event hit and the target moved because of it"; the
     // event's own target can. Capture on the chrome event handler, in the
-    // DEFAULT group: it runs before every listener of the page, which the
-    // system group does not (it is dispatched after all of the default one,
-    // the page's listeners included), and no page script can stop it or see
-    // it. `composedTarget` is the node inside a shadow tree, where `target`
-    // would already be retargeted to the host. [B217]
+    // system group: it runs before any page listener and no page script can
+    // stop it or see it. `composedTarget` is the node inside a shadow tree,
+    // where `target` would already be retargeted to the host. [B217]
     //
-    // The record carries the CHAIN of the elements that show the target, taken
-    // at dispatch: whatever the page does next, the node asked about is found
-    // in it. It carries the DOCUMENT the target belongs to, and the reader
+    // The record carries the DOCUMENT the target belongs to, and the reader
     // compares it with the document it is asked about: a landing from a
     // previous document is then rejected by identity, not by clearing a map
     // in a lifecycle callback whose timing is not ours.
-    const readEvent = (event) => {
-      const target = event.composedTarget || event.target;
-      return {target, document: target && target.ownerDocument ? target.ownerDocument : target};
-    };
     const recordLanding = (event) => {
-      if (!event.isTrusted)
-        return;
-      const {target, document} = readEvent(event);
-      let chain = weakly(flatChainOf(target));
-      // A press is judged where the pointerdown found it too: a handler of the pointerdown can change what is under
-      // the pointer (a button that replaces its own icon), and the mousedown after it is retargeted.
-      const press = event.type === 'mousedown' ? this._pointerLanding.get('pointerdown') : null;
-      if (press && press.document.deref() === document && press.button === event.button)
-        chain = [...chain, ...press.chain];
-      if (event.type === 'pointerdown') {
-        this._pointerLanding.set(event.type, {chain, document: new WeakRef(document), button: event.button});
-        return;
-      }
-      if (event.type !== 'mousemove')
-        this._pointerLanding.delete('pointerdown');
+      const target = event.composedTarget || event.target;
       const seen = (this._pointerLanding.get(event.type)?.seen || 0) + 1;
-      const record = {target: new WeakRef(target), document: new WeakRef(document), chain, seen};
-      this._pointerLanding.set(event.type, record);
-      // a look at the point of the press says nothing once the release has come, and the observer is let go
-      if (event.type === 'mouseup') {
-        this._firstFrameWatch?.disconnect();
-        this._firstFrameWatch = null;
-      }
-      if (event.type === 'mousedown') {
-        // the releases the document had before this press: the release right after it is of the same gesture
-        record.releases = this._pointerLanding.get('mouseup')?.seen || 0;
-        this._watchFirstFrame(record, event.clientX, event.clientY);
-      }
-    };
-    // What the releases made: the clicks, auxclicks and contextmenus the page had, with the elements each reached, the
-    // last few (a click on a label makes a second one on its control).
-    const recordClick = (event) => {
-      if (!event.isTrusted)
-        return;
-      const previous = this._pointerLanding.get('click');
-      const seen = (previous?.seen || 0) + 1;
-      const {target, document} = readEvent(event);
-      const recent = [...(previous?.recent || []).slice(-3),
-                      {seen, document: new WeakRef(document), chain: weakly(flatChainOf(target))}];
-      this._pointerLanding.set('click', {seen, recent});
+      this._pointerLanding.set(event.type, {
+        target,
+        document: target && target.ownerDocument ? target.ownerDocument : target,
+        seen,
+      });
     };
     // Drag events are dispatched from content process, so these we don't see in the
     // `juggler-mouse-event-hit-renderer` instrumentation.
-    const beforeThePage = {capture: true};
     this._inputEventListeners = [
-      helper.addEventListener(chromeEventHandler, 'dragstart', emitInputEvent, {mozSystemGroup: true, capture: true}),
-      ...['pointerdown', 'mousemove', 'mousedown', 'mouseup'].map(
-          type => helper.addEventListener(chromeEventHandler, type, recordLanding, beforeThePage)),
-      ...['click', 'auxclick', 'contextmenu'].map(
-          type => helper.addEventListener(chromeEventHandler, type, recordClick, beforeThePage)),
+      helper.addEventListener(chromeEventHandler, 'dragstart', emitInputEvent, options),
+      helper.addEventListener(chromeEventHandler, 'mousemove', recordLanding, options),
+      helper.addEventListener(chromeEventHandler, 'mousedown', recordLanding, options),
+      helper.addEventListener(chromeEventHandler, 'mouseup', recordLanding, options),
     ];
-  }
-
-  /**
-   * The element under the point of a press at the first frame after it, when the layout the press left is done: a page
-   * that moves its own content from under the pointer because it was pressed (a menu that turns the pointer events of
-   * the whole body off) shows it there, and the release lands elsewhere by the press's own doing. With it, which of the
-   * elements pressed are still in the document then: one that is gone was removed, not covered. It is read without a
-   * flush, from an IntersectionObserver of ours, whose first notice comes after the next rendering of the document;
-   * the page sees nothing of it, and no layout is made that the page would not have made.
-   */
-  _watchFirstFrame(press, x, y) {
-    this._firstFrameWatch?.disconnect();
-    this._firstFrameWatch = null;
-    const document = press.document.deref();
-    const window = document?.defaultView;
-    const root = document?.documentElement;
-    if (!window || !root)
-      return;
-    const watch = new window.IntersectionObserver(() => {
-      watch.disconnect();
-      this._firstFrameWatch = null;
-      const top = window.windowUtils.nodesFromRect(x, y, 0, 0, 0, 0, false, false, false)[0];
-      // nothing at all under the point (the root takes no pointer events either) is not the element's too
-      press.atFirstFrame = {top: weakly(top ? flatChainOf(top) : []),
-                            stayed: press.chain.filter(ref => ref.deref()?.isConnected)};
-    });
-    watch.observe(root);
-    this._firstFrameWatch = watch;
   }
 
   workers() {
@@ -470,25 +386,41 @@ export class FrameTree {
   // declaration that follows would be refused (the document then never
   // commits). A navigation away from a page the back-forward cache keeps starts
   // its document in such a process.
+  // `bindings`: the context's {worldName, name, removed?} and then the page's. A name one of the two lists has live
+  // is live: it was removed from the other before being exposed there.
   applyCrossProcessState(initScripts, bindings) {
     this.setInitScripts(initScripts);
-    for (const { worldName, name, script } of bindings)
-      this.addBinding(worldName, name, script);
+    const key = ({ worldName, name }) => JSON.stringify([worldName || '', name]);
+    const live = new Set(bindings.filter(binding => !binding.removed).map(key));
+    for (const binding of bindings) {
+      if (!binding.removed)
+        this.addBinding(binding.worldName, binding.name);
+      else if (!live.has(key(binding)))
+        this.removeBinding(binding.worldName, binding.name);
+    }
   }
 
-  addBinding(worldName, name, script) {
+  addBinding(worldName, name) {
     worldName = worldName || '';
     const world = this._ensureWorld(worldName);
     // The same binding again (the shared state is read at every ready of the channel, and the parent's message may
     // have come before): the contexts that have it keep it, the ones born later get it from the world.
-    if (world._bindings.has(name) && world._bindings.get(name) === script)
+    if (world._bindings.has(name))
       return;
-    world._bindings.set(name, script);
+    world._bindings.add(name);
     // Same as setInitScripts: a frame with no window gets the binding with its window.
     for (const frame of this.frames()) {
       if (frame.domWindow())
-        frame._addBinding(worldName, name, script);
+        frame._addBinding(worldName, name);
     }
+  }
+
+  removeBinding(worldName, name) {
+    worldName = worldName || '';
+    if (!this._isolatedWorlds.get(worldName)?._bindings.delete(name))
+      return;
+    for (const frame of this.frames())
+      frame._removeBinding(worldName, name);
   }
 
   /**
@@ -584,7 +516,6 @@ export class FrameTree {
         this._pointerLanding.clear();
       },
       () => this._runtime.dispose(),
-      () => this._firstFrameWatch?.disconnect(),
       // In some cases removing listeners from a half-destroyed web progress fails.
       () => helper.removeListeners(this._eventListeners),
       () => helper.removeListeners(this._inputEventListeners),
@@ -902,7 +833,7 @@ class IsolatedWorld {
     // page's own global and has no kind of its own.
     this._kind = kind;
     this._scriptsToEvaluateOnNewDocument = [];
-    this._bindings = new Map();
+    this._bindings = new Set();
   }
 }
 
@@ -1160,12 +1091,16 @@ class Frame {
     }
   }
 
-  _addBinding(worldName, name, script) {
+  _addBinding(worldName, name) {
     let executionContext = this._worldNameToContext.get(worldName);
     if (worldName && !executionContext)
       executionContext = this._createIsolatedContext(worldName);
     if (executionContext)
-      executionContext.addBinding(name, script);
+      executionContext.addBinding(name);
+  }
+
+  _removeBinding(worldName, name) {
+    this._worldNameToContext.get(worldName)?.removeBinding(name);
   }
 
   _onGlobalObjectCleared() {
@@ -1260,8 +1195,8 @@ class Frame {
   }
 
   _addBindings(executionContext, world) {
-    for (const [name, script] of world._bindings)
-      executionContext.addBinding(name, script);
+    for (const name of world._bindings)
+      executionContext.addBinding(name);
   }
 
   _runInitScripts(executionContext, world, made) {

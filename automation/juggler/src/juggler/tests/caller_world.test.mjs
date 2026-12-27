@@ -97,6 +97,7 @@ const runtimeScope = vm.createContext({
   Debugger: Object.assign(function Debugger() {}, { Object: class {} }),
   Cu: {
     exportFunction: (chromeFunction, global, { defineAs }) => (global.ran ??= []).push('binding ' + defineAs),
+    createObjectIn: global => global,
     waiveXrays: object => object,
     isRemoteProxy: () => false,
     isDeadWrapper: () => false,
@@ -104,6 +105,7 @@ const runtimeScope = vm.createContext({
   Services: { prefs: { getBoolPref: (name, fallback) => fallback } },
 });
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'content/Runtime.js'), 'utf8'), runtimeScope);
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'content/ExposedFunctions.js'), 'utf8'), runtimeScope);
 const Runtime = vm.runInContext('Runtime', runtimeScope);
 
 function worldOf(kind, domWindow = { document: {} }) {
@@ -166,8 +168,8 @@ test('the first code of the client finds the closed shadow roots, added once', a
 
 test('a binding of an isolated world is named after the two functions, as when they came at its birth', () => {
   const { world, global } = worldOf('isolated');
-  world.addBinding('exposed', 'script of the binding');
-  assert.deepEqual(global.ran, [...INSTALLED, 'binding exposed', 'run script of the binding']);
+  world.addBinding('exposed');
+  assert.deepEqual(global.ran, [...INSTALLED, 'binding exposed']);
 });
 
 test('the caller\'s world and the serialization sandbox get no closed shadow root', async () => {
@@ -305,10 +307,10 @@ test('a new process takes the init scripts before the bindings, so a binding doe
   };
   t.applyCrossProcessState(
     [{ script: '', worldName: '__ctx_caller__', worldKind: 'caller' }],
-    [{ worldName: '__ctx_caller__', name: 'exposed', script: '' }]);
+    [{ worldName: '__ctx_caller__', name: 'exposed' }]);
   const world = t._isolatedWorlds.get('__ctx_caller__');
   assert.equal(world._kind, 'caller');
-  assert.equal(world._bindings.get('exposed'), '');
+  assert.ok(world._bindings.has('exposed'));
 });
 
 test('the content process starts its frame tree through that order', () => {

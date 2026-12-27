@@ -93,15 +93,6 @@ pageTypes.PointerLanding = {
   // missing with `seen` at zero is a delivery question, not a geometry one.
   seen: t.Number,
   on: t.String,
-  // Whether the element is still in its document when the event has been handled.
-  kept: t.Optional(t.Boolean),
-  // Of a release: whether the page had a click since the landing was armed (of any element; an auxclick and a
-  // contextmenu count too), the count it had when it was armed (`Page.clickLandedOn`),
-  // and whether, at the first frame after the press, the element was still in its document and the point of the press
-  // was no longer its own: absent when no frame came before the release.
-  clicked: t.Optional(t.Boolean),
-  clickBase: t.Optional(t.Number),
-  covered: t.Optional(t.Boolean),
 };
 
 // The element a pointer event is meant for, so that the dispatch can answer
@@ -444,7 +435,13 @@ const Browser = {
         browserContextId: t.Optional(t.String),
         worldName: t.Optional(t.String),
         name: t.String,
-        script: t.String,
+      },
+    },
+    'removeBinding': {
+      params: {
+        browserContextId: t.Optional(t.String),
+        worldName: t.Optional(t.String),
+        name: t.String,
       },
     },
     'grantPermissions': {
@@ -700,6 +697,19 @@ const Runtime = {
         exceptionDetails: t.Optional(runtimeTypes.ExceptionDetails),
       }
     },
+    // Resolves the call of an exposed function with `result`, the value as the client writes it, or rejects it with
+    // `error`. A call whose context is gone has nobody waiting.
+    'deliverBindingResult': {
+      params: {
+        executionContextId: t.String,
+        seq: t.Number,
+        result: t.Optional(t.Any),
+        error: t.Optional({
+          name: t.String,
+          message: t.String,
+        }),
+      },
+    },
     'disposeObject': {
       params: {
         executionContextId: t.String,
@@ -776,10 +786,14 @@ const Page = {
       message: t.String,
       defaultValue: t.Optional(t.String),
     },
+    // A call of an exposed function: the arguments as the client reads a value, and the URL of the caller. The call
+    // waits for Runtime.deliverBindingResult with its seq.
     'bindingCalled': {
       executionContextId: t.String,
       name: t.String,
-      payload: t.Any,
+      seq: t.Number,
+      args: t.Array(t.Any),
+      address: t.String,
     },
     'linkClicked': {
       phase: t.Enum(['before', 'after']),
@@ -955,7 +969,12 @@ const Page = {
       params: {
         worldName: t.Optional(t.String),
         name: t.String,
-        script: t.String,
+      }
+    },
+    'removeBinding': {
+      params: {
+        worldName: t.Optional(t.String),
+        name: t.String,
       }
     },
     'navigate': {
@@ -1104,18 +1123,6 @@ const Page = {
       // by then a click that navigated had taken its element away. [B230]
       returns: {
         landing: t.Optional(pageTypes.PointerLanding),
-      },
-    },
-    // Whether a click the page had since `since` (the `clickBase` of the release's landing) reached the element:
-    // the caller asks with the element its selector resolves NOW, which may not be the one it pressed.
-    'clickLandedOn': {
-      params: {
-        frameId: t.String,
-        objectId: t.String,
-        since: t.Number,
-      },
-      returns: {
-        landed: t.Boolean,
       },
     },
     'dispatchWheelEvent': {

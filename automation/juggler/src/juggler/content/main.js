@@ -10,6 +10,7 @@
 // utility instead.
 Services.scriptloader.loadSubScript('resource://gre/modules/juggler/SimpleChannel.js');
 Services.scriptloader.loadSubScript('resource://gre/modules/juggler/content/Runtime.js');
+Services.scriptloader.loadSubScript('resource://gre/modules/juggler/content/ExposedFunctions.js');
 
 const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
 const {FrameTree} = ChromeUtils.importESModule('resource://gre/modules/juggler/content/FrameTree.js');
@@ -130,8 +131,12 @@ export function initialize(browsingContext, docShell) {
       data.frameTree.setInitScripts(scripts);
     },
 
-    addBinding({worldName, name, script}) {
-      data.frameTree.addBinding(worldName, name, script);
+    addBinding({worldName, name}) {
+      data.frameTree.addBinding(worldName, name);
+    },
+
+    removeBinding({worldName, name}) {
+      data.frameTree.removeBinding(worldName, name);
     },
 
     applyContextSetting({name, value}) {

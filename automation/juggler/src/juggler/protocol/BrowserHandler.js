@@ -317,8 +317,12 @@ export class BrowserHandler {
     await this._targetRegistry.browserContextForId(browserContextId).setInitScripts(scripts);
   }
 
-  async ['Browser.addBinding']({browserContextId, worldName, name, script}) {
-    await this._targetRegistry.browserContextForId(browserContextId).addBinding(worldName, name, script);
+  async ['Browser.addBinding']({browserContextId, worldName, name}) {
+    await this._targetRegistry.browserContextForId(browserContextId).addBinding(worldName, name);
+  }
+
+  async ['Browser.removeBinding']({browserContextId, worldName, name}) {
+    await this._targetRegistry.browserContextForId(browserContextId).removeBinding(worldName, name);
   }
 
   ['Browser.setCookies']({browserContextId, cookies}) {

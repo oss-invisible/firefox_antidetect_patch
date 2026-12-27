@@ -11,6 +11,8 @@ set -euo pipefail
 bash scripts/ci/stage_package.sh
 WIN_APP=obj-rel/dist/firefox
 [ -f "$WIN_APP/firefox.exe" ] || { echo "ERROR: mach package did not produce a clean dist/firefox tree"; exit 1; }
+# Every language of the retail, from Mozilla's language packs: a page reads the texts of the declared one.
+python3 scripts/ci/language_packs.py mount "$WIN_APP"
 echo "packaging from: $WIN_APP"
 # JUGGLER GATE in omni.ja and the PAGE-SURFACE GATE, as on the Linux legs.
 [ -f "$WIN_APP/omni.ja" ] || { echo "ERROR: no omni.ja in $WIN_APP"; exit 1; }

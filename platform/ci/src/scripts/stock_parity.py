@@ -41,6 +41,13 @@ captured by hand goes stale at the next rebase, and the Linux one was derived
 from the Windows one (B304). The version comes from the tree's application.ini
 and the platform from its executable's header, so nothing here names either.
 
+EVERY LANGUAGE IS MOUNTED in the package (scripts/ci/language_packs.py), so
+the retail a tree is judged against is the retail of the version with, for each
+pack language_packs.json pins, what a retail of that language has besides en-US:
+the files of its pack (of chrome/, those en-US has, as a repack keeps) and a
+`locale` line per chrome package its manifest.json names. It is composed here from the packs alone, not from the code that writes
+the package.
+
 The retail's omni.ja are in the optimized jar layout that Python's zipfile
 refuses ("Bad magic number for central directory"); they are read with
 Mozilla's own reader, python/mozbuild/mozpack/mozjar.py of this tree.
@@ -247,6 +254,36 @@ class Files:
             loaders[directory + name] = (lambda d=data: d)
         return Files(loaders)
 
+    def with_language_packs(self, packs: dict, platform: str) -> "Files":
+        """These files and, for each {language: pack} of `packs`, the files of
+        the pack and a `locale` line per chrome package its manifest.json
+        names, followed from the root chrome.manifest."""
+        import zipfile
+        system = "win" if platform.startswith("win") else "linux"
+        tops = ("chrome/", "localization/", "browser/chrome/", "browser/localization/")
+        loaders, lines = dict(self._loaders), []
+        for language, path in sorted(packs.items()):
+            pack = zipfile.ZipFile(path)
+            resources = json.loads(pack.read("manifest.json"))["languages"][language]["chrome_resources"]
+            for package, target in sorted(resources.items()):
+                lines.append(f"locale {package} {language} {target[system] if isinstance(target, dict) else target}\n")
+            for name in pack.namelist():
+                if name.startswith(tops) and not name.endswith("/"):
+                    # A retail repack keeps, of the chrome files of a pack, those
+                    # en-US has: the pack of de of 162.0.2 has a printdialog.properties
+                    # that the de retail does not.
+                    english = name.replace("/%s/" % language, "/en-US/")
+                    if "chrome/%s/" % language in name and english not in self._loaders:
+                        continue
+                    if name in loaders:
+                        raise ParityError(f"{name} is both in the retail and in the pack of {language}")
+                    loaders[name] = (lambda p=pack, n=name: p.read(n))
+        root = self.read("chrome.manifest").rstrip(b"\n") + b"\nmanifest language-packs.manifest\n"
+        added = "".join(lines).encode("utf-8")
+        loaders["chrome.manifest"] = lambda: root
+        loaders["language-packs.manifest"] = lambda: added
+        return Files(loaders)
+
     def has(self, path: str) -> bool:
         return path in self._loaders
 
@@ -332,6 +369,10 @@ def _active(directive: str, flags: list, app: AppInfo, where: str):
     for token in (t.lower() for t in flags):
         for name, value in (("application", app.app_id), ("os", app.os), ("process", "main")):
             new = _string_flag(token, name, value, states.get(name))
+            if new is False and name == "os" and value == "linux":
+                # CheckOsFlag (ManifestParser.cpp): a Unix that is neither macOS
+                # nor Android matches "likeunix" too.
+                new = _string_flag(token, name, "likeunix", states.get(name))
             if new is not NotImplemented:
                 states[name] = new
                 break
@@ -625,6 +666,20 @@ def retail_files(version: str, platform: str) -> Files:
     return Files.from_entries(read_mar(data))
 
 
+def localized_retail_files(version: str, platform: str) -> Files:
+    """The retail a package with every language is judged against: the retail of
+    `version` and the packs scripts/ci/language_packs.json pins for it."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent / "ci"))
+    import language_packs
+    try:
+        pins = language_packs.load()
+        language_packs.check_version(version, pins)
+        packs = language_packs.fetch(pins, language_packs.cache_dir(pins))
+    except language_packs.LanguagePackError as exc:
+        raise ParityError(str(exc)) from exc
+    return retail_files(version, platform).with_language_packs(packs, platform)
+
+
 # ── the comparison ──────────────────────────────────────────────────────────
 
 def differences(ours: dict, stock: dict) -> dict:
@@ -659,7 +714,7 @@ def load_exceptions(platform: str, path: Path = EXCEPTIONS) -> dict:
     return out
 
 
-def judge(tree: Path, retail=retail_files, exceptions: Path = EXCEPTIONS,
+def judge(tree: Path, retail=localized_retail_files, exceptions: Path = EXCEPTIONS,
           branding: Path | None = None) -> tuple:
     """(platform, version, undeclared differences, stale declarations, size).
     `retail(version, platform)` gives the judge's Files; the selftest passes a

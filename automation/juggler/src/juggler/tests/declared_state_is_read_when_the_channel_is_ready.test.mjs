@@ -55,7 +55,8 @@ function fakeFrame(tree, speaks) {
     contexts: [],
     bindings: [],
     _createIsolatedContext(name) { this.contexts.push(name); if (speaks) tree.say?.(name); },
-    _addBinding(world, name, script) { this.bindings.push([world, name, script]); },
+    _addBinding(world, name) { this.bindings.push([world, name]); },
+    _removeBinding(world, name) { this.bindings = this.bindings.filter(([w, n]) => w !== world || n !== name); },
   };
 }
 
@@ -74,11 +75,11 @@ class FakeFrameTree {
   setDocShellSettings(s) { this.docShellCalls.push(JSON.parse(JSON.stringify(s))); Object.assign(this._docShellSettings, JSON.parse(JSON.stringify(s))); }
   announceRestoredDocument() {}
 }
-for (const name of ['setInitScripts', 'addBinding', 'applyCrossProcessState', '_ensureWorld'])
+for (const name of ['setInitScripts', 'addBinding', 'removeBinding', 'applyCrossProcessState', '_ensureWorld'])
   FakeFrameTree.prototype[name] = FrameTree.prototype[name];
 
 const CALLER = { worldName: '__caller__', worldKind: 'caller', script: 'init' };
-const BINDING = { worldName: '__caller__', name: 'send', script: 'bind' };
+const BINDING = { worldName: '__caller__', name: 'send' };
 const KEY = helper.contextCookieKey(0);
 
 // main.js as the content process loads it, with the REAL channel end and the real declaration methods; the shared data
@@ -140,10 +141,10 @@ test('what is declared after the agents were born and before the parent binds th
   assert.ok(world, 'the world of the caller exists');
   assert.equal(world._kind, 'caller');
   assert.deepEqual([...world._scriptsToEvaluateOnNewDocument], ['init']);
-  assert.equal(world._bindings.get('send'), 'bind');
+  assert.ok(world._bindings.has('send'));
   for (const frame of tree.theFrames) {
     assert.deepEqual(frame.contexts, ['__caller__']);
-    assert.deepEqual(frame.bindings, [['__caller__', 'send', 'bind']]);
+    assert.deepEqual(frame.bindings, [['__caller__', 'send']]);
   }
 });
 
@@ -190,12 +191,26 @@ test('a state with a new binding adds only the new one, and a new world is creat
   const tree = new FakeFrameTree();
   tree.applyCrossProcessState([CALLER], [BINDING]);
   const other = { worldName: '__other__', worldKind: 'isolated', script: 'o' };
-  const second = { worldName: '__caller__', name: 'more', script: 'm' };
+  const second = { worldName: '__caller__', name: 'more' };
   tree.applyCrossProcessState([CALLER, other], [BINDING, second]);
   for (const frame of tree.theFrames) {
     assert.deepEqual(frame.contexts, ['__caller__', '__other__']);
-    assert.deepEqual(frame.bindings, [['__caller__', 'send', 'bind'], ['__caller__', 'more', 'm']]);
+    assert.deepEqual(frame.bindings, [['__caller__', 'send'], ['__caller__', 'more']]);
   }
+});
+
+test('a function removed is removed from the frames that have it, unless the other list has it live', () => {
+  const tree = new FakeFrameTree();
+  const removed = { ...BINDING, removed: true };
+  tree.applyCrossProcessState([CALLER], [BINDING]);
+  tree.applyCrossProcessState([CALLER], [removed, BINDING]);
+  tree.applyCrossProcessState([CALLER], [BINDING, removed]);
+  for (const frame of tree.theFrames)
+    assert.deepEqual(frame.bindings, [['__caller__', 'send']], 'live in one list: it stays, and is not made again');
+  tree.applyCrossProcessState([CALLER], [removed]);
+  assert.ok(!tree._isolatedWorlds.get('__caller__')._bindings.has('send'));
+  for (const frame of tree.theFrames)
+    assert.deepEqual(frame.bindings, []);
 });
 
 test('onReady runs at every passage to ready, before what waited is sent, and onReattached is as before', () => {

@@ -698,7 +698,13 @@ class Runtime {
     return executionContext;
   }
 
+  // The client's answer to a call of an exposed function. A context that is gone has nobody waiting.
+  deliverBindingResult({executionContextId, seq, result, error}) {
+    this._executionContexts.get(executionContextId)?._exposed?.deliver(seq, result, error);
+  }
+
   destroyExecutionContext(destroyedContext) {
+    destroyedContext._exposed?.dispose();
     for (const [promiseID, {reject, executionContext}] of this._pendingPromises) {
       if (executionContext === destroyedContext) {
         reject(new Error('Execution context was destroyed!'));
@@ -950,51 +956,16 @@ class ExecutionContext {
     return this._createRemoteObject(obj);
   }
 
-  addBinding(name, script) {
-    // Before the binding's own name, so that the global's names keep their order.
+  // A function the client exposes to the page, made and answered by ExposedFunctions.js.
+  addBinding(name) {
+    // Before the function's own name, so that the global's names keep their order.
     this._completeWorld();
-    Cu.exportFunction((...args) => {
-      let payload = args[0];
-      // A FUNCTION IS NOT A MESSAGE: it is the page-side end of the binding, which the script of the binding hands over so
-      // that the client can answer a call later without a name on the page's window. It is kept as an object of this
-      // context (the client calls it with Runtime.callFunction and the objectId) and the event carries only its id.
-      // Anything else is the message, as before.
-      if (typeof payload === 'function')
-        payload = { bindingEnd: this.rawValueToRemoteObject(payload).objectId };
-      emitEvent(this._runtime.events.onBindingCalled, {
-        executionContextId: this._id,
-        name,
-        payload,
-      });
-    }, this._contextGlobal, {
-      defineAs: name,
-    });
-    // STEALTHFOX: not enumerable.
-    //
-    // exportFunction creates the property ENUMERABLE, so it ended up inside
-    // for..in and Object.keys(window): the cheapest scan a site can
-    // do. What passes here is the internal TRANSPORT of Playwright, not the name
-    // the user has chosen (that one is created by the controller injected on the
-    // JavaScript side), so hiding it does not change any API.
-    //
-    // It stays visible to getOwnPropertyNames, and it cannot be otherwise: the
-    // page must be able to call it. Measured on 2026-08-24: a normal launch
-    // never gets here, only whoever calls expose_function does.
-    // (!) WITHOUT THE XRAY. The first draft read the descriptor from the wrapped
-    // global, and the Xray does not let the underlying property be touched: measured,
-    // the controller became non-enumerable (that one is defined by the injected JS,
-    // on the content side) and the channel stayed inside Object.keys.
-    // The waiver is needed to operate on the real object, and holds only here: the
-    // property we have just created ourselves, it is not the site's.
-    try {
-      const bare = Cu.waiveXrays(this._contextGlobal);
-      const descr = Object.getOwnPropertyDescriptor(bare, name);
-      if (descr && descr.enumerable) {
-        descr.enumerable = false;
-        Object.defineProperty(bare, name, descr);
-      }
-    } catch (e) {}
-    this.evaluateScriptSafely(script);
+    this._exposed ||= new ExposedFunctions(this, call => emitEvent(this._runtime.events.onBindingCalled, call));
+    this._exposed.add(name);
+  }
+
+  removeBinding(name) {
+    this._exposed?.remove(name);
   }
 
   unsafeObject(objectId) {
