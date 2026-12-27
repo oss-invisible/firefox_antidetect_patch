@@ -4,15 +4,12 @@
 
 #include "StealthWaitingWebAuthnService.h"
 
-#include <cmath>
 #include <functional>
 #include <utility>
 
 #include "StealthCoreOwnedDisplay.h"
 #include "StealthEngineActive.h"
 #include "WebAuthnEnumStrings.h"
-#include "mozilla/ClearOnShutdown.h"
-#include "mozilla/StaticPtr.h"
 #include "mozilla/dom/WebAuthnPromiseHolder.h"
 #include "nsIWebAuthnResult.h"
 #include "nsIWebAuthnService.h"
@@ -33,37 +30,61 @@ constexpr bool kStealthSecurityKeysAnswer = true;
 // The service of a session that cannot show the dialog. It holds one request,
 // the modal operation of WebAuthnService, until that service cancels or resets
 // it. WebAuthnService keeps the conditional requests itself and asks nothing
-// else of this service that would reach a user. Main thread of the parent.
+// else of this service that would reach a user. It takes the place of both
+// services of WebAuthnService, authrs included, so that every call that starts or
+// ends a request of a security key goes through the queue below. Born on any
+// thread (StealthWebAuthnServiceAtBirth), its requests live on the main thread
+// of the parent.
 class StealthWaitingWebAuthnService final : public nsIWebAuthnService {
  public:
   NS_DECL_THREADSAFE_ISUPPORTS
   NS_DECL_NSIWEBAUTHNSERVICE
 
   explicit StealthWaitingWebAuthnService(nsIWebAuthnService* aAuthrs)
-      : mAuthrs(aAuthrs) {}
+      : mAuthrs(aAuthrs) {
+    MOZ_ALWAYS_SUCCEEDS(NS_CreateBackgroundTaskQueue(
+        "StealthWaitingWebAuthnService", getter_AddRefs(mKeys)));
+  }
 
  private:
   ~StealthWaitingWebAuthnService() = default;
 
-  // Holds the request, which aReject rejects. False when the cancel of the one
-  // before is not over: the request fails when it is.
+  // Holds the request, which aReject rejects. False when a cancel runs: the
+  // request fails as that cancel ends.
   bool Hold(uint64_t aTransactionId, std::function<void(nsresult)>&& aReject) {
-    const TimeStamp now = TimeStamp::Now();
-    const TimeStamp failsAt = mRequests.Arrive(aTransactionId, now);
     mReject = std::move(aReject);
-    if (failsAt.IsNull()) {
-      return true;
+    return mRequests.Arrive(aTransactionId);
+  }
+
+  // Ends the held request of a Cancel() or a Reset() with NotAllowedError. A
+  // cancel that starts here ends as an event of its own, armed before authrs
+  // hears of the cancel.
+  void Drop(StealthCancel aCancel) {
+    if (aCancel == StealthCancel::NotHeld) {
+      return;
     }
-    NS_DelayedDispatchToCurrentThread(
-        NS_NewRunnableFunction(
-            "StealthWaitingWebAuthnService::CancelOver",
-            [self = RefPtr{this}, aTransactionId]() {
-              if (self->mRequests.Answer(aTransactionId)) {
-                self->Reject(NS_ERROR_DOM_UNKNOWN_ERR);
-              }
-            }),
-        static_cast<uint32_t>(std::ceil((failsAt - now).ToMilliseconds())));
-    return false;
+    if (aCancel == StealthCancel::Started) {
+      NS_DelayedDispatchToCurrentThread(
+          NS_NewRunnableFunction("StealthWaitingWebAuthnService::CancelOver",
+                                 [self = RefPtr{this}]() {
+                                   if (self->mRequests.CancelOver()) {
+                                     self->Reject(NS_ERROR_DOM_UNKNOWN_ERR);
+                                   }
+                                 }),
+          kStealthWebAuthnCancelMs);
+    }
+    Reject(NS_ERROR_DOM_NOT_ALLOWED_ERR);
+  }
+
+  // Runs aCall, a call to authrs, on the queue of the security keys. authrs
+  // joins its USB thread in cancel() and reset(), up to 100 ms on Linux, and
+  // retail Firefox on Windows waits for nothing there: the calls run off the
+  // main thread, in the order the requests come in.
+  template <typename Call>
+  void OnKeys(const char* aName, Call&& aCall) {
+    (void)mKeys->Dispatch(
+        NS_NewRunnableFunction(aName, std::forward<Call>(aCall)),
+        NS_DISPATCH_EVENT_MAY_BLOCK);
   }
 
   void Reject(nsresult aError) {
@@ -106,6 +127,7 @@ class StealthWaitingWebAuthnService final : public nsIWebAuthnService {
   }
 
   const nsCOMPtr<nsIWebAuthnService> mAuthrs;
+  nsCOMPtr<nsISerialEventTarget> mKeys;
   StealthWaitingRequests mRequests;
   std::function<void(nsresult)> mReject;
 };
@@ -132,10 +154,14 @@ StealthWaitingWebAuthnService::MakeCredential(
   RefPtr<WebAuthnRegisterPromiseHolder> key =
       ForKey<WebAuthnRegisterPromiseHolder, WebAuthnRegisterPromise>(
           aTransactionId, aPromise);
-  if (NS_FAILED(mAuthrs->MakeCredential(aTransactionId, aBrowsingContextId,
-                                        aArgs, key))) {
-    key->Reject(NS_ERROR_DOM_NOT_ALLOWED_ERR);
-  }
+  OnKeys("StealthWaitingWebAuthnService::MakeCredential",
+         [authrs = mAuthrs, aTransactionId, aBrowsingContextId,
+          args = nsCOMPtr<nsIWebAuthnRegisterArgs>(aArgs), key]() {
+           if (NS_FAILED(authrs->MakeCredential(
+                   aTransactionId, aBrowsingContextId, args, key))) {
+             key->Reject(NS_ERROR_DOM_NOT_ALLOWED_ERR);
+           }
+         });
   return NS_OK;
 }
 
@@ -157,29 +183,35 @@ StealthWaitingWebAuthnService::GetAssertion(uint64_t aTransactionId,
   RefPtr<WebAuthnSignPromiseHolder> key =
       ForKey<WebAuthnSignPromiseHolder, WebAuthnSignPromise>(aTransactionId,
                                                              aPromise);
-  if (NS_FAILED(mAuthrs->GetAssertion(aTransactionId, aBrowsingContextId, aArgs,
-                                      key))) {
-    key->Reject(NS_ERROR_DOM_NOT_ALLOWED_ERR);
-  }
+  OnKeys("StealthWaitingWebAuthnService::GetAssertion",
+         [authrs = mAuthrs, aTransactionId, aBrowsingContextId,
+          args = nsCOMPtr<nsIWebAuthnSignArgs>(aArgs), key]() {
+           if (NS_FAILED(authrs->GetAssertion(
+                   aTransactionId, aBrowsingContextId, args, key))) {
+             key->Reject(NS_ERROR_DOM_NOT_ALLOWED_ERR);
+           }
+         });
   return NS_OK;
 }
 
 NS_IMETHODIMP
 StealthWaitingWebAuthnService::Cancel(uint64_t aTransactionId) {
   MOZ_ASSERT(NS_IsMainThread());
-  if (mRequests.Cancel(Some(aTransactionId), TimeStamp::Now())) {
-    Reject(NS_ERROR_DOM_NOT_ALLOWED_ERR);
-  }
-  return kStealthSecurityKeysAnswer ? mAuthrs->Cancel(aTransactionId) : NS_OK;
+  Drop(mRequests.Cancel(Some(aTransactionId)));
+  OnKeys("StealthWaitingWebAuthnService::Cancel",
+         [authrs = mAuthrs, aTransactionId]() {
+           (void)authrs->Cancel(aTransactionId);
+         });
+  return NS_OK;
 }
 
 NS_IMETHODIMP
 StealthWaitingWebAuthnService::Reset() {
   MOZ_ASSERT(NS_IsMainThread());
-  if (mRequests.Cancel(Nothing(), TimeStamp::Now())) {
-    Reject(NS_ERROR_DOM_NOT_ALLOWED_ERR);
-  }
-  return kStealthSecurityKeysAnswer ? mAuthrs->Reset() : NS_OK;
+  Drop(mRequests.Cancel(Nothing()));
+  OnKeys("StealthWaitingWebAuthnService::Reset",
+         [authrs = mAuthrs]() { (void)authrs->Reset(); });
+  return NS_OK;
 }
 
 // No passkey of the host is offered to a page: the autofill of a declared
@@ -314,24 +346,21 @@ StealthWaitingWebAuthnService::StopLogging() { return mAuthrs->StopLogging(); }
 
 }  // namespace
 
-nsIWebAuthnService* StealthWebAuthnServiceForSession(
-    nsIWebAuthnService* aAuthrs, nsIWebAuthnService* aPlatform) {
-  // Off the main thread only isUserVerifyingPlatformAuthenticatorAvailable()
-  // asks, and a declared machine has already answered it.
-  if (!NS_IsMainThread() || !gfx::StealthEngineActive()) {
-    return aPlatform;
+void StealthWebAuthnServiceAtBirth(nsCOMPtr<nsIWebAuthnService>& aAuthrs,
+                                   nsCOMPtr<nsIWebAuthnService>& aPlatform) {
+  // No thread check: the header says why.
+  if (!gfx::StealthEngineActive()) {
+    return;
   }
 #ifdef XP_WIN
   if (!StealthDisplayIsCoreOwned()) {
-    return aPlatform;
+    return;
   }
 #endif
-  static StaticRefPtr<StealthWaitingWebAuthnService> sService;
-  if (!sService) {
-    sService = new StealthWaitingWebAuthnService(aAuthrs);
-    ClearOnShutdown(&sService);
-  }
-  return sService;
+  const nsCOMPtr<nsIWebAuthnService> waiting =
+      new StealthWaitingWebAuthnService(aAuthrs);
+  aAuthrs = waiting;
+  aPlatform = waiting;
 }
 
 }  // namespace mozilla::dom

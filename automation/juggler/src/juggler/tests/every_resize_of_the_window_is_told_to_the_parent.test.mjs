@@ -58,7 +58,9 @@ async function run({ viewport, inner = [1920, 1032], barAfter = 85, densityAfter
   const m = source.match(/\n {2}async updateViewportSize\(\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(m, 'updateViewportSize not found');
   // Without the method the code under test resizes by itself, and what reaches the window still says so.
-  const methodsOf = [m[0], source.match(FOLLOW)?.[0]].filter(Boolean).join(',');
+  const taken = source.match(/\n {2}_heightTakenByBars\(\) \{[\s\S]*?\n {2}\}\n/);
+  assert.ok(taken, '_heightTakenByBars not found');
+  const methodsOf = [m[0], source.match(FOLLOW)?.[0], taken[0]].filter(Boolean).join(',');
   const size = { width: viewport[0], height: viewport[1] };
   const make = new Function('waitForWindowReady', 'pinnedViewportSize', 'Preferences', `return ({${methodsOf}});`);
   const methods = make(async () => {}, () => size, { get: (name, fallback) => fallback });
@@ -68,6 +70,7 @@ async function run({ viewport, inner = [1920, 1032], barAfter = 85, densityAfter
   await methods.updateViewportSize.call({
     updateDPPXOverride() {},
     _followViewport: methods._followViewport,
+    _heightTakenByBars: methods._heightTakenByBars,
     _viewportSize: size,
     _browserContext: { defaultViewportIsDeclared: true },
     _linkedBrowser: {

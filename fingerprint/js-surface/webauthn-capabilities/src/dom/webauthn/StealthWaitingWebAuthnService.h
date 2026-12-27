@@ -19,7 +19,7 @@
 #include <cstdint>
 
 #include "mozilla/Maybe.h"
-#include "mozilla/TimeStamp.h"
+#include "nsCOMPtr.h"
 
 class nsIWebAuthnService;
 
@@ -31,36 +31,55 @@ namespace mozilla::dom {
 // request made 50 ms after the abort() opens the dialog.
 inline constexpr uint32_t kStealthWebAuthnCancelMs = 6;
 
-// The request the service holds and the cancel of the one before it, without
-// their promises. Main thread of the parent.
+// What a Cancel() or a Reset() did to the held request.
+enum class StealthCancel {
+  NotHeld,  // there is none, or it is the request of another transaction
+  Started,  // the request was waiting for the user: its cancel starts
+  Dropped,  // the request was to fail: the cancel it fails with goes on
+};
+
+// The request the service holds, and whether the cancel of the one before it
+// still runs, without their promises. Main thread of the parent. The end of a
+// cancel is an event of its own, not a time to compare with: a request read
+// before it fails, one read after it waits, however long the main thread took
+// in between.
 class StealthWaitingRequests {
  public:
-  // A request made at aNow. Returns the time at which it fails, or a null time
-  // when it waits for the user.
-  TimeStamp Arrive(uint64_t aTransactionId, TimeStamp aNow) {
-    const bool cancelling = !mCancelOver.IsNull() && aNow < mCancelOver;
-    mHeld = Some(Held{aTransactionId, cancelling});
-    return cancelling ? mCancelOver : TimeStamp();
+  // A request. True when it waits for the user; false when a cancel runs, and
+  // the request fails as that cancel ends.
+  bool Arrive(uint64_t aTransactionId) {
+    mHeld = Some(Held{aTransactionId, mCancelling});
+    return !mCancelling;
   }
 
-  // Cancel() of the transaction aTransactionId at aNow, or Reset() when it is
-  // Nothing(). True if that request was held. Only a waiting request has an
-  // operation to cancel: one that is about to fail starts no new cancel.
-  bool Cancel(const Maybe<uint64_t>& aTransactionId, TimeStamp aNow) {
+  // Cancel() of the transaction aTransactionId, or Reset() when it is
+  // Nothing(). Only a waiting request has an operation to cancel: one that is
+  // about to fail starts no new cancel.
+  StealthCancel Cancel(const Maybe<uint64_t>& aTransactionId) {
     if (mHeld.isNothing() ||
         (aTransactionId.isSome() && *aTransactionId != mHeld->transactionId)) {
-      return false;
+      return StealthCancel::NotHeld;
     }
-    if (!mHeld->failing) {
-      mCancelOver =
-          aNow + TimeDuration::FromMilliseconds(kStealthWebAuthnCancelMs);
+    const bool failing = mHeld->failing;
+    mHeld.reset();
+    if (failing) {
+      return StealthCancel::Dropped;
+    }
+    mCancelling = true;
+    return StealthCancel::Started;
+  }
+
+  // The cancel that was running is over. True when the held request fails now.
+  bool CancelOver() {
+    mCancelling = false;
+    if (mHeld.isNothing() || !mHeld->failing) {
+      return false;
     }
     mHeld.reset();
     return true;
   }
 
-  // The request is answered, by a security key or by its own failure when a
-  // cancel is over. True if it was still held.
+  // A security key answered the request. True if it was still held.
   bool Answer(uint64_t aTransactionId) {
     if (mHeld.isNothing() || mHeld->transactionId != aTransactionId) {
       return false;
@@ -75,15 +94,28 @@ class StealthWaitingRequests {
     bool failing;
   };
   Maybe<Held> mHeld;
-  TimeStamp mCancelOver;
+  bool mCancelling = false;
 };
 
-// The service that answers a page: aPlatform, which is Firefox's choice, or the
-// one that holds the request when the declared machine cannot show the dialog.
-// aAuthrs is Firefox's authrs service. Off the parent's main thread the answer
-// is aPlatform.
-nsIWebAuthnService* StealthWebAuthnServiceForSession(
-    nsIWebAuthnService* aAuthrs, nsIWebAuthnService* aPlatform);
+// The constructor of WebAuthnService ends by handing its two services here:
+// aAuthrs, Firefox's service of the security keys, and aPlatform, Firefox's
+// choice. When the declared machine cannot show the dialog, both become one
+// service that holds the request, with aAuthrs behind it. Otherwise they are
+// left as they are.
+//
+// Runs on any thread, and has to: a page that asks
+// isUserVerifyingPlatformAuthenticatorAvailable() first makes the service in a
+// task of NS_DispatchBackgroundTask
+// (WebAuthnTransactionParent::RecvRequestIsUVPAA). Everything it does is safe
+// there. StealthEngineActive() (gfx/thebes/StealthEngineActive.h:38) reads
+// zoom.stealth.fpp.hw_seed, a RelaxedAtomicInt32, and
+// StealthDisplayIsCoreOwned() (gfx/thebes/StealthCoreOwnedDisplay.h:16, any
+// thread) reads zoom.stealth.display.core_owned, a RelaxedAtomicBool. The
+// constructor of the service makes a background task queue and nothing else.
+// The members of the service that change are touched later only on the parent's
+// main thread.
+void StealthWebAuthnServiceAtBirth(nsCOMPtr<nsIWebAuthnService>& aAuthrs,
+                                   nsCOMPtr<nsIWebAuthnService>& aPlatform);
 
 }  // namespace mozilla::dom
 

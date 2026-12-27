@@ -67,7 +67,7 @@ inline BrowserParent* StealthTopBrowserParent(BrowserParent* aParent) {
 // its scale), which the declaration is built from.
 struct StealthWindowOrigin {
   // The declared state of aParent's window: the top's declared state, plus the
-  // top's real inner size and aParent's own real outer size.
+  // top's real inner size and content offset and aParent's own real outer size.
   static gfx::StealthDeclaredWindowState StateOf(BrowserParent* aParent) {
     BrowserParent* top = StealthTopBrowserParent(aParent);
     gfx::StealthDeclaredWindowState state;
@@ -98,6 +98,7 @@ struct StealthWindowOrigin {
     nsCOMPtr<nsIWidget> widget = aParent->GetTopLevelWidget();
     state.mFullscreen = widget && widget->SizeMode() == nsSizeMode_Fullscreen;
     state.mTopInner = top->mDimensions;
+    state.mTopOffsetY = top->GetChildProcessOffset().y;
     state.mRealOuter = aParent->mRect.Size();
     state.mBridged = aParent->GetBrowserBridgeParent() != nullptr;
     return state;

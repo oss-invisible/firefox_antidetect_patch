@@ -202,6 +202,12 @@ struct StealthDeclaredWindowState {
   // The top's real inner size, device px. Read for a popup and for a restored
   // main window.
   LayoutDeviceIntSize mTopInner;
+  // Where the top's content really starts below the top of its client area,
+  // device px (BrowserParent::GetChildProcessOffset). The declared UI is what a
+  // window shows with no notification bar, so the part of the real offset
+  // beyond it is a bar, which the page sees as on any machine: its content is
+  // lower by that much. 0 (not known) leaves the declared UI.
+  int32_t mTopOffsetY = 0;
   // The real outer size of the window being declared, device px. 0x0 is a
   // window that has not been sized yet (StealthOuterSizeIsDeclared).
   LayoutDeviceIntSize mRealOuter;
@@ -240,6 +246,12 @@ struct StealthDeclaredDimensions {
  *     inner + (2 border, popup UI + border))); client offset (border, client top); chrome offset
  *     (0, popup UI - client top).
  *   fullscreen: rect = (0, 0, aScreen); both offsets 0.
+ *
+ * In every case the chrome offset is at least the real one (mTopOffsetY), so a
+ * notification bar moves the content down. A restored window and a popup are
+ * built around the real inner size, which the bar took from, so their height
+ * counts the bar too: the window keeps its size, or grows with the client's
+ * viewport. A maximized or fullscreen window is its declared rect.
  *
  * A window with no real size yet (mRealOuter 0x0) stays empty: f(0x0) = 0x0,
  * and its offsets are 0, as on retail before the first layout.

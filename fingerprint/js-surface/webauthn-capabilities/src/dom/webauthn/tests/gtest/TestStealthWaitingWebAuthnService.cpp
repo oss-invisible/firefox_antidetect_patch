@@ -9,96 +9,97 @@
 #include "StealthWaitingWebAuthnService.h"
 
 #include "gtest/gtest.h"
+#include "nsCOMPtr.h"
+#include "nsIThread.h"
+#include "nsThreadUtils.h"
+#include "prinrval.h"
+#include "prthread.h"
 
 using namespace mozilla;
 using namespace mozilla::dom;
 
-namespace {
-
-TimeDuration StealthWholeCancel() {
-  return TimeDuration::FromMilliseconds(kStealthWebAuthnCancelMs);
-}
-
-TimeStamp StealthAfter(TimeStamp aFrom, double aMs) {
-  return aFrom + TimeDuration::FromMilliseconds(aMs);
-}
-
-}  // namespace
-
 TEST(StealthWaitingWebAuthnService, ARequestWaits)
 {
   StealthWaitingRequests requests;
-  EXPECT_TRUE(requests.Arrive(1, TimeStamp::Now()).IsNull());
+  EXPECT_TRUE(requests.Arrive(1));
 }
 
-TEST(StealthWaitingWebAuthnService, ARequestInsideTheCancelFailsWhenItIsOver)
+// The thread that holds the requests stands still for 100 ms between the cancel
+// and the next request. The end of the cancel is still to be read, so the
+// request fails with it: what was read first counts, not the time that went by.
+// The thread is one of the test's own, so that the main one never sleeps.
+TEST(StealthWaitingWebAuthnService, ARequestReadBeforeTheEndOfACancelFails)
+{
+  nsCOMPtr<nsIThread> thread;
+  ASSERT_TRUE(NS_SUCCEEDED(
+      NS_NewNamedThread("StealthStill", getter_AddRefs(thread))));
+  NS_DispatchAndSpinEventLoopUntilComplete(
+      "ARequestReadBeforeTheEndOfACancelFails"_ns, thread,
+      NS_NewRunnableFunction("StealthStill", [] {
+        MOZ_RELEASE_ASSERT(!NS_IsMainThread());
+        StealthWaitingRequests requests;
+        requests.Arrive(1);
+        EXPECT_EQ(requests.Cancel(Some(uint64_t(1))), StealthCancel::Started);
+        PR_Sleep(PR_MillisecondsToInterval(100));
+        EXPECT_FALSE(requests.Arrive(2));
+        EXPECT_TRUE(requests.CancelOver());
+        EXPECT_FALSE(requests.Answer(2));
+      }));
+  thread->Shutdown();
+}
+
+TEST(StealthWaitingWebAuthnService, ARequestReadAfterTheEndOfACancelWaits)
 {
   StealthWaitingRequests requests;
-  const TimeStamp cancelled = TimeStamp::Now();
-  requests.Arrive(1, cancelled);
-  EXPECT_TRUE(requests.Cancel(Some(uint64_t(1)), cancelled));
-  const TimeStamp failsAt = requests.Arrive(2, StealthAfter(cancelled, 1));
-  ASSERT_FALSE(failsAt.IsNull());
-  EXPECT_EQ(failsAt, cancelled + StealthWholeCancel());
+  requests.Arrive(1);
+  requests.Cancel(Some(uint64_t(1)));
+  EXPECT_FALSE(requests.CancelOver());
+  EXPECT_TRUE(requests.Arrive(2));
   EXPECT_TRUE(requests.Answer(2));
 }
 
-TEST(StealthWaitingWebAuthnService, ARequestMadeWhenTheCancelIsOverWaits)
-{
-  StealthWaitingRequests requests;
-  const TimeStamp cancelled = TimeStamp::Now();
-  requests.Arrive(1, cancelled);
-  requests.Cancel(Some(uint64_t(1)), cancelled);
-  EXPECT_TRUE(requests.Arrive(2, cancelled + StealthWholeCancel()).IsNull());
-  requests.Cancel(Some(uint64_t(2)), StealthAfter(cancelled, 100));
-  EXPECT_TRUE(requests.Arrive(3, StealthAfter(cancelled, 150)).IsNull());
-}
-
-// A third request made at once, after one that is about to fail, fails with it:
+// A third request made at once, after one that is about to fail, fails too:
 // the cancel is the one still running, not a new one.
 TEST(StealthWaitingWebAuthnService, TwoCancelsInARowRunOneCancel)
 {
   StealthWaitingRequests requests;
-  const TimeStamp cancelled = TimeStamp::Now();
-  requests.Arrive(1, cancelled);
-  requests.Cancel(Nothing(), cancelled);
-  EXPECT_FALSE(requests.Arrive(2, StealthAfter(cancelled, 1)).IsNull());
-  EXPECT_TRUE(requests.Cancel(Nothing(), StealthAfter(cancelled, 2)));
-  EXPECT_EQ(requests.Arrive(3, StealthAfter(cancelled, 3)),
-            cancelled + StealthWholeCancel());
+  requests.Arrive(1);
+  requests.Cancel(Nothing());
+  EXPECT_FALSE(requests.Arrive(2));
+  EXPECT_EQ(requests.Cancel(Nothing()), StealthCancel::Dropped);
+  EXPECT_FALSE(requests.Arrive(3));
+  EXPECT_TRUE(requests.CancelOver());
 }
 
 TEST(StealthWaitingWebAuthnService, AWaitingRequestStartsItsOwnCancel)
 {
   StealthWaitingRequests requests;
-  const TimeStamp first = TimeStamp::Now();
-  requests.Arrive(1, first);
-  requests.Cancel(Nothing(), first);
-  const TimeStamp second = StealthAfter(first, 20);
-  EXPECT_TRUE(requests.Arrive(2, second).IsNull());
-  requests.Cancel(Some(uint64_t(2)), second);
-  EXPECT_EQ(requests.Arrive(3, StealthAfter(second, 1)),
-            second + StealthWholeCancel());
+  requests.Arrive(1);
+  requests.Cancel(Nothing());
+  requests.CancelOver();
+  EXPECT_TRUE(requests.Arrive(2));
+  EXPECT_EQ(requests.Cancel(Some(uint64_t(2))), StealthCancel::Started);
+  EXPECT_FALSE(requests.Arrive(3));
+  EXPECT_TRUE(requests.CancelOver());
+  EXPECT_TRUE(requests.Arrive(4));
 }
 
 // The page closes while its request is about to fail: nothing is left to fail.
 TEST(StealthWaitingWebAuthnService, ACancelledRequestDoesNotFailLater)
 {
   StealthWaitingRequests requests;
-  const TimeStamp cancelled = TimeStamp::Now();
-  requests.Arrive(1, cancelled);
-  requests.Cancel(Some(uint64_t(1)), cancelled);
-  requests.Arrive(2, StealthAfter(cancelled, 1));
-  EXPECT_TRUE(requests.Cancel(Some(uint64_t(2)), StealthAfter(cancelled, 2)));
-  EXPECT_FALSE(requests.Answer(2));
+  requests.Arrive(1);
+  requests.Cancel(Some(uint64_t(1)));
+  requests.Arrive(2);
+  EXPECT_EQ(requests.Cancel(Some(uint64_t(2))), StealthCancel::Dropped);
+  EXPECT_FALSE(requests.CancelOver());
 }
 
 TEST(StealthWaitingWebAuthnService, TheCancelOfAnotherRequestLeavesTheHeldOne)
 {
   StealthWaitingRequests requests;
-  const TimeStamp now = TimeStamp::Now();
-  requests.Arrive(1, now);
-  EXPECT_FALSE(requests.Cancel(Some(uint64_t(9)), now));
+  requests.Arrive(1);
+  EXPECT_EQ(requests.Cancel(Some(uint64_t(9))), StealthCancel::NotHeld);
   EXPECT_TRUE(requests.Answer(1));
 }
 
@@ -106,9 +107,8 @@ TEST(StealthWaitingWebAuthnService, TheCancelOfAnotherRequestLeavesTheHeldOne)
 TEST(StealthWaitingWebAuthnService, AnAnsweredRequestIsNotCancelled)
 {
   StealthWaitingRequests requests;
-  const TimeStamp now = TimeStamp::Now();
-  requests.Arrive(1, now);
+  requests.Arrive(1);
   EXPECT_TRUE(requests.Answer(1));
-  EXPECT_FALSE(requests.Cancel(Some(uint64_t(1)), now));
-  EXPECT_TRUE(requests.Arrive(2, now).IsNull());
+  EXPECT_EQ(requests.Cancel(Some(uint64_t(1))), StealthCancel::NotHeld);
+  EXPECT_TRUE(requests.Arrive(2));
 }

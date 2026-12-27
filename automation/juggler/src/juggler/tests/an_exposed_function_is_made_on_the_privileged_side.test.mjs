@@ -29,10 +29,12 @@ function world() {
   domWindow.URL = URL;
   domWindow.location = { href: 'http://page.test/a' };
   const foreign = new WeakSet();
+  const handed = [];  // what was given to exportFunction
   const scope = vm.createContext({
     Debugger: function Debugger() {},
     Cu: {
       exportFunction: (fn, target, options) => {
+        handed.push(fn);
         if (options?.defineAs)
           target[options.defineAs] = fn;
         return fn;
@@ -53,7 +55,7 @@ function world() {
   const calls = [];
   const exposed = new ExposedFunctions({ _id: 'ctx-7', _contextGlobal: pageGlobal, _domWindow: domWindow },
                                        call => calls.push(call));
-  return { exposed, calls, inPage, pageGlobal, domWindow, foreign, scope };
+  return { exposed, calls, inPage, pageGlobal, domWindow, foreign, scope, handed };
 }
 
 // The arguments a page passes, as the call says them.
@@ -65,8 +67,10 @@ function said(source) {
 }
 
 test('the function is assigned on the page global under its name, and takes no declared argument', () => {
-  const { exposed, pageGlobal, inPage } = world();
+  const { exposed, pageGlobal, inPage, handed } = world();
   exposed.add('foo');
+  // The engine gives the export the arity of this function, a rest parameter counted: no formal is declared at all.
+  assert.match(String(handed[0]), /^[^(]*\(\s*\)/);
   const descriptor = plain(inPage("Object.getOwnPropertyDescriptor(globalThis, 'foo')") && {
     enumerable: inPage("Object.getOwnPropertyDescriptor(globalThis, 'foo').enumerable"),
     writable: inPage("Object.getOwnPropertyDescriptor(globalThis, 'foo').writable"),

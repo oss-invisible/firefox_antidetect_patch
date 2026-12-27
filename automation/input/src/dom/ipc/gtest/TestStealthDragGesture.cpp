@@ -135,3 +135,16 @@ TEST(StealthDragGesture, ATypeThatTheDoorDoesNotOpenIsUnknownAndDoesNothing)
   }
   EXPECT_FALSE(StealthDragDoorStepOf(u"dragexit"_ns).mUserCancelled);
 }
+
+// The dragstart of a gesture of Juggler is the synthesized one, although its
+// mouse events are not; that of a native gesture stays as it was.
+TEST(StealthDragGesture, OnlyTheDragOfJugglerIsTheSynthesizedSession)
+{
+  WidgetDragEvent ofJuggler(true, eDragStart, nullptr);
+  StealthJugglerDragStart(ofJuggler, StealthMouseEventWithId(eMouseMove, 4));
+  EXPECT_TRUE(ofJuggler.mFlags.mIsSynthesizedForTests);
+
+  WidgetDragEvent native(true, eDragStart, nullptr);
+  StealthJugglerDragStart(native, StealthMouseEventWithId(eMouseMove, 0));
+  EXPECT_FALSE(native.mFlags.mIsSynthesizedForTests);
+}

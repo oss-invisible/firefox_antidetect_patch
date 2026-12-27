@@ -40,8 +40,15 @@ class ExposedFunctions {
   add(name) {
     const token = Symbol(name);
     this._names.set(name, token);
-    // An arrow, so the exported function has no `prototype`; a rest parameter, so its `length` is 0.
-    const call = (...args) => this._call(name, token, args);
+    // The `length` of an exported function is the number of formal parameters of this one, and a rest parameter is one
+    // of them (ExportHelpers.cpp takes its arity), so none is declared and the arguments are read from `arguments`.
+    // A method, so the exported function is no constructor and has no `prototype`.
+    const self = this;
+    const {call} = {
+      call() {
+        return self._call(name, token, [...arguments]);
+      },
+    };
     // Exported on an object of its own, which gives the function its name, then ASSIGNED on the global, as
     // Playwright does: the property has the descriptor of an assignment.
     const holder = Cu.createObjectIn(this._global);

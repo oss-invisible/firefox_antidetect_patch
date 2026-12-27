@@ -22,9 +22,11 @@ async function run({ inner, viewport, bar = 85, barAfter = bar, maximized = true
   const m = source.match(/\n {6}const dw = [\s\S]*?this\._moveOntoDeclaredOrigin\(\);\n/);
   assert.ok(m, 'the resize and the move are gone from TargetRegistry.updateViewportSize');
   const AsyncFunction = (async () => {}).constructor;
-  const statements = new AsyncFunction('width', 'height', 'toolbarTop', 'stealthW', m[0]);
+  const statements = new AsyncFunction('width', 'height', 'toolbarTop', 'stealthW', 'bars', m[0]);
   const follow = source.match(/\n {2}_followViewport\(dw, dh\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(follow, '_followViewport not found');
+  const taken = source.match(/\n {2}_heightTakenByBars\(\) \{[\s\S]*?\n {2}\}\n/);
+  assert.ok(taken, '_heightTakenByBars not found');
   const resizes = [];
   let moved = false;
   // The state stays what it was: a window manager that has not answered yet.
@@ -35,6 +37,7 @@ async function run({ inner, viewport, bar = 85, barAfter = bar, maximized = true
   };
   const target = {
     _followViewport: new Function(`return ({${follow[0]}})._followViewport;`)(),
+    _heightTakenByBars: new Function(`return ({${taken[0]}})._heightTakenByBars;`)(),
     _window: win,
     _browserContext: { defaultViewportIsDeclared: true },
     _linkedBrowser: {
@@ -44,7 +47,8 @@ async function run({ inner, viewport, bar = 85, barAfter = bar, maximized = true
     _awaitContentSize: async () => {},
     _moveOntoDeclaredOrigin: () => { moved = true; },
   };
-  await statements.call(target, viewport[0], viewport[1], bar, stealthW);
+  // No notification bar: see a_notification_bar_takes_its_height_from_the_pinned_content.test.mjs.
+  await statements.call(target, viewport[0], viewport[1], bar, stealthW, 0);
   return { resizes, moved };
 }
 

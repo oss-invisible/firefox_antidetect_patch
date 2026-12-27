@@ -69,6 +69,16 @@ failed on it.
     engine created outside the scope has the delay of a direct connection. A
     gtest cannot read the delay of an engine from C++.
 
+11. The constructor of WebAuthnService.h ends, after the last time either of
+its services is set, by handing both to StealthWebAuthnServiceAtBirth
+(StealthWaitingWebAuthnService.h), which puts its own service in both; Mozilla's
+authrs service is built there and nowhere else, and WebAuthnService.cpp does not
+name the two members. That service
+sends authrs its commands on a queue, and a cancel there holds authrs' lock
+while it joins the udev thread: a call that reaches authrs on the main thread
+waits for that lock, and WebAuthnService.cpp makes one after every answer. No
+test can force that wait on a runner, so the line is checked here.
+
 These are text checks, not a compiler: they can miss, but what they report
 is wrong.
 
@@ -286,6 +296,8 @@ def flag_problems(rel, text, read):
 VIDEO_DECODER = "dom/media/platforms/ffmpeg/FFmpegVideoDecoder.cpp"
 PREFERENCES = "modules/libpref/Preferences.cpp"
 CONNECTION_ATTEMPT = "netwerk/protocol/http/HappyEyeballsConnectionAttempt.cpp"
+WEBAUTHN_SERVICE = "dom/webauthn/WebAuthnService.h"
+WEBAUTHN_SERVICE_CPP = "dom/webauthn/WebAuthnService.cpp"
 
 
 def bodies(text, prefix):
@@ -322,6 +334,37 @@ def tunnel_cost_problems(text):
     if 0 <= body.find("StealthTunnelCostScope") < body.find("HappyEyeballs::Init("):
         return []
     return [f"{CONNECTION_ATTEMPT}: CreateHappyEyeballs creates an engine outside StealthTunnelCostScope"]
+
+
+def authrs_service_problems(text):
+    """Rule 11 on WebAuthnService.h (raw text)."""
+    code = strip(text)
+    start = re.search(r"\bWebAuthnService\(\)\s*\{", code)
+    end = start.end() if start else 0
+    depth = 1 if start else 0
+    while depth and end < len(code):
+        depth += {"{": 1, "}": -1}.get(code[end], 0)
+        end += 1
+    call = code.find("StealthWebAuthnServiceAtBirth(mAuthrsService, mPlatformService);")
+    if not start or not start.end() <= call < end:
+        return [f"{WEBAUTHN_SERVICE}: the constructor does not call StealthWebAuthnServiceAtBirth"]
+    bad = []
+    sets = r"\bm(?:Authrs|Platform)Service\s*=(?!=)|getter_AddRefs\(m(?:Authrs|Platform)Service\)"
+    if any(found.start() > call for found in re.finditer(sets, code)):
+        bad.append(f"{WEBAUTHN_SERVICE}: a service is set after StealthWebAuthnServiceAtBirth")
+    if len(re.findall(r"\bauthrs_service_constructor\(", code)) != 1:
+        bad.append(f"{WEBAUTHN_SERVICE}: authrs is not built exactly once")
+    return bad
+
+
+def authrs_elsewhere_problems(text):
+    """Rule 11 on WebAuthnService.cpp (raw text)."""
+    code = strip(text)
+    if "WebAuthnService::" not in code:  # nothing read would pass vacuously
+        return [f"{WEBAUTHN_SERVICE_CPP}: no function of WebAuthnService read"]
+    if re.search(r"\bauthrs_service_constructor\(|\bm(?:Authrs|Platform)Service\b", code):
+        return [f"{WEBAUTHN_SERVICE_CPP}: reaches a service past DefaultService() and AuthrsService()"]
+    return []
 
 
 def problems(names, headers):
@@ -367,7 +410,8 @@ def main(argv):
     for rel in marked:
         bad += flag_problems(rel, read(rel), read)
     for path, rule in ((VIDEO_DECODER, depth_problems), (PREFERENCES, math_problems),
-                       (CONNECTION_ATTEMPT, tunnel_cost_problems)):
+                       (CONNECTION_ATTEMPT, tunnel_cost_problems), (WEBAUTHN_SERVICE, authrs_service_problems),
+                       (WEBAUTHN_SERVICE_CPP, authrs_elsewhere_problems)):
         if not argv or path in argv:
             bad += rule(read(path))
     if not argv:
@@ -444,6 +488,24 @@ def self_test():
     assert tunnel_cost_problems(he % (early + scope + last)), "an engine before the scope"
     assert tunnel_cost_problems(he % ("  // StealthTunnelCostScope\n" + last)), "a comment is not a scope"
     assert tunnel_cost_problems(""), "nothing read is a problem"
+    born = "    StealthWebAuthnServiceAtBirth(mAuthrsService, mPlatformService);  // STEALTH-HOOK(x)\n"
+    service = ("class S {\n  WebAuthnService() {\n"
+               "    (void)authrs_service_constructor(getter_AddRefs(mAuthrsService));\n"
+               "    if (v) {\n      mPlatformService = mAuthrsService;\n    }\n%s  }\n"
+               "  nsIWebAuthnService* AuthrsService() { return mAuthrsService; }\n%s};\n")
+    assert authrs_service_problems(service % (born, "")) == [], authrs_service_problems(service % (born, ""))
+    assert authrs_service_problems(service % ("", "")), "the constructor of Mozilla"
+    assert authrs_service_problems(service % ("    // " + born.strip() + "\n", "")), "a comment is not a call"
+    assert authrs_service_problems(service % ("", "  void F() {\n%s  }\n" % born)), "the call outside the constructor"
+    after = born + "    mPlatformService = mAuthrsService;\n"
+    assert authrs_service_problems(service % (after, "")), "a service set after the call"
+    second = "  void F() { (void)authrs_service_constructor(getter_AddRefs(other)); }\n"
+    assert authrs_service_problems(service % (born, second)), "a second authrs"
+    assert authrs_service_problems(""), "nothing read is a problem"
+    method = "nsresult WebAuthnService::F() {\n  return %s->Reset();\n}\n"
+    assert authrs_elsewhere_problems(method % "AuthrsService()") == []
+    assert authrs_elsewhere_problems(method % "mAuthrsService"), "a member named in the .cpp"
+    assert authrs_elsewhere_problems(""), "nothing read is a problem"
     print("self-test ok")
 
 

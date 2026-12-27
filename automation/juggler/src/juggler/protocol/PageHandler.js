@@ -40,17 +40,20 @@ const POPUP_SHOWN_WAIT_MS = 1000;
 /* STEALTHFOX_HUMANIZE_HOOK v1
  *
  * Expands `mousemove` dispatched by the Juggler into a Bezier trajectory
- * with ~10 ms between intermediate waypoints, so that high-level Playwright
+ * whose points leave at the period a mouse reports at, so that high-level Playwright
  * actions (page.click, page.hover, locator.click, drag, ...) produce
  * human-like cursor motion instead of a teleport.
  *
  * Gated on the pref `stealthfox.humanize` (bool). Fine-tuning via
  *   stealthfox.humanize.maxTime  (char, seconds, default "1.5")
  *   stealthfox.humanize.stepMs   (int,  ms,      default 10)
+ *   zoom.stealth.input.report_period_ms (int, ms, default 8)
  *
- * Algorithm: 2 random knots offset by +/-80 px, Bernstein/Bezier curve
- * sampled at max(4, length^0.25 * 20) points, Gaussian jitter on
- * intermediate Y, ease-out-quad tween.
+ * Algorithm: 2 random knots offset by +/-80 px, Bernstein/Bezier curve,
+ * Gaussian jitter on intermediate Y, ease-out-quad tween. The movement lasts
+ * max(4, length^0.25 * 20) steps of max(16, stepMs) ms, within maxTime, and is
+ * sampled once per report of the mouse over that time: Firefox then coalesces
+ * the reports of a frame, and a page reads them in getCoalescedEvents().
  *
  * Every number above is a constant, so the shape is identical for every
  * movement of every install. That is an invariant, and it is why the
@@ -102,14 +105,15 @@ const _stealthfoxHumanize = {
       const dy = curve[i][1] - curve[i - 1][1];
       total += Math.sqrt(dx * dx + dy * dy);
     }
-    // The ceiling on the step count is DERIVED from the cadence rather than
-    // repeating it: the `100` that used to sit here was "10 ms per step"
-    // written a second time, the same fact as `stepMs` in two places. Raising
-    // stepMs while leaving the 100 would have overrun `maxTime` with nothing
-    // saying so.
-    const maxSteps = Math.max(4, Math.floor((maxTimeS || 1.5) * 1000 / this.stepMs()));
-    const target = Math.min(maxSteps, Math.max(4, Math.floor(Math.pow(total, 0.25) * 20)));
+    // How long the movement lasts: its steps, each at least one frame long, as many as its length asks and maxTime
+    // allows. The ceiling is derived from the pace, never written a second time. The mouse then reports over that time.
+    const paceMs = Math.max(16, this.stepMs());
+    const periodMs = this.reportPeriodMs();
+    const maxSteps = Math.max(4, Math.floor((maxTimeS || 1.5) * 1000 / paceMs));
+    const steps = Math.min(maxSteps, Math.max(4, Math.floor(Math.pow(total, 0.25) * 20)));
+    const target = Math.max(4, Math.round(steps * paceMs / periodMs));
     const out = [];
+    out.periodMs = periodMs;
     for (let i = 0; i < target; i++) {
       const t = i / (target - 1);
       const e = this._easeOut(t);
@@ -128,6 +132,11 @@ const _stealthfoxHumanize = {
   stepMs() {
     try { return Services.prefs.getIntPref('stealthfox.humanize.stepMs', 10); }
     catch (e) { return 10; }
+  },
+  // The time between two reports of the declared mouse (8 ms: 125 Hz).
+  reportPeriodMs() {
+    try { return Math.max(1, Services.prefs.getIntPref('zoom.stealth.input.report_period_ms', 8)); }
+    catch (e) { return 8; }
   },
 };
 
@@ -1367,6 +1376,10 @@ export class PageHandler {
 
   async ['Page.selectOptions'](options) {
     return await this._contentPage.send('selectOptions', options);
+  }
+
+  async ['Page.clickLandedOn'](options) {
+    return await this._contentPage.send('clickLandedOn', options);
   }
 
   async ['Page.setEmulatedMedia']({colorScheme, type, reducedMotion, forcedColors, contrast}) {
@@ -3069,28 +3082,29 @@ export class PageHandler {
           const path = _stealthfoxHumanize.trajectory(
               this._humanizeFromX || 0, this._humanizeFromY || 0,
               x, y, _stealthfoxHumanize.maxTimeS());
-          const stepDelayMs = _stealthfoxHumanize.stepMs();
+          // One report of the mouse per point, each at its own time from the start of the movement, so a late timer does
+          // not push the ones after it. A mouse that has not moved by a pixel reports nothing.
+          const periodMs = path.periodMs || 0;
+          const start = Date.now();
+          const waitUntil = async time => {
+            const left = time - Date.now();
+            if (left > 0)
+              await new Promise(r => setTimeout(r, left));
+          };
+          let [lastX, lastY] = path[0];
           for (let i = 1; i < path.length - 1; i++) {
+            await waitUntil(start + (i - 1) * periodMs);
             const [px, py] = path[i];
             if (!page.contains(px, py)) continue;
+            if (Math.round(px) === Math.round(lastX) && Math.round(py) === Math.round(lastY)) continue;
+            [lastX, lastY] = [px, py];
             const point = page.inBrowser(px, py);
             try {
               lastEventId = this._sendMouseEvent(win, 'mousemove', page.browser,
                   point.x, point.y, button, clickCount, modifiers, buttons, ticket.birthBefore(latency), false);
             } catch (e) { /* ignore per-step errors */ }
-            // Jittered inter-sample delay: a real human's pointer dt is non-uniform;
-            // a fixed stepMs was a behavioral tell. Gaussian around stepMs.
-            //
-            // The floor is ONE FRAME at 60 Hz, not 2 ms. Firefox coalesces
-            // mousemove at the refresh rate, so a page on a real 60 Hz display
-            // cannot see two of them 2 ms apart: that floor produced intervals
-            // no real hardware generates. Measured 2026-08-24 with stepMs=10:
-            // 79% of the dt below 16.7 ms, minimum 2 ms. The wrapper's Python
-            // generator, which is the default path and the reference, gives a
-            // mean of 31.9 ms and a minimum of 16 on the same movement.
-            const d = Math.max(16, Math.round(_stealthfoxHumanize._gauss(stepDelayMs, stepDelayMs * 0.4)));
-            await new Promise(r => setTimeout(r, d));
           }
+          await waitUntil(start + (path.length - 2) * periodMs);
           this._humanizeFromX = x;
           this._humanizeFromY = y;
         }

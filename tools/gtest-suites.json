@@ -323,6 +323,11 @@
   "linux_only": false
  },
  {
+  "suite": "StealthInputClock",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthInputEventBirth",
   "windows_only": false,
   "linux_only": false

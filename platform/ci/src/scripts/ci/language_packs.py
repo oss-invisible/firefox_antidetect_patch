@@ -31,9 +31,6 @@ TREE_ROOT = HERE.parent.parent
 sys.path[:0] = [str(HERE), str(HERE.parent)]
 import git_network  # noqa: E402
 import stock_parity  # noqa: E402  (it puts mozpack on the path)
-from mozpack.copier import Jarrer  # noqa: E402
-from mozpack.files import GeneratedFile  # noqa: E402
-from mozpack.mozjar import JarReader  # noqa: E402
 
 PINS = HERE / "language_packs.json"
 ARCHIVE = stock_parity.ARCHIVE.rsplit("/", 1)[0]  # .../pub/firefox
@@ -143,6 +140,10 @@ def mount_jar(path: Path, prefix: str, packs: dict) -> int:
     """Rewrites one omni.ja with the languages of `packs`; the entries it had keep their bytes, their storage and their order."""
     sys.path.insert(0, str(TREE_ROOT / "toolkit" / "locales"))
     import gen_multilocale  # what writes res/multilocale.txt in a build of Mozilla's
+    # The tree's own, and only here: a checkout without the tree (the series' rows) imports this module for its titles.
+    from mozpack.copier import Jarrer
+    from mozpack.files import GeneratedFile
+    from mozpack.mozjar import JarReader
     reader = JarReader(str(path))
     entries = [(f.filename, f.read(), f.compress) for f in reader]
     names = [name for name, _, _ in entries]

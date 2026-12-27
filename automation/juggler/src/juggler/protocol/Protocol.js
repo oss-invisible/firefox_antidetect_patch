@@ -93,6 +93,15 @@ pageTypes.PointerLanding = {
   // missing with `seen` at zero is a delivery question, not a geometry one.
   seen: t.Number,
   on: t.String,
+  // Whether the element is still in its document when the event has been handled.
+  kept: t.Optional(t.Boolean),
+  // Of a release: whether the page had a click since the landing was armed (of any element; an auxclick and a
+  // contextmenu count too), the count it had when it was armed (`Page.clickLandedOn`),
+  // and whether, at the first frame after the press, the element was still in its document and the point of the press
+  // was no longer its own: absent when no frame came before the release.
+  clicked: t.Optional(t.Boolean),
+  clickBase: t.Optional(t.Number),
+  covered: t.Optional(t.Boolean),
 };
 
 // The element a pointer event is meant for, so that the dispatch can answer
@@ -1123,6 +1132,18 @@ const Page = {
       // by then a click that navigated had taken its element away. [B230]
       returns: {
         landing: t.Optional(pageTypes.PointerLanding),
+      },
+    },
+    // Whether a click the page had since `since` (the `clickBase` of the release's landing) reached the element:
+    // the caller asks with the element its selector resolves NOW, which may not be the one it pressed.
+    'clickLandedOn': {
+      params: {
+        frameId: t.String,
+        objectId: t.String,
+        since: t.Number,
+      },
+      returns: {
+        landed: t.Boolean,
       },
     },
     'dispatchWheelEvent': {

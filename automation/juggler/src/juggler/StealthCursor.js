@@ -292,7 +292,12 @@ export class StealthCursor {
   _enable() {
     if (this._listening)
       return;
-    this._build();
+    // The node is not built here. The first mouse event of this window asks for
+    // a frame, and `_paint` builds the node there, after the event has gone on
+    // its way. A window the mouse never enters (a popup a page opens, a
+    // background tab) pays nothing: a stylesheet added to the chrome document
+    // restyles all of it, and on the road that opens a window a page reads that
+    // as time.
     // ⛔ `{passive: true}` and capture FALSE, both deliberate. Passive
     // guarantees this listener can never call `preventDefault`, so it cannot
     // change what the content receives; bubble phase means it runs after the
@@ -417,8 +422,6 @@ export class StealthCursor {
       this._published = 1;
       this._publishMoves();
     }
-    if (!this._dot)
-      return;
     // (!) THE STYLE WRITE DOES NOT HAPPEN HERE, and this is the second time
     // that work inside the input delivery path has been removed from
     // this file. The first was a pref written on a timer; this is the
@@ -471,6 +474,8 @@ export class StealthCursor {
   }
 
   _paint() {
+    this._build();
+    // No root element to hang it from yet: the next event asks again.
     if (!this._dot)
       return;
     this._dot.style.opacity = this._pendingVisible ? '1' : '0';

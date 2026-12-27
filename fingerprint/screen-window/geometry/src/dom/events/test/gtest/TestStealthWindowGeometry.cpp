@@ -495,6 +495,83 @@ TEST(StealthWindowGeometry, FullscreenAt175IsTheDeclaredDeviceScreenNot1587x1190
   EXPECT_EQ(d.mChromeOffset, LayoutDeviceIntPoint(0, 0));
 }
 
+// A notification bar pushes the content of the real window down by its height,
+// and a page of a retail window reads it: the chrome offset is the real one,
+// and a window built around the real inner size (a popup, a restored window)
+// counts the bar, so it keeps its size when the bar took from the content and
+// grows when the client's viewport kept the content. A maximized or fullscreen
+// window is its declared rect. A real offset below the declared UI changes
+// nothing.
+TEST(StealthWindowGeometry, ANotificationBarMovesTheContentDown)
+{
+  const int32_t bar = 40;
+  for (size_t i = 0; i < std::size(kRetail); i++) {
+    const RetailScale& r = kRetail[i];
+    SCOPED_TRACE(r.mScale);
+    const int32_t popupUi = r.mFrame.mPopupUi - r.mFrame.mPopupClientTop;
+
+    gfx::StealthDeclaredWindowState maximized = Sized(r.mInner);
+    maximized.mTopOffsetY = r.mFrame.mMaximizedUi + bar;
+    gfx::StealthDeclaredDimensions d = Declared(r, maximized, i);
+    EXPECT_EQ(d.mRect, r.mMaximized);
+    EXPECT_EQ(d.mChromeOffset,
+              LayoutDeviceIntPoint(0, r.mFrame.mMaximizedUi + bar));
+    maximized.mTopOffsetY = r.mFrame.mMaximizedUi - 1;
+    EXPECT_EQ(Declared(r, maximized, i).mChromeOffset,
+              LayoutDeviceIntPoint(0, r.mFrame.mMaximizedUi));
+
+    // The popup: the bar took from the content, so the window is the one it
+    // was; with the content pinned it grows by the bar.
+    gfx::StealthDeclaredWindowState popup = Sized(r.mInner);
+    popup.mPopup = true;
+    popup.mTopOffsetY = popupUi + bar;
+    popup.mTopInner.height -= bar;
+    for (const bool declaredAtBirth : {false, true}) {
+      popup.mPopupOuter =
+          declaredAtBirth ? Some(r.mDefaultPopup.Size()) : Nothing();
+      d = Declared(r, popup, i);
+      EXPECT_EQ(d.mRect, r.mDefaultPopup);
+      EXPECT_EQ(d.mChromeOffset, LayoutDeviceIntPoint(0, popupUi + bar));
+      EXPECT_EQ(WindowOrigin(d), r.mDefaultClientOrigin);
+      gfx::StealthDeclaredWindowState pinned = popup;
+      pinned.mTopInner = r.mInner;
+      EXPECT_EQ(Declared(r, pinned, i).mRect.height,
+                r.mDefaultPopup.height + bar);
+    }
+    popup.mMaximized = true;
+    d = Declared(r, popup, i);
+    EXPECT_EQ(d.mRect, r.mMaximized);
+    EXPECT_EQ(d.mChromeOffset, LayoutDeviceIntPoint(0, popupUi + bar));
+
+    // The restored window, with a normal bar above its content.
+    gfx::StealthDeclaredWindowState restored = Sized(LayoutDeviceIntSize(
+        1000, static_cast<int32_t>(900 * r.mScale)));
+    restored.mRestored = true;
+    const LayoutDeviceIntRect noBar = Declared(r, restored, i).mRect;
+    restored.mTopOffsetY = r.mFrame.mNormalUi + bar;
+    restored.mTopInner.height -= bar;
+    d = Declared(r, restored, i);
+    EXPECT_EQ(d.mRect, noBar);
+    EXPECT_EQ(d.mChromeOffset,
+              LayoutDeviceIntPoint(0, r.mFrame.mNormalUi + bar));
+
+    gfx::StealthDeclaredWindowState full = Sized(r.mInner);
+    full.mFullscreen = true;
+    full.mTopOffsetY = bar;
+    d = Declared(r, full, i);
+    EXPECT_EQ(d.mRect, LayoutDeviceIntRect(LayoutDeviceIntPoint(0, 0),
+                                           kScreenDevice[i]));
+    EXPECT_EQ(d.mChromeOffset, LayoutDeviceIntPoint(0, bar));
+
+    // An out-of-process frame reads the same window, and no chrome offset.
+    popup.mMaximized = false;
+    gfx::StealthDeclaredWindowState frame = popup;
+    frame.mBridged = true;
+    EXPECT_EQ(Declared(r, frame, i).mRect, Declared(r, popup, i).mRect);
+    EXPECT_EQ(Declared(r, frame, i).mChromeOffset, LayoutDeviceIntPoint());
+  }
+}
+
 // An out-of-process frame: the rect and the client offset are the top's, and
 // the chrome offset is 0 (BrowserChild asserts it): before its first matrix
 // the frame reads the declared client origin, retail's round 7 value.

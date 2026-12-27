@@ -22,14 +22,17 @@ async function run({ chosen = true, declared = true, density = null, inner = [50
   assert.ok(m, 'updateViewportSize not found');
   const follow = source.match(/\n {2}_followViewport\(dw, dh\) \{[\s\S]*?\n {2}\}\n/);
   assert.ok(follow, '_followViewport not found');
+  const taken = source.match(/\n {2}_heightTakenByBars\(\) \{[\s\S]*?\n {2}\}\n/);
+  assert.ok(taken, '_heightTakenByBars not found');
   const size = { width: 300, height: 200 };
-  const make = new Function('waitForWindowReady', 'pinnedViewportSize', 'Preferences', `return ({${m[0]},${follow[0]}});`);
+  const make = new Function('waitForWindowReady', 'pinnedViewportSize', 'Preferences', `return ({${m[0]},${follow[0]},${taken[0]}});`);
   const methods = make(async () => {}, () => size, { get: (name, fallback) => fallback });
   const calls = [];
   const stack = { style: { setProperty() {} }, getBoundingClientRect: () => ({ y: 85 }) };
   await methods.updateViewportSize.call({
     updateDPPXOverride() {},
     _followViewport: methods._followViewport,
+    _heightTakenByBars: methods._heightTakenByBars,
     _viewportSize: chosen ? size : undefined,
     _browserContext: { defaultViewportIsDeclared: declared },
     _linkedBrowser: {

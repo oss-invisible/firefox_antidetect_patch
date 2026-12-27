@@ -50,6 +50,21 @@ inline bool StealthSkipDragGesture(bool aFromJuggler,
   return false;
 }
 
+// EventStateManager::GenerateDragGesture, after the flags of the dragstart are
+// copied from the event of the gesture. The mouse door sends its events as real
+// ones (F380), and the drag session is the one thing of them that must stay the
+// synthesized session: the drag door drives it (jugglerSendDragEvent), while a
+// real one would open the drag loop of Windows on the user's cursor
+// (nsBaseDragService.cpp, InvokeDragSession). The id of the gesture says that
+// it is Juggler's.
+inline void StealthJugglerDragStart(WidgetDragEvent& aStart,
+                                    const WidgetInputEvent& aGesture) {
+  const WidgetMouseEvent* mouseEvent = aGesture.AsMouseEvent();
+  if (mouseEvent && mouseEvent->mJugglerEventId) {
+    aStart.mFlags.mIsSynthesizedForTests = true;
+  }
+}
+
 // Where the end point of a drag that a door step ends is taken from, as retail
 // Windows takes it (see StealthDragDoorStep).
 enum class StealthDragEnd : uint8_t {

@@ -13,13 +13,11 @@ import hashlib
 import json
 import sys
 import tempfile
-import zipfile
 from pathlib import Path
 
 import language_packs
 import stock_parity
-from mozpack.copier import Jarrer
-from mozpack.files import GeneratedFile
+import zip_fixture
 
 ROOT = Path(__file__).resolve().parents[2]
 PACKAGING = ("package_linux.sh", "package_win.sh")
@@ -71,6 +69,9 @@ def pack_entries(ab: str) -> dict:
 
 
 def write_jar(path: Path, entries: dict) -> None:
+    from mozpack.copier import Jarrer
+    from mozpack.files import GeneratedFile
+
     path.parent.mkdir(parents=True, exist_ok=True)
     jar = Jarrer(compress=False)
     for name, data in entries.items():
@@ -93,9 +94,7 @@ def write_packs(folder: Path, languages: tuple) -> dict:
     packs = {}
     for ab in languages:
         packs[ab] = folder / ("%s.xpi" % ab)
-        with zipfile.ZipFile(packs[ab], "w") as z:
-            for name, data in pack_entries(ab).items():
-                z.writestr(name, data)
+        packs[ab].write_bytes(zip_fixture.zipped(pack_entries(ab)))
     return packs
 
 
@@ -127,9 +126,7 @@ def mounted_cases(work: Path) -> list:
         entries = pack_entries("de")
         del entries["localization/de/toolkit/x.ftl"]
         lacking = work / "lacking.xpi"
-        with zipfile.ZipFile(lacking, "w") as z:
-            for name, data in entries.items():
-                z.writestr(name, data)
+        lacking.write_bytes(zip_fixture.zipped(entries))
         language_packs.mount(write_tree(work / "lacking"), {"de": lacking})
 
     return [

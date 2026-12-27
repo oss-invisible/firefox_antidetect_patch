@@ -303,7 +303,8 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // (StealthClickCount.h).
   static mozilla::StealthClickCounter sClicks;
   const bool isPress = aType.EqualsLiteral("mousedown");
-  const mozilla::TimeStamp when = mozilla::StealthBirthInstant(aBirthMs);
+  const double birthMs = mozilla::StealthDoorBirth(aBirthMs);
+  const mozilla::TimeStamp when = mozilla::StealthBirthInstant(birthMs);
   // A move that stays on its pixel of the screen does not reach the page. The
   // move a release sends to begin the parent's drag session is not the
   // pointer's: the drag loop of Windows needs none, so it is always sent.
@@ -385,7 +386,11 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
 
   mozilla::dom::SynthesizeMouseEventOptions options;
   options.mIgnoreRootScrollFrame = false;
-  options.mIsDOMEventSynthesized = true;
+  // Stealthfox [F380]: a real event, not one of a test: the content process
+  // groups the moves of a frame (one pointermove, the points in
+  // getCoalescedEvents(), one pointerrawupdate a point) only for those
+  // (CoalescedMouseData::CanCoalesce), as it does with a mouse.
+  options.mIsDOMEventSynthesized = false;
   options.mIsWidgetEventSynthesized = false;
   // Stealthfox [F6]: asynchronous means the APZ hit test: the event gets the
   // layers id of the process that owns the point (an iframe of another site
@@ -398,7 +403,7 @@ nsDOMWindowUtils::JugglerSendMouseEvent(
   // The id of the event and its birth, the instant aBirthMs (Stealthfox
   // [B299]): the hooks of SynthesizeMouseEvent take them.
   const mozilla::StealthJugglerIdScope idScope(*aJugglerEventId);
-  const mozilla::StealthDeclaredBirthScope birthScope(aBirthMs);
+  const mozilla::StealthDeclaredBirthScope birthScope(birthMs);
   auto result = nsContentUtils::SynthesizeMouseEvent(
       presShell, target, aType, refPoint, mouseEventData, options,
       mozilla::dom::Optional<
@@ -458,9 +463,10 @@ nsDOMWindowUtils::JugglerSendWheelEvent(
       mozilla::ViewportUtils::VisualToLayout(visualPoint,
                                              presContext->PresShell()),
       offset);
-  // Born at the instant aBirthMs (Stealthfox [B299]): the hook of
-  // SendWheelEvent takes it.
-  const mozilla::StealthDeclaredBirthScope birthScope(aBirthMs);
+  // Born at the instant aBirthMs (Stealthfox [B299]), on the input clock
+  // [F380]: the hook of SendWheelEvent takes it.
+  const mozilla::StealthDeclaredBirthScope birthScope(
+      mozilla::StealthDoorBirth(aBirthMs));
   return SendWheelEvent(cssPoint.x, cssPoint.y, aDeltaX, aDeltaY, aDeltaZ,
                         aDeltaMode, aModifiers, aLineOrPageDeltaX,
                         aLineOrPageDeltaY, aOptions, aCallback);
@@ -470,7 +476,8 @@ nsDOMWindowUtils::JugglerSendWheelEvent(
 // the parent (Stealthfox [F418]). aBirthMs is declared as that of a mouse event
 // and joins the order of births of this window's document, where those of its
 // mouse and wheel events are; the ticks returned are what the content process
-// stamps on the key (setNextKeyBirth). 0 when none is declared.
+// stamps on the key (setNextKeyBirth). 0 when none is declared, which only
+// happens with the engine off (StealthDoorBirth).
 NS_IMETHODIMP
 nsDOMWindowUtils::JugglerKeyBirth(double aBirthMs, double* aTicks) {
   RefPtr<mozilla::PresShell> presShell = GetPresShell();
@@ -478,7 +485,8 @@ nsDOMWindowUtils::JugglerKeyBirth(double aBirthMs, double* aTicks) {
     return NS_ERROR_FAILURE;
   }
   *aTicks = mozilla::StealthKeyBirthAt(
-      aBirthMs, mozilla::StealthPageOfSource(presShell.get(), 0));
+      mozilla::StealthDoorBirth(aBirthMs),
+      mozilla::StealthPageOfSource(presShell.get(), 0));
   return NS_OK;
 }
 

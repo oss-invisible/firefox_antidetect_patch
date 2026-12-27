@@ -68,27 +68,25 @@ index 814ca20ac1bac495bcef8700e371e3d437937120..31809a1fa2928515842149da439c849e
  }
  
 diff --git a/dom/webauthn/WebAuthnService.h b/dom/webauthn/WebAuthnService.h
-index 7f79a43da411f476c6f6a2c38393ef57b6783287..066513154944d324111c249fcb2016a46cdb1790 100644
+index 7f79a43da411f476c6f6a2c38393ef57b6783287..50ee3dc4d16d59a5207a3ef2c050e6a5fe2eaf5f 100644
 --- a/dom/webauthn/WebAuthnService.h
 +++ b/dom/webauthn/WebAuthnService.h
-@@ -23,6 +23,8 @@
+@@ -23,6 +23,7 @@
  #  include "WinWebAuthnService.h"
  #endif
  
 +#include "StealthWaitingWebAuthnService.h"  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
-+
  namespace mozilla::dom {
  
  already_AddRefed<nsIWebAuthnService> NewWebAuthnService();
-@@ -92,7 +94,7 @@ class WebAuthnService final : public nsIWebAuthnService {
-     if (StaticPrefs::security_webauth_webauthn_enable_softtoken()) {
-       return mAuthrsService;
-     }
--    return mPlatformService;
-+    return StealthWebAuthnServiceForSession(mAuthrsService, mPlatformService);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
+@@ -52,6 +53,7 @@ class WebAuthnService final : public nsIWebAuthnService {
+ #else
+     mPlatformService = mAuthrsService;
+ #endif
++    StealthWebAuthnServiceAtBirth(mAuthrsService, mPlatformService);  // STEALTH-HOOK(fingerprint/js-surface/webauthn-capabilities)
    }
  
-   // Returns the authrs_bridge service. This is the default service on some
+  private:
 diff --git a/dom/webauthn/WebAuthnTransactionParent.cpp b/dom/webauthn/WebAuthnTransactionParent.cpp
 index 4995c1c6a8cfc4a40958142af55c498f2d15cb87..85b207278b1e905581abeb05c187c5ad1030dc54 100644
 --- a/dom/webauthn/WebAuthnTransactionParent.cpp

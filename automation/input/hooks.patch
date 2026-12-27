@@ -41,19 +41,18 @@ index 89beeb1b4e32b916177bd63a56e1ffba171c84bf..87130d83db51448a881b614758a8e86c
  using namespace mozilla::dom;
  using namespace mozilla::ipc;
 diff --git a/dom/events/EventStateManager.cpp b/dom/events/EventStateManager.cpp
-index 7e615de4d447b02e3d0d5358e49423fb96c517d9..1e7fb9f03f48f1305d089d76af4a8e07a7104ab4 100644
+index 7e615de4d447b02e3d0d5358e49423fb96c517d9..302273c3786decf7c26dbf0dee22e8a2151544f6 100644
 --- a/dom/events/EventStateManager.cpp
 +++ b/dom/events/EventStateManager.cpp
-@@ -132,6 +132,8 @@
+@@ -132,6 +132,7 @@
  #  import <ApplicationServices/ApplicationServices.h>
  #endif
  
 +#include "StealthDragGesture.h"  // STEALTH-HOOK(automation/input)
-+
  namespace mozilla {
  
  using namespace dom;
-@@ -2685,6 +2687,7 @@ void EventStateManager::BeginTrackingDragGesture(
+@@ -2685,6 +2686,7 @@ void EventStateManager::BeginTrackingDragGesture(
    mGestureModifiers = aMouseDownOrTouchDragEvent.mModifiers;
    mGestureDownButtons = aMouseDownOrTouchDragEvent.mButtons;
    mGestureDownButton = aMouseDownOrTouchDragEvent.mButton;
@@ -61,7 +60,7 @@ index 7e615de4d447b02e3d0d5358e49423fb96c517d9..1e7fb9f03f48f1305d089d76af4a8e07
  
    if (aMouseDownOrTouchDragEvent.mMessage != eMouseTouchDrag &&
        StaticPrefs::ui_click_hold_context_menus()) {
-@@ -2838,6 +2841,7 @@ void EventStateManager::GenerateDragGesture(
+@@ -2838,6 +2840,7 @@ void EventStateManager::GenerateDragGesture(
    if (!IsTrackingDragGesture()) {
      return;
    }
@@ -69,6 +68,14 @@ index 7e615de4d447b02e3d0d5358e49423fb96c517d9..1e7fb9f03f48f1305d089d76af4a8e07
  
    AutoWeakFrame targetFrameBefore = mCurrentTarget;
    auto autoRestore = MakeScopeExit([&] { mCurrentTarget = targetFrameBefore; });
+@@ -2966,6 +2969,7 @@ void EventStateManager::GenerateDragGesture(
+       aMouseOrTouchOrPointerEvent.mFlags.mIsSynthesizedForTests;
+   startEvent.mFlags.mIsAsyncSynthesizedForTests =
+       aMouseOrTouchOrPointerEvent.mFlags.mIsAsyncSynthesizedForTests;
++  StealthJugglerDragStart(startEvent, aMouseOrTouchOrPointerEvent);  // STEALTH-HOOK(automation/input)
+   FillInEventFromGestureDown(&startEvent);
+ 
+   startEvent.mDataTransfer = dataTransfer;
 diff --git a/dom/events/EventStateManager.h b/dom/events/EventStateManager.h
 index fbebbb0eb663fd5978532ed14050cb1a7924c820..c3d19bb15f54b6b389fa59aadca5a043288cc542 100644
 --- a/dom/events/EventStateManager.h

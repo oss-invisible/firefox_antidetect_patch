@@ -65,6 +65,16 @@
   "why": "the decision applies only while a gesture is tracked: a guard at the top would decide before the IsTrackingDragGesture check, and the return comes from the middle of the function"
  },
  {
+  "file": "dom/events/EventStateManager.cpp",
+  "function": "void EventStateManager::GenerateDragGesture(",
+  "kind": "add",
+  "form": "anchor",
+  "line": "  StealthJugglerDragStart(startEvent, aMouseOrTouchOrPointerEvent);  // STEALTH-HOOK(automation/input)",
+  "test": "",
+  "anchor": "",
+  "why": ""
+ },
+ {
   "file": "dom/events/EventStateManager.h",
   "function": "class EventStateManager : public nsSupportsWeakReference, public nsIObserver {",
   "kind": "add",

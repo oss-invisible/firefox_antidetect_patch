@@ -9,10 +9,12 @@
 #include <cmath>
 #include <utility>
 
+#include "StealthEngineActive.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/BasicEvents.h"  // WidgetEventTime
 #include "mozilla/Casting.h"
 #include "mozilla/MouseEvents.h"  // WidgetWheelEvent
+#include "mozilla/RandomNum.h"
 #include "mozilla/TimeStamp.h"
 #include "mozilla/dom/BrowsingContext.h"
 #include "mozilla/dom/WheelEventBinding.h"
@@ -106,18 +108,76 @@ inline bool StealthIsBirthDeclared(double aBirthMs) {
 }
 
 /**
+ * Stealthfox [F380]: the clock of the input messages of Windows. An input
+ * message carries the system tick count at which it was made (GetMessageTime,
+ * learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getmessagetime),
+ * in whole milliseconds, and the count advances at the resolution of the system
+ * timer, 15.625 ms (GetTickCount, .../sysinfoapi/nf-sysinfoapi-gettickcount):
+ * Firefox makes the event's TimeStamp of it, so the times a page reads for the
+ * input of a user step by 15 or 16 ms (measured against retail, runs
+ * 51601809454 and 51603796416).
+ */
+inline constexpr double kStealthInputClockStepMs = 15.625;
+
+// The whole milliseconds of the steps repeat every 125 ms, eight steps: where a
+// phase is drawn from.
+inline constexpr uint32_t kStealthInputClockPeriodUs = 125000;
+
+// The last tick of that clock at or before aSinceStartMs, for a clock that
+// starts aPhaseUs microseconds after the origin: whole milliseconds, floor(k x
+// 15.625), and the phase.
+inline double StealthInputClockTickMs(double aSinceStartMs, uint32_t aPhaseUs) {
+  const double phaseMs = aPhaseUs / 1000.0;
+  const double ticks =
+      std::floor((aSinceStartMs - phaseMs) / kStealthInputClockStepMs);
+  return phaseMs + std::floor(ticks * kStealthInputClockStepMs);
+}
+
+// Where the ticks of this browser fall: drawn once, at the first input, as the
+// ticks of a machine fall where they fall when the browser starts. Every birth
+// is made in the parent process, so a browser has one clock for all its pages
+// and processes.
+inline uint32_t StealthInputClockPhaseUs() {
+  static const uint32_t sPhaseUs = static_cast<uint32_t>(
+      mozilla::RandomUint64OrDie() % kStealthInputClockPeriodUs);
+  return sPhaseUs;
+}
+
+/**
  * The instant of aBirthMs: never in the future, and the present when no birth
  * is declared, or when it falls before the clock starts (the conversion to
- * ticks saturates).
+ * ticks saturates). With the engine on, the tick of the input clock at or
+ * before it.
  */
 inline TimeStamp StealthBirthInstant(double aBirthMs) {
   const TimeStamp now = TimeStamp::Now();
-  if (!StealthIsBirthDeclared(aBirthMs)) {
-    return now;
+  TimeStamp born = now;
+  if (StealthIsBirthDeclared(aBirthMs)) {
+    const TimeStamp declared = TimeStamp::ProcessCreation() +
+                               TimeDuration::FromMilliseconds(aBirthMs);
+    if (!declared.IsNull() && declared <= now) {
+      born = declared;
+    }
   }
-  const TimeStamp born = TimeStamp::ProcessCreation() +
-                         TimeDuration::FromMilliseconds(aBirthMs);
-  return born.IsNull() || born > now ? now : born;
+  if (!gfx::StealthEngineActive()) {
+    return born;
+  }
+  const TimeStamp start = TimeStamp::ProcessCreation();
+  return start + TimeDuration::FromMilliseconds(StealthInputClockTickMs(
+                     (born - start).ToMilliseconds(),
+                     StealthInputClockPhaseUs()));
+}
+
+/**
+ * Stealthfox [F380]: the birth a door of Juggler declares for its event. With
+ * the engine on every event of a door is born on the input clock, so a command
+ * that declares no birth is born now.
+ */
+inline double StealthDoorBirth(double aBirthMs) {
+  if (StealthIsBirthDeclared(aBirthMs) || !gfx::StealthEngineActive()) {
+    return aBirthMs;
+  }
+  return (TimeStamp::Now() - TimeStamp::ProcessCreation()).ToMilliseconds();
 }
 
 /**

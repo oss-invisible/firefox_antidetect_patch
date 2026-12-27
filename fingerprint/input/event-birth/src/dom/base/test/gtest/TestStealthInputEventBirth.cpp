@@ -15,6 +15,7 @@
 #include "gtest/gtest.h"
 #include "mozilla/BasicEvents.h"
 #include "mozilla/MouseEvents.h"
+#include "mozilla/Preferences.h"
 #include "mozilla/RefPtr.h"
 #include "mozilla/SpinEventLoopUntil.h"
 #include "mozilla/TextEvents.h"
@@ -688,4 +689,89 @@ TEST(StealthKeyBirthDoor, NoBirthIsInTheFuture)
   const TimeStamp born = StealthKeyBirthOrNull(StealthTicksToDouble(StealthTicksOf(later)), 376);
   ASSERT_FALSE(born.IsNull());
   EXPECT_TRUE(born <= TimeStamp::Now());
+}
+
+// [F380] The clock of the input messages of Windows: with the engine on, every birth falls on a tick of the system
+// timer, 15.625 ms in whole milliseconds, from a phase the browser draws once.
+namespace {
+// the engine on for a test, as a declared seed puts it, and off again after it
+struct EngineOn {
+  EngineOn() { Preferences::SetInt("zoom.stealth.fpp.hw_seed", 7); }
+  ~EngineOn() { Preferences::ClearUser("zoom.stealth.fpp.hw_seed"); }
+};
+
+// the tick of this browser's input clock at or before an instant
+TimeStamp TickOf(TimeStamp aInstant) {
+  const TimeStamp start = TimeStamp::ProcessCreation();
+  return start + TimeDuration::FromMilliseconds(
+                     StealthInputClockTickMs((aInstant - start).ToMilliseconds(), StealthInputClockPhaseUs()));
+}
+}  // namespace
+
+TEST(StealthInputClock, TheTicksAreWholeMillisecondsOfTheSystemTimer)
+{
+  const double expected[] = {0, 15, 31, 46, 62, 78, 93, 109, 125};
+  for (int k = 0; k < 9; ++k) {
+    EXPECT_EQ(StealthInputClockTickMs(k * 15.625, 0), expected[k]) << k;
+  }
+  // the count at an instant is that of the last tick: it has not moved before the next one
+  EXPECT_EQ(StealthInputClockTickMs(15.6, 0), 0.0);
+  EXPECT_EQ(StealthInputClockTickMs(30.0, 0), 15.0);
+  // the phase moves the ticks: 4 ms later, the second tick is at 19 ms
+  EXPECT_EQ(StealthInputClockTickMs(19.625, 4000), 19.0);
+  EXPECT_EQ(StealthInputClockTickMs(19.6, 4000), 4.0);
+}
+
+TEST(StealthInputClock, TheStepsAre15Or16MsAndTheGridRepeatsEvery125)
+{
+  for (uint32_t phaseUs : {0u, 4000u, 15624u, 124999u}) {
+    double last = StealthInputClockTickMs(1000.0, phaseUs);
+    for (double t = 1000.0; t < 1400.0; t += 0.37) {
+      const double tick = StealthInputClockTickMs(t, phaseUs);
+      EXPECT_LE(tick, t) << phaseUs;
+      EXPECT_GT(tick, t - 17.0) << phaseUs;
+      const long long stepUs = std::llround((tick - last) * 1000.0);
+      EXPECT_TRUE(stepUs == 0 || stepUs == 15000 || stepUs == 16000) << phaseUs << " " << t << " " << stepUs;
+      EXPECT_NEAR(StealthInputClockTickMs(t + 125.0, phaseUs), tick + 125.0, 1e-6) << phaseUs << " " << t;
+      last = tick;
+    }
+  }
+  EXPECT_LT(StealthInputClockPhaseUs(), kStealthInputClockPeriodUs);
+  EXPECT_EQ(StealthInputClockPhaseUs(), StealthInputClockPhaseUs());  // drawn once
+}
+
+TEST(StealthInputClock, WithTheEngineOnABirthIsTheTickAtOrBeforeIt)
+{
+  EngineOn engine;
+  for (double ago : {400.0, 250.0, 101.0, 53.0, 20.0}) {
+    const double birth = BirthAgo(ago);
+    const TimeStamp born = StealthBirthInstant(birth);
+    EXPECT_TRUE(born == TickOf(InstantOf(birth))) << ago;
+    EXPECT_TRUE(born <= InstantOf(birth)) << ago;
+    EXPECT_TRUE(InstantOf(birth) - born < TimeDuration::FromMilliseconds(17)) << ago;
+  }
+}
+
+TEST(StealthInputClock, ADoorDeclaresTheBirthOfACommandThatDeclaresNone)
+{
+  EXPECT_EQ(StealthDoorBirth(0), 0.0);  // engine off: no birth, the event keeps its stamp
+  EXPECT_EQ(StealthDoorBirth(123.25), 123.25);
+  EngineOn engine;
+  EXPECT_EQ(StealthDoorBirth(123.25), 123.25);
+  const double before = BirthAgo(0);
+  const double born = StealthDoorBirth(0);
+  EXPECT_GE(born, before);
+  EXPECT_LE(born, BirthAgo(0));
+  WidgetEventTime event;
+  StealthSetInputEventBirth(event, born, 381);
+  EXPECT_TRUE(event.mTimeStamp == TickOf(InstantOf(born)));
+}
+
+TEST(StealthInputClock, TheOrderOfAPageHoldsOnTheClock)
+{
+  EngineOn engine;
+  WidgetEventTime first, second;
+  StealthSetInputEventBirth(first, BirthAgo(10), 382);
+  StealthSetInputEventBirth(second, BirthAgo(5000), 382);
+  EXPECT_TRUE(second.mTimeStamp == first.mTimeStamp);
 }

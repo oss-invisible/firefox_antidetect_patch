@@ -28,6 +28,30 @@ let restoredDocuments = 0;
 // declaration; Frame._globalForWorld says what each one is.
 const WORLD_KINDS = new Set(['isolated', 'caller']);
 
+// The elements that show a node, the node included, walked up the flat tree: a slotted node, or what is in a shadow tree,
+// counts for the elements that show it, as the check of the hit target the client makes before it acts counts it.
+// `host` only of a shadow root: an <a> detached from its parent has a `host` too, the one of its address.
+function flatChainOf(node) {
+  const chain = [];
+  for (let n = node; n; n = n.openOrClosedAssignedSlot || n.parentNode || (n.nodeType === 11 ? n.host : null))
+    chain.push(n);
+  return chain;
+}
+
+// The elements a pointer event reached: the path of its dispatch, which the engine built before any listener ran, so a
+// handler of the page that takes its target out of the tree changes nothing here; and the flat tree above the target,
+// for what the path does not say to us, the nodes of a closed shadow tree.
+const chainOf = ({target, path}) => [...new Set([...path.filter(node => node.nodeType), ...flatChainOf(target)])];
+
+// What the record of a pointer event keeps of the page's nodes, it keeps weakly: no node of the page stays alive
+// because we looked at it. A page tells by a WeakRef or a FinalizationRegistry whether an element it has taken out
+// of its document is still held, and Firefox lets go of it when the release has been handled.
+const weakly = nodes => nodes.map(node => new WeakRef(node));
+
+// What a look at the point of a press keeps: the chain of what is there, and which of the elements pressed are still in
+// the document.
+const lookAt = (press, top) => ({top, stayed: press.chain.filter(ref => ref.deref()?.isConnected)});
+
 // Who tells the end of a navigation, for the parent: the browsing context of the docShell and this process, by its child id
 // (Services.appinfo.uniqueProcessID, which is what the parent reads as ContentParent::ChildID, and 0 in the parent process): the
 // system pid is not the same on both sides when a sandbox gives the child a pid namespace of its own. The parent knows
@@ -177,14 +201,19 @@ export class FrameTree {
         // A wheel notch says two words more: the CSS pixels it is worth and the browser it went to
         // (StealthJugglerAck.h). The observer is the process's: another page's notch is not this page's.
         const [type, jugglerEventId, pixels, browserId] = eventInfo.split(' ');
-        if (type === 'wheel' && +browserId !== this._rootBrowsingContext.browserId)
+        if (type === 'wheel' && +browserId !== this._rootBrowsingContext.browserId) {
+          this._settle();
           return;
+        }
         const id = +(jugglerEventId ?? '0');
         // The renderer's ack, restored with [B217]. The parent reads it, from every root of the page
         // (PageHandler._onPageInputEvent), and waits on the largest id acked. "<type> <id> refused <context>" is an
         // event a document too young for user input turned away (StealthJugglerAck.h): `refused` is that context.
         this.emit(FrameTree.Events.InputEvent, type === 'wheel' ? { type, jugglerEventId: id, pixels: +pixels }
             : pixels === 'refused' ? { type, jugglerEventId: id, refused: +browserId } : { type, jugglerEventId: id });
+        // What our listeners heard of this event, judged once the ack is on its way: the client sends what follows on it,
+        // and the record is no time the page waits for its next event. A question about it comes in a later task.
+        this._settle();
       }, 'juggler-mouse-event-hit-renderer'),
       helper.addProgressListener(webProgress, this, flags),
     ];
@@ -193,9 +222,15 @@ export class FrameTree {
     // Where the last pointer event of each type actually landed, per
     // document. Read back by `PageAgent._landingOn`. [B217]
     this._pointerLanding = new Map();
+    // What the listeners have heard and nothing has judged yet (_settle), and whether a task is due to judge it.
+    this._heard = [];
+    this._settleDue = false;
+    // The look at the point of the last press, at the first frame after it (_watchFirstFrame).
+    this._firstFrameWatch = null;
   }
 
   pointerLanding(type) {
+    this._settle();
     return this._pointerLanding.get(type) || null;
   }
 
@@ -215,40 +250,146 @@ export class FrameTree {
   _installMainFrameInputListeners(docShell) {
     helper.removeListeners(this._inputEventListeners);
     const chromeEventHandler = docShell.chromeEventHandler;
-    const options = {
-      mozSystemGroup: true,
-      capture: true,
-    };
     const emitInputEvent = (event) => this.emit(FrameTree.Events.InputEvent, { type: event.type, jugglerEventId: 0 });
     // ⛔ WHERE A POINTER EVENT LANDED IS RECORDED AT DISPATCH, NOT RE-READ
     // AFTERWARDS. A geometry read after the event cannot tell "the event
     // missed" from "the event hit and the target moved because of it"; the
     // event's own target can. Capture on the chrome event handler, in the
-    // system group: it runs before any page listener and no page script can
-    // stop it or see it. `composedTarget` is the node inside a shadow tree,
-    // where `target` would already be retargeted to the host. [B217]
+    // SYSTEM group: it runs after every listener of the page, so that what we
+    // do is no time the page waits between an event and its own handler
+    // (`event.timeStamp` against `performance.now()` there), and no page script
+    // can stop it or see it. What the page's handlers have changed by then is
+    // not in the path of the dispatch, which is what the record is made of
+    // (chainOf). `pointerdown` alone is in the default group, and takes its
+    // target, its path and its button, nothing else: the engine dispatches no
+    // pointer event in the system group, click, auxclick and contextmenu aside
+    // (WidgetEvent::IsAllowedToDispatchInSystemGroup, widget/WidgetEventImpl.cpp),
+    // so a listener there would never hear it.
+    // `composedTarget` is the node inside a shadow tree, where `target` would
+    // already be retargeted to the host. [B217]
     //
-    // The record carries the DOCUMENT the target belongs to, and the reader
-    // compares it with the document it is asked about: a landing from a
-    // previous document is then rejected by identity, not by clearing a map
-    // in a lifecycle callback whose timing is not ours.
-    const recordLanding = (event) => {
-      const target = event.composedTarget || event.target;
-      const seen = (this._pointerLanding.get(event.type)?.seen || 0) + 1;
-      this._pointerLanding.set(event.type, {
-        target,
-        document: target && target.ownerDocument ? target.ownerDocument : target,
-        seen,
-      });
+    // A listener keeps only what would be lost after it; the record is made of
+    // it when the renderer acks the event, once every listener has run
+    // (_settle). An event that no ack follows (the person's own mouse) is
+    // judged in the next task, a pointerdown with the events that follow it, so
+    // no node of the page stays held.
+    const hearPointerDown = (event) => {
+      if (event.isTrusted) {
+        this._heard.push({type: 'pointerdown', target: event.composedTarget || event.target, path: event.composedPath(),
+                          button: event.button});
+      }
+    };
+    const hear = (event) => {
+      if (!event.isTrusted)
+        return;
+      this._heard.push({type: event.type, target: event.composedTarget || event.target, path: event.composedPath(),
+                        button: event.button, x: event.clientX, y: event.clientY});
+      if (!this._settleDue) {
+        this._settleDue = true;
+        Services.tm.dispatchToMainThread(() => {
+          this._settleDue = false;
+          this._settle();
+        });
+      }
     };
     // Drag events are dispatched from content process, so these we don't see in the
     // `juggler-mouse-event-hit-renderer` instrumentation.
+    const afterThePage = {capture: true, mozSystemGroup: true};
     this._inputEventListeners = [
-      helper.addEventListener(chromeEventHandler, 'dragstart', emitInputEvent, options),
-      helper.addEventListener(chromeEventHandler, 'mousemove', recordLanding, options),
-      helper.addEventListener(chromeEventHandler, 'mousedown', recordLanding, options),
-      helper.addEventListener(chromeEventHandler, 'mouseup', recordLanding, options),
+      helper.addEventListener(chromeEventHandler, 'dragstart', emitInputEvent, afterThePage),
+      helper.addEventListener(chromeEventHandler, 'pointerdown', hearPointerDown, {capture: true}),
+      ...['mousemove', 'mousedown', 'mouseup', 'click', 'auxclick', 'contextmenu'].map(
+          type => helper.addEventListener(chromeEventHandler, type, hear, afterThePage)),
     ];
+  }
+
+  // Makes the records of what the listeners heard, in the order they heard it. The record carries the CHAIN of the
+  // elements that show the target: whatever the page does next, the node asked about is found in it. It carries the
+  // DOCUMENT the target belongs to, and the reader compares it with the document it is asked about: a landing from a
+  // previous document is then rejected by identity, not by clearing a map in a lifecycle callback whose timing is not
+  // ours.
+  _settle() {
+    for (const heard of this._heard.splice(0)) {
+      const {type, target} = heard;
+      const document = target && target.ownerDocument ? target.ownerDocument : target;
+      // What the releases made: the clicks, auxclicks and contextmenus the page had, with the elements each reached,
+      // the last few (a click on a label makes a second one on its control).
+      if (type === 'click' || type === 'auxclick' || type === 'contextmenu')
+        this._recordClick(heard, document);
+      else
+        this._recordLanding(heard, document);
+    }
+  }
+
+  _recordLanding(heard, document) {
+    const {type, target, button} = heard;
+    let chain = weakly(chainOf(heard));
+    // A press is judged where the pointerdown found it too: a handler of the pointerdown can change what is under
+    // the pointer (a button that replaces its own icon), and the mousedown after it is retargeted.
+    const press = type === 'mousedown' ? this._pointerLanding.get('pointerdown') : null;
+    if (press && press.document.deref() === document && press.button === button)
+      chain = [...chain, ...press.chain];
+    if (type === 'pointerdown') {
+      this._pointerLanding.set(type, {chain, document: new WeakRef(document), button});
+      return;
+    }
+    if (type !== 'mousemove')
+      this._pointerLanding.delete('pointerdown');
+    const seen = (this._pointerLanding.get(type)?.seen || 0) + 1;
+    const record = {target: new WeakRef(target), document: new WeakRef(document), chain, seen};
+    this._pointerLanding.set(type, record);
+    // A release that comes before the first frame after its press finds the point as the press left it, with no
+    // rendering between the two to have moved it: what the release reached is what the look would have found. The
+    // look is made of it, and the observer is let go. A menu that turns the pointer events of the body off at the
+    // press is read so whether the release is quicker than the next frame or not.
+    if (type === 'mouseup' && this._firstFrameWatch) {
+      this._firstFrameWatch.disconnect();
+      this._firstFrameWatch = null;
+      const down = this._pointerLanding.get('mousedown');
+      if (down && down.document.deref() === document)
+        down.atFirstFrame = lookAt(down, chain);
+    }
+    if (type === 'mousedown') {
+      // the releases the document had before this press: the release right after it is of the same gesture
+      record.releases = this._pointerLanding.get('mouseup')?.seen || 0;
+      this._watchFirstFrame(record, heard.x, heard.y);
+    }
+  }
+
+  _recordClick(heard, document) {
+    const previous = this._pointerLanding.get('click');
+    const seen = (previous?.seen || 0) + 1;
+    const recent = [...(previous?.recent || []).slice(-3),
+                    {seen, document: new WeakRef(document), chain: weakly(chainOf(heard))}];
+    this._pointerLanding.set('click', {seen, recent});
+  }
+
+  /**
+   * The element under the point of a press at the first frame after it, when the layout the press left is done: a page
+   * that moves its own content from under the pointer because it was pressed (a menu that turns the pointer events of
+   * the whole body off) shows it there, and the release lands elsewhere by the press's own doing. With it, which of the
+   * elements pressed are still in the document then: one that is gone was removed, not covered. It is read without a
+   * flush, from an IntersectionObserver of ours, whose first notice comes after the next rendering of the document;
+   * the page sees nothing of it, and no layout is made that the page would not have made. A release that comes before
+   * that notice makes the look itself (_installMainFrameInputListeners).
+   */
+  _watchFirstFrame(press, x, y) {
+    this._firstFrameWatch?.disconnect();
+    this._firstFrameWatch = null;
+    const document = press.document.deref();
+    const window = document?.defaultView;
+    const root = document?.documentElement;
+    if (!window || !root)
+      return;
+    const watch = new window.IntersectionObserver(() => {
+      watch.disconnect();
+      this._firstFrameWatch = null;
+      const top = window.windowUtils.nodesFromRect(x, y, 0, 0, 0, 0, false, false, false)[0];
+      // nothing at all under the point (the root takes no pointer events either) is not the element's too
+      press.atFirstFrame = lookAt(press, weakly(top ? flatChainOf(top) : []));
+    });
+    watch.observe(root);
+    this._firstFrameWatch = watch;
   }
 
   workers() {
@@ -514,8 +655,10 @@ export class FrameTree {
         this._frameIdToFrame.clear();
         this._workers.clear();
         this._pointerLanding.clear();
+        this._heard = [];
       },
       () => this._runtime.dispose(),
+      () => this._firstFrameWatch?.disconnect(),
       // In some cases removing listeners from a half-destroyed web progress fails.
       () => helper.removeListeners(this._eventListeners),
       () => helper.removeListeners(this._inputEventListeners),

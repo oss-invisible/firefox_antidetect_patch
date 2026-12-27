@@ -179,6 +179,10 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
       StealthDeclaredClientOrigin(aFrame, popup, aState.mFullscreen);
   LayoutDeviceIntPoint content =
       StealthDeclaredContentOrigin(aFrame, popup, aState.mFullscreen);
+  // The height a notification bar takes beyond the declared UI aUi.
+  const auto barBeyond = [&aState](int32_t aUi) {
+    return std::max(0, aState.mTopOffsetY - aUi);
+  };
   LayoutDeviceIntRect rect;
   if (aState.mFullscreen) {
     rect = LayoutDeviceIntRect(LayoutDeviceIntPoint(0, 0), aScreen);
@@ -190,7 +194,8 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
     const LayoutDeviceIntSize framed =
         aState.mTopInner +
         LayoutDeviceIntSize(2 * aFrame.mBorder,
-                            aFrame.mPopupUi + aFrame.mBorder);
+                            aFrame.mPopupUi + aFrame.mBorder +
+                                barBeyond(content.y - client.y));
     LayoutDeviceIntSize outer = aState.mPopupOuter.valueOr(framed);
     // What a page asked for is not always a size the window can take: Windows
     // gives no caption window less than its minimum track size, and no window
@@ -219,12 +224,14 @@ StealthDeclaredDimensions StealthDeclaredWindowDimensions(
         LayoutDeviceIntPoint(kStealthPopupXulPosition,
                              kStealthPopupXulPosition),
         aState.mTopInner +
-            LayoutDeviceIntSize(2 * aFrame.mBorder, ui + aFrame.mBorder));
+            LayoutDeviceIntSize(2 * aFrame.mBorder,
+                                ui + aFrame.mBorder + barBeyond(ui)));
     client = rect.TopLeft() + LayoutDeviceIntPoint(aFrame.mBorder, 0);
     content = rect.TopLeft() + LayoutDeviceIntPoint(aFrame.mBorder, ui);
   } else {
     rect = aMaximized;
   }
+  content.y += barBeyond(content.y - client.y);
   return StealthDeclaredDimensions{
       rect, client - rect.TopLeft(),
       aState.mBridged ? LayoutDeviceIntPoint() : content - client};

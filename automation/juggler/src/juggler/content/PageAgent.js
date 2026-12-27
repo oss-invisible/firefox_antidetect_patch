@@ -215,6 +215,8 @@ export class PageAgent {
         awaitUserInput: this._awaitUserInput.bind(this),
         dispatchKeyEvent: this._dispatchKeyEvent.bind(this),
         armLanding: this._armLanding.bind(this),
+        clickLandedOn: this._clickLandedOn.bind(this),
+        disarmLanding: this._disarmLanding.bind(this),
         getFrameQuads: this._getFrameQuads.bind(this),
         insertText: this._insertText.bind(this),
         scrollIntoViewIfNeeded: this._scrollIntoViewIfNeeded.bind(this),
@@ -1183,9 +1185,10 @@ export class PageAgent {
       throw new Error('Object not found for id = ' + objectId);
     this._pruneArmedLandings();
     const token = ++this._lastLandingToken;
-    this._armedLandings.set(token, node);
+    this._armedLandings.set(token, new WeakRef(node));
     const seenOf = type => this._frameTree.pointerLanding(type)?.seen || 0;
-    this._armedSeen.set(token, {mousemove: seenOf('mousemove'), mousedown: seenOf('mousedown'), mouseup: seenOf('mouseup')});
+    this._armedSeen.set(token, {mousemove: seenOf('mousemove'), mousedown: seenOf('mousedown'), mouseup: seenOf('mouseup'),
+                                click: seenOf('click')});
     // An armed landing that no ack ever reads (the event went to another document) does not stay for good.
     if (this._armedLandings.size > 8) {
       const oldest = this._armedLandings.keys().next().value;
@@ -1196,12 +1199,19 @@ export class PageAgent {
     return { token, pid: Services.appinfo.processID };
   }
 
+  /** The parent has read the verdict of an armed landing: it is not asked about again. */
+  _disarmLanding({token}) {
+    this._armedLandings.delete(token);
+    this._armedSeen.delete(token);
+  }
+
   /**
-   * The armed nodes of a document that is not the current one of its window any more are let go: a navigation replaced
-   * the document, and the node would keep the whole old document alive until the page closes.
+   * The armed landings of a node that is gone, or whose document is not the current one of its window any more (a
+   * navigation replaced it), are let go. The node is held weakly: this only drops the entry.
    */
   _pruneArmedLandings() {
-    for (const [token, node] of [...this._armedLandings]) {
+    for (const [token, ref] of [...this._armedLandings]) {
+      const node = ref.deref();
       let stale = true;
       try {
         // A document that left its window (a navigation replaced it) has no `defaultView`. (Not compared with
@@ -1227,15 +1237,51 @@ export class PageAgent {
       if (!this._armedLandings.has(token))
         this._armedSeen.delete(token);
     }
-    for (const [rootToken, node] of this._armedLandings) {
+    for (const [rootToken, ref] of this._armedLandings) {
+      const node = ref.deref();
+      if (!node)
+        continue;
       const since = this._armedSeen.get(rootToken) || {};
+      const mouseup = this._landingOn(node, 'mouseup', since.mouseup);
+      // What the release did besides landing, told with it: whether the page had a click since the landing was armed
+      // (of any element: a page that had one is not clicked again), and whether the press itself had taken the point
+      // from the node, which stayed in its document, at the first frame after it, or at the release when that came
+      // before the frame. Without either, as when the release is still to come, there is nothing to say.
+      mouseup.clickBase = since.click || 0;
+      mouseup.clicked = (this._frameTree.pointerLanding('click')?.seen || 0) > mouseup.clickBase;
+      const press = this._frameTree.pointerLanding('mousedown');
+      // The press of this gesture, and no older one. It is the one seen since the landing was armed, or, as a client
+      // writes the release right behind its press and the arm can reach this process after the press did, the one
+      // with no release between it and the release this verdict is about.
+      const ofThisGesture = press?.seen > (since.mousedown || 0) ||
+          (mouseup.seen > (since.mouseup || 0) && press?.releases === mouseup.seen - 1);
+      if (ofThisGesture && press.atFirstFrame && press.document.deref() === node.ownerDocument) {
+        const isNode = element => !!element.deref()?.isSameNode(node);
+        mouseup.covered = press.atFirstFrame.stayed.some(isNode) && !press.atFirstFrame.top.some(isNode);
+      }
       verdicts[rootToken] = {
         mousemove: this._landingOn(node, 'mousemove', since.mousemove),
         mousedown: this._landingOn(node, 'mousedown', since.mousedown),
-        mouseup: this._landingOn(node, 'mouseup', since.mouseup),
+        mouseup,
       };
     }
     return verdicts;
+  }
+
+  /**
+   * Has a click the page had since `since` (the `clickBase` of a release) reached the element? For the driver after a
+   * click whose element the page rebuilt: the element the selector names now may be the one the page's click reached.
+   */
+  _clickLandedOn({frameId, objectId, since}) {
+    const frame = this._frameTree.frame(frameId);
+    if (!frame)
+      throw new Error('Failed to find frame with id = ' + frameId);
+    const node = frame.unsafeObject(objectId);
+    if (!node)
+      throw new Error('Object not found for id = ' + objectId);
+    const recent = this._frameTree.pointerLanding('click')?.recent || [];
+    return {landed: recent.some(click => click.seen > since && click.document.deref() === node.ownerDocument &&
+                                         click.chain.some(element => !!element.deref()?.isSameNode(node)))};
   }
 
   /**
@@ -1245,10 +1291,11 @@ export class PageAgent {
    * target BEFORE it acts and, deliberately, never re-reads the geometry after:
    * a read after the event cannot distinguish a miss from a hit whose target
    * moved by its own effect. What it can be told instead is where the event
-   * itself landed, recorded at dispatch by `FrameTree`. A text node counts
-   * through its parent; anything inside the element counts as the element,
-   * which is also how the DOM `click` composes from `mousedown` and `mouseup`.
-   * [B217]
+   * itself landed, recorded at dispatch by `FrameTree` with the elements that
+   * show it: anything inside the element counts as the element, in a shadow
+   * tree or a slot too, which is also how the DOM `click` composes from
+   * `mousedown` and `mouseup`. `kept` says whether the element is still in its
+   * document when the event has been handled. [B217]
    */
   _landingOn(node, type, since = 0) {
     const describe = (t) => {
@@ -1263,20 +1310,19 @@ export class PageAgent {
       return t.tagName.toLowerCase() + id + cls;
     };
     const landing = this._frameTree.pointerLanding(type);
+    const kept = node.isConnected;
     if (!landing)
-      return { type, landed: false, seen: 0, on: 'no ' + type + ' has reached the page' };
+      return { type, landed: false, kept, seen: 0, on: 'no ' + type + ' has reached the page' };
     // An ack is heard by every root of the process, so this tree may be answering an event that went to a root next to
     // it: the last pointer event of the type it holds is then an older one (the click before), and it is not the event's.
     if (landing.seen <= since)
-      return { type, landed: false, seen: landing.seen,
+      return { type, landed: false, kept, seen: landing.seen,
                on: 'no ' + type + ' has reached this document since the landing was armed' };
-    if (landing.document !== node.ownerDocument)
-      return { type, landed: false, seen: landing.seen,
+    if (landing.document.deref() !== node.ownerDocument)
+      return { type, landed: false, kept, seen: landing.seen,
                on: 'a previous document; none has reached this one' };
-    const target = landing.target;
-    const t = target && target.nodeType === 3 ? target.parentNode : target;
-    const landed = !!t && (t === node || node.contains(t));
-    return { type, landed, seen: landing.seen, on: landed ? '' : describe(t) };
+    const landed = landing.chain.some(element => !!element.deref()?.isSameNode(node));
+    return { type, landed, kept, seen: landing.seen, on: landed ? '' : describe(landing.target.deref()) };
   }
 
 
