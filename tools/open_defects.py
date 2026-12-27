@@ -8,9 +8,9 @@ Every row of main stays in the file (tools/tests/test_open_defects.py), in one o
 release; closed_by names the test that closes it, a row of tools/regressions.json or, with the prefix `wrapper:`, `mcp:` or `core:`, a test of the wrapper, of the MCP
 server or of the core (tools/wrapper_closed.py reads their registries in release.yml); withdrawn is below; accepted says who decided to
 leave a known defect out and when, and the plan prints it every time. It counts for the release it names and no other: a release (--kind release) takes its number with
---release, and a row accepted for another number is open. No defect can be accepted for a release above LAST_RELEASE_WITH_ACCEPTED: from the next one on, every known
-defect is closed with its test. The defects that release leaves in are a closed list (ACCEPTED_FOR_79): an accepted row of any other id is red. A candidate and a
-red-on-old run print the rows and go on. A file that is missing or wrong is red for every kind, and no option skips the check.
+--release, and a row accepted for another number is open. No defect can be accepted for a release above LAST_RELEASE_WITH_ACCEPTED: past it every known defect is
+closed with its test. The defects each release leaves in are a closed list (ACCEPTED_FOR_79, ACCEPTED_FOR_80): an accepted row names an id of the list of its
+release, and any other is red. A candidate and a red-on-old run print the rows and go on. A file that is missing or wrong is red for every kind, and no option skips the check.
 
 withdrawn says that the row turned out not to be a defect: {"date", "reason", "run", "test"}. reason is one of WITHDRAWN_REASONS and nothing else, because the file is
 public; run is a run of GitHub that shows it; test is one test of the wrapper that compares with stock Firefox or with retail in the same run and turns red if the defect
@@ -41,15 +41,17 @@ ID = re.compile(r"[A-Z]+\d+(/[A-Z]+\d+)*")
 STATES = ("closed_by", "accepted", "withdrawn")
 # The one reason the public file gives, with the release that leaves the defect in: the file says no more about a defect than its area.
 ACCEPTED_REASON = "already in a published release, outside the goals of {release}"
-# The last release a known defect may be left in: from firefox-80 on every known defect is closed with its test. No option changes it.
-LAST_RELEASE_WITH_ACCEPTED = 79
-# The defects firefox-79 leaves in: the list is closed. An accepted row names one of them and no other, and the change that closes such a row takes its id out of here.
+# The last release a known defect may be left in: from firefox-81 on every known defect is closed with its test. No option changes it.
+LAST_RELEASE_WITH_ACCEPTED = 80
+# The defects firefox-79 and firefox-80 leave in: each list is closed. An accepted row names an id of the list of its release and no other, and the change that closes
+# such a row takes its id out of here.
 ACCEPTED_FOR_79 = frozenset({
-    "F57", "F100", "F101", "F121", "F290", "F357", "F358", "F359",
-    "F364", "F365", "F366", "F367", "F369", "F372", "F374", "F375", "F378", "F380", "F381",
-    "F383", "F394", "F396", "F399", "F404", "F409", "F413", "F414", "F415",
+    "F100", "F290", "F357", "F358", "F359", "F364", "F365", "F366", "F367", "F369", "F372", "F374",
+    "F375", "F378", "F380", "F381", "F383", "F394", "F396", "F399", "F409", "F413", "F414", "F415",
     "F419",
 })
+ACCEPTED_FOR_80 = frozenset({"F57", "F101", "F121", "F404"})
+ACCEPTED_FOR = {79: ACCEPTED_FOR_79, 80: ACCEPTED_FOR_80}
 WRAPPER_TEST = re.compile(r"wrapper:tests/[\w./-]+\.py(::[\w\[\]-]+)?")
 # The MCP server's legs and the core's leave no junit that the closed rows are judged on, so a row names one test and never a whole file.
 OTHER_TEST = re.compile(r"(mcp|core):tests/[\w./-]+\.py(::[\w\[\]-]+)+")
@@ -146,8 +148,8 @@ def problems(rows, registry):
             elif said["release"] > LAST_RELEASE_WITH_ACCEPTED:
                 found.append(failed(name, f"no defect can be accepted from firefox-{LAST_RELEASE_WITH_ACCEPTED + 1} on: close it with its test",
                                     "remove accepted, add the row of the test that closes the defect to tools/regressions.json and name it in closed_by"))
-            if not (isinstance(row.get("id"), str) and row["id"] in ACCEPTED_FOR_79):
-                found.append(failed(name, f"the defects firefox-79 leaves in are a closed list: close {name} with its test",
+            elif not (isinstance(row.get("id"), str) and row["id"] in ACCEPTED_FOR.get(said["release"], ())):
+                found.append(failed(name, f"the defects firefox-{said['release']} leaves in are a closed list: close {name} with its test",
                                     "remove accepted, add the row of the test that closes the defect to tools/regressions.json and name it in closed_by"))
     return found
 
