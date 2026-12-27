@@ -27,7 +27,10 @@ function load(file, scope, names) {
 }
 
 const Cr = { NS_BINDING_ABORTED: 0x804b0002, NS_ERROR_FAILURE: 0x80004005 };
-const Ci = { nsITransportSecurityInfo: { TLS_VERSION_1: 1, TLS_VERSION_1_1: 2, TLS_VERSION_1_2: 3, TLS_VERSION_1_3: 4 } };
+const Ci = {
+  nsITransportSecurityInfo: { TLS_VERSION_1: 1, TLS_VERSION_1_1: 2, TLS_VERSION_1_2: 3, TLS_VERSION_1_3: 4 },
+  nsIMultiPartChannel: class MultiPartChannel {},  // no channel of this file is a part of a multipart document
+};
 
 // What decorateAsEventEmitter needs: the events this page network emits.
 class EventEmitter {

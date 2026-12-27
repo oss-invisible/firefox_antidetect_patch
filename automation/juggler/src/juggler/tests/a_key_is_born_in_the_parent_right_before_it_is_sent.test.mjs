@@ -90,7 +90,7 @@ test('a key and a text: the root, then the birth at the door of the window, then
   assert.deepEqual(p.log.filter(e => e.step === 'send').map(e => e.born), births.map(e => e.ticks));
   // the door takes the place of the window in the order of births, the one the mouse and the wheel of the window take
   assert.match(fs.readFileSync(path.join(JUGGLER, '..', 'dom/base/StealthJugglerInput.h'), 'utf8'),
-      /StealthKeyBirthAt\(\s*aBirthMs,\s*mozilla::StealthPageOfSource\(presShell\.get\(\), 0\)\)/);
+      /StealthKeyBirthAt\(\s*mozilla::StealthDoorBirth\(aBirthMs\),\s*mozilla::StealthPageOfSource\(presShell\.get\(\), 0\)\)/);
 });
 
 test('with no latency and no stroke the door is asked for no birth (0)', async () => {

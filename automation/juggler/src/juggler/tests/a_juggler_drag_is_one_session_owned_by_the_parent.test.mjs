@@ -19,8 +19,9 @@
 //      own rule that the move off the web content is not made while a drag is on);
 //   6. Mozilla's premises that make this route work are still in the tree: the synthesized-session return
 //      before the native drag loop, the attribute of the drag service, the F6 hook that clears the async
-//      flag of a Juggler event, the parent's receipt of the content's session, and the DOM flag of the
-//      moves of the mouse door.
+//      flag of a Juggler event and the parent's receipt of the content's session; the mouse door sends
+//      real events (neither DOM- nor widget-synthesized), and the session is synthesized because
+//      GenerateDragGesture asks the Juggler hook, which marks only a gesture with a Juggler event id.
 //
 // Negative controls: each source with the line that the rule needs removed (or the forbidden line put in)
 // fails the same check.
@@ -313,6 +314,27 @@ test('negative control: a move off the page that a drag in progress still makes 
 
 // ---- 6. Mozilla's premises --------------------------------------------------------------------------------------------
 
+const ESM_FILE = 'dom/events/EventStateManager.cpp';
+const GESTURE_FILE = 'dom/events/StealthDragGesture.h';
+
+// The three facts that make the session of a Juggler drag synthesized while the door sends real events.
+function syntheticSessionProblem(door, esm, gesture) {
+  if (!/options\.mIsDOMEventSynthesized = false;\s*options\.mIsWidgetEventSynthesized = false;/.test(door))
+    return 'the door does not send real events';
+  const at = esm.indexOf('void EventStateManager::GenerateDragGesture(');
+  assert.ok(at >= 0, 'GenerateDragGesture is in the tree');
+  const copiedThenAsked = /startEvent\.mFlags\.mIsSynthesizedForTests =\s*aMouseOrTouchOrPointerEvent\.mFlags\.mIsSynthesizedForTests;\s*startEvent\.mFlags\.mIsAsyncSynthesizedForTests =\s*aMouseOrTouchOrPointerEvent\.mFlags\.mIsAsyncSynthesizedForTests;\s*StealthJugglerDragStart\(startEvent, aMouseOrTouchOrPointerEvent\);/;
+  if (!copiedThenAsked.test(blockFrom(esm, at)))
+    return 'GenerateDragGesture does not ask the hook after the flags of the start are copied from the event';
+  const hookAt = gesture.indexOf('inline void StealthJugglerDragStart(');
+  assert.ok(hookAt >= 0, 'the hook is in the tree');
+  const hook = blockFrom(gesture, hookAt);
+  if (!/if \(mouseEvent && mouseEvent->mJugglerEventId\) \{\s*aStart\.mFlags\.mIsSynthesizedForTests = true;\s*\}/.test(hook)
+      || (hook.match(/mIsSynthesizedForTests =/g) || []).length !== 1)
+    return 'the hook does not mark only a gesture of Juggler';
+  return '';
+}
+
 test('Mozilla\'s premises of the route still hold in the tree', () => {
   const base = strip(read('widget/nsBaseDragService.cpp'));
   // The early return of a synthesized session comes before the native drag loop.
@@ -328,8 +350,14 @@ test('Mozilla\'s premises of the route still hold in the tree', () => {
   const parent = strip(read('dom/ipc/BrowserParent.cpp'));
   assert.match(parent, /RecvInvokeDragSession/);
   assert.match(parent, /BeginTrackingRemoteDragGesture\(/);
-  // The moves of the mouse door are DOM-synthesized, which is what makes the parent's session synthesized.
-  assert.match(strip(read(DOOR_FILE)), /options\.mIsDOMEventSynthesized = true;\s*options\.mIsWidgetEventSynthesized = false;/);
+  // The mouse door sends real events, and the hook is what makes the parent's session synthesized.
+  assert.equal(syntheticSessionProblem(strip(read(DOOR_FILE)), strip(read(ESM_FILE)), strip(read(GESTURE_FILE))), '');
+});
+
+test('negative control: without the line of the hook the session of a Juggler drag is not synthesized', () => {
+  const esm = without(strip(read(ESM_FILE)), 'StealthJugglerDragStart(startEvent, aMouseOrTouchOrPointerEvent);');
+  assert.equal(syntheticSessionProblem(strip(read(DOOR_FILE)), esm, strip(read(GESTURE_FILE))),
+      'GenerateDragGesture does not ask the hook after the flags of the start are copied from the event');
 });
 
 test('negative control: a tree without the early return before the native loop is found', () => {
