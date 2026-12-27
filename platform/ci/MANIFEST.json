@@ -367,7 +367,7 @@
   "scripts/ci/testdata/gtest-suites.json": "7b6bd41c1aed694f5e50f2867e2ba7cd19896460544e1f7848d7b71a256025ed",
   "scripts/ci/xpcshell_run.py": "ea44c4f6cd2bdf8b3d54e8f1e99e99f887f8165d83d09b43ed38eadfa95a588e",
   "scripts/ci/xpcshell_support.json": "7791f6c6a6349f74a1773acaed4fe8f6fee0df3ca0f7ed351e62009eaa05f89a",
-  "scripts/ci/xpcshell_tests.json": "d69f7f17edb259c6fef1ca0642fddef9df7434b3dc5c8cbbe7b2aee2313897fe",
+  "scripts/ci/xpcshell_tests.json": "2ca48354352022d07053c09ea4b2f8399fb3527bb1863c926fc81b7c0875f3a2",
   "scripts/ci/zip_fixture.py": "c7efad56ff059502dc91fce5612db5ad70f79fa156687619bda7c51a5639c8a7",
   "scripts/cpu_watch.py": "009855f5aab195f43e811bc22c9c4df0ef874a0afaf5a914674af63d41072312",
   "scripts/gen_bundle_font_manifest.py": "e37d523f19c190d712b87238c4aa05be74f6911089f0283899112e9c90aca361",

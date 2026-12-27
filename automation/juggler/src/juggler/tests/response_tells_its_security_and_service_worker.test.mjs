@@ -32,7 +32,9 @@ test('the response carries the certificate that served it', () => {
 
 test('the response says whether a service worker answered it', () => {
   assert.match(responseEvent(), /fromServiceWorker:\s*this\._fulfilledByServiceWorker/);
-  // Gecko's own notification, the one the devtools read.
+  // Gecko's own notification, the one the devtools read. Without the shadow mode the tap observes it and hands it to
+  // this observer (nsIJugglerNetTapClient.onServiceWorkerResponse); in the shadow mode this observer observes it.
+  assert.match(code, /onServiceWorkerResponse:\s*channel => this\._onServiceWorkerResponse\(channel\)/);
   assert.match(code, /addObserver\(this\._onServiceWorkerResponse\.bind\(this\), 'service-worker-synthesized-response'\)/);
 });
 

@@ -11,6 +11,7 @@ const {writeLocalStorage, closeLocalStorageWriter} = ChromeUtils.importESModule(
 const {applyPersonaLive} = ChromeUtils.importESModule("resource://gre/modules/juggler/PersonaLive.js");
 const {Helper} = ChromeUtils.importESModule('resource://gre/modules/juggler/Helper.js');
 const {PageHandler} = ChromeUtils.importESModule("resource://gre/modules/juggler/protocol/PageHandler.js");
+const {netTapContextChanged} = ChromeUtils.importESModule("resource://gre/modules/juggler/NetworkObserver.js");
 const {AppConstants} = ChromeUtils.importESModule("resource://gre/modules/AppConstants.sys.mjs");
 const {stealthBeforeFirstWindow, stealthAfterWindow} = ChromeUtils.importESModule("resource://gre/modules/juggler/StealthFirstPage.sys.mjs");
 
@@ -183,7 +184,9 @@ export class BrowserHandler {
   }
 
   ['Browser.setExtraHTTPHeaders']({browserContextId, headers}) {
-    this._targetRegistry.browserContextForId(browserContextId).extraHTTPHeaders = headers;
+    const browserContext = this._targetRegistry.browserContextForId(browserContextId);
+    browserContext.extraHTTPHeaders = headers;
+    netTapContextChanged(browserContext);
   }
 
   ['Browser.clearCache']() {
@@ -214,11 +217,17 @@ export class BrowserHandler {
   }
 
   ['Browser.setRequestInterception']({browserContextId, enabled}) {
-    this._targetRegistry.browserContextForId(browserContextId).requestInterceptionEnabled = enabled;
+    const browserContext = this._targetRegistry.browserContextForId(browserContextId);
+    browserContext.requestInterceptionEnabled = enabled;
+    netTapContextChanged(browserContext);
   }
 
   async ['Browser.setServiceWorkersBlocked']({browserContextId, blocked}) {
-    await this._targetRegistry.browserContextForId(browserContextId).setServiceWorkersBlocked(blocked);
+    const browserContext = this._targetRegistry.browserContextForId(browserContextId);
+    // The flag is set at once and the rest later: the tap is told before any request that follows.
+    const done = browserContext.setServiceWorkersBlocked(blocked);
+    netTapContextChanged(browserContext);
+    await done;
   }
 
   ['Browser.setCacheDisabled']({browserContextId, cacheDisabled}) {

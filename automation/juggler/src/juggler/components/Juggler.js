@@ -128,7 +128,7 @@ export class Juggler {
         Services.obs.removeObserver(this, topic);
 
         const targetRegistry = new TargetRegistry({ survivesLastWindow: this._silent });
-        new NetworkObserver(targetRegistry, this._earlyHold);
+        const networkObserver = new NetworkObserver(targetRegistry, this._earlyHold);
 
         const loadStyleSheet = () => {
           if (Cc["@mozilla.org/gfx/info;1"].getService(Ci.nsIGfxInfo).isHeadless) {
@@ -199,6 +199,7 @@ export class Juggler {
           if (this._silent)
             Services.startup.exitLastWindowClosingSurvivalArea();
           connection.onclose();
+          networkObserver.stopTap();
           pipe.stop();
           pipeStopped = true;
         });

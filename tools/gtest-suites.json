@@ -20,6 +20,16 @@
   "linux_only": false
  },
  {
+  "suite": "JugglerNetLife",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
+  "suite": "JugglerNetRecord",
+  "windows_only": false,
+  "linux_only": false
+ },
+ {
   "suite": "StealthAcceptLanguageOfALoadWithNoContext",
   "windows_only": false,
   "linux_only": false

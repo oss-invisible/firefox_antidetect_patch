@@ -49,7 +49,7 @@ function pageHandler() {
   h._parentOfFrame = new Map();
   h._frameEventsBeforeFrame = new Map(); h._contextFrame = new Map(); h._contextsOfFrame = new Map();
   h._heldBackFrames = new Map();
-  h._pageNetwork = { onMainFrameNavigationCommitted() {} }; h._frameLifecycle = { reannounceBelow() {}, framesBelow: () => [] };
+  h._pageNetwork = { onMainFrameNavigationCommitted() {}, setFrameGate() {} }; h._frameLifecycle = { reannounceBelow() {}, framesBelow: () => [] };
   h._frameNavigations = new FrameNavigations(h._onFrameNavigationEvent.bind(h));
   h._frameLifecycle = { reannounceBelow() {}, framesBelow: () => [], dispose() {} };
   h._hitWaiters = new Set(); h._landingVerdicts = new Map(); h._pendingEventWatchers = new Set(); h._eventListeners = [];

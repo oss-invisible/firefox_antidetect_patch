@@ -1,0 +1,146 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public
+ * License, v. 2.0. If a copy of the MPL was not distributed with this
+ * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+
+#include "nsISupports.idl"
+
+interface nsIChannel;
+interface nsIInterfaceRequestor;
+interface nsIJugglerBodyCopy;
+interface nsIURI;
+
+/**
+ * The network of a browser told from C++ in the parent process: the "tap". It observes the channels, listens to them and
+ * writes the Network.* protocol events of the requests it takes on the pipe, on the pipe's writer thread. What stays in
+ * JavaScript (NetworkObserver.js): the documents (main document channels), the channels JavaScript owns, the requests of a
+ * page or a context that intercepts or that blocks service workers, the proxy filter, the answer to an authentication
+ * challenge and the store of the bodies.
+ *
+ * The road of a request (tap or JavaScript) is chosen at http-on-modify-request and inherited by its redirect hops. A
+ * request of the JavaScript road is told to the client interface below; a request of the tap road is told to nobody in
+ * JavaScript but through onHeldRecord.
+ *
+ * Every method is main thread only.
+ */
+
+/**
+ * A protocol event built by the tap. It holds its JSON and only thread-safe data.
+ */
+[scriptable, builtinclass, uuid(edf3cca8-f0c2-4f03-a6ad-27c64f3f289b)]
+interface nsIJugglerNetRecord : nsISupports
+{
+  // The protocol event, e.g. "Network.requestWillBeSent".
+  readonly attribute ACString name;
+  readonly attribute ACString requestId;
+  // The frame the event is keyed by ("mainframe-<browserId>" or "subframe-<browsingContextId>"); empty when the request
+  // has no frame.
+  readonly attribute ACString frameId;
+};
+
+/**
+ * The body of a finished response, for the store of the bodies.
+ */
+[scriptable, builtinclass, uuid(dcbeef26-e857-4025-9bee-e8cd464ff8b9)]
+interface nsIJugglerNetBody : nsISupports
+{
+  readonly attribute ACString requestId;
+  // The folder of the page (attachSession) and the file of this body in it.
+  readonly attribute AString directory;
+  readonly attribute AString path;
+  // The copy the tap fed and finished: its finish() answers the same promise. Null when nothing is kept (the body is
+  // empty, lost or over the limit).
+  readonly attribute nsIJugglerBodyCopy copy;
+  readonly attribute unsigned long long size;
+  // The Content-Encoding header as received when the kept bytes are still encoded, else empty.
+  readonly attribute ACString contentEncoding;
+  // The body was there and could not be kept.
+  readonly attribute boolean lost;
+};
+
+/**
+ * What the tap asks JavaScript. Implemented by NetworkObserver.js. In shadow mode (see nsIJugglerNetTap.start) only
+ * errorText is called.
+ */
+[scriptable, uuid(befadde3-d563-4c75-bdcc-7158458bfcc5)]
+interface nsIJugglerNetTapClient : nsISupports
+{
+  // The notifications of the channels of the JavaScript road, as the observers told them: JavaScript registers none of
+  // http-on-modify-request, http-on-examine-*, service-worker-synthesized-response and no redirect collector of its own.
+  void onRequest(in nsIChannel channel);
+  void onResponse(in nsIChannel channel, in boolean fromCache);
+  void onServiceWorkerResponse(in nsIChannel channel);
+  void onRedirect(in nsIChannel oldChannel, in nsIChannel newChannel, in unsigned long flags);
+
+  // A route was put while the request of the tap was in flight, and the channel is asking whether to intercept it. The
+  // client builds its NetworkRequest on the channel (it takes the callbacks and the listener) and answers as its
+  // shouldPrepareForIntercept does. The tap says nothing more of this request.
+  boolean takeForInterception(in nsIURI uri, in nsIChannel channel);
+
+  // A record whose frame is closed (setFrameGate): the client queues it with the other events of the frame and gives it
+  // back with sendRecord. It is handled as the event of that name, keyed by record.frameId; it is not a plain object,
+  // so it must be kept as it is (no spread).
+  void onHeldRecord(in unsigned long long browserId, in nsIJugglerNetRecord record);
+
+  // A 401 or 407 on a channel of the tap: the object that answers it (nsIAuthPrompt2 and nsIAuthPromptProvider, both in
+  // its QueryInterface), or null for no interface. previousCallbacks are the ones the channel had.
+  nsISupports authPrompt(in nsIChannel channel, in nsIInterfaceRequestor previousCallbacks);
+
+  // The text of a failed request (Helper.getNetworkErrorStatusText). Asked once per status.
+  ACString errorText(in nsresult status);
+
+  // Many finished bodies wait: takeFinishedBodies, in a later task.
+  void bodiesReady(in unsigned long long browserId);
+};
+
+[scriptable, uuid(cedd20f1-85fb-45eb-af90-9dda56d63050)]
+interface nsIJugglerNetTap : nsISupports
+{
+  // Once, when NetworkObserver starts. Registers the observers and the redirect sink of the tap.
+  // contentTypeNames names the values of nsContentPolicyType by index (the first key of Ci.nsIContentPolicy with that
+  // value); tlsVersionNames names the values of nsITransportSecurityInfo.protocolVersion by index.
+  // shadowPath empty: the normal mode. Otherwise the shadow mode, for the proof that the tap says what JavaScript says:
+  // JavaScript does everything as without the tap (it keeps its own observers), the tap computes its records on the
+  // channels it would take, without any effect (it forwards the callbacks, takes no body, no interception, sets no
+  // header, holds nothing), and the writer thread appends to the file at shadowPath a line "S\t<json>" for each message
+  // sent on the pipe and "T\t<json>" for each record of the tap, in order. own and disown are ignored, expectAuthRetry is
+  // not: the tap cannot see what answered a challenge. The client calls start BEFORE it registers its own observers, so
+  // that each notification reaches the tap after JavaScript (the observers are called last-registered first) and the tap
+  // reads the channel as JavaScript left it.
+  void start(in nsIJugglerNetTapClient client, in Array<ACString> contentTypeNames,
+             in Array<ACString> tlsVersionNames, in AString shadowPath);
+  // NetworkObserver is going.
+  void stop();
+
+  // A session of a page (from the PageHandler constructor). browserId is the key of TargetRegistry.targetForBrowserId.
+  // All the frames of the page are closed. bodiesDir is the folder of the bodies of the page; maxBodyBytes is the size
+  // over which no body is kept.
+  void attachSession(in unsigned long long browserId, in ACString sessionId, in AString bodiesDir,
+                     in unsigned long long maxBodyBytes);
+  // The page is gone (PageNetwork.dispose): everything of the page is forgotten, its requests end silently, its copies
+  // of bodies are given up. Answers whether files were written in bodiesDir.
+  boolean detachSession(in unsigned long long browserId);
+
+  // The gate of a frame, closed until it is opened. JavaScript opens it once it told the client of the frame and gave
+  // back what it had queued for it; it closes it when the events of the frame start waiting behind a barrier.
+  void setFrameGate(in unsigned long long browserId, in ACString frameId, in boolean open);
+  // A record that left the queue of JavaScript.
+  void sendRecord(in nsIJugglerNetRecord record);
+
+  // The road of the requests of a page or of a context: true for JavaScript (request interception or blocked service
+  // workers). JavaScript says it at every change, and before the first request.
+  void setPageRoad(in unsigned long long browserId, in boolean javascript);
+  void setContextRoad(in unsigned long userContextId, in boolean javascript);
+  // The extra headers of a page, those of its context and its own, as name, value, name, value. Applied by the tap to
+  // the requests of the page at http-on-modify-request, with or without a session.
+  void setExtraHeaders(in unsigned long long browserId, in Array<ACString> namesAndValues);
+
+  // The channels JavaScript follows: said where NetworkObserver.js puts a channel in its map of requests and takes it
+  // out. A channel said here is of the JavaScript road.
+  void own(in nsIChannel channel);
+  void disown(in nsIChannel channel);
+  // The next http-on-modify-request of this channel of the tap is a hop: the answer to an authentication challenge.
+  void expectAuthRetry(in nsIChannel channel);
+
+  // The bodies finished since the last call, in the order of the ends of their requests.
+  Array<nsIJugglerNetBody> takeFinishedBodies(in unsigned long long browserId);
+};

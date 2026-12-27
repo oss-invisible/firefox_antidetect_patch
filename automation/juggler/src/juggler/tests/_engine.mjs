@@ -414,6 +414,35 @@ function fakeObserverService() {
   };
 }
 
+// '@mozilla.org/juggler/nettap;1' (juggler/nettap/nsJugglerNetTap.cpp), as far as these tests go: every request is on the
+// JavaScript road, so what reaches the tap at a notification of necko is handed to the client at that same notification
+// (nsJugglerNetTap.cpp, Observe: OnRequest at http-on-modify-request, OnResponse at the three examine notifications,
+// OnServiceWorkerResponse at service-worker-synthesized-response). A redirect reaches client.onRedirect, which the tests
+// call themselves (observer._onRedirect). No page here has a record written by the tap and no body is read by it.
+export function fakeNetTap(obs) {
+  return {
+    start(client) {
+      obs.addObserver(channel => client.onRequest(channel), 'http-on-modify-request');
+      obs.addObserver(channel => client.onResponse(channel, false), 'http-on-examine-response');
+      for (const topic of ['http-on-examine-cached-response', 'http-on-examine-merged-response'])
+        obs.addObserver(channel => client.onResponse(channel, true), topic);
+      obs.addObserver(channel => client.onServiceWorkerResponse(channel), 'service-worker-synthesized-response');
+    },
+    stop() {},
+    attachSession() {},
+    detachSession: () => false,
+    setFrameGate() {},
+    sendRecord() {},
+    setPageRoad() {},
+    setContextRoad() {},
+    setExtraHeaders() {},
+    own() {},
+    disown() {},
+    expectAuthRetry() {},
+    takeFinishedBodies: () => [],
+  };
+}
+
 // Services.ppmm.sharedData: a Map the parent writes and every content process reads (set/get/has/delete/flush).
 function fakeSharedData() {
   const data = new Map();
@@ -486,9 +515,10 @@ function startContent(SimpleChannel, label, browsingContext) {
 // ---------------------------------------------------------------------------------------------------------------
 // The whole engine side, and the real Juggler modules on top of it.
 
-// `beforeJugglerStarts(io)` runs just before the NetworkObserver is built (Juggler's start): a test plants the leftovers of a
-// run that crashed, or slows a call of IOUtils, there.
-export function buildWorld({ beforeJugglerStarts } = {}) {
+// `beforeJugglerStarts(io, prefs)` runs just before the NetworkObserver is built (Juggler's start): a test plants the leftovers of a
+// run that crashed, or slows a call of IOUtils, there; `prefs` is what it sets before Juggler reads them. `tap(obs)` makes the tap
+// of the world (by default the one above).
+export function buildWorld({ beforeJugglerStarts, tap = fakeNetTap } = {}) {
   const prefs = fakePrefs();
   prefs.user.set('network.trr.uri', 'https://doh.example.test/dns-query');   // the core's declaration (TrrPrefs.js)
   const perms = fakePermissionManager();
@@ -521,7 +551,7 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   const ContextualIdentityService = fakeContextualIdentityService(Services);
 
   const io = fakeIO();
-  beforeJugglerStarts?.(io);
+  beforeJugglerStarts?.(io, prefs);
   const bodyTee = fakeBodyTee(io);
   const NetUtil = { newURI: spec => ({ spec, host: new URL(spec).hostname }) };
 
@@ -559,6 +589,8 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     nsICertOverrideService: iface('nsICertOverrideService'),
     nsIProxyInfo: iface('nsIProxyInfo', { CARRIES_COHERENT_UDP: 1 }),
     nsIJugglerBodyTee: iface('nsIJugglerBodyTee'),
+    nsIJugglerNetTap: iface('nsIJugglerNetTap'),
+    nsIJugglerNetTapClient: iface('nsIJugglerNetTapClient'),
     nsIScreencastServiceClient: iface('nsIScreencastServiceClient'),
     nsIUUIDGenerator: iface('nsIUUIDGenerator'),
     nsICookie: iface('nsICookie', { SAMESITE_UNSET: 0, SAMESITE_NONE: 1, SAMESITE_LAX: 2, SAMESITE_STRICT: 3, SCHEME_UNSET: 0 }),
@@ -573,7 +605,9 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     newProxyInfoWithAuth: (type, host, port) => ({ proxyInfoOf: `${type}://${host}:${port}` }),
   };
 
+  const netTap = tap(Services.obs);
   const Cc = {
+    '@mozilla.org/juggler/nettap;1': { getService: () => netTap },
     '@mozilla.org/uuid-generator;1': { getService: () => ({ generateUUID: () => ({ toString: () => '{' + crypto.randomUUID() + '}' }) }) },
     '@mozilla.org/security/certoverride;1': { getService: () => certOverride },
     '@mozilla.org/juggler/body-tee;1': { getService: () => bodyTee },
@@ -658,7 +692,8 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
   modules['SessionRoute.js'] = load('SessionRoute.js', routeScope, ['deriveRoad', 'newProxyInfoFor', 'proxyInfoForChannel', 'proxyForHost']);
   modules['ContentMux.js'] = load('ContentMux.js', { ChromeUtils }, ['ContentMux']);
   modules['StealthCursor.js'] = load('StealthCursor.js', { Services }, ['StealthCursor']);
-  const { NetworkObserver, PageNetwork } = load('NetworkObserver.js', { Components, ChromeUtils, Services, dump, atob, btoa, IOUtils: io.IOUtils, PathUtils: io.PathUtils }, ['NetworkObserver', 'PageNetwork']);
+  const observerScope = { Components, ChromeUtils, Services, dump, atob, btoa, IOUtils: io.IOUtils, PathUtils: io.PathUtils };
+  const { NetworkObserver, PageNetwork } = load('NetworkObserver.js', observerScope, ['NetworkObserver', 'PageNetwork']);
   // `SimpleChannel` is a global of the browser-process scope in the product: components/Juggler.js:8 loads it there
   // with loadSubScript, and TargetRegistry.js:743 uses it by that name.
   const { TargetRegistry, PageTarget, BrowserContext } = load('TargetRegistry.js', { Ci, Cc, Components, ChromeUtils, Services, dump, SimpleChannel }, ['TargetRegistry', 'PageTarget', 'BrowserContext']);
@@ -811,5 +846,8 @@ export function buildWorld({ beforeJugglerStarts } = {}) {
     exit: { v4: true, v6: '2001:db8::1', udp: 'whole' },
   });
 
-  return { engine, registry, observer, PageNetwork, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee, componentRegistrar };
+  // A function the module declares is a property of its scope (BrowserHandler imports this one).
+  const { netTapContextChanged } = observerScope;
+
+  return { engine, registry, observer, PageNetwork, netTapContextChanged, PageTarget, BrowserContext, GoneContexts, SimpleChannel, Services, modules, Ci, Cr, io, bodyTee, componentRegistrar };
 }
