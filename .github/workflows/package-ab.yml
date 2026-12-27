@@ -29,6 +29,9 @@ name: package-ab
 
 on:
   workflow_call:
+    secrets:
+      ENGINE_READ_APP_KEY:
+        required: false
     inputs:
       series_sha:
         description: the commit of the code repository this round tests
@@ -66,6 +69,10 @@ concurrency:
   group: package-ab-${{ github.event_name == 'push' && github.workflow == 'package-ab' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'push' && github.workflow == 'package-ab' }}
 
+# The public repository of the releases: the published engines are read from it.
+env:
+  RELEASES_REPO: oss-invisible/firefox_antidetect_patch
+
 jobs:
   # The commits this run reads, when the caller gave none.
   mains:
@@ -78,12 +85,22 @@ jobs:
       core_main: ${{ steps.pins.outputs.core_main }}
       wrapper_main: ${{ steps.pins.outputs.wrapper_main }}
     steps:
+      - name: A read token of the code repository
+        id: engine-read-1
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
       - name: The commits this run reads, pinned once
         id: pins
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          CODE_TOKEN: ${{ github.token }}
+          CODE_TOKEN: ${{ steps.engine-read-1.outputs.token }}
           SERIES_SHA: ${{ inputs.series_sha }}
           SERIES_MAIN: ${{ inputs.series_main }}
           CORE_MAIN: ${{ inputs.core_main }}
@@ -91,7 +108,7 @@ jobs:
         run: |
           set -euo pipefail
           main_of() { GH_TOKEN="$2" gh api "repos/$1/git/ref/heads/main" --jq .object.sha; }
-          series_main=${SERIES_MAIN:-$(main_of oss-invisible/firefox_antidetect_patch "$CODE_TOKEN")}
+          series_main=${SERIES_MAIN:-$(main_of oss-invisible/engine "$CODE_TOKEN")}
           core_main=${CORE_MAIN:-$(main_of oss-invisible/core "$GH_TOKEN")}
           wrapper_main=${WRAPPER_MAIN:-$(main_of oss-invisible/playwright "$GH_TOKEN")}
           series_sha=${SERIES_SHA:-$series_main}
@@ -105,6 +122,8 @@ jobs:
   # installs from the wheelhouse, offline, by name. Python 3.11, as the job's. A name of its own: checks.yml, in the same run, has a wheelhouse of Python 3.12.
   py-deps:
     uses: ./.github/workflows/py-deps.yml
+    secrets:
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
     with:
       series_sha: ${{ inputs.series_sha }}
       name: tools-package-ab
@@ -140,11 +159,21 @@ jobs:
     steps:
       # One commit deep: the job reads this tree (tools/tests, published_release.py), the trees of two commits fetched by sha below (the diff of the sources, `explain`
       # and `--rows-at` of ab_package.py) and main's copy of one file; never the history, a tag or another branch. fetch-depth 0 took 10 min 38 s (run 48882421045).
+      - name: A read token of the code repository
+        id: engine-read-1
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
       - name: Checkout the series (its tree at the pushed commit; the commits of the diff of the sources are fetched by sha below)
         shell: bash
         env:
-          ENGINE_TOKEN: ''
-          ENGINE_REPOSITORY: oss-invisible/firefox_antidetect_patch
+          ENGINE_TOKEN: ${{ steps.engine-read-1.outputs.token }}
+          ENGINE_REPOSITORY: oss-invisible/engine
           ENGINE_REF: ${{ inputs.series_sha }}
           ENGINE_PATH: engine-series
           ENGINE_PERSIST: 'true'
@@ -245,11 +274,21 @@ jobs:
           overwrite: true
       # The comparator is main's: a second checkout at the commit of main this run pinned, only the folder of the scripts, and a main that has no ab_package.py yet is a red, never the
       # branch's copy (the first merge to main ends this).
+      - name: A read token of the code repository
+        id: engine-read-2
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
       - name: The series on main (the comparator)
         shell: bash
         env:
-          ENGINE_TOKEN: ''
-          ENGINE_REPOSITORY: oss-invisible/firefox_antidetect_patch
+          ENGINE_TOKEN: ${{ steps.engine-read-2.outputs.token }}
+          ENGINE_REPOSITORY: oss-invisible/engine
           ENGINE_REF: ${{ needs.mains.outputs.series_main }}
           ENGINE_PATH: .series-main
           ENGINE_SPARSE: |
@@ -326,7 +365,7 @@ jobs:
           OWN_PUSH: ${{ github.event_name == 'push' && github.workflow == 'package-ab' && inputs.build_run_id == '' && 'yes' || '' }}
         run: |
           set -euo pipefail
-          RESOLVE="python engine-series/platform/ci/src/scripts/ci/published_release.py --repo $GITHUB_REPOSITORY"
+          RESOLVE="python engine-series/platform/ci/src/scripts/ci/published_release.py --repo $RELEASES_REPO"
           LATEST="$($RESOLVE)"
           echo "the latest published engine: $LATEST"
           BASE="$LATEST"
@@ -348,7 +387,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p published
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir published -p checksums.txt -p seal.json -p 'firefox-*-stealth-*'
+          gh release download "$TAG" --repo "$RELEASES_REPO" --dir published -p checksums.txt -p seal.json -p 'firefox-*-stealth-*'
           (cd published && sha256sum -c checksums.txt)
           python "$AB" seal-check published --github-output "$GITHUB_OUTPUT"
       - name: The candidate release, verified against its seal and checksums.txt, its archives in place of the artifacts of a run
@@ -360,7 +399,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p candidate-release candidate/linux-x86_64 candidate/win-x86_64
-          gh release download "$CAND_TAG" --repo "$GITHUB_REPOSITORY" --dir candidate-release -p checksums.txt -p seal.json -p 'firefox-*-stealth-*'
+          gh release download "$CAND_TAG" --repo "$RELEASES_REPO" --dir candidate-release -p checksums.txt -p seal.json -p 'firefox-*-stealth-*'
           (cd candidate-release && sha256sum -c checksums.txt)
           python "$AB" seal-check candidate-release --github-output "$GITHUB_OUTPUT" --output-name candidate_series_commit
           for LEG in linux-x86_64 win-x86_64; do
@@ -368,6 +407,17 @@ jobs:
             [ "$#" -eq 1 ] && [ -e "$1" ] || { echo "ERROR: expected one archive of $LEG in $CAND_TAG, found: $*"; exit 1; }
             cp "$1" candidate/"$LEG"/
           done
+      - name: A read token of the code repository
+        id: engine-read-3
+        if: env.CAND_TAG == ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
       - name: The candidate, linux
         if: env.CAND_TAG == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -375,7 +425,8 @@ jobs:
           name: asset-linux-x86_64
           path: candidate/linux-x86_64
           run-id: ${{ env.BUILD_RUN_ID }}
-          github-token: ${{ env.BUILD_RUN_ID != github.run_id && github.token || '' }}
+          github-token: ${{ steps.engine-read-3.outputs.token }}
+          repository: oss-invisible/engine
       - name: The candidate, windows
         if: env.CAND_TAG == ''
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -383,7 +434,8 @@ jobs:
           name: asset-win-x86_64
           path: candidate/win-x86_64
           run-id: ${{ env.BUILD_RUN_ID }}
-          github-token: ${{ env.BUILD_RUN_ID != github.run_id && github.token || '' }}
+          github-token: ${{ steps.engine-read-3.outputs.token }}
+          repository: oss-invisible/engine
       # The series commit the candidate was built from is the one its build recorded (series-commit.txt of the artifact source-commit); the head_sha of its run
       # when the build did not record one.
       - name: The series commit the candidate was built from
@@ -396,10 +448,22 @@ jobs:
           name: source-commit
           path: source-commit
           run-id: ${{ env.BUILD_RUN_ID }}
-          github-token: ${{ env.BUILD_RUN_ID != github.run_id && github.token || '' }}
+          github-token: ${{ steps.engine-read-3.outputs.token }}
+          repository: oss-invisible/engine
+      - name: A read token of the code repository
+        id: engine-read-4
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
       - name: The A/B of the manifests, per leg
         shell: bash
         env:
+          ENGINE_GH_TOKEN: ${{ steps.engine-read-4.outputs.token }}
           GH_TOKEN: ${{ github.token }}
           FROM: ${{ steps.published.outputs.series_commit }}
           CAND_FROM: ${{ steps.candidate_release.outputs.candidate_series_commit }}
@@ -416,7 +480,7 @@ jobs:
           elif [ -s source-commit/series-commit.txt ]; then
             TO="$(tr -d '[:space:]' < source-commit/series-commit.txt)"
           else
-            TO="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" --jq .head_sha)"
+            TO="$(GH_TOKEN="$ENGINE_GH_TOKEN" gh api "repos/oss-invisible/engine/actions/runs/$BUILD_RUN_ID" --jq .head_sha)"
           fi
           [ -n "$TO" ] || { echo "ERROR: no series commit for run $BUILD_RUN_ID"; exit 1; }
           # a commit the shallow checkout lacks (the published release's, another branch's): fetch it by its sha, one commit deep (its tree is all that is read)

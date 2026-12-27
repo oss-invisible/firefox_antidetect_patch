@@ -8,6 +8,9 @@ name: official-suite
 
 on:
   workflow_call:
+    secrets:
+      ENGINE_READ_APP_KEY:
+        required: false
     inputs:
       build_run_id:
         description: the run whose asset-* artifacts are the browser under test
@@ -187,6 +190,17 @@ jobs:
       - name: The security state (a fixed directory of the repository)
         if: matrix.side == 'ours'
         run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: A read token of the code repository
+        id: engine-read-1
+        if: matrix.side == 'ours'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
       - name: The browser of the candidate
         id: download_3
         timeout-minutes: 5
@@ -198,7 +212,8 @@ jobs:
           name: asset-${{ env.LEG }}
           path: ${{ runner.temp }}/candidate
           run-id: ${{ inputs.build_run_id }}
-          github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
+          github-token: ${{ steps.engine-read-1.outputs.token }}
+          repository: oss-invisible/engine
       - name: The browser of the candidate (second attempt)
         timeout-minutes: 5
         if: matrix.side == 'ours' && steps.download_3.outcome == 'failure'
@@ -207,7 +222,8 @@ jobs:
           name: asset-${{ env.LEG }}
           path: ${{ runner.temp }}/candidate
           run-id: ${{ inputs.build_run_id }}
-          github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
+          github-token: ${{ steps.engine-read-1.outputs.token }}
+          repository: oss-invisible/engine
       - name: The candidate as the browser of the launches (INVPW_BINARY_PATH), sealed
         if: matrix.side == 'ours'
         env:
@@ -317,6 +333,16 @@ jobs:
         with:
           pattern: r-*
           path: reports
+      - name: A read token of the code repository
+        id: engine-read-1
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
       - name: The candidate's Linux archive (the identity of its browser)
         id: download_1
         timeout-minutes: 5
@@ -327,7 +353,8 @@ jobs:
           name: asset-linux-x86_64
           path: candidate/linux
           run-id: ${{ inputs.build_run_id }}
-          github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
+          github-token: ${{ steps.engine-read-1.outputs.token }}
+          repository: oss-invisible/engine
       - name: The candidate's Linux archive (second attempt)
         timeout-minutes: 5
         if: steps.download_1.outcome == 'failure'
@@ -336,7 +363,8 @@ jobs:
           name: asset-linux-x86_64
           path: candidate/linux
           run-id: ${{ inputs.build_run_id }}
-          github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
+          github-token: ${{ steps.engine-read-1.outputs.token }}
+          repository: oss-invisible/engine
       - name: The candidate's Windows archive (the identity of its browser)
         id: download_2
         timeout-minutes: 5
@@ -347,7 +375,8 @@ jobs:
           name: asset-win-x86_64
           path: candidate/windows
           run-id: ${{ inputs.build_run_id }}
-          github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
+          github-token: ${{ steps.engine-read-1.outputs.token }}
+          repository: oss-invisible/engine
       - name: The candidate's Windows archive (second attempt)
         timeout-minutes: 5
         if: steps.download_2.outcome == 'failure'
@@ -356,7 +385,8 @@ jobs:
           name: asset-win-x86_64
           path: candidate/windows
           run-id: ${{ inputs.build_run_id }}
-          github-token: ${{ inputs.build_run_id != github.run_id && github.token || '' }}
+          github-token: ${{ steps.engine-read-1.outputs.token }}
+          repository: oss-invisible/engine
       - name: The verdict
         if: always()
         shell: bash

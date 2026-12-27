@@ -73,6 +73,9 @@ name: py-deps
 
 on:
   workflow_call:
+    secrets:
+      ENGINE_READ_APP_KEY:
+        required: false
     inputs:
       series_sha:
         description: the commit of the code repository this round tests
@@ -135,7 +138,7 @@ on:
         type: string
         default: '["ubuntu-24.04"]'
       retail_firefox:
-        description: the official Firefox version whose signed build each runner gets as artifact retail-firefox-<version>-<os> (e.g. 162.0.2); needs core_ref; empty for none
+        description: the official Firefox version whose signed build each runner gets as artifact retail-firefox-<version>-<os> (e.g. 159.0); needs core_ref; empty for none
         type: string
         default: ''
       retail_locales:
@@ -169,11 +172,22 @@ jobs:
       matrix:
         runner: ${{ fromJSON(inputs.runners) }}
     steps:
+      - name: A read token of the code repository
+        id: engine-read-1
+        if: (inputs.series_repository || 'oss-invisible/engine') == 'oss-invisible/engine'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
       - name: Checkout the resolver and the series' locks
         shell: bash
         env:
-          ENGINE_TOKEN: ''
-          ENGINE_REPOSITORY: ${{ inputs.series_repository || 'oss-invisible/firefox_antidetect_patch' }}
+          ENGINE_TOKEN: ${{ steps.engine-read-1.outputs.token }}
+          ENGINE_REPOSITORY: ${{ inputs.series_repository || 'oss-invisible/engine' }}
           ENGINE_REF: ${{ inputs.series_ref || inputs.series_sha }}
           ENGINE_PATH: py-deps-tools
           ENGINE_SPARSE: |
@@ -407,11 +421,22 @@ jobs:
         run: |
           echo "::error::reference unavailable: retail_firefox needs core_ref (the core's retail scripts fetch and prove it), and core_ref is empty"
           exit 1
+      - name: A read token of the code repository
+        id: engine-read-1
+        if: (inputs.series_repository || 'oss-invisible/engine') == 'oss-invisible/engine'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
       - name: Checkout the resolver
         shell: bash
         env:
-          ENGINE_TOKEN: ''
-          ENGINE_REPOSITORY: ${{ inputs.series_repository || 'oss-invisible/firefox_antidetect_patch' }}
+          ENGINE_TOKEN: ${{ steps.engine-read-1.outputs.token }}
+          ENGINE_REPOSITORY: ${{ inputs.series_repository || 'oss-invisible/engine' }}
           ENGINE_REF: ${{ inputs.series_ref || inputs.series_sha }}
           ENGINE_PATH: py-deps-tools
           ENGINE_SPARSE: |
