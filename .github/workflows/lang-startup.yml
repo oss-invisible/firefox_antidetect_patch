@@ -1,5 +1,5 @@
-# Probe, never merged: the box of a date input, and page.evaluate against the formats of retail, on the engine of a candidate.
-# Windows reads retail and writes the records; Linux reads those records, as the test does with the ones kept in tests/data.
+# Probe, never merged: the widths of runs of spaces and of text inputs against retail, on the engine of a candidate.
+# Windows reads retail and writes the record; Linux reads that record, as the test does with the ones kept in tests/data.
 name: lang-startup
 on:
   push:
@@ -10,8 +10,8 @@ permissions:
 env:
   ENGINE_RUN: "52114180458"
   CORE_REF: ee40e0640ca8ea8faf54926834306282cfae0de7
-  WRAPPER_REF: 6355fdd1a552b903771d84540da643b3d7029f83
-  E2E: tests/test_probe_date_input_font_e2e.py tests/test_page_evaluate_formats_as_the_page_and_the_retail_of_the_language_e2e.py
+  WRAPPER_REF: b7156df9c97fb5c3815d6ccd15dd14468208c0d9
+  E2E: tests/test_the_widths_of_spaces_and_text_inputs_are_those_of_retail_e2e.py
   INVISIBLE_CORE_AUTOFIX: "off"
   INVISIBLE_CORE_PIN: allow
   PYTHONUNBUFFERED: "1"
