@@ -29,6 +29,10 @@ on:
       wrapper_main:
         description: 'main of oss-invisible/playwright this round reads; empty: resolved here'
         default: ''
+      probe:
+        description: 'the keys alone: no test runs, one file of the run that asked is read and handed back'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -79,6 +83,8 @@ jobs:
 
   gate:
     needs: mains
+    name: ${{ inputs.probe && 'no round' || 'gate' }}
+    if: ${{ !inputs.probe }}
     permissions: { actions: read, contents: read }
     uses: ./.github/workflows/gate.yml
     secrets:
@@ -95,7 +101,7 @@ jobs:
 
   # What this round showed is read back: no source and no name of the code repository in a log, an annotation or an artifact.
   leaks:
-    needs: [mains, gate]
+    needs: [mains, gate, probe]
     if: always() && needs.mains.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -233,9 +239,21 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
+          repository: oss-invisible/core
+          ref: ${{ inputs.core_ref != 'main' && inputs.core_ref || needs.mains.outputs.core_main }}
+          path: public/core-installed
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
           repository: oss-invisible/playwright
           ref: ${{ needs.mains.outputs.wrapper_main }}
           path: public/wrapper
+          persist-credentials: false
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/playwright
+          ref: ${{ inputs.wrapper_ref != 'main' && inputs.wrapper_ref || needs.mains.outputs.wrapper_main }}
+          path: public/wrapper-installed
           persist-credentials: false
       - name: Nothing of the code repository in what this run shows
         shell: bash
@@ -243,11 +261,66 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           python3 .engine-main/tools/leak_scan.py run --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
-          --own-job leaks --own-job verdict --engine .engine --engine .engine-main --public public/core --public public/wrapper
+          --own-job leaks --own-job verdict --own-job probe-verdict --engine .engine --engine .engine-main --public public/core --public public/core-installed --public public/wrapper --public public/wrapper-installed
+
+  # The keys alone, without a build: the file the run that asked left is read with the read key, its attestation checked, and handed back.
+  probe:
+    needs: mains
+    if: inputs.probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { actions: read, contents: read }
+    steps:
+      - name: A read token of the code repository
+        id: engine-read-1
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
+          permission-attestations: read
+      - name: The file the code repository left
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: round-probe
+          path: round-reports
+          run-id: ${{ inputs.build_run_id }}
+          repository: oss-invisible/engine
+          github-token: ${{ steps.engine-read-1.outputs.token }}
+      - name: Its attestation
+        shell: bash
+        env:
+          GH_TOKEN: ${{ steps.engine-read-1.outputs.token }}
+        run: gh attestation verify round-reports/probe.txt --repo oss-invisible/engine > /dev/null
+      - name: Handed back
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: round-reports
+          path: round-reports/
+
+  probe-verdict:
+    needs: [mains, probe, leaks]
+    if: always() && inputs.probe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: The probe is green
+        shell: bash
+        env:
+          MAINS: ${{ needs.mains.result }}
+          PROBE: ${{ needs.probe.result }}
+          LEAKS: ${{ needs.leaks.result }}
+        run: |
+          echo "mains=$MAINS probe=$PROBE leaks=$LEAKS"
+          [ "$MAINS" = success ] && [ "$PROBE" = success ] && [ "$LEAKS" = success ]
 
   verdict:
     needs: [mains, gate, leaks]
-    if: always()
+    if: always() && !inputs.probe
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions: { actions: read, contents: read }
