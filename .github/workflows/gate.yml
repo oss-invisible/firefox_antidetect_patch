@@ -131,7 +131,7 @@ jobs:
       wrapper_ref: ${{ inputs.wrapper_ref }}
       wrapper_extras: dev
       retail_firefox: "162.0.2"
-      retail_locales: "de ja ar pt-BR zh-CN"
+      retail_locales: "de ja ar pt-BR zh-CN it"
       runners: '["ubuntu-24.04", "windows-latest"]'
   # THE CORE'S TEST ENVIRONMENT (ci-03), for the core's regression tests that the legs of `gate` run (THE CORE'S REGRESSION TESTS below). The core's tests need the core's own dev set
   # (pyyaml, responses, the pytest plugins), which is not the wrapper's: the gate's lock above is the wrapper's and has no PyYAML (the core's
@@ -237,7 +237,10 @@ jobs:
         continue-on-error: true
         with:
           name: playwright-firefox-${{ matrix.os }}
-          path: ${{ runner.temp }}/playwright-firefox
+          path: |
+            ${{ runner.temp }}/playwright-firefox
+            !${{ runner.temp }}/playwright-firefox/**/*.dmp
+            !${{ runner.temp }}/playwright-firefox/**/*.mdmp
           retention-days: 1
           if-no-files-found: error
       - name: The archives for the legs of this run (second attempt)
@@ -245,7 +248,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: playwright-firefox-${{ matrix.os }}
-          path: ${{ runner.temp }}/playwright-firefox
+          path: |
+            ${{ runner.temp }}/playwright-firefox
+            !${{ runner.temp }}/playwright-firefox/**/*.dmp
+            !${{ runner.temp }}/playwright-firefox/**/*.mdmp
           retention-days: 1
           if-no-files-found: error
           overwrite: true
@@ -790,7 +796,10 @@ jobs:
         continue-on-error: true
         with:
           name: junitpart-py-security-state-${{ matrix.leg }}
-          path: junit-py
+          path: |
+            junit-py
+            !junit-py/**/*.dmp
+            !junit-py/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: THE DECLARED SECURITY STATE - keep the junit (the part of this leg) (second attempt)
@@ -798,7 +807,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: junitpart-py-security-state-${{ matrix.leg }}
-          path: junit-py
+          path: |
+            junit-py
+            !junit-py/**/*.dmp
+            !junit-py/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -1052,14 +1064,20 @@ jobs:
         continue-on-error: true
         with:
           name: host-dump-${{ matrix.leg }}
-          path: host-dump
+          path: |
+            host-dump
+            !host-dump/**/*.dmp
+            !host-dump/**/*.mdmp
           retention-days: 14
       - name: HOST GATE - keep this leg's dump (second attempt)
         if: success() && steps.upload_2.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: host-dump-${{ matrix.leg }}
-          path: host-dump
+          path: |
+            host-dump
+            !host-dump/**/*.dmp
+            !host-dump/**/*.mdmp
           retention-days: 14
           overwrite: true
       # THE CORE'S REGRESSION TESTS (ci-14), on this leg. The core's registry (ci/regressions.json of the core's MAIN) lists the tests that closed a defect, and no round of
@@ -1218,7 +1236,10 @@ jobs:
         continue-on-error: true
         with:
           name: junitpart-regressions-core-${{ matrix.leg }}
-          path: ${{ runner.temp }}/regressions-core/junit
+          path: |
+            ${{ runner.temp }}/regressions-core/junit
+            !${{ runner.temp }}/regressions-core/junit/**/*.dmp
+            !${{ runner.temp }}/regressions-core/junit/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: THE CORE'S REGRESSION TESTS - keep the junit (the part of this leg) (second attempt)
@@ -1226,7 +1247,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: junitpart-regressions-core-${{ matrix.leg }}
-          path: ${{ runner.temp }}/regressions-core/junit
+          path: |
+            ${{ runner.temp }}/regressions-core/junit
+            !${{ runner.temp }}/regressions-core/junit/**/*.dmp
+            !${{ runner.temp }}/regressions-core/junit/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -1288,7 +1312,10 @@ jobs:
         continue-on-error: true
         with:
           name: junitpart-core-e2e-${{ matrix.leg }}
-          path: ${{ runner.temp }}/core-e2e/junit
+          path: |
+            ${{ runner.temp }}/core-e2e/junit
+            !${{ runner.temp }}/core-e2e/junit/**/*.dmp
+            !${{ runner.temp }}/core-e2e/junit/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: THE CORE'S E2E TESTS - keep the junit and the collection (the part of this leg) (second attempt)
@@ -1296,7 +1323,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: junitpart-core-e2e-${{ matrix.leg }}
-          path: ${{ runner.temp }}/core-e2e/junit
+          path: |
+            ${{ runner.temp }}/core-e2e/junit
+            !${{ runner.temp }}/core-e2e/junit/**/*.dmp
+            !${{ runner.temp }}/core-e2e/junit/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -1317,7 +1347,10 @@ jobs:
         continue-on-error: true
         with:
           name: crash-dumps-gate-${{ matrix.leg }}
-          path: ${{ runner.temp }}/crash-dumps
+          path: |
+            ${{ runner.temp }}/crash-dumps
+            !${{ runner.temp }}/crash-dumps/**/*.dmp
+            !${{ runner.temp }}/crash-dumps/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload the crash dumps of python.exe (second attempt)
@@ -1325,7 +1358,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: crash-dumps-gate-${{ matrix.leg }}
-          path: ${{ runner.temp }}/crash-dumps
+          path: |
+            ${{ runner.temp }}/crash-dumps
+            !${{ runner.temp }}/crash-dumps/**/*.dmp
+            !${{ runner.temp }}/crash-dumps/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -1451,6 +1487,9 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.ice, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.press_again, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.press_again, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          # tracking (from firefox-80): the two files of the row, on Linux and Windows; the server is the test's, on a loopback address
+          - { suite: wrapper.e2e.stock_twin.tracking, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.stock_twin.tracking, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # load on one served browser with many clients, and no first click lost among them (400 clicks in each of three arms: about 16 minutes)
           - { suite: wrapper.e2e.load, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35 }
           - { suite: wrapper.e2e.load, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 35 }
@@ -2433,6 +2472,11 @@ jobs:
           PYTEST=(python -m pytest @result/args.txt -o addopts='' -o junit_family=xunit2 -q -p no:cacheprovider -p no:rerunfailures -rs --junitxml="result/${{ matrix.suite }}.${{ matrix.os }}.xml")
           # the whole unit suite runs in four processes, one file to one process; a worker that dies is red, never restarted
           case "${{ matrix.suite }}" in wrapper.unit.all.*) PYTEST+=(-n 4 --dist loadfile --max-worker-restart 0) ;; esac
+          # The web fonts of the rows that hold their test, fetched as the wrapper's e2e.yml does; fonts.json keeps the sha256 of each file.
+          if grep -q test_the_web_fonts_load_as_on_retail_e2e result/args.txt; then
+            export INVPW_MOZILLA_TEST_FONTS="$RUNNER_TEMP/mozilla-test-fonts"
+            python scripts/ci_mozilla_test_fonts.py --work "$INVPW_MOZILLA_TEST_FONTS"
+          fi
           if [ "${{ matrix.root }}" = "true" ]; then
             # The trap listens on port 53 of a loopback address and points /etc/resolv.conf at it (it takes the first of
             # 127.0.0.1... it can bind). The runner's own stub resolver is NOT stopped: stopping it took the DNS of the runner
@@ -2677,7 +2721,10 @@ jobs:
         continue-on-error: true
         with:
           name: fakeweb-${{ matrix.os }}
-          path: fakeweb
+          path: |
+            fakeweb
+            !fakeweb/**/*.dmp
+            !fakeweb/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep what the fake web wrote (second attempt)
@@ -2685,7 +2732,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: fakeweb-${{ matrix.os }}
-          path: fakeweb
+          path: |
+            fakeweb
+            !fakeweb/**/*.dmp
+            !fakeweb/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -2697,7 +2747,10 @@ jobs:
         continue-on-error: true
         with:
           name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
-          path: ab-oracle
+          path: |
+            ab-oracle
+            !ab-oracle/**/*.dmp
+            !ab-oracle/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the A/B oracles' dumps and diffs (page, network, host, and the host recorder's evidence) (second attempt)
@@ -2705,7 +2758,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
-          path: ab-oracle
+          path: |
+            ab-oracle
+            !ab-oracle/**/*.dmp
+            !ab-oracle/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -2738,7 +2794,10 @@ jobs:
         continue-on-error: true
         with:
           name: dualstack-report-${{ matrix.suite }}
-          path: ${{ runner.temp }}/dualstack-report
+          path: |
+            ${{ runner.temp }}/dualstack-report
+            !${{ runner.temp }}/dualstack-report/**/*.dmp
+            !${{ runner.temp }}/dualstack-report/**/*.mdmp
           if-no-files-found: warn
           retention-days: 14
       - name: Keep the report of the dual-stack parts (JSON and Markdown) (second attempt)
@@ -2746,7 +2805,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dualstack-report-${{ matrix.suite }}
-          path: ${{ runner.temp }}/dualstack-report
+          path: |
+            ${{ runner.temp }}/dualstack-report
+            !${{ runner.temp }}/dualstack-report/**/*.dmp
+            !${{ runner.temp }}/dualstack-report/**/*.mdmp
           if-no-files-found: warn
           retention-days: 14
           overwrite: true
@@ -2767,7 +2829,10 @@ jobs:
         continue-on-error: true
         with:
           name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}${{ matrix.suffix }}
-          path: ${{ runner.temp }}/crash-dumps
+          path: |
+            ${{ runner.temp }}/crash-dumps
+            !${{ runner.temp }}/crash-dumps/**/*.dmp
+            !${{ runner.temp }}/crash-dumps/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: Upload the crash dumps of python.exe (second attempt)
@@ -2775,7 +2840,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}${{ matrix.suffix }}
-          path: ${{ runner.temp }}/crash-dumps
+          path: |
+            ${{ runner.temp }}/crash-dumps
+            !${{ runner.temp }}/crash-dumps/**/*.dmp
+            !${{ runner.temp }}/crash-dumps/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -2787,14 +2855,20 @@ jobs:
         continue-on-error: true
         with:
           name: ${{ matrix.suffix && 'part-result' || 'result' }}-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
-          path: result
+          path: |
+            result
+            !result/**/*.dmp
+            !result/**/*.mdmp
           retention-days: 14
       - name: Keep the result (second attempt)
         if: always() && matrix.controls != 'only' && steps.upload_5.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.suffix && 'part-result' || 'result' }}-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
-          path: result
+          path: |
+            result
+            !result/**/*.dmp
+            !result/**/*.mdmp
           retention-days: 14
           overwrite: true
       - name: Keep what the tests saved
@@ -2805,7 +2879,10 @@ jobs:
         continue-on-error: true
         with:
           name: evidence-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep what the tests saved (second attempt)
@@ -2813,7 +2890,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: evidence-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
-          path: ${{ runner.temp }}/invpw-evidence
+          path: |
+            ${{ runner.temp }}/invpw-evidence
+            !${{ runner.temp }}/invpw-evidence/**/*.dmp
+            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -2971,14 +3051,20 @@ jobs:
         continue-on-error: true
         with:
           name: result-wrapper.e2e.doh-windows
-          path: results/joined-doh-windows
+          path: |
+            results/joined-doh-windows
+            !results/joined-doh-windows/**/*.dmp
+            !results/joined-doh-windows/**/*.mdmp
           retention-days: 14
       - name: Keep the result of the DoH suite on Windows (second attempt)
         if: always() && steps.upload_doh.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: result-wrapper.e2e.doh-windows
-          path: results/joined-doh-windows
+          path: |
+            results/joined-doh-windows
+            !results/joined-doh-windows/**/*.dmp
+            !results/joined-doh-windows/**/*.mdmp
           retention-days: 14
           overwrite: true
       - name: The list and the verdicts agree
@@ -3102,7 +3188,10 @@ jobs:
         continue-on-error: true
         with:
           name: ab-network-joined
-          path: ab-join
+          path: |
+            ab-join
+            !ab-join/**/*.dmp
+            !ab-join/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the joined transcripts and diffs of the network oracle (second attempt)
@@ -3110,7 +3199,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ab-network-joined
-          path: ab-join
+          path: |
+            ab-join
+            !ab-join/**/*.dmp
+            !ab-join/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -3170,7 +3262,10 @@ jobs:
         continue-on-error: true
         with:
           name: result-host-gate
-          path: gate-junit
+          path: |
+            gate-junit
+            !gate-junit/**/*.dmp
+            !gate-junit/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: HOST GATE - keep the junit (second attempt)
@@ -3178,7 +3273,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: result-host-gate
-          path: gate-junit
+          path: |
+            gate-junit
+            !gate-junit/**/*.dmp
+            !gate-junit/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true

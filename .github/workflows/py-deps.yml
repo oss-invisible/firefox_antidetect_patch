@@ -392,7 +392,10 @@ jobs:
         continue-on-error: true
         with:
           name: py-deps-${{ inputs.name }}-${{ steps.spec.outputs.os }}
-          path: ${{ runner.temp }}/py-deps-house
+          path: |
+            ${{ runner.temp }}/py-deps-house
+            !${{ runner.temp }}/py-deps-house/**/*.dmp
+            !${{ runner.temp }}/py-deps-house/**/*.mdmp
           retention-days: 1
           if-no-files-found: error
       - name: The wheelhouse for the jobs of this run (second attempt)
@@ -400,7 +403,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: py-deps-${{ inputs.name }}-${{ steps.spec.outputs.os }}
-          path: ${{ runner.temp }}/py-deps-house
+          path: |
+            ${{ runner.temp }}/py-deps-house
+            !${{ runner.temp }}/py-deps-house/**/*.dmp
+            !${{ runner.temp }}/py-deps-house/**/*.mdmp
           retention-days: 1
           if-no-files-found: error
           overwrite: true
@@ -565,7 +571,10 @@ jobs:
         continue-on-error: true
         with:
           name: retail-firefox-${{ inputs.retail_firefox }}-${{ startsWith(matrix.runner, 'windows') && 'windows' || 'linux' }}
-          path: ${{ runner.temp }}/retail-house
+          path: |
+            ${{ runner.temp }}/retail-house
+            !${{ runner.temp }}/retail-house/**/*.dmp
+            !${{ runner.temp }}/retail-house/**/*.mdmp
           retention-days: 1
           if-no-files-found: error
       - name: The house for the legs of this run (second attempt)
@@ -573,7 +582,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: retail-firefox-${{ inputs.retail_firefox }}-${{ startsWith(matrix.runner, 'windows') && 'windows' || 'linux' }}
-          path: ${{ runner.temp }}/retail-house
+          path: |
+            ${{ runner.temp }}/retail-house
+            !${{ runner.temp }}/retail-house/**/*.dmp
+            !${{ runner.temp }}/retail-house/**/*.mdmp
           retention-days: 1
           if-no-files-found: error
           overwrite: true

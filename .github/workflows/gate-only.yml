@@ -304,7 +304,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: round-reports
-          path: round-reports/
+          path: |
+            round-reports/
+            !round-reports/**/*.dmp
+            !round-reports/**/*.mdmp
 
   probe-verdict:
     needs: [mains, probe, leaks]
@@ -342,13 +345,19 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: round-reports
-          path: round-reports/
+          path: |
+            round-reports/
+            !round-reports/**/*.dmp
+            !round-reports/**/*.mdmp
       - name: The same artifact, second try
         if: always() && steps.upload_1.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: round-reports
-          path: round-reports/
+          path: |
+            round-reports/
+            !round-reports/**/*.dmp
+            !round-reports/**/*.mdmp
           overwrite: true
       - name: Both kinds of report are there
         shell: bash

@@ -280,7 +280,10 @@ jobs:
         continue-on-error: true
         with:
           name: linux-deps-${{ inputs.name }}
-          path: /tmp/linux-deps
+          path: |
+            /tmp/linux-deps
+            !/tmp/linux-deps/**/*.dmp
+            !/tmp/linux-deps/**/*.mdmp
           retention-days: 1
           if-no-files-found: error
       - name: The repository for the jobs of this run (second attempt)
@@ -288,7 +291,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-deps-${{ inputs.name }}
-          path: /tmp/linux-deps
+          path: |
+            /tmp/linux-deps
+            !/tmp/linux-deps/**/*.dmp
+            !/tmp/linux-deps/**/*.mdmp
           retention-days: 1
           if-no-files-found: error
           overwrite: true

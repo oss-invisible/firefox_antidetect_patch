@@ -242,40 +242,6 @@ jobs:
         with:
           name: py-deps-tools-package-ab-linux
           path: ${{ runner.temp }}/py-deps
-      # THE JUNIT OF THE SERIES' OWN PYTHON TESTS (tools/tests, the ones `series.yml` runs on the series' own push), for the named hook tests judge: the part
-      # `junitpart-py-package-ab` of the artifact `junit-py` (put together with the `checks` job's part by the job `junit-py` of release.yml), a testcase per test
-      # named `py:tools/tests/<file>::<test>` there. This job has the series checkout (one commit deep). It comes first, before anything that can stop the
-      # job; a failed test turns this job red now (the judge is red for a named test that did not pass as well), and its upload runs whatever happened. `--rootdir=.` so
-      # the classname is the path in the series. The A/B leg only: the A/A leg of a push would upload the same name twice.
-      - name: The series' own python tests, as junit
-        if: matrix.mode == 'ab'
-        timeout-minutes: 8
-        shell: bash
-        working-directory: engine-series
-        run: |
-          mkdir -p ../junit-py/package-ab
-          python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
-          python -m pytest tools/tests -q -n 4 -p no:cacheprovider -o addopts='' -o junit_family=xunit2 --rootdir=. --junitxml=../junit-py/package-ab/tools-tests.xml
-      - name: Keep the junit (the part of this job, junitpart-py-package-ab)
-        if: always() && matrix.mode == 'ab'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        id: upload_1
-        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
-        continue-on-error: true
-        with:
-          name: junitpart-py-package-ab
-          path: junit-py
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Keep the junit (the part of this job, junitpart-py-package-ab) (second attempt)
-        if: always() && matrix.mode == 'ab' && steps.upload_1.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: junitpart-py-package-ab
-          path: junit-py
-          if-no-files-found: ignore
-          retention-days: 14
-          overwrite: true
       # The comparator is main's: a second checkout at the commit of main this run pinned, only the folder of the scripts, and a main that has no ab_package.py yet is a red, never the
       # branch's copy (the first merge to main ends this).
       - name: A read token of the code repository
@@ -518,7 +484,10 @@ jobs:
         continue-on-error: true
         with:
           name: package-ab${{ matrix.mode == 'tag' && '-aa' || '' }}
-          path: out
+          path: |
+            out
+            !out/**/*.dmp
+            !out/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the lists and the reports (second attempt)
@@ -526,7 +495,10 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: package-ab${{ matrix.mode == 'tag' && '-aa' || '' }}
-          path: out
+          path: |
+            out
+            !out/**/*.dmp
+            !out/**/*.mdmp
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
