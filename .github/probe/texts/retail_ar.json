@@ -1,0 +1,42 @@
+{
+ "fonts": {},
+ "reading": {
+  "Intl locale": "ar",
+  "broken XML in a frame": "خطأ إعراب XML: وسْم غير مطابق. توقّعت: </b>.\nالموقع: http://HOST/bad.xml\nرقم السطر 1, العمود 9:<a><b></a>\n--------^",
+  "image document title": "img.png (صورة PNG، 40×30 بكسل)",
+  "navigator.language": "ar",
+  "navigator.languages": "ar,en-US,en",
+  "parsererror": "خطأ إعراب XML: وسْم غير مطابق. توقّعت: </b>.\nالموقع: http://HOST/\nرقم السطر 1, العمود 9:<a><b></a>\n--------^",
+  "svg switch": "001001",
+  "validationMessage checkbox": "رجاءً علّم هذا المربع إن أردت المتابعة.",
+  "validationMessage dateMin": "رجاءً اختر قيمة ليست قبل 20‏/05‏/2020.",
+  "validationMessage email": "أدخِل رجاءً البريد الإلكتروني.",
+  "validationMessage file": "رجاءً اختر ملفًا.",
+  "validationMessage numberMax": "رجاءً اختر قيمة ليست أكثر من 5.",
+  "validationMessage numberMin": "رجاءً اختر قيمة ليست أقل من 5.",
+  "validationMessage pattern": "اتبع رجاءً التنسيق المطلوب: t.",
+  "validationMessage radio": "رجاءً اختر أحد هذه الخيارات.",
+  "validationMessage required": "رجاءً املأ هذا الحقل.",
+  "validationMessage select": "رجاءً اختر عنصرًا من اللائحة.",
+  "validationMessage step": "",
+  "validationMessage textarea": "رجاءً املأ هذا الحقل.",
+  "validationMessage timeMin": "رجاءً اختر قيمة ليست قبل 10:00 ص.",
+  "validationMessage url": "أدخِل رجاءً عنوان الموقع.",
+  "width date": 108.69999694824219,
+  "width datetime": 196.9499969482422,
+  "width details": 58.01666259765625,
+  "width file": 217.9166717529297,
+  "width fileMany": 217.9166717529297,
+  "width folder": 217.9166717529297,
+  "width image": 63.26666259765625,
+  "width number": 164.6666717529297,
+  "width reset": 34.383331298828125,
+  "width submit": 99.78334045410156,
+  "width time": 105
+ },
+ "retail": {
+  "BuildID": "20261218144139",
+  "Version": "162.0.2",
+  "date": "2026-12-27"
+ }
+}

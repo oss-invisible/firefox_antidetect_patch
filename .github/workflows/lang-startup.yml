@@ -1,4 +1,4 @@
-# Probe, never merged: the start-up of one engine with and without the languages of the retail.
+# Probe, never merged: the texts a page reads, ours on an engine that carries the languages of the retail.
 name: lang-startup
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install -q --upgrade pip
-          python -m pip install -q ./core ./wrapper
+          python -m pip install -q ./core ./wrapper pytest
           if [ "$RUNNER_OS" = Linux ]; then
             python -m pip install -q "playwright==$(cat wrapper/scripts/playwright_pin.txt)"
             sudo apt-get update -qq && sudo apt-get install -qq -y xvfb >/dev/null
@@ -55,30 +55,24 @@ jobs:
           app=$(dirname "$ini")
           cp -a "$app" langs
           echo "APP_PLAIN=$PWD/$app" >> "$GITHUB_ENV"
-      - name: the languages, mounted on the second copy
-        shell: bash
-        run: |
-          tag=$(python -c "import json; print(json.load(open('UPSTREAM.json'))['mozilla_tag'])")
-          git clone -q --depth 1 --filter=blob:none --no-checkout --branch "$tag" https://github.com/mozilla-firefox/firefox moz
-          MSYS_NO_PATHCONV=1 git -C moz sparse-checkout set --no-cone /python/mozbuild/ /toolkit/locales/ /third_party/python/
-          git -C moz checkout -q
-          mkdir -p moz/scripts/ci
-          cp .github/probe/mount/stock_parity.py moz/scripts/
-          cp .github/probe/mount/ci/language_packs.py .github/probe/mount/ci/language_packs.json .github/probe/mount/ci/git_network.py moz/scripts/ci/
-          python moz/scripts/ci/language_packs.py mount "$PWD/langs"
-          ls -l "$APP_PLAIN"/omni.ja "$APP_PLAIN"/browser/omni.ja langs/omni.ja langs/browser/omni.ja
-      - name: thirty launches per arm
+      - name: the readings of a page against the retail records
         shell: bash
         run: |
           exe=firefox; [ "$RUNNER_OS" = Windows ] && exe=firefox.exe
-          export FF_PLAIN="$APP_PLAIN/$exe" FF_LANGS="$PWD/langs/$exe"
-          python -m invisible_core seal --binary "$FF_PLAIN" --tag firefox-80 -o probe.seal.json
+          export FF_ENGINE="$APP_PLAIN/$exe" WRAPPER_TESTS="$PWD/wrapper/tests"
+          python -m invisible_core seal --binary "$FF_ENGINE" --tag firefox-80 -o probe.seal.json
           export INVISIBLE_SEAL_FILE="$PWD/probe.seal.json"
-          if [ "$RUNNER_OS" = Linux ]; then
-            xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python .github/probe/measure.py
-          else
-            python .github/probe/measure.py
-          fi
+          arm() {
+            if [ "$RUNNER_OS" = Linux ]; then
+              xvfb-run -a -s "-screen 0 1920x1080x24 -noreset" python .github/probe/texts/readings.py "$1"
+            else
+              python .github/probe/texts/readings.py "$1"
+            fi
+          }
+          arm union4
+          git -C wrapper apply "$PWD/.github/probe/texts/served-road.patch"
+          python -m pip install -q --force-reinstall --no-deps ./wrapper
+          arm served-road-fixed
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
-        with: {name: "startup-${{ matrix.os }}", path: "*.json", if-no-files-found: ignore}
+        with: {name: "readings-${{ matrix.os }}", path: "readings-*.json", if-no-files-found: ignore}

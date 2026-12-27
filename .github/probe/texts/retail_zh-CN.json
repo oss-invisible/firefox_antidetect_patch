@@ -1,0 +1,42 @@
+{
+ "fonts": {},
+ "reading": {
+  "Intl locale": "zh-Hans-CN",
+  "broken XML in a frame": "XML 解析错误：非配对的标签。预期：</b>。\n位置：http://HOST/bad.xml\n行 1，列 9：<a><b></a>\n--------^",
+  "image document title": "img.png（PNG 图像，40x30 像素）",
+  "navigator.language": "zh-CN",
+  "navigator.languages": "zh-CN,zh,zh-TW,zh-HK,en-US,en",
+  "parsererror": "XML 解析错误：非配对的标签。预期：</b>。\n位置：http://HOST/\n行 1，列 9：<a><b></a>\n--------^",
+  "svg switch": "000011",
+  "validationMessage checkbox": "若要继续，请勾选此复选框。",
+  "validationMessage dateMin": "请选择不早于 2020/05/20 的值。",
+  "validationMessage email": "请输入电子邮件地址。",
+  "validationMessage file": "请选择一个文件。",
+  "validationMessage numberMax": "请选择一个不大于 5 的值。",
+  "validationMessage numberMin": "请选择一个不小于 5 的值。",
+  "validationMessage pattern": "请匹配要求的格式： t。",
+  "validationMessage radio": "请选择一个选项。",
+  "validationMessage required": "请填写此字段。",
+  "validationMessage select": "请选择列表中的一项。",
+  "validationMessage step": "",
+  "validationMessage textarea": "请填写此字段。",
+  "validationMessage timeMin": "请选择不早于 10:00 的值。",
+  "validationMessage url": "请输入网址。",
+  "width date": 119.66667175292969,
+  "width datetime": 175.6666717529297,
+  "width details": 78.08332824707031,
+  "width file": 214.56666564941406,
+  "width fileMany": 214.56666564941406,
+  "width folder": 214.56666564941406,
+  "width image": 52,
+  "width number": 164.6666717529297,
+  "width reset": 38.66667175292969,
+  "width submit": 65.33332824707031,
+  "width time": 77
+ },
+ "retail": {
+  "BuildID": "20261218144139",
+  "Version": "162.0.2",
+  "date": "2026-12-27"
+ }
+}

@@ -1,0 +1,14 @@
+diff --git a/src/invisible_playwright/_juggler/server.py b/src/invisible_playwright/_juggler/server.py
+index 4676ee5..b6abdfe 100644
+--- a/src/invisible_playwright/_juggler/server.py
++++ b/src/invisible_playwright/_juggler/server.py
+@@ -9421,7 +9421,8 @@ class BrowserTypeDispatcher(Dispatcher):
+                               headless=headless,
+                               env=env, argv_extra=params.get("args") or [],
+                               ready_timeout=ready, proxy_command=proxy_command,
+-                              windows_version=windows_version)
++                              windows_version=windows_version,
++                              languages=prefs.get("intl.accept_languages"))
+         self.server.on_shutdown(lambda: removal.close(conn))
+         # ⛔ A LAUNCH THAT FAILS FROM HERE ON CLOSES THE BROWSER IT STARTED.
+         # A browser that is running and was never handed to the caller is one
