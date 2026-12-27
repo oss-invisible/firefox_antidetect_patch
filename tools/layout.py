@@ -63,6 +63,7 @@ FEATURES = {
     "socks-credentials": "network/proxy-udp",
     "doh-trr-context": "network/doh",
     "stealth-route": "network/route",
+    "request-load-context": "network/load-context",
     "geolocation-no-host-provider": "fingerprint/geolocation/no-host-provider",
     # automation
     "juggler-build": "automation/juggler",

@@ -999,7 +999,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/fonts/font-list|dom/ipc/ContentChild.cpp||069caa913c9e",
+   "key": "H|fingerprint/fonts/font-list|dom/ipc/ContentChild.cpp||40b6232181fc",
    "folder": "fingerprint/fonts/font-list",
    "file": "dom/ipc/ContentChild.cpp",
    "hunk": 1,
@@ -1797,7 +1797,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/hardware/concurrency|dom/workers/RuntimeService.cpp||2c3f81293269",
+   "key": "H|fingerprint/hardware/concurrency|dom/workers/RuntimeService.cpp||8f78498a71e3",
    "folder": "fingerprint/hardware/concurrency",
    "file": "dom/workers/RuntimeService.cpp",
    "hunk": 1,
@@ -2668,6 +2668,22 @@
    "which": []
   },
   {
+   "key": "H|fingerprint/locale-time/language|dom/svg/SVGTests.cpp||3533c8507848",
+   "folder": "fingerprint/locale-time/language",
+   "file": "dom/svg/SVGTests.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|fingerprint/locale-time/language|dom/svg/SVGTests.cpp|static int32_t FindBestLanguage(const nsTArray<nsCString>& aAvailLangs,|d31a14612c5c",
+   "folder": "fingerprint/locale-time/language",
+   "file": "dom/svg/SVGTests.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
    "key": "H|fingerprint/locale-time/language|intl/locale/OSPreferences.cpp|OSPreferences::GetSystemLocale(nsACString& aRetVal) {|8cdb1bbab277",
    "folder": "fingerprint/locale-time/language",
    "file": "intl/locale/OSPreferences.cpp",
@@ -2800,7 +2816,7 @@
    "which": []
   },
   {
-   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {|627a4e98d865",
+   "key": "H|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {|24185fa2aae1",
    "folder": "fingerprint/locale-time/timezone",
    "file": "docshell/base/BrowsingContext.cpp",
    "hunk": 2,
@@ -6540,7 +6556,7 @@
    "which": []
   },
   {
-   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp||ae72e56074d0",
+   "key": "H|network/doh|netwerk/protocol/http/nsHttpChannel.cpp||c396fc4694e6",
    "folder": "network/doh",
    "file": "netwerk/protocol/http/nsHttpChannel.cpp",
    "hunk": 1,
@@ -7000,6 +7016,294 @@
    "folder": "network/ipv6-literal",
    "file": "netwerk/protocol/http/HttpConnectionUDP.cpp",
    "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|browser/components/genai/LinkPreview.sys.mjs||304950e14f24",
+   "folder": "network/load-context",
+   "file": "browser/components/genai/LinkPreview.sys.mjs",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|browser/components/genai/LinkPreview.sys.mjs|export const LinkPreview = {|9055396e083b",
+   "folder": "network/load-context",
+   "file": "browser/components/genai/LinkPreview.sys.mjs",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|browser/components/genai/content/link-preview-card.mjs|import {|9bc0f1cf0989",
+   "folder": "network/load-context",
+   "file": "browser/components/genai/content/link-preview-card.mjs",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|browser/components/genai/content/link-preview-card.mjs|class LinkPreviewCard extends MozLitElement {|d179dbcce685",
+   "folder": "network/load-context",
+   "file": "browser/components/genai/content/link-preview-card.mjs",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/base/nsGlobalWindowInner.cpp||f61a40255032",
+   "folder": "network/load-context",
+   "file": "dom/base/nsGlobalWindowInner.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "158"
+   ]
+  },
+  {
+   "key": "H|network/load-context|dom/base/nsGlobalWindowInner.cpp|ChromeMessageBroadcaster* nsGlobalWindowInner::GetGroupMessageManager(|17d5a61989c4",
+   "folder": "network/load-context",
+   "file": "dom/base/nsGlobalWindowInner.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/ipc/ContentChild.cpp||6b8751716da4",
+   "folder": "network/load-context",
+   "file": "dom/ipc/ContentChild.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/ipc/ContentChild.cpp|mozilla::ipc::IPCResult ContentChild::RecvDecodeImage(|3d181efa322a",
+   "folder": "network/load-context",
+   "file": "dom/ipc/ContentChild.cpp",
+   "hunk": 2,
+   "churn": 2,
+   "which": [
+    "157",
+    "160"
+   ]
+  },
+  {
+   "key": "H|network/load-context|dom/reporting/ReportDeliver.cpp||01e8e596a686",
+   "folder": "network/load-context",
+   "file": "dom/reporting/ReportDeliver.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/reporting/ReportDeliver.cpp|void ReportDeliver::SetGlobalAndUserAgentData(|17e4ba380866",
+   "folder": "network/load-context",
+   "file": "dom/reporting/ReportDeliver.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs||a91655fcce7a",
+   "folder": "network/load-context",
+   "file": "dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "161"
+   ]
+  },
+  {
+   "key": "H|network/load-context|dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs|async function fetchAndValidateRelatedOrigin(aRpId, aCallerOrigin, aSignal) {|c4c341f0aa49",
+   "folder": "network/load-context",
+   "file": "dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs",
+   "hunk": 2,
+   "churn": 2,
+   "which": [
+    "160",
+    "162.0.2"
+   ]
+  },
+  {
+   "key": "H|network/load-context|dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs|export class WebAuthnRelatedOriginFetcher {|184f1c410f48",
+   "folder": "network/load-context",
+   "file": "dom/webauthn/WebAuthnRelatedOriginFetcher.sys.mjs",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/webauthn/moz.build|with Files(\"**\"):|0e98d286a784",
+   "folder": "network/load-context",
+   "file": "dom/webauthn/moz.build",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "161"
+   ]
+  },
+  {
+   "key": "H|network/load-context|dom/workers/RuntimeService.cpp||22570135a058",
+   "folder": "network/load-context",
+   "file": "dom/workers/RuntimeService.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/workers/RuntimeService.cpp|void RuntimeService::CycleCollectAllWorkers() {|0e894377d792",
+   "folder": "network/load-context",
+   "file": "dom/workers/RuntimeService.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/workers/WorkerNavigator.cpp||01e8e596a686",
+   "folder": "network/load-context",
+   "file": "dom/workers/WorkerNavigator.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/workers/WorkerNavigator.cpp|class GetUserAgentRunnable final : public WorkerMainThreadRunnable {|22184409ee6e",
+   "folder": "network/load-context",
+   "file": "dom/workers/WorkerNavigator.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/workers/WorkerPrivate.cpp||ee53e6a5448b",
+   "folder": "network/load-context",
+   "file": "dom/workers/WorkerPrivate.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/workers/WorkerPrivate.cpp|WorkerPrivate::WorkerPrivate(|afba48b040b3",
+   "folder": "network/load-context",
+   "file": "dom/workers/WorkerPrivate.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|dom/xhr/XMLHttpRequestMainThread.cpp||c5c8b1e311df",
+   "folder": "network/load-context",
+   "file": "dom/xhr/XMLHttpRequestMainThread.cpp",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "160"
+   ]
+  },
+  {
+   "key": "H|network/load-context|dom/xhr/XMLHttpRequestMainThread.cpp|void XMLHttpRequestMainThread::Open(const nsACString& aMethod,|361fdcaf22c7",
+   "folder": "network/load-context",
+   "file": "dom/xhr/XMLHttpRequestMainThread.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|netwerk/protocol/http/HttpBaseChannel.cpp||c4f30fca430c",
+   "folder": "network/load-context",
+   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|netwerk/protocol/http/HttpBaseChannel.cpp|HttpBaseChannel::SetTRRMode(nsIRequest::TRRMode aTRRMode) {|9a7e63ab97b4",
+   "folder": "network/load-context",
+   "file": "netwerk/protocol/http/HttpBaseChannel.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|netwerk/protocol/http/moz.build|UNIFIED_SOURCES += [|b08ef6886f9e",
+   "folder": "network/load-context",
+   "file": "netwerk/protocol/http/moz.build",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|netwerk/protocol/http/nsHttpChannel.cpp||7c32fc2d2e88",
+   "folder": "network/load-context",
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|netwerk/protocol/http/nsHttpChannel.cpp|void nsHttpChannel::MaybeStartDNSPrefetch() {|85221f07b9e9",
+   "folder": "network/load-context",
+   "file": "netwerk/protocol/http/nsHttpChannel.cpp",
+   "hunk": 2,
+   "churn": 1,
+   "which": [
+    "160"
+   ]
+  },
+  {
+   "key": "H|network/load-context|security/manager/ssl/nsNSSCallbacks.cpp||01e8e596a686",
+   "folder": "network/load-context",
+   "file": "security/manager/ssl/nsNSSCallbacks.cpp",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|security/manager/ssl/nsNSSCallbacks.cpp|OCSPRequest::Run() {|462f97a56f6d",
+   "folder": "network/load-context",
+   "file": "security/manager/ssl/nsNSSCallbacks.cpp",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs|import {|6ebc7c1fc610",
+   "folder": "network/load-context",
+   "file": "toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs",
+   "hunk": 1,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs|export const BackgroundPageThumbs = {|9b379ce7defd",
+   "folder": "network/load-context",
+   "file": "toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs",
+   "hunk": 2,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs|export const BackgroundPageThumbs = {|3c269b09e26e",
+   "folder": "network/load-context",
+   "file": "toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs",
+   "hunk": 3,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs|export const BackgroundPageThumbs = {|fba2360c70d5",
+   "folder": "network/load-context",
+   "file": "toolkit/components/thumbnails/BackgroundPageThumbs.sys.mjs",
+   "hunk": 4,
+   "churn": 0,
+   "which": []
+  },
+  {
+   "key": "H|network/load-context|toolkit/components/thumbnails/moz.build|EXTRA_JS_MODULES += [|6d9975874d80",
+   "folder": "network/load-context",
+   "file": "toolkit/components/thumbnails/moz.build",
+   "hunk": 1,
    "churn": 0,
    "which": []
   },

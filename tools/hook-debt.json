@@ -868,13 +868,6 @@
   "text": "if (SessionSystemLocales(aRetVal)) return NS_OK; // STEALTH-HOOK(fingerprint/locale-time/session-declaration)"
  },
  {
-  "key": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::Attach(bool aFromIPC, ContentParent* aOriginProcess) {|4eaa3702a13d",
-  "rule": "C22",
-  "folder": "fingerprint/locale-time/timezone",
-  "file": "docshell/base/BrowsingContext.cpp",
-  "text": "SeedDeclaredTimezoneAndLanguage(this); // STEALTH-HOOK(fingerprint/locale-time/timezone)"
- },
- {
   "key": "C22|fingerprint/locale-time/timezone|docshell/base/BrowsingContext.cpp|void BrowsingContext::DidSet(FieldIndex<IDX_LanguageOverrideInternal>,|aba914e1d99d",
   "rule": "C22",
   "folder": "fingerprint/locale-time/timezone",
