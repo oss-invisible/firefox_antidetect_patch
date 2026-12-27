@@ -128,6 +128,58 @@ def test_no_results_at_all_is_red(tmp_path):
     assert wrapper_closed.main(["--file", str(tmp_path / "open-defects.json"), "--wrapper", str(tmp_path), "--results", str(tmp_path / "results")]) == 1
 
 
+# A row withdrawn "as retail" names no test: it stands on the list of the wrapper's main (--package).
+RUN = "oss-invisible/playwright/actions/runs/1"
+COUNTS = [{"times": 11, "of": 50000, "run": RUN}, {"times": 7, "of": 720, "run": "oss-invisible/playwright/actions/runs/2"}]
+ENTRY_D = {"id": "D84", "counted": {"leaf": "a script listed twice", "retail": COUNTS}}
+COUNTED_ROW = {"id": "F4", "area": "automation", "since": "2026-12-24", "withdrawn": {"date": "2026-12-26", "reason": "as retail", "run": RUN, "mozilla": "D84"}}
+
+
+def run_package(tmp_path, rows, entries=(ENTRY_D,), given=True, listed=True):
+    package = tmp_path / "package"
+    (package / "ci").mkdir(parents=True)
+    if listed:
+        (package / "ci" / "mozilla-defects.json").write_text(json.dumps(list(entries)), encoding="utf-8")
+    (tmp_path / "open-defects.json").write_text(json.dumps(list(rows)), encoding="utf-8")
+    (tmp_path / "wrapper" / "ci").mkdir(parents=True)
+    (tmp_path / "wrapper" / "ci" / "regressions.json").write_text("[]", encoding="utf-8")
+    (tmp_path / "results").mkdir()
+    option = ["--package", str(package)] if given else []
+    return wrapper_closed.main(["--file", str(tmp_path / "open-defects.json"), "--wrapper", str(tmp_path / "wrapper"), "--results", str(tmp_path / "results"), *option])
+
+
+def test_a_row_withdrawn_as_retail_stands_on_the_counts_with_no_test(tmp_path, capsys):
+    assert run_package(tmp_path, [COUNTED_ROW]) == 0
+    assert "1 withdrawn" in capsys.readouterr().out
+
+
+def test_a_row_withdrawn_as_retail_without_the_list_of_the_wrapper_is_red(tmp_path, capsys):
+    assert run_package(tmp_path, [COUNTED_ROW], given=False) == 1
+    assert "were not given" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("entries,said", [
+    ([], "D84 is not an entry"),
+    ([{**ENTRY_D, "id": "D83"}], "D84 is not an entry"),
+    ([{"id": "D84", "signature": {}}], "holds no counts of retail"),
+    ([{"id": "D84", "counted": {"leaf": "x", "retail": []}}], "holds no counts of retail"),
+    ([{"id": "D84", "counted": {"leaf": "x", "retail": [{"times": 0, "of": 720, "run": RUN}]}}], "holds no counts of retail"),
+    ([{"id": "D84", "counted": {"leaf": "x", "retail": [{"times": 8, "of": 7, "run": RUN}]}}], "holds no counts of retail"),
+    ([{"id": "D84", "counted": {"leaf": "x", "retail": [{"times": 1, "of": 7}]}}], "holds no counts of retail"),
+    ([{"id": "D84", "counted": {"leaf": "x", "retail": [{"times": "1", "of": 7, "run": RUN}]}}], "holds no counts of retail"),
+    ([{"id": "D84", "counted": {"leaf": "x", "retail": [{"times": 1, "of": 7, "run": RUN + "9"}]}}], "none of the runs of the counts of D84"),
+])
+def test_a_counted_row_without_retails_counts_is_red(tmp_path, entries, said, capsys):
+    assert run_package(tmp_path, [COUNTED_ROW], entries=entries) == 1
+    out = capsys.readouterr().out
+    assert "row F4" in out and said in out
+
+
+def test_a_missing_list_of_the_wrapper_is_red(tmp_path, capsys):
+    assert run_package(tmp_path, [COUNTED_ROW], listed=False) == 1
+    assert capsys.readouterr().out.startswith("RED")
+
+
 def job_of(name):
     """The lines of one job of release.yml, without the comments."""
     lines = (TOOLS.parent / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8").splitlines()
@@ -146,3 +198,10 @@ def test_the_job_checks_out_the_series_and_reads_the_wrapper_as_data():
     assert "WRAPPER_COMMIT: ${{ needs.plan.outputs.wrapper_commit }}" in job and "contents/ci/regressions.json?ref=$WRAPPER_COMMIT" in job, \
         "the registry read is the one of the wrapper's commit of the plan"
 
+
+
+def test_the_job_reads_the_list_of_mozilla_defects_of_the_wrappers_commit_and_hands_it_over():
+    """A row withdrawn "as retail" is red without --package, and the list it is read on is the one of the commit the run takes."""
+    job = job_of("wrapper-closed")
+    assert 'contents/ci/mozilla-defects.json?ref=$WRAPPER_COMMIT" > .wrapper/ci/mozilla-defects.json' in job
+    assert "--package .wrapper" in job

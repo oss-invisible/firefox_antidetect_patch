@@ -646,9 +646,9 @@ def read_mar(data: bytes) -> dict:
     return out
 
 
-def retail_files(version: str, platform: str) -> Files:
-    """The tree of the retail Firefox `version` for `platform`, from Mozilla's
-    complete MAR, verified against the release's SHA256SUMS."""
+def retail_mar(version: str, platform: str) -> bytes:
+    """Mozilla's complete MAR of the retail Firefox `version` for `platform`,
+    verified against the release's SHA256SUMS."""
     rel = f"update/{platform}/en-US/firefox-{version}.complete.mar"
     sums = _download(f"{ARCHIVE}/{version}/SHA256SUMS", CACHE / version / "SHA256SUMS")
     want = [l.split()[0] for l in sums.read_text("utf-8").splitlines() if l.endswith("  " + rel)]
@@ -663,6 +663,12 @@ def retail_files(version: str, platform: str) -> Files:
         mar.unlink()
         sums.unlink()
         raise ParityError(f"{mar} does not match SHA256SUMS; both removed, download again")
+    return data
+
+
+def retail_files(version: str, platform: str) -> Files:
+    """The tree of the retail Firefox `version` for `platform`, from that MAR."""
+    data = retail_mar(version, platform)
     return Files.from_entries(read_mar(data))
 
 
