@@ -298,7 +298,7 @@
   "scripts/ci/suite_parts.py": "75534804b1eef9527ccae15f8378882ac0d7b775e4e78e670fc9a250c8853045",
   "scripts/ci/supersede.py": "e5138d3c5940e8469e063230a60c1b080bad8f58c1f02c694cb06954772201ca",
   "scripts/ci/symbols_match.py": "32c63a05a4497535eb8ae77b62de745b69ba5e75fa50eb3364b38d00eb27be64",
-  "scripts/ci/test_ab_package.py": "78e8993358bc5b60536a25873552069f3d2da1a7d7cd70599bcdf0ee6bf3dac9",
+  "scripts/ci/test_ab_package.py": "6cbd71e2da2b2f15d8c82930d8d61ec539688fb2344be84ec6b8d80cef132717",
   "scripts/ci/test_cache_rules.py": "2ea147dc25da69bc6a577444c23146a2c981b9ff4b56cbdd6b97448e4ed023f1",
   "scripts/ci/test_cache_save_still.py": "8209fa10db1a1f30c29742204fdb7ab1a3135a5d007fef30bb17ef59324db5df",
   "scripts/ci/test_cargo_junit.py": "65161575e7e443b5962848f2454742efed7456975e77f85baf2ac2438a01bb8e",

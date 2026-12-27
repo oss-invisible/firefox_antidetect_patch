@@ -6,6 +6,7 @@ Run by scripts/ci/test_ci.py through cases(), like the other modules of this fol
 """
 import contextlib
 import hashlib
+import inspect
 import io
 import json
 import lzma
@@ -121,6 +122,8 @@ def package(ja=None, **changes):
 
 def compare(old_files, new_files, sources=(), zipped=False, **options):
     options.setdefault("intended", [])  # the rows of the declared imports are the case's own: never the real file, which one case reads (the end of this file)
+    if "retail" not in inspect.signature(ab_package.compare).parameters:  # a comparator of one version only still runs, and the case's own assertion names what it judged
+        options.pop("retail", None)
     with tempfile.TemporaryDirectory() as tmp:
         ext = "zip" if zipped else "tar.gz"
         old, new = os.path.join(tmp, "old." + ext), os.path.join(tmp, "new." + ext)
@@ -2477,7 +2480,7 @@ def _mar(files):
 
 def test_the_official_build_is_the_mar_stock_parity_downloads_and_the_platform_is_the_executables():
     pe = b"MZ" + b"\0" * 58 + struct.pack("<I", 64) + b"PE\0\0" + struct.pack("<H", 0x8664) + b"\0" * 64
-    real = stock_parity.retail_mar
+    real = getattr(stock_parity, "retail_mar", None)  # absent where only the tree of the official build is read
     asked = []
 
     def fetch(version, platform):
