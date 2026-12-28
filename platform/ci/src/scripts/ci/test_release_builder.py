@@ -47,6 +47,12 @@ MANAGED_PREFIXES = ("ubicloud-standard-", "ubicloud-premium-")
 HOSTED = re.compile(r"^(ubuntu-[\w.-]+|windows-[\w.-]+|macos-[\w.-]+)$")
 PR_EVENTS = {"pull_request", "pull_request_target", "pull_request_review", "pull_request_review_comment",
              "issue_comment", "issues", "workflow_run", "merge_group", "discussion", "discussion_comment", "fork", "watch"}
+#: The two triggers that start nothing on their own: a hand, or the workflow that calls. Every other trigger (a push, a date, a release, a comment,
+#: the end of another run) starts a run that nobody asked for.
+ASKED_FOR = {"workflow_dispatch", "workflow_call"}
+#: The one call of another repository's workflow that a run started on its own makes, read at the commit it is pinned to: core's identity check, whose
+#: only job is on ubuntu-latest. Another pin is read again before it is written here.
+HOSTED_CALLS = ("oss-invisible/core/.github/workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202",)
 INPUT_IN_EXPRESSION = re.compile(r"\$\{\{[^}]*(?:\binputs\.|\bgithub\.head_ref\b|\bgithub\.event\.)[^}]*\}\}")
 SENSITIVE = ("CLOSED_SOURCE_DEPLOY_KEY", "GH_TOKEN", "GITHUB_TOKEN")
 PRINTED = re.compile(r"\b(?:echo|printf|print|tee|cat)\b.*\b(?:%s)\b" % "|".join(SENSITIVE))
@@ -141,18 +147,40 @@ def starts_from_pull_request(wf: dict, workflows: dict, seen: tuple = ()) -> boo
 
 
 def jobs_of_pull_requests(workflows: dict) -> list:
-    """Each job a pull request or a comment starts that does not name a hosted runner, literally. A job that calls a workflow of this repository
+    """The jobs off a hosted runner (jobs_off_hosted) that a pull request or a comment starts."""
+    return jobs_off_hosted(workflows, lambda name, wf: starts_from_pull_request(wf, workflows, (name,)))
+
+
+def jobs_that_start_by_themselves(workflows: dict) -> list:
+    """The jobs off a hosted runner (jobs_off_hosted) of every workflow that has a trigger nobody has to ask for (not in ASKED_FOR)."""
+    return jobs_off_hosted(workflows, lambda name, wf: bool(triggers(wf) - ASKED_FOR), HOSTED_CALLS)
+
+
+def starts_at_a_date(workflows: dict) -> list:
+    return sorted(name for name, wf in workflows.items() if "schedule" in triggers(wf))
+
+
+def jobs_off_hosted(workflows: dict, started, hosted_calls: tuple = ()) -> list:
+    """Each job of the workflows `started(name, workflow)` picks that does not name a hosted runner, literally. A job that calls a workflow of this repository
     (`./.github/workflows/<name>.yml`, as series.yml calls checks.yml) starts every job of that workflow: they are held to the same rule; a call of
-    any other workflow is a job that does not name a hosted runner."""
+    any other workflow is a job that does not name a hosted runner, but for the calls named in `hosted_calls`."""
     found = []
 
     def matrix_hosted(wf: dict, job: dict, handed: dict) -> bool:
         """`runs-on: ${{ matrix.runner }}` over `fromJSON(inputs.runners)`: hosted when the list the call hands over (else the input's default) is all hosted labels."""
         matrix = (job.get("strategy") or {}).get("matrix") or {}
+        if not isinstance(matrix, dict):    # a matrix written as one expression: its labels are not written here
+            return False
         # a matrix written out in the job (`os: [ubuntu-24.04, windows-latest]`, `runs-on: ${{ matrix.os }}`) is hosted when every label it lists is
         literal = re.fullmatch(r"\$\{\{ matrix\.(\w+) \}\}", str(job.get("runs-on", "")))
-        if literal and isinstance(matrix.get(literal.group(1)), list):
-            return bool(matrix[literal.group(1)]) and all(isinstance(l, str) and HOSTED.match(l) for l in matrix[literal.group(1)])
+        if literal:
+            axis, include = matrix.get(literal.group(1)), matrix.get("include") or []
+            # every label the job can be given: the axis' list and what `include` writes over it; with no list, every leg of `include` must name one
+            if isinstance(include, list) and all(isinstance(leg, dict) for leg in include):
+                labels = [leg[literal.group(1)] for leg in include if literal.group(1) in leg]
+                if isinstance(axis, list) or (axis is None and len(labels) == len(include) and set(matrix) <= {"include", "exclude"}):
+                    labels += axis or []
+                    return bool(labels) and all(isinstance(l, str) and HOSTED.match(l) for l in labels)
         if job.get("runs-on") != "${{ matrix.runner }}" or matrix.get("runner") != "${{ fromJSON(inputs.runners) }}":
             return False
         on = wf.get(True, wf.get("on")) or {}
@@ -170,11 +198,11 @@ def jobs_of_pull_requests(workflows: dict) -> list:
             file = called.rsplit("/", 1)[-1]
             if called.startswith("./.github/workflows/") and file in workflows and file not in seen:
                 jobs_of(file, workflows[file], seen + (file,), job.get("with") or {})
-            elif "uses" in job or not isinstance(runs_on, str) or not (HOSTED.match(runs_on) or matrix_hosted(wf, job, handed)):
+            elif called not in hosted_calls and ("uses" in job or not isinstance(runs_on, str) or not (HOSTED.match(runs_on) or matrix_hosted(wf, job, handed))):
                 found.append("%s:%s:%s" % (name, job_name, runs_on or job.get("uses")))
 
     for name, wf in workflows.items():
-        if starts_from_pull_request(wf, workflows, (name,)):
+        if started(name, wf):
             jobs_of(name, wf, (name,))
     return found
 
@@ -486,9 +514,35 @@ def group_pull_requests(doc, jobs, build, steps) -> list:
                 and jobs_of_pull_requests(written('["ubuntu-24.04", "windows-latest"]')) == []
                 and jobs_of_pull_requests(written('["ubuntu-24.04", "custom-5-1-a"]')) == ["y.yml:j:${{ matrix.os }}"]
                 and jobs_of_pull_requests(written('"${{ fromJSON(inputs.runners) }}"')) == ["y.yml:j:${{ matrix.os }}"]))
-    out.append(("pull requests: release.yml starts by hand, on a push to main or by schedule (a candidate that keeps the cache warm); the workflows it calls by call or by hand only",
-                triggers(doc) == {"workflow_dispatch", "push", "schedule"} and doc[True]["push"] == {"branches": ["main"], "paths-ignore": ["**.md"]}
+    out.append(("pull requests: release.yml starts by hand only (a run of it compiles: nothing may start one on its own); the workflows it calls by call or by hand only",
+                triggers(doc) == {"workflow_dispatch"}
                 and triggers(live["gate.yml"]) <= {"workflow_call", "workflow_dispatch"} and triggers(live["publish.yml"]) == {"workflow_call"}))
+    dated = starts_at_a_date(live)
+    out.append(("triggers: no workflow on the branches starts at a date (%s)" % dated,
+                not dated and starts_at_a_date({"x.yml": {"on": {"schedule": [{"cron": "0 3 * * 1"}]}, "jobs": {}}}) == ["x.yml"]))
+    alone = jobs_that_start_by_themselves(live)
+    out.append(("triggers: every job of a workflow that starts on its own names a hosted runner, literally (%s)" % alone, not alone))
+    # What release.yml had: the two legs, on the matrix's runner, started by a push and by a date.
+    back = lambda on: jobs_that_start_by_themselves(dict(live, **{"release.yml": {**{k: v for k, v in doc.items() if k not in (True, "on")}, "on": on}}))
+    out.append(("triggers: a push or a schedule back on release.yml is red on its build job",
+                all(any(p.startswith("release.yml:build:") for p in back(on))
+                    for on in ({"push": {"branches": ["main"]}, "workflow_dispatch": None}, {"schedule": [{"cron": "0 3 * * 1"}], "workflow_dispatch": None}))
+                and not any(p.startswith("release.yml:") for p in back({"workflow_dispatch": None}))))
+    paid = lambda on: {"x.yml": {"on": on, "jobs": {"c": {"uses": "./.github/workflows/y.yml"}}},
+                       "y.yml": {"on": {"workflow_call": None}, "jobs": {"j": {"runs-on": LEG_RUNNER}}}}
+    out.append(("triggers: a paid runner reached by a call from a workflow that starts on its own is red, from a hand start it is not",
+                all(jobs_that_start_by_themselves(paid(on)) == ["y.yml:j:%s" % LEG_RUNNER] for on in (["push"], ["release"], ["workflow_run"]))
+                and jobs_that_start_by_themselves(paid(["workflow_dispatch"])) == []))
+    legs_of = lambda matrix: jobs_that_start_by_themselves({"x.yml": {"on": ["push"], "jobs": {"j": {"runs-on": "${{ matrix.runner }}", "strategy": {"matrix": matrix}}}}})
+    out.append(("triggers: a matrix written out as legs is hosted only while every leg names a hosted runner; another repository's workflow is not, but for the pinned one",
+                legs_of({"include": [{"runner": "ubuntu-24.04"}, {"runner": "windows-latest"}]}) == []
+                and legs_of({"include": [{"runner": "ubuntu-24.04"}, {"runner": LEG_RUNNER}]}) != []
+                and legs_of({"runner": ["ubuntu-24.04"], "include": [{"runner": LEG_RUNNER}]}) != []
+                and legs_of({"include": [{"runner": "ubuntu-24.04"}, {"leg": "x"}]}) != []
+                and legs_of({"os": ["x"], "include": [{"runner": "ubuntu-24.04"}]}) != []
+                and legs_of("${{ fromJSON(needs.plan.outputs.matrix) }}") != []
+                and jobs_that_start_by_themselves({"x.yml": {"on": ["push"], "jobs": {"c": {"uses": HOSTED_CALLS[0]}}}}) == []
+                and jobs_that_start_by_themselves({"x.yml": {"on": ["push"], "jobs": {"c": {"uses": HOSTED_CALLS[0].split("@")[0] + "@main"}}}}) != []))
     # A workflow_run is only as safe as the run it follows: one after release.yml passes, one after a pull request's workflow (or an unknown one) does not.
     after = lambda *names: {"on": {"workflow_run": {"workflows": list(names), "types": ["completed"]}}, "jobs": {}}
     probe = {"r.yml": {"name": "r", "on": ["push"], "jobs": {}}, "p.yml": {"name": "p", "on": ["pull_request"], "jobs": {}}}

@@ -7,9 +7,9 @@ seconds before the newer one, or that the newer one found holding a compile, wou
 is turned on the run asks the repository what the head of its branch is NOW, and if it is not the commit the run builds, the run is cancelled; and a compile leg
 asks the same at the link (`Build - the link`), after its compile cache is saved, and stops there.
 
-It judges only what a newer push can replace: a CANDIDATE on a branch (a push, the weekly run, a dispatch of a candidate). It says nothing, and exits 0, for:
+It judges only what a newer push can replace: a CANDIDATE on main, started by hand. It says nothing, and exits 0, for:
   * a RELEASE (kind=release): it builds the commit it was asked for, whatever the branch does after;
-  * a ref that is not a branch (a tag).
+  * a ref that is not main (another branch, a tag).
 
     python3 scripts/ci/still_head.py --event push --ref refs/heads/main --sha <sha> --kind '' --repository owner/repo
 
@@ -25,16 +25,16 @@ import sys
 import urllib.request
 
 BRANCH = "refs/heads/"
-#: The only branch whose pushes start a run of this workflow (`on.push.branches`). On any other branch a newer push starts nothing, so a run that
-#: is cancelled because the branch moved is replaced by nobody (a candidate on a latitude/<name> branch is dispatched by hand).
+#: The branch whose candidate a newer push replaces: the next run is asked for the newer commit (a candidate is started by hand), so a run of the older
+#: one proves nothing that will ship. A candidate on a latitude/<name> branch is a proof of that commit, and stays.
 PUSH_BRANCH = "refs/heads/main"
-#: `on.push.paths-ignore`: a push that touches only these runs no candidate.
+#: A push that adds only these changes nothing that is compiled or tested: the run stays.
 IGNORED_SUFFIXES = (".md",)
 COMPARE_LIMIT = 300      # the compare API lists at most this many files: a list this long is not Markdown only
 
 
 def applies(event: str, ref: str, kind: str) -> bool:
-    """Whether a newer push can replace this run: a candidate on the branch whose pushes start candidates."""
+    """Whether a newer push can replace this run: a candidate on main."""
     if kind == "release":
         return False
     return event in ("push", "schedule", "workflow_dispatch") and ref == PUSH_BRANCH
@@ -79,19 +79,19 @@ def changed_files(repository: str, base: str, head: str, run=subprocess.run):
 def judge(event: str, ref: str, sha: str, kind: str, repository: str, head=head_of, changed=changed_files) -> tuple:
     """(exit code, what to say)."""
     if not applies(event, ref, kind):
-        return 0, "not judged: a release or a ref whose pushes start no candidate (only main's do) is never replaced by a push"
+        return 0, "not judged: a release, or a ref that is not main, is never replaced by a push"
     now = head(repository, ref)
     if not now:
         return 2, "the head of %s could not be read: the run goes on" % ref
     if now == sha:
         return 0, "still the head of %s (%s)" % (ref, sha[:12])
-    # A newer head replaces this run only if the push that made it STARTED a run: one that touches only Markdown (`paths-ignore`) starts none, and
-    # cancelling this run for it would leave the head of the branch with no candidate at all.
+    # A newer head replaces this run only if it changed something a run would build or test: one that touches only Markdown changes nothing, and
+    # stopping this run for it would leave the head of the branch with no candidate at all.
     files = changed(repository, sha, now)
     if files is None:
         return 2, "the paths between %s and %s could not be read: the run goes on" % (sha[:12], now[:12])
     if files and all(path.lower().endswith(IGNORED_SUFFIXES) for path in files):
-        return 0, "%s is now at %s, but what it added since %s is Markdown only and starts no candidate: this run stays" % (ref, now[:12], sha[:12])
+        return 0, "%s is now at %s, but what it added since %s is Markdown only, nothing a run builds or tests: this run stays" % (ref, now[:12], sha[:12])
     return 1, "superseded: %s is now at %s and this run builds %s" % (ref, now[:12], sha[:12])
 
 
