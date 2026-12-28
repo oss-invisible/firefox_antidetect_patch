@@ -267,6 +267,7 @@ jobs:
             platform/ci/src/scripts/linux_sanitize.py
             platform/ci/src/scripts/stock_parity.py
           ENGINE_CONE: 'false'
+          ENGINE_PERSIST: 'true'
         run: |
           set -euo pipefail
           if [ -z "$ENGINE_REF" ]; then
@@ -457,6 +458,9 @@ jobs:
           for C in "$FROM" "$TO"; do
             git -C engine-series cat-file -e "${C}^{commit}" 2>/dev/null || python3 engine-series/platform/ci/src/scripts/ci/git_network.py git -C engine-series fetch --no-tags --depth=1 origin "$C"
           done
+          # main's comparator runs from .series-main and reads the rows of `--rows-at "$TO"`, and the files they cite, with git from THAT checkout: $TO goes there too.
+          # --refetch --no-filter: that checkout is a partial clone of main, and all of $TO comes with this fetch whatever it holds already, never from a later `git show` of the comparator.
+          python3 engine-series/platform/ci/src/scripts/ci/git_network.py git -C .series-main fetch --no-tags --depth=1 --refetch --no-filter origin "$TO"
           if [ -n "$CAND_TAG" ]; then WHAT="release $CAND_TAG"; else WHAT="run $BUILD_RUN_ID"; fi
           echo "package A/B: published $TAG (series $FROM) against $WHAT (series $TO) ${EXPECT:+(A/A: nothing may change)}" | tee -a /dev/stdout
           mkdir -p out

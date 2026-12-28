@@ -1527,6 +1527,22 @@ jobs:
           - { suite: wrapper.e2e.coherence.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.coherence.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.coherence.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          # the time of the start of a video, ours and retail Firefox 162 in turn: one row a machine (the number of rows is the number of machines), each keeps its raw times
+          # and judges none; wrapper-e2e-complete judges the median across them (scripts/ci_video_start_judge.py)
+          - { suite: wrapper.e2e.video_start.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.video_start.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.video_start.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.video_start.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.video_start.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.video_start.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.video_start.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.video_start.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.video_start.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.video_start.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.video_start.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.video_start.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.video_start.7, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.video_start.7, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # THE BROWSER UNDER TEST ON EACH LINUX DISTRIBUTION, AS THE OFFICIAL FIREFOX (the wrapper's ci/linux-images): every cell is a container of an image pinned by digest,
           # in which the build of this run and the official Firefox of the same version are started the same way; a cell where the official one starts and ours does not is red.
           # The wrapper splits the cells in six rows (one row is one junit), each leg runs its part one container after the other. The time of a leg is not measured yet: 40 is
@@ -3185,6 +3201,38 @@ jobs:
           JUDGE=scripts/coherence_judge.py
           if grep -qs -- '--all-values' wrapper-main/scripts/coherence_judge.py; then JUDGE=wrapper-main/scripts/coherence_judge.py; fi
           python "$JUDGE" coherence-readings --all-values
+      # THE VERDICT OF THE TIMES OF THE START OF A VIDEO, the only one: each leg of wrapper.e2e.video_start.<n> is one machine that keeps its raw times and judges none, and the
+      # median across the machines of a system is judged here. The list and the judge are main's once main has the rows; a round whose list has none says so and judges nothing.
+      - name: The times of the start of a video
+        id: download_17
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        if: ${{ always() }}
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'evidence-wrapper.e2e.video_start.*'
+          path: video-start-records
+      - name: The times of the start of a video (second attempt)
+        timeout-minutes: 5
+        if: always() && steps.download_17.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: 'evidence-wrapper.e2e.video_start.*'
+          path: video-start-records
+      - name: A video starts in the time it takes on retail Firefox 162, over the machines that measured it
+        if: ${{ always() }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          LIST=
+          for list in wrapper-main/ci/required-suites.json ci/required-suites.json; do
+            if [ -f "$list" ] && grep -q '"wrapper\.e2e\.video_start\.' "$list"; then LIST="$list"; break; fi
+          done
+          if [ -z "$LIST" ]; then echo "::warning::neither wrapper_ref nor wrapper main lists a video start row yet: the times are kept, not judged"; exit 0; fi
+          JUDGE=scripts/ci_video_start_judge.py
+          if [ -f wrapper-main/scripts/ci_video_start_judge.py ]; then JUDGE=wrapper-main/scripts/ci_video_start_judge.py; fi
+          python "$JUDGE" video-start-records --required "$LIST"
       - name: Keep the joined transcripts and diffs of the network oracle
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
