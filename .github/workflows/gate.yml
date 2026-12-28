@@ -4400,3 +4400,22 @@ jobs:
       # The published mode compares the engine published before the release (base_tag) with the build's archives, which are the release's bytes (published_gate.py proved it):
       # the same `ab` leg as a candidate's, with the junit of the series' own tests that the named hook tests read.
       published_tag: ${{ inputs.published_tag || inputs.base_tag }}
+
+  # THE TIMES OF A LONG PAGE, TWO LOOKS: the archives of this round beside the published package and retail Firefox, judged over several machines with the judge of the
+  # pinned main (two-looks-round.yml says what is red). No `if` and only the wheelhouse as `needs`: beside the rest of the gate, so the first look does not make it longer.
+  two-looks:
+    name: two-looks
+    needs: py-deps-gate
+    permissions: { actions: read, contents: read }
+    uses: ./.github/workflows/two-looks-round.yml
+    with:
+      build_run_id: ${{ inputs.build_run_id }}
+      seal_tag: ${{ inputs.seal_tag }}
+      wrapper_ref: ${{ inputs.wrapper_ref }}
+      core_ref: ${{ inputs.core_ref }}
+      series_main: ${{ inputs.series_main }}
+      core_main: ${{ inputs.core_main }}
+      wrapper_main: ${{ inputs.wrapper_main }}
+    secrets:
+      ENGINE_READ_APP_KEY: ${{ secrets.ENGINE_READ_APP_KEY }}
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
