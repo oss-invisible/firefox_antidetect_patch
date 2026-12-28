@@ -19,7 +19,7 @@
   "test_py_deps": 153,
   "test_hook_tests_judge_job": 21,
   "test_judges_read_from_main": 28,
-  "test_release_builder": 105,
+  "test_release_builder": 110,
   "test_release_symbols": 23,
   "test_regressions_rounds": 34,
   "test_supersede": 18,
