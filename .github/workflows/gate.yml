@@ -1227,7 +1227,7 @@ jobs:
           echo "FF_EXE=$EXE" >> "$GITHUB_ENV"
           echo "located: $EXE"
       # TESTS AND BINARY COME FROM THE SAME COMMIT (decision ci-09). The binary here is the build of build_run_id: this run's own (the gate of release.yml) or
-      # another's (gate-only.yml, republish.yml, the reuse gate), whose series commit is not the commit pushed. The series tests below are therefore taken at
+      # another's (gate-only.yml, republish.yml), whose series commit is not the commit pushed. The series tests below are therefore taken at
       # the series commit the build recorded (series-commit.txt of its artifact source-commit, else the head_sha of its run); for this run's own build that
       # commit is the pushed one and binary_series.py fails on a difference. The first checkout is only the script that resolves it.
       - name: A read token of the code repository
