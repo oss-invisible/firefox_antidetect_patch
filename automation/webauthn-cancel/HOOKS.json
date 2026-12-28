@@ -1,0 +1,18 @@
+[
+ {
+  "file": "dom/webauthn/WebAuthnService.h",
+  "function": "class WebAuthnService final : public nsIWebAuthnService {",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend class StealthWebAuthnPending;  // STEALTH-HOOK(automation/webauthn-cancel)",
+  "test": "wrapper:tests/test_a_webauthn_request_the_client_cancels_is_rejected_as_by_cancel_e2e.py::test_a_request_the_client_cancels_is_rejected_as_by_the_prompts_cancel"
+ },
+ {
+  "file": "dom/webauthn/WebAuthnTransactionParent.h",
+  "function": "class WebAuthnTransactionParent final : public PWebAuthnTransactionParent {",
+  "kind": "add",
+  "form": "member",
+  "line": "  friend class StealthWebAuthnPending;  // STEALTH-HOOK(automation/webauthn-cancel)",
+  "test": "wrapper:tests/test_a_webauthn_request_the_client_cancels_is_rejected_as_by_cancel_e2e.py::test_a_request_the_client_cancels_is_rejected_as_by_the_prompts_cancel"
+ }
+]

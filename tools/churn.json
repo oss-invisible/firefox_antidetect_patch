@@ -782,6 +782,26 @@
    "which": []
   },
   {
+   "key": "H|automation/webauthn-cancel|dom/webauthn/WebAuthnService.h|class WebAuthnService final : public nsIWebAuthnService {|41994e447134",
+   "folder": "automation/webauthn-cancel",
+   "file": "dom/webauthn/WebAuthnService.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "153"
+   ]
+  },
+  {
+   "key": "H|automation/webauthn-cancel|dom/webauthn/WebAuthnTransactionParent.h|class WebAuthnTransactionParent final : public PWebAuthnTransactionParent {|41994e447134",
+   "folder": "automation/webauthn-cancel",
+   "file": "dom/webauthn/WebAuthnTransactionParent.h",
+   "hunk": 1,
+   "churn": 1,
+   "which": [
+    "152"
+   ]
+  },
+  {
    "key": "H|automation/window-size|toolkit/components/windowwatcher/nsWindowWatcher.cpp||811612f87776",
    "folder": "automation/window-size",
    "file": "toolkit/components/windowwatcher/nsWindowWatcher.cpp",

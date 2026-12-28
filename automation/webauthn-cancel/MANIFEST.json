@@ -1,0 +1,60 @@
+{
+ "modified": [
+  "dom/webauthn/WebAuthnService.h",
+  "dom/webauthn/WebAuthnTransactionParent.h"
+ ],
+ "added": {
+  "juggler/StealthCancelWebAuthn.js": "100644",
+  "juggler/tests/cancel_webauthn_hands_the_prompts_transaction_to_the_service.test.mjs": "100644",
+  "juggler/webauthncancel/StealthWebAuthnPending.cpp": "100644",
+  "juggler/webauthncancel/StealthWebAuthnPending.h": "100644",
+  "juggler/webauthncancel/components.conf": "100644",
+  "juggler/webauthncancel/moz.build": "100644",
+  "juggler/webauthncancel/nsIJugglerWebAuthnPending.idl": "100644"
+ },
+ "sha256": {
+  "juggler/StealthCancelWebAuthn.js": "ac46013063df8ee35bdd9d5c4290b2575658008fa7f90c15d20df5e5484ada16",
+  "juggler/tests/cancel_webauthn_hands_the_prompts_transaction_to_the_service.test.mjs": "b84a22434983df82d2c44ce04d02b63e762b2e72251bcaf4b51531fa2ff2cb5f",
+  "juggler/webauthncancel/StealthWebAuthnPending.cpp": "573120e7e9aaad182101589d87261f2207959894622f03775c8df1926dfae991",
+  "juggler/webauthncancel/StealthWebAuthnPending.h": "aeeedf923e3da738d13aa0b40ebff1c2cb396aa0bdb235bff76d80a1640b564f",
+  "juggler/webauthncancel/components.conf": "57fb8472697bea3a11f7074ad08fa2ad4514385e3b8217433cb96e963056bdbe",
+  "juggler/webauthncancel/moz.build": "a37f53b87aa043406be3551810b7c87e0cfb449663b7cd616ec2219e9a3f1331",
+  "juggler/webauthncancel/nsIJugglerWebAuthnPending.idl": "af6d3a8496938da5a4045b6cd3bd61cf9687cd615afd75dbbca0e467b188acc6"
+ },
+ "inventory": [
+  {
+   "file": "dom/webauthn/WebAuthnService.h",
+   "category": "juggler",
+   "feature": "juggler-webauthn-cancel",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "class WebAuthnService, public section, after NS_DECL_NSIWEBAUTHNSERVICE",
+   "notes": "Member hook: makes StealthWebAuthnPending (juggler/webauthncancel) a friend, so it reads mActiveTransaction, the service's modal operation, and changes nothing.",
+   "verifier": {
+    "changed": [],
+    "why": "Written with the folder."
+   }
+  },
+  {
+   "file": "dom/webauthn/WebAuthnTransactionParent.h",
+   "category": "juggler",
+   "feature": "juggler-webauthn-cancel",
+   "prefs": [],
+   "added": 1,
+   "removed": 0,
+   "hunks": 1,
+   "inline_logic_lines": 0,
+   "hookable": "already-hook",
+   "anchor": "class WebAuthnTransactionParent, private section, after friend class RelatedOriginCheckHandler",
+   "notes": "Member hook: makes StealthWebAuthnPending (juggler/webauthncancel) a friend, so it reads mTransactionId and mWebAuthnService of the tab's actors, and changes nothing.",
+   "verifier": {
+    "changed": [],
+    "why": "Written with the folder."
+   }
+  }
+ ]
+}

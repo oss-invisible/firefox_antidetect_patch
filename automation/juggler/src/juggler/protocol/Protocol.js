@@ -915,6 +915,21 @@ const Page = {
         title: t.String,
       },
     },
+    // Whether a page of this tab has a WebAuthn request that waits for a security key (the one the security-key prompt is shown for).
+    'webAuthnRequestPending': {
+      params: {},
+      returns: {
+        pending: t.Boolean,
+      },
+    },
+    // Cancels that request as the prompt's Cancel button does: the page's promise is rejected as it is when a person presses
+    // Cancel. False, and nothing done, when there is none.
+    'cancelWebAuthnRequest': {
+      params: {},
+      returns: {
+        cancelled: t.Boolean,
+      },
+    },
     'describeNode': {
       params: {
         frameId: t.String,
