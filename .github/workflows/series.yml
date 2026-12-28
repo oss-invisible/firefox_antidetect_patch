@@ -88,6 +88,15 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi

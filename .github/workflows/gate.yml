@@ -238,9 +238,7 @@ jobs:
         with:
           name: playwright-firefox-${{ matrix.os }}
           path: |
-            ${{ runner.temp }}/playwright-firefox
-            !${{ runner.temp }}/playwright-firefox/**/*.dmp
-            !${{ runner.temp }}/playwright-firefox/**/*.mdmp
+            ${{ runner.temp }}/playwright-firefox/**/*.zip
           retention-days: 1
           if-no-files-found: error
       - name: The archives for the legs of this run (second attempt)
@@ -249,12 +247,711 @@ jobs:
         with:
           name: playwright-firefox-${{ matrix.os }}
           path: |
-            ${{ runner.temp }}/playwright-firefox
-            !${{ runner.temp }}/playwright-firefox/**/*.dmp
-            !${{ runner.temp }}/playwright-firefox/**/*.mdmp
+            ${{ runner.temp }}/playwright-firefox/**/*.zip
           retention-days: 1
           if-no-files-found: error
           overwrite: true
+
+  # THE SMOKE OF THE BINARY, beside the preparation and before the long legs: on each system the browser starts, the wrapper drives a page (the drive
+  # gate, as the `gate` job does it) and the preferences it starts with hold what the series declares. Red, and the wrapper legs do not start.
+  # A build that cannot start used to be found after twenty minutes, by every leg at once. The steps up to the drive gate are the `gate` job's, byte
+  # for byte (scripts/ci/test_gate_legs.py holds them together). The full comparison of the preferences with the published engine is xpcshell.yml's.
+  smoke:
+    name: smoke-${{ matrix.leg }}
+    needs: [linux-deps-gate, py-deps-gate, py-deps-gate-core]
+    runs-on: ${{ matrix.runner }}
+    env:
+      TRACKING_LAB_KEY: ${{ secrets.TRACKING_LAB_KEY }}
+      TEMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
+      TMP: ${{ startsWith(matrix.runner, 'windows') && 'D:\a\_temp' || '/tmp' }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - leg: linux-x86_64
+            runner: ubuntu-24.04
+            kind: linux
+            extra: '--full'
+          - leg: win-x86_64
+            runner: windows-latest
+            kind: win
+            extra: '--click'
+    steps:
+      - name: Checkout wrapper (for scripts/ci_drive_gate.py)
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+        with:
+          repository: oss-invisible/playwright
+          # ⛔ NOT hardcoded to main. The gate validates the BINARY, and the
+          # wrapper is only the instrument it is driven with: unfinished work
+          # on the wrapper's main must not be able to block a binary release.
+          # Default stays main, because main is what gets published next and is
+          # therefore the honest pairing - this is an escape hatch, not a
+          # change of policy.
+          #
+          # ⛔ AND THIS IS NOT THE SAME QUESTION AS THE CORE, which is
+          # installed from git@main a few steps below and must STAY that way:
+          # during a release the published core is one step behind BY
+          # CONSTRUCTION, because its version derives from a seal that cannot
+          # exist until this binary is built. Pinning the core to the index
+          # tests a pairing no user ever gets, and it bit on firefox-20.
+          ref: ${{ inputs.wrapper_ref }}
+          fetch-depth: 1
+      - name: A read token of the code repository
+        id: engine-read-1
+        if: inputs.release_tag == ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
+      - name: Download asset
+        id: download_1
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        if: inputs.release_tag == ''
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: art
+          # another run's artifacts need the token; this run's do not
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ steps.engine-read-1.outputs.token }}
+          repository: oss-invisible/engine
+      - name: Download asset (second attempt)
+        timeout-minutes: 5
+        if: inputs.release_tag == '' && steps.download_1.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: asset-${{ matrix.leg }}
+          path: art
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ steps.engine-read-1.outputs.token }}
+          repository: oss-invisible/engine
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with: { python-version: '3.11' }
+      - name: A read token of the code repository
+        id: engine-read-2
+        if: inputs.release_tag != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
+      - name: The CI code of the published proof (the pushed commit - published_gate.py)
+        if: inputs.release_tag != ''
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ steps.engine-read-2.outputs.token }}
+          ENGINE_REPOSITORY: oss-invisible/engine
+          ENGINE_REF: ${{ inputs.series_sha }}
+          ENGINE_PATH: engine-published
+          ENGINE_SPARSE: |
+            /platform/ci/src/scripts/ci/published_gate.py
+          ENGINE_CONE: 'false'
+        run: |
+          set -euo pipefail
+          if [ -z "$ENGINE_REF" ]; then
+            [ "$ENGINE_REPOSITORY" != oss-invisible/engine ] || { echo "ERROR: series_sha is empty: the round says which commit of the code it tests"; exit 1; }
+            ENGINE_REF=HEAD
+          fi
+          rm -rf -- "$ENGINE_PATH"
+          git init -q "$ENGINE_PATH"
+          cd "$ENGINE_PATH"
+          git config core.longpaths true
+          git remote add origin "https://github.com/$ENGINE_REPOSITORY"
+          auth=
+          if [ "$ENGINE_REPOSITORY" = oss-invisible/engine ]; then
+            [ -n "$ENGINE_TOKEN" ] || { echo "ERROR: no read token for the code repository (vars.ENGINE_READ_CLIENT_ID, secrets.ENGINE_READ_APP_KEY)"; exit 1; }
+            auth=$(printf 'x-access-token:%s' "$ENGINE_TOKEN" | base64 | tr -d '\r\n')
+            echo "::add-mask::$auth"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $auth"
+          fi
+          filter=()
+          [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
+            [ "$attempt" != 3 ] || exit 1
+            sleep $((attempt * 10))
+          done
+          if [ -n "${ENGINE_SPARSE:-}" ]; then
+            mode=--cone
+            [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
+            printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
+          fi
+          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          PY=$(command -v python || command -v python3)
+          git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
+            git show "HEAD:$file" | "$PY" -I -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          names = [data.get(key) for key in ("dest", "path", "repo")]
+          names += [suite.get("suite") for suite in data.get("gtest_suites") or [] if isinstance(suite, dict)]
+          names.append(str(data.get("dest") or "").rsplit("/", 1)[-1])
+          for name in names:
+              if isinstance(name, str) and len(name) >= 4:
+                  sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
+          done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
+          if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
+            git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+          fi
+      - name: The release's archive of this leg and its seal, by API URL (the digest of the asset, the seal and the bytes agree)
+        if: inputs.release_tag != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: python engine-published/platform/ci/src/scripts/ci/published_gate.py fetch --repo "$GITHUB_REPOSITORY" --release-tag "$RELEASE_TAG" --leg ${{ matrix.leg }} --dir art
+      - name: The GeoIP database (made by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_geoip.py build --pin ci/geoip.json
+      - name: The security state (set by the repository, same bytes every run)
+        shell: bash
+        run: python scripts/ci_lab_security_state.py set --pin ci/security-state.pin.json
+      - name: The wheelhouse of the run's py-deps-gate job
+        id: download_2
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        # THE PYTHON PACKAGES, from the run's wheelhouse and nothing else (ci-03, job py-deps-gate): the Playwright driver (no bundled browser: we override
+        # executable_path) at the version the wrapper's pin names, the lab's PKI (cryptography), and every dependency of the wrapper and of the core, each with the
+        # sha256 the lock holds. The Playwright pin is ONE source (scripts/playwright_pin.txt, which the lock follows: the wrapper's test holds them together); the
+        # drive gate then ENFORCES playwright<->juggler compatibility: an incompatible pin fails the launch/drive (TargetClosedError / protocol error) and nothing
+        # publishes. The core and the wrapper themselves go in at the step of the core under test, below.
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: py-deps-gate-${{ matrix.kind == 'win' && 'windows' || 'linux' }}
+          path: ${{ runner.temp }}/py-deps
+      - name: The wheelhouse of the run's py-deps-gate job (second attempt)
+        timeout-minutes: 5
+        if: success() && steps.download_2.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: py-deps-gate-${{ matrix.kind == 'win' && 'windows' || 'linux' }}
+          path: ${{ runner.temp }}/py-deps
+      - name: The Python packages, from the wheelhouse alone (no index)
+        id: gate_python
+        shell: bash
+        run: python -m pip install --quiet --no-index --find-links "$RUNNER_TEMP/py-deps" --require-hashes -r "$RUNNER_TEMP/py-deps/lock.txt"
+      - name: The Linux packages (the run's linux-deps-gate job, no mirror)
+        id: download_3
+        timeout-minutes: 5
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        if: matrix.kind == 'linux'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-gate.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: The Linux packages (the run's linux-deps-gate job, no mirror) (second attempt)
+        timeout-minutes: 5
+        if: matrix.kind == 'linux' && steps.download_3.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ${{ needs.linux-deps-gate.outputs.artifact }}
+          path: /tmp/linux-deps
+      - name: Linux system deps for headless firefox
+        if: matrix.kind == 'linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The run's linux-deps repository and nothing else: apt reads only its sources list and lists folder, the files are already in apt's archives,
+          # and the roots are installed by name with --no-download: a package the repository does not hold is named here and red, never fetched.
+          read -r OS VER < /tmp/linux-deps/image.txt
+          echo "the repository was read on $OS $VER; this runner is $ImageOS $ImageVersion"
+          sudo mkdir -p /tmp/linux-deps-apt/lists/partial /tmp/linux-deps-apt/parts
+          echo "deb [trusted=yes] file:/tmp/linux-deps ./" | sudo tee /tmp/linux-deps-apt/sources.list >/dev/null
+          APT="-o Dir::Etc::SourceList=/tmp/linux-deps-apt/sources.list -o Dir::Etc::SourceParts=/tmp/linux-deps-apt/parts -o Dir::State::Lists=/tmp/linux-deps-apt/lists -o Acquire::Languages=none"
+          sudo apt-get $APT update
+          sudo cp /tmp/linux-deps/*.deb /var/cache/apt/archives/
+          sudo apt-get $APT install -y --no-download --no-install-recommends $(cat /tmp/linux-deps/roots.txt)
+      - name: Extract + locate firefox binary
+        shell: bash
+        run: |
+          set -e
+          mkdir -p ff
+          # The one archive of this leg, whatever version it carries: the name is
+          # derived from the tree at build time (scripts/ci/legs.py), not here.
+          set -- art/firefox-*-stealth-${{ matrix.leg }}.*
+          [ "$#" -eq 1 ] && [ -e "$1" ] || { echo "ERROR: expected one firefox-*-stealth-${{ matrix.leg }} archive in art/, found: $*"; exit 1; }
+          A="$1"
+          case "${{ matrix.kind }}" in
+            win)   python -c "import zipfile; zipfile.ZipFile('$A').extractall('ff')"; EXE="ff/firefox.exe";;
+            linux) tar xzf "$A" -C ff; EXE="ff/firefox";;
+          esac
+          [ -e "$EXE" ] || { echo "ERROR: firefox binary not found at $EXE"; exit 1; }
+          chmod +x "$EXE" 2>/dev/null || true
+          echo "FF_EXE=$EXE" >> "$GITHUB_ENV"
+          echo "located: $EXE"
+      - name: A read token of the code repository
+        id: engine-read-3
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
+      - name: The CI code that resolves the binary's series commit (the pushed commit)
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ steps.engine-read-3.outputs.token }}
+          ENGINE_REPOSITORY: oss-invisible/engine
+          ENGINE_REF: ${{ inputs.series_sha }}
+          ENGINE_PATH: engine-ci
+          ENGINE_SPARSE: |
+            /platform/ci/src/scripts/ci/binary_series.py
+          ENGINE_CONE: 'false'
+        run: |
+          set -euo pipefail
+          if [ -z "$ENGINE_REF" ]; then
+            [ "$ENGINE_REPOSITORY" != oss-invisible/engine ] || { echo "ERROR: series_sha is empty: the round says which commit of the code it tests"; exit 1; }
+            ENGINE_REF=HEAD
+          fi
+          rm -rf -- "$ENGINE_PATH"
+          git init -q "$ENGINE_PATH"
+          cd "$ENGINE_PATH"
+          git config core.longpaths true
+          git remote add origin "https://github.com/$ENGINE_REPOSITORY"
+          auth=
+          if [ "$ENGINE_REPOSITORY" = oss-invisible/engine ]; then
+            [ -n "$ENGINE_TOKEN" ] || { echo "ERROR: no read token for the code repository (vars.ENGINE_READ_CLIENT_ID, secrets.ENGINE_READ_APP_KEY)"; exit 1; }
+            auth=$(printf 'x-access-token:%s' "$ENGINE_TOKEN" | base64 | tr -d '\r\n')
+            echo "::add-mask::$auth"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $auth"
+          fi
+          filter=()
+          [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
+            [ "$attempt" != 3 ] || exit 1
+            sleep $((attempt * 10))
+          done
+          if [ -n "${ENGINE_SPARSE:-}" ]; then
+            mode=--cone
+            [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
+            printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
+          fi
+          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          PY=$(command -v python || command -v python3)
+          git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
+            git show "HEAD:$file" | "$PY" -I -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          names = [data.get(key) for key in ("dest", "path", "repo")]
+          names += [suite.get("suite") for suite in data.get("gtest_suites") or [] if isinstance(suite, dict)]
+          names.append(str(data.get("dest") or "").rsplit("/", 1)[-1])
+          for name in names:
+              if isinstance(name, str) and len(name) >= 4:
+                  sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
+          done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
+          if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
+            git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+          fi
+      - name: The series commit the build recorded
+        id: download_4
+        timeout-minutes: 5
+        if: inputs.release_tag == ''
+        # continue-on-error: an optional download (a build from before the artifact existed has none; the next step falls back to the head_sha of its run)
+        continue-on-error: true
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: source-commit
+          path: source-commit
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ steps.engine-read-3.outputs.token }}
+          repository: oss-invisible/engine
+      - name: The series commit the build recorded (second attempt)
+        # continue-on-error: an optional download (a build from before the artifact existed has none; the next step falls back to the head_sha of its run).
+        continue-on-error: true
+        timeout-minutes: 5
+        if: inputs.release_tag == '' && steps.download_4.outcome == 'failure'
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: source-commit
+          path: source-commit
+          run-id: ${{ inputs.build_run_id }}
+          github-token: ${{ steps.engine-read-3.outputs.token }}
+          repository: oss-invisible/engine
+      - name: The series commit of the binary (this run's own is proved equal to the pushed commit)
+        id: binary
+        if: inputs.release_tag == ''
+        shell: bash
+        env:
+          ENGINE_GH_TOKEN: ${{ steps.engine-read-3.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+        run: GH_TOKEN="$ENGINE_GH_TOKEN" python engine-ci/platform/ci/src/scripts/ci/binary_series.py run --repo oss-invisible/engine --run-id "$BUILD_RUN_ID" --source-commit-dir source-commit --own-run-id "$GITHUB_RUN_ID" --own-sha "$GITHUB_SHA" --github-output "$GITHUB_OUTPUT"
+      - name: The series commit of the binary (the seal of the release)
+        id: sealed
+        if: inputs.release_tag != ''
+        shell: bash
+        run: python engine-ci/platform/ci/src/scripts/ci/binary_series.py seal --dir art --github-output "$GITHUB_OUTPUT"
+      - name: A read token of the code repository
+        id: engine-read-4
+        if: inputs.release_tag == ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
+      - name: The declared preferences, at the binary's commit
+        if: inputs.release_tag == ''
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ steps.engine-read-4.outputs.token }}
+          ENGINE_REPOSITORY: oss-invisible/engine
+          ENGINE_REF: ${{ steps.binary.outputs.series_commit }}
+          ENGINE_PATH: engine-series
+          ENGINE_SPARSE: |
+            /tools/prefs-declared.json
+          ENGINE_CONE: 'false'
+        run: |
+          set -euo pipefail
+          if [ -z "$ENGINE_REF" ]; then
+            [ "$ENGINE_REPOSITORY" != oss-invisible/engine ] || { echo "ERROR: series_sha is empty: the round says which commit of the code it tests"; exit 1; }
+            ENGINE_REF=HEAD
+          fi
+          rm -rf -- "$ENGINE_PATH"
+          git init -q "$ENGINE_PATH"
+          cd "$ENGINE_PATH"
+          git config core.longpaths true
+          git remote add origin "https://github.com/$ENGINE_REPOSITORY"
+          auth=
+          if [ "$ENGINE_REPOSITORY" = oss-invisible/engine ]; then
+            [ -n "$ENGINE_TOKEN" ] || { echo "ERROR: no read token for the code repository (vars.ENGINE_READ_CLIENT_ID, secrets.ENGINE_READ_APP_KEY)"; exit 1; }
+            auth=$(printf 'x-access-token:%s' "$ENGINE_TOKEN" | base64 | tr -d '\r\n')
+            echo "::add-mask::$auth"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $auth"
+          fi
+          filter=()
+          [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
+            [ "$attempt" != 3 ] || exit 1
+            sleep $((attempt * 10))
+          done
+          if [ -n "${ENGINE_SPARSE:-}" ]; then
+            mode=--cone
+            [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
+            printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
+          fi
+          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          PY=$(command -v python || command -v python3)
+          git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
+            git show "HEAD:$file" | "$PY" -I -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          names = [data.get(key) for key in ("dest", "path", "repo")]
+          names += [suite.get("suite") for suite in data.get("gtest_suites") or [] if isinstance(suite, dict)]
+          names.append(str(data.get("dest") or "").rsplit("/", 1)[-1])
+          for name in names:
+              if isinstance(name, str) and len(name) >= 4:
+                  sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
+          done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
+          if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
+            git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+          fi
+      - name: A read token of the code repository
+        id: engine-read-5
+        if: inputs.release_tag != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
+      - name: The declared preferences, at the binary's commit (published mode, the series commit of the seal)
+        if: inputs.release_tag != ''
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ steps.engine-read-5.outputs.token }}
+          ENGINE_REPOSITORY: oss-invisible/engine
+          ENGINE_REF: ${{ steps.sealed.outputs.series_commit }}
+          ENGINE_PATH: engine-series
+          ENGINE_SPARSE: |
+            /tools/prefs-declared.json
+          ENGINE_CONE: 'false'
+        run: |
+          set -euo pipefail
+          if [ -z "$ENGINE_REF" ]; then
+            [ "$ENGINE_REPOSITORY" != oss-invisible/engine ] || { echo "ERROR: series_sha is empty: the round says which commit of the code it tests"; exit 1; }
+            ENGINE_REF=HEAD
+          fi
+          rm -rf -- "$ENGINE_PATH"
+          git init -q "$ENGINE_PATH"
+          cd "$ENGINE_PATH"
+          git config core.longpaths true
+          git remote add origin "https://github.com/$ENGINE_REPOSITORY"
+          auth=
+          if [ "$ENGINE_REPOSITORY" = oss-invisible/engine ]; then
+            [ -n "$ENGINE_TOKEN" ] || { echo "ERROR: no read token for the code repository (vars.ENGINE_READ_CLIENT_ID, secrets.ENGINE_READ_APP_KEY)"; exit 1; }
+            auth=$(printf 'x-access-token:%s' "$ENGINE_TOKEN" | base64 | tr -d '\r\n')
+            echo "::add-mask::$auth"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $auth"
+          fi
+          filter=()
+          [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
+            [ "$attempt" != 3 ] || exit 1
+            sleep $((attempt * 10))
+          done
+          if [ -n "${ENGINE_SPARSE:-}" ]; then
+            mode=--cone
+            [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
+            printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
+          fi
+          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          PY=$(command -v python || command -v python3)
+          git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
+            git show "HEAD:$file" | "$PY" -I -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          names = [data.get(key) for key in ("dest", "path", "repo")]
+          names += [suite.get("suite") for suite in data.get("gtest_suites") or [] if isinstance(suite, dict)]
+          names.append(str(data.get("dest") or "").rsplit("/", 1)[-1])
+          for name in names:
+              if isinstance(name, str) and len(name) >= 4:
+                  sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
+          done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
+          if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
+            git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+          fi
+      - name: The core under test (core_ref, from the wheelhouse) and the wrapper
+        shell: bash
+        env:
+          CORE_REF: ${{ inputs.core_ref }}
+        run: |
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          # The wheels of the run's wheelhouse, by name, offline and without a dependency of their own (the lock's packages went in above): the core built from
+          # core_ref and the wrapper built from wrapper_ref, so that neither the wrapper's pin of the core nor an index can put another core in its place.
+          python -m pip install --quiet --no-index --no-deps --find-links "$RUNNER_TEMP/py-deps" invisible_core invisible_playwright
+          python - <<'PY'
+          import hashlib, json, os, re, subprocess, sys, zipfile
+          from importlib.metadata import distribution, version
+          house = os.path.join(os.environ["RUNNER_TEMP"], "py-deps")
+          refs = json.load(open(os.path.join(house, "refs.json"), encoding="utf-8"))
+          ref = os.environ["CORE_REF"]
+          if re.fullmatch(r"[0-9a-f]{40}", ref):
+              want = ref
+          else:
+              rows = [line.split() for line in subprocess.run(
+                  ["git", "ls-remote", "https://github.com/oss-invisible/core", ref, ref + "^{}"],
+                  capture_output=True, text=True, check=True).stdout.splitlines() if line.strip()]
+              peeled = [s for s, r in rows if r.endswith("^{}")]  # an annotated tag: its commit, not the tag object
+              want = (peeled or [s for s, _ in rows] or [""])[0]
+          head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+          # Read AFTER the import of the wrapper, so that a repair that put another core over this one (an install after, or the wrapper's import-time repair with
+          # INVISIBLE_CORE_AUTOFIX not off) is caught here and named.
+          import invisible_playwright  # noqa: F401 - the import-time pin repair runs here, as under pytest
+          # What was installed is the wheelhouse's wheel of each (its sha256 is refs.json's, and every file of its package is in the installed RECORD), the wheel of the
+          # core was built from the commit core_ref names, the wheel of the wrapper from the commit this job checked out: py-deps.yml wrote refs.json when it built them.
+          for kind, name in (("core", "invisible-core"), ("wrapper", "invisible-playwright")):
+              row = refs.get(kind)
+              if not row:
+                  sys.exit("THE WHEELHOUSE HAS NO %s WHEEL: refs.json lists %s" % (kind, sorted(refs)))
+              wheel = os.path.join(house, row["wheel"])
+              if hashlib.sha256(open(wheel, "rb").read()).hexdigest() != row["sha256"]:
+                  sys.exit("THE %s WHEEL IS NOT THE ONE THE RESOLVER BUILT: %s has another sha256 than refs.json" % (kind.upper(), row["wheel"]))
+              package = row["dist"] + "/"
+              with zipfile.ZipFile(wheel) as z:
+                  record = z.read(next(n for n in z.namelist() if n.endswith(".dist-info/RECORD"))).decode("utf-8")
+              built = {l.strip() for l in record.splitlines() if l.startswith(package)}
+              installed = {l.strip() for l in (distribution(name).read_text("RECORD") or "").splitlines() if l.startswith(package)}
+              if not built or built - installed:
+                  sys.exit("THE INSTALLED %s IS NOT ITS WHEEL: %d of its %d files are not in the installed RECORD, e.g. %s" % (name, len(built - installed), len(built), sorted(built - installed)[:3]))
+              print("%s under test: %s from %s" % (kind, version(name), row["commit"]))
+          if not want or refs["core"]["commit"] != want:
+              sys.exit("THE CORE UNDER TEST IS NOT core_ref: the wheelhouse's core (%s) was built from %s, core_ref %r is %s. "
+                       "Something moved the ref between the wheelhouse job and this one, or the ref is not a branch, a tag or a full sha of invisible_core, "
+                       "and with the published core the engine refuses the launch on the declarations that core does not emit."
+                       % (refs["core"]["wheel"], refs["core"]["commit"], ref, want or "not a full sha nor a ref of invisible_core"))
+          if refs["wrapper"]["commit"] != head:
+              sys.exit("THE WRAPPER UNDER TEST IS NOT THIS CHECKOUT: the wheelhouse's wrapper was built from %s, this job checked out %s" % (refs["wrapper"]["commit"], head))
+          PY
+      - name: A tracking key for the browsers of this job
+        shell: bash
+        run: |
+          code=0
+          python -c "import importlib.util as u, invisible_core; raise SystemExit(0 if u.find_spec('invisible_core.testing') and u.find_spec('invisible_core.testing.tracking') else 3)" || code=$?
+          if [ "$code" = 0 ]; then
+            python -m invisible_core.testing.tracking "$RUNNER_TEMP/tracking-key" >> "$GITHUB_ENV"
+          elif [ "$code" = 3 ]; then
+            echo "the core of this job has no tracking: its browsers need no key"
+          else
+            exit "$code"
+          fi
+      - name: The seal of the binary
+        if: inputs.release_tag == ''
+        shell: bash
+        env:
+          SEAL_TAG: ${{ inputs.seal_tag }}
+        run: |
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          python -m invisible_core seal --binary "$FF_EXE" \
+            --tag "$SEAL_TAG" \
+            -o gate.seal.json
+      - name: The seal of the binary (the seal of the release, as it is)
+        if: inputs.release_tag != ''
+        shell: bash
+        run: cp art/seal.json gate.seal.json
+      - name: DRIVE GATE — the wrapper launches the binary via juggler + real page (+ interaction on --full)
+        shell: bash
+        run: |
+          export INVISIBLE_CORE_AUTOFIX=off INVISIBLE_CORE_PIN=allow
+          INVISIBLE_SEAL_FILE="$PWD/gate.seal.json" python scripts/ci_drive_gate.py "$FF_EXE" ${{ matrix.extra }}
+      - name: A read token of the code repository
+        id: engine-read-6
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
+      - name: The judge of the preferences, main's (xpcshell_run.py and its prefs_dump.js)
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ steps.engine-read-6.outputs.token }}
+          ENGINE_REPOSITORY: oss-invisible/engine
+          ENGINE_REF: ${{ inputs.series_main }}
+          ENGINE_PATH: .series-main
+          ENGINE_SPARSE: |
+            platform/ci/src/scripts/ci
+          ENGINE_CONE: 'true'
+        run: |
+          set -euo pipefail
+          if [ -z "$ENGINE_REF" ]; then
+            [ "$ENGINE_REPOSITORY" != oss-invisible/engine ] || { echo "ERROR: series_sha is empty: the round says which commit of the code it tests"; exit 1; }
+            ENGINE_REF=HEAD
+          fi
+          rm -rf -- "$ENGINE_PATH"
+          git init -q "$ENGINE_PATH"
+          cd "$ENGINE_PATH"
+          git config core.longpaths true
+          git remote add origin "https://github.com/$ENGINE_REPOSITORY"
+          auth=
+          if [ "$ENGINE_REPOSITORY" = oss-invisible/engine ]; then
+            [ -n "$ENGINE_TOKEN" ] || { echo "ERROR: no read token for the code repository (vars.ENGINE_READ_CLIENT_ID, secrets.ENGINE_READ_APP_KEY)"; exit 1; }
+            auth=$(printf 'x-access-token:%s' "$ENGINE_TOKEN" | base64 | tr -d '\r\n')
+            echo "::add-mask::$auth"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $auth"
+          fi
+          filter=()
+          [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
+            [ "$attempt" != 3 ] || exit 1
+            sleep $((attempt * 10))
+          done
+          if [ -n "${ENGINE_SPARSE:-}" ]; then
+            mode=--cone
+            [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
+            printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
+          fi
+          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          PY=$(command -v python || command -v python3)
+          git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
+            git show "HEAD:$file" | "$PY" -I -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          names = [data.get(key) for key in ("dest", "path", "repo")]
+          names += [suite.get("suite") for suite in data.get("gtest_suites") or [] if isinstance(suite, dict)]
+          names.append(str(data.get("dest") or "").rsplit("/", 1)[-1])
+          for name in names:
+              if isinstance(name, str) and len(name) >= 4:
+                  sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
+          done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
+          if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
+            git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+          fi
+      - name: The preferences of this binary hold what tools/prefs-declared.json declares
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -f .series-main/platform/ci/src/scripts/ci/xpcshell_run.py ] || { echo "::error::main of ${GITHUB_REPOSITORY} has no platform/ci/src/scripts/ci/xpcshell_run.py: the preferences cannot be judged"; exit 1; }
+          PREFIX=()
+          [ "$RUNNER_OS" != Linux ] || PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
+          "${PREFIX[@]}" python .series-main/platform/ci/src/scripts/ci/xpcshell_run.py prefs --binary "$FF_EXE" --out "$RUNNER_TEMP/smoke-prefs/candidate.json"
+          python - "$RUNNER_TEMP/smoke-prefs/candidate.json" engine-series/tools/prefs-declared.json <<'PY'
+          # This log is public: the name and the value of a preference are never printed, only the number of its row.
+          import json, sys
+          sys.path.insert(0, ".series-main/platform/ci/src/scripts/ci")
+          import xpcshell_run as judge
+          dump = json.load(open(sys.argv[1], encoding="utf-8"))
+          rows = json.load(open(sys.argv[2], encoding="utf-8"))
+          if judge.declared_problems(rows) or judge.rows_of_system(rows, dump)[1]:
+              sys.exit("FAIL smoke: tools/prefs-declared.json is not a usable list of rows for this system")
+          here = judge.rows_of_system(rows, dump)[0]
+          # against an empty baseline: whether a row is already published is the full comparison's question, not this one's
+          red = [n for n, row in enumerate(rows, 1) if row in here
+                 and any(not found.startswith("stale ") for found in judge.declared_row_problems([row], {}, dump))]
+          for n in red:
+              print("FAIL smoke: row %d of tools/prefs-declared.json does not hold on this binary" % n)
+          print("smoke: %d declared row(s) of this system, %d do not hold" % (len(here), len(red)))
+          sys.exit(1 if red else 0)
+          PY
 
   gate:
     name: gate-${{ matrix.leg }}
@@ -422,6 +1119,15 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi
@@ -587,6 +1293,15 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi
@@ -710,6 +1425,15 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi
@@ -778,6 +1502,15 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi
@@ -797,9 +1530,8 @@ jobs:
         with:
           name: junitpart-py-security-state-${{ matrix.leg }}
           path: |
-            junit-py
-            !junit-py/**/*.dmp
-            !junit-py/**/*.mdmp
+            junit-py/**/*.xml
+            junit-py/**/*.collected
           if-no-files-found: ignore
           retention-days: 14
       - name: THE DECLARED SECURITY STATE - keep the junit (the part of this leg) (second attempt)
@@ -808,9 +1540,8 @@ jobs:
         with:
           name: junitpart-py-security-state-${{ matrix.leg }}
           path: |
-            junit-py
-            !junit-py/**/*.dmp
-            !junit-py/**/*.mdmp
+            junit-py/**/*.xml
+            junit-py/**/*.collected
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -1065,9 +1796,7 @@ jobs:
         with:
           name: host-dump-${{ matrix.leg }}
           path: |
-            host-dump
-            !host-dump/**/*.dmp
-            !host-dump/**/*.mdmp
+            host-dump/**/*.json
           retention-days: 14
       - name: HOST GATE - keep this leg's dump (second attempt)
         if: success() && steps.upload_2.outcome == 'failure'
@@ -1075,9 +1804,7 @@ jobs:
         with:
           name: host-dump-${{ matrix.leg }}
           path: |
-            host-dump
-            !host-dump/**/*.dmp
-            !host-dump/**/*.mdmp
+            host-dump/**/*.json
           retention-days: 14
           overwrite: true
       # THE CORE'S REGRESSION TESTS (ci-14), on this leg. The core's registry (ci/regressions.json of the core's MAIN) lists the tests that closed a defect, and no round of
@@ -1237,9 +1964,8 @@ jobs:
         with:
           name: junitpart-regressions-core-${{ matrix.leg }}
           path: |
-            ${{ runner.temp }}/regressions-core/junit
-            !${{ runner.temp }}/regressions-core/junit/**/*.dmp
-            !${{ runner.temp }}/regressions-core/junit/**/*.mdmp
+            ${{ runner.temp }}/regressions-core/junit/**/*.xml
+            ${{ runner.temp }}/regressions-core/junit/**/*.collected
           if-no-files-found: ignore
           retention-days: 14
       - name: THE CORE'S REGRESSION TESTS - keep the junit (the part of this leg) (second attempt)
@@ -1248,9 +1974,8 @@ jobs:
         with:
           name: junitpart-regressions-core-${{ matrix.leg }}
           path: |
-            ${{ runner.temp }}/regressions-core/junit
-            !${{ runner.temp }}/regressions-core/junit/**/*.dmp
-            !${{ runner.temp }}/regressions-core/junit/**/*.mdmp
+            ${{ runner.temp }}/regressions-core/junit/**/*.xml
+            ${{ runner.temp }}/regressions-core/junit/**/*.collected
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -1313,9 +2038,8 @@ jobs:
         with:
           name: junitpart-core-e2e-${{ matrix.leg }}
           path: |
-            ${{ runner.temp }}/core-e2e/junit
-            !${{ runner.temp }}/core-e2e/junit/**/*.dmp
-            !${{ runner.temp }}/core-e2e/junit/**/*.mdmp
+            ${{ runner.temp }}/core-e2e/junit/**/*.xml
+            ${{ runner.temp }}/core-e2e/junit/**/*.collected
           if-no-files-found: ignore
           retention-days: 14
       - name: THE CORE'S E2E TESTS - keep the junit and the collection (the part of this leg) (second attempt)
@@ -1324,9 +2048,8 @@ jobs:
         with:
           name: junitpart-core-e2e-${{ matrix.leg }}
           path: |
-            ${{ runner.temp }}/core-e2e/junit
-            !${{ runner.temp }}/core-e2e/junit/**/*.dmp
-            !${{ runner.temp }}/core-e2e/junit/**/*.mdmp
+            ${{ runner.temp }}/core-e2e/junit/**/*.xml
+            ${{ runner.temp }}/core-e2e/junit/**/*.collected
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -1339,32 +2062,6 @@ jobs:
           $found = @(Get-ChildItem -Path $dumps -File -ErrorAction SilentlyContinue)
           Write-Host "$($found.Count) dump(s) of python.exe removed before the upload: $($found.Name -join ', ')"
           if ($found.Count) { Remove-Item -LiteralPath $found.FullName -Force }
-      - name: Upload the crash dumps of python.exe
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        id: upload_5
-        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
-        continue-on-error: true
-        with:
-          name: crash-dumps-gate-${{ matrix.leg }}
-          path: |
-            ${{ runner.temp }}/crash-dumps
-            !${{ runner.temp }}/crash-dumps/**/*.dmp
-            !${{ runner.temp }}/crash-dumps/**/*.mdmp
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Upload the crash dumps of python.exe (second attempt)
-        if: always() && steps.upload_5.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: crash-dumps-gate-${{ matrix.leg }}
-          path: |
-            ${{ runner.temp }}/crash-dumps
-            !${{ runner.temp }}/crash-dumps/**/*.dmp
-            !${{ runner.temp }}/crash-dumps/**/*.mdmp
-          if-no-files-found: ignore
-          retention-days: 14
-          overwrite: true
 
   # THE UDP LINE'S E2E, on the leg's own runner and in parallel with the gate above (not behind it): the suites the wrapper
   # lists in ci/required-suites.json, run with the leg's freshly built binary. A required suite cannot be skipped or dropped
@@ -1375,7 +2072,7 @@ jobs:
   # on an engine older than firefox-63) run here and are never skipped.
   wrapper-e2e:
     name: ${{ matrix.suite }}-${{ matrix.leg }}${{ matrix.suffix }}
-    needs: [linux-deps-e2e, py-deps-gate, playwright-firefox]
+    needs: [linux-deps-e2e, py-deps-gate, playwright-firefox, smoke]
     runs-on: ${{ matrix.runner }}
     # TEMP and TMP on D:\a\_temp (the runner's temp folder): the Firefox profiles land in TEMP and on C: they saturate the disk (queue up to 144,
     # latencies up to 4 s, parent main thread still 40-60 s). On the job, not in a step: `runner.temp` is not readable in a job's `env`.
@@ -1411,15 +2108,22 @@ jobs:
           # timeout = ceil(longest x 1.3 / 5 min) x 5 min, the longest of each leg (and where it comes from) in tools/gate-leg-durations.json: candidates 12 to 16,
           # where wrapper.unit.all.linux, wrapper.e2e.suite.windows.4 and wrapper.e2e.doh on Windows were cancelled at the 25 minutes of the candidate 16 (run
           # 50727996117) and the others of this list were at 21 to 25 minutes. tools/tests/test_every_gate_leg_has_the_time_it_was_measured_to_need.py holds the rows to it.
-          - { suite: wrapper.unit.all.linux, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35 }
-          - { suite: wrapper.unit.all.windows, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 40 }
+          # A leg with `files: "i/n"` is part i of n of its suite (scripts/ci/suite_parts.py): the longest go first, each to the part whose estimate stays
+          # lowest, by the seconds of scripts/ci/suite-seconds.json. The unit is a whole file, so that ours and stock are compared on one machine, or with
+          # `cases: true` (a suite of one or two files) a single test. A part judges nothing: wrapper-e2e-complete puts the parts together and judges the suite once.
+          - { suite: wrapper.unit.all.linux, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.unit.all.linux, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35, files: "2/2", suffix: "-part2" }
+          - { suite: wrapper.unit.all.windows, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 40, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.unit.all.windows, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 40, files: "2/2", suffix: "-part2" }
           # the DoH suite: Linux (root: its resolver trap points /etc/resolv.conf at a counting resolver) and Windows, the system
           # of reference (there the trap does not run: the one assertion it makes is the only one not made)
-          # wrapper.e2e.doh on Windows runs in two legs (scripts/ci/suite_parts.py): the files of the suite in turn, each file whole in one leg, so that ours and
-          # stock are compared on one machine. A part judges nothing: wrapper-e2e-complete joins the two and judges the suite once.
-          - { suite: wrapper.e2e.doh, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 35 }
-          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "1/2", suffix: "-part1", timeout: 60 }
-          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "2/2", suffix: "-part2", timeout: 60 }
+          - { suite: wrapper.e2e.doh, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 35, files: "1/3", suffix: "-part1" }
+          - { suite: wrapper.e2e.doh, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 35, files: "2/3", suffix: "-part2" }
+          - { suite: wrapper.e2e.doh, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true, timeout: 35, files: "3/3", suffix: "-part3" }
+          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 60, files: "1/4", suffix: "-part1" }
+          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 60, files: "2/4", suffix: "-part2" }
+          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 60, files: "3/4", suffix: "-part3" }
+          - { suite: wrapper.e2e.doh, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 60, files: "4/4", suffix: "-part4" }
           # the arm of the DNS-time e2e with no proxy: Linux only, as root, because its resolver trap points /etc/resolv.conf at a resolver of the lab that holds the
           # answers; Windows has no way to delay its system resolver without changing the machine
           - { suite: wrapper.e2e.doh_native, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, root: true }
@@ -1429,7 +2133,8 @@ jobs:
           - { suite: wrapper.e2e.realness, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the page and popup suites (a page is handed over on Page.ready; a popup reaches the client as Playwright's does)
           - { suite: wrapper.e2e.page, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.page, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.page, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.page, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "2/2", suffix: "-part2" }
           - { suite: wrapper.unit.page, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.unit.page, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # nothing of a context leaves but through its proxy: the context road (a context proxy and no browser proxy) and its witness;
@@ -1457,7 +2162,8 @@ jobs:
           # is the leg that runs the listed tests and writes the suite's verdict, `controls: only` the leg that runs the controls and writes nothing in result/.
           - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, controls: apart }
           - { suite: wrapper.e2e.fakeweb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, controls: only, suffix: "-controls" }
-          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: apart }
+          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: apart, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: apart, files: "2/2", suffix: "-part2" }
           - { suite: wrapper.e2e.fakeweb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 30, controls: only, suffix: "-controls" }
           # the stock twin, one row and one file per test (dnd, select, tooltip, intersection, bodies, worker_canvas, orb): Playwright's own Firefox driven by stock Playwright as the
           # reference, next to ours, in the same tests; each row that needs it says so ("stock_firefox": true), and the two steps that install Playwright's Firefox read
@@ -1481,8 +2187,10 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.worker_canvas, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.orb, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.orb, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
-          - { suite: wrapper.e2e.stock_twin.translations, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.stock_twin.translations, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.translations, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.stock_twin.translations, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "2/2", suffix: "-part2", cases: true }
+          - { suite: wrapper.e2e.stock_twin.translations, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.stock_twin.translations, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, files: "2/2", suffix: "-part2", cases: true }
           - { suite: wrapper.e2e.stock_twin.ice, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.ice, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           - { suite: wrapper.e2e.stock_twin.press_again, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
@@ -1496,26 +2204,62 @@ jobs:
           - { suite: wrapper.e2e.stock_twin.tracking, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.tracking, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # load on one served browser with many clients, and no first click lost among them (400 clicks in each of three arms: about 16 minutes)
-          - { suite: wrapper.e2e.load, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35 }
-          - { suite: wrapper.e2e.load, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 35 }
+          - { suite: wrapper.e2e.load, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.load, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35, files: "2/2", suffix: "-part2", cases: true }
+          - { suite: wrapper.e2e.load, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 35, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.load, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 35, files: "2/2", suffix: "-part2", cases: true }
           - { suite: wrapper.e2e.first_click, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
           - { suite: wrapper.e2e.first_click, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 40 }
           # EVERY e2e TEST OF THE WRAPPER on the candidate's binary (the wrapper's e2e.yml runs them on the published engine; these rows are the same tests
           # on the engine under test, so that the candidate is judged by what the published one is). The files of a row are the wrapper's list
-          # (ci/required-suites.json, rows wrapper.e2e.suite.*), run by scripts/ci_suite_run.py in the two passes of scripts/run_e2e.py. Six parts on each
-          # system (the wrapper's scripts/plan_e2e_parts.py), and the Control+A e2e on the runner image it has in e2e.yml.
-          - { suite: wrapper.e2e.suite.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          # (ci/required-suites.json, rows wrapper.e2e.suite.*), run by scripts/ci_suite_run.py in the two passes of scripts/run_e2e.py, and the Control+A
+          # e2e on the runner image it has in e2e.yml. The list balances its rows by measured time (the wrapper's scripts/plan_e2e_parts.py), so this matrix
+          # has a post for .linux.1 to .12 and .windows.1 to .16: a post that is not a row says so and runs nothing. A row past these numbers is red in
+          # wrapper-e2e-complete (it has no result): add the post. A row split here into parts runs whole across them, and with fewer files than parts the
+          # parts with no file run nothing.
+          - { suite: wrapper.e2e.suite.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "2/2", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "2/2", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "2/2", suffix: "-part2" }
           - { suite: wrapper.e2e.suite.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
-          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
-          - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
-          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
-          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
-          - { suite: wrapper.e2e.suite.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
-          - { suite: wrapper.e2e.suite.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "2/2", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, files: "2/2", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.linux.7, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.suite.linux.8, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.suite.linux.9, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.suite.linux.10, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.suite.linux.11, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.suite.linux.12, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
+          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.windows.1, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "2/2", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.windows.2, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "2/2", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "1/3", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "2/3", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.windows.3, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "3/3", suffix: "-part3" }
+          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "1/3", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "2/3", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.windows.4, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "3/3", suffix: "-part3" }
+          - { suite: wrapper.e2e.suite.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "1/2", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.windows.5, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "2/2", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "1/4", suffix: "-part1" }
+          - { suite: wrapper.e2e.suite.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "2/4", suffix: "-part2" }
+          - { suite: wrapper.e2e.suite.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "3/4", suffix: "-part3" }
+          - { suite: wrapper.e2e.suite.windows.6, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45, files: "4/4", suffix: "-part4" }
+          - { suite: wrapper.e2e.suite.windows.7, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.8, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.9, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.10, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.11, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.12, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.13, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.14, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.15, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
+          - { suite: wrapper.e2e.suite.windows.16, leg: win-x86_64, runner: windows-latest, kind: win, os: windows, timeout: 45 }
           - { suite: wrapper.e2e.suite.windows.control_a, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # the coherence bench on every value of every family (71 seeds in four blocks): each leg reads and writes its readings (Windows: the retail Firefox too, the rows say
           # needs_retail on windows), and wrapper-e2e-complete judges the Linux readings against the retail of Windows once, red if one seed is missing.
@@ -1547,12 +2291,18 @@ jobs:
           # in which the build of this run and the official Firefox of the same version are started the same way; a cell where the official one starts and ours does not is red.
           # The wrapper splits the cells in six rows (one row is one junit), each leg runs its part one container after the other. The time of a leg is not measured yet: 40 is
           # a first budget, and tools/gate-leg-durations.json takes the measured one.
-          - { suite: wrapper.e2e.distributions.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
-          - { suite: wrapper.e2e.distributions.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
-          - { suite: wrapper.e2e.distributions.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
-          - { suite: wrapper.e2e.distributions.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
-          - { suite: wrapper.e2e.distributions.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
-          - { suite: wrapper.e2e.distributions.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40 }
+          - { suite: wrapper.e2e.distributions.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.1, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "2/2", suffix: "-part2", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.2, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "2/2", suffix: "-part2", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.3, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "2/2", suffix: "-part2", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.4, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "2/2", suffix: "-part2", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.5, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "2/2", suffix: "-part2", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "1/2", suffix: "-part1", cases: true }
+          - { suite: wrapper.e2e.distributions.linux.6, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 40, files: "2/2", suffix: "-part2", cases: true }
           # THE A/B ORACLE: same seed, same bytes, the engine published before (the latest firefox-<N>) against this candidate, on the leg's own runner. The test downloads the
           # published engine as the core does (the release's seal.json, then the archive under that seal), runs the host gate's dump with each (three seeds at
           # two DPRs, with the same core and wrapper) and compares every leaf: only the noise entries of the host gate's exceptions.json and the diag. keys may
@@ -1860,6 +2610,15 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi
@@ -2354,6 +3113,15 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi
@@ -2443,6 +3211,93 @@ jobs:
             printf '\n127.0.0.1 incoming.telemetry.mozilla.org\n' >> /c/Windows/System32/drivers/etc/hosts
             powershell -NoProfile -Command "Get-ScheduledTask -TaskPath '\Mozilla\' -ErrorAction SilentlyContinue | Disable-ScheduledTask | Out-Null; exit 0"
           fi
+      # THE CODE THAT SPLITS A SUITE (scripts/ci/suite_parts.py) and its table of seconds, for a leg that runs a part (`files`). Moved out of the workspace:
+      # the wrapper's suites read the tree they run in.
+      - name: A read token of the code repository
+        id: engine-read-4
+        if: matrix.files != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.ENGINE_READ_CLIENT_ID }}
+          private-key: ${{ secrets.ENGINE_READ_APP_KEY }}
+          owner: oss-invisible
+          repositories: engine
+          permission-contents: read
+          permission-actions: read
+      - name: The code that splits a suite (a leg that runs a part)
+        if: matrix.files != ''
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ steps.engine-read-4.outputs.token }}
+          ENGINE_REPOSITORY: oss-invisible/engine
+          ENGINE_REF: ${{ inputs.series_sha }}
+          ENGINE_PATH: engine-parts
+          ENGINE_SPARSE: |
+            /platform/ci/src/scripts/ci/suite_parts.py
+            /platform/ci/src/scripts/ci/suite-seconds.json
+          ENGINE_CONE: 'false'
+        run: |
+          set -euo pipefail
+          if [ -z "$ENGINE_REF" ]; then
+            [ "$ENGINE_REPOSITORY" != oss-invisible/engine ] || { echo "ERROR: series_sha is empty: the round says which commit of the code it tests"; exit 1; }
+            ENGINE_REF=HEAD
+          fi
+          rm -rf -- "$ENGINE_PATH"
+          git init -q "$ENGINE_PATH"
+          cd "$ENGINE_PATH"
+          git config core.longpaths true
+          git remote add origin "https://github.com/$ENGINE_REPOSITORY"
+          auth=
+          if [ "$ENGINE_REPOSITORY" = oss-invisible/engine ]; then
+            [ -n "$ENGINE_TOKEN" ] || { echo "ERROR: no read token for the code repository (vars.ENGINE_READ_CLIENT_ID, secrets.ENGINE_READ_APP_KEY)"; exit 1; }
+            auth=$(printf 'x-access-token:%s' "$ENGINE_TOKEN" | base64 | tr -d '\r\n')
+            echo "::add-mask::$auth"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $auth"
+          fi
+          filter=()
+          [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
+            [ "$attempt" != 3 ] || exit 1
+            sleep $((attempt * 10))
+          done
+          if [ -n "${ENGINE_SPARSE:-}" ]; then
+            mode=--cone
+            [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
+            printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
+          fi
+          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          PY=$(command -v python || command -v python3)
+          git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
+            git show "HEAD:$file" | "$PY" -I -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          names = [data.get(key) for key in ("dest", "path", "repo")]
+          names += [suite.get("suite") for suite in data.get("gtest_suites") or [] if isinstance(suite, dict)]
+          names.append(str(data.get("dest") or "").rsplit("/", 1)[-1])
+          for name in names:
+              if isinstance(name, str) and len(name) >= 4:
+                  sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
+          done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
+          if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
+            git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+          fi
+      - name: The code that splits a suite, out of the workspace
+        if: matrix.files != ''
+        shell: bash
+        run: |
+          rm -rf "$RUNNER_TEMP/engine-parts"
+          mv engine-parts "$RUNNER_TEMP/engine-parts"
+          echo "SUITE_PARTS=$RUNNER_TEMP/engine-parts/platform/ci/src/scripts/ci/suite_parts.py" >> "$GITHUB_ENV"
       - name: The suite - every listed test runs and passes
         if: matrix.controls != 'only'
         shell: bash
@@ -2485,7 +3340,30 @@ jobs:
           [ -f wrapper-main/scripts/ci_verdict.py ] && JUDGE=wrapper-main/scripts/ci_verdict.py
           echo "JUDGE=$JUDGE" >> "$GITHUB_ENV"
           python "$JUDGE" args --required ci/required-suites.json --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --with-marker > result/args.txt
-          if [ -n "${{ matrix.files }}" ]; then python engine-ci/platform/ci/src/scripts/ci/suite_parts.py split --args result/args.txt --part "${{ matrix.files }}"; fi
+          REQUIRED=ci/required-suites.json
+          if [ -n "${{ matrix.files }}" ]; then
+            CASES=()
+            if [ "${{ matrix.cases }}" = "true" ]; then
+              python -m pytest @result/args.txt -o addopts='' -p no:cacheprovider -p no:rerunfailures --collect-only -q > result/collected.txt
+              CASES=(--cases result/collected.txt)
+            fi
+            python "$SUITE_PARTS" split --args result/args.txt --part "${{ matrix.files }}" --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" "${CASES[@]}" --part-out "$RUNNER_TEMP/part-of"
+            # a row of the list can be left with fewer files than the parts named here (the list balances its rows by measured time): the part with no file
+            # runs nothing, the others name the number of parts they really are, and the join asks for every one of those
+            PART="$(cat "$RUNNER_TEMP/part-of")"
+            if [ -z "$PART" ]; then
+              echo "LISTED=0" >> "$GITHUB_ENV"
+              echo "::warning::fewer files than parts: nothing is left for part ${{ matrix.files }} of ${{ matrix.suite }}, the parts before it run every file"
+              exit 0
+            fi
+            echo "SUITE_PART=$PART" >> "$GITHUB_ENV"
+            # the runner of the whole e2e suite reads the list, not the arguments: a copy of the row with the tests of this part
+            case "${{ matrix.suite }}" in
+              wrapper.e2e.suite.*)
+                python "$SUITE_PARTS" part-list --required ci/required-suites.json --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --args result/args.txt --out "$RUNNER_TEMP/part-list"
+                REQUIRED="$RUNNER_TEMP/part-list/required-suites.json" ;;
+            esac
+          fi
           # pytest reads the selection from the file (`@file`, one argument a line): the files of a row, spelled out on the command line, pass the 32767 characters a
           # process of Windows takes (the wrapper's unit suite, playwright#799).
           # no PYTEST_ADDOPTS from the environment, no rerun plugin (a test that passes on its second try is not green), junit
@@ -2559,7 +3437,7 @@ jobs:
               # them (two passes, no rerun) and written as ONE junit at the path the judge reads. On Linux under a virtual display, as e2e.yml does
               # (the browser is headed). The script exits 0 when the passes reached the end; the verdict is the judge's, below.
               PREFIX=(); [ "$RUNNER_OS" = Linux ] && PREFIX=(xvfb-run -a -s "-screen 0 1280x1024x24 -noreset")
-              "${PREFIX[@]}" env -u PYTEST_ADDOPTS python -u scripts/ci_suite_run.py --required ci/required-suites.json --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --binary "$FF_EXE" --junit "result/${{ matrix.suite }}.${{ matrix.os }}.xml" || true
+              "${PREFIX[@]}" env -u PYTEST_ADDOPTS python -u scripts/ci_suite_run.py --required "$REQUIRED" --suite "${{ matrix.suite }}" --os "${{ matrix.os }}" --binary "$FF_EXE" --junit "result/${{ matrix.suite }}.${{ matrix.os }}.xml" || true
             else
               env -u PYTEST_ADDOPTS "${PYTEST[@]}" || true
             fi
@@ -2629,7 +3507,7 @@ jobs:
         if: always()
         shell: bash
         run: |
-          [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
+          [ "$LISTED" = 1 ] || { echo "no suite for this leg (not in the wrapper's list yet, or no file left for its part): said, not run"; exit 0; }
           [ "${{ matrix.controls }}" != only ] || { echo "the controls' leg runs no listed test: the suite's leg answers for its database"; exit 0; }
           GEOIP_PIN=ci/geoip.json
           [ -f wrapper-main/ci/geoip.json ] && GEOIP_PIN=wrapper-main/ci/geoip.json
@@ -2645,11 +3523,12 @@ jobs:
       - name: Verdict - required suite
         shell: bash
         run: |
-          [ "$LISTED" = 1 ] || { echo "this suite is not in the wrapper's list yet: said, not run"; exit 0; }
+          [ "$LISTED" = 1 ] || { echo "no suite for this leg (not in the wrapper's list yet, or no file left for its part): said, not run"; exit 0; }
           [ "${{ matrix.controls }}" != only ] || { echo "the controls' leg runs no listed test: the suite's leg is judged"; exit 0; }
           if [ -n "${{ matrix.files }}" ]; then
-            python engine-ci/platform/ci/src/scripts/ci/suite_parts.py record --part "${{ matrix.files }}" --binary "$FF_EXE" \
-              --seal gate.seal.json --geoip geoip-evidence.json --commit "$(git rev-parse HEAD)" --dir result/part
+            python "$SUITE_PARTS" record --part "$SUITE_PART" --binary "$FF_EXE" \
+              --seal gate.seal.json --geoip geoip-evidence.json --commit "$(git rev-parse HEAD)" --dir result/part \
+              --suite "${{ matrix.suite }}" --os "${{ matrix.os }}"
             echo "a part of the suite judges nothing: wrapper-e2e-complete judges the whole"
             exit 0
           fi
@@ -2743,9 +3622,21 @@ jobs:
         with:
           name: fakeweb-${{ matrix.os }}
           path: |
-            fakeweb
-            !fakeweb/**/*.dmp
-            !fakeweb/**/*.mdmp
+            fakeweb/**/*.json
+            fakeweb/**/*.jsonl
+            fakeweb/**/*.xml
+            fakeweb/**/*.log
+            fakeweb/**/*.txt
+            fakeweb/**/*.md
+            fakeweb/**/*.tsv
+            fakeweb/**/*.moz_log
+            fakeweb/**/*.png
+            fakeweb/**/*.gz
+            fakeweb/**/*.stdout
+            fakeweb/**/*.stderr
+            fakeweb/**/*.collected
+            fakeweb/**/*.trace
+            fakeweb/**/*.skip
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep what the fake web wrote (second attempt)
@@ -2754,9 +3645,21 @@ jobs:
         with:
           name: fakeweb-${{ matrix.os }}
           path: |
-            fakeweb
-            !fakeweb/**/*.dmp
-            !fakeweb/**/*.mdmp
+            fakeweb/**/*.json
+            fakeweb/**/*.jsonl
+            fakeweb/**/*.xml
+            fakeweb/**/*.log
+            fakeweb/**/*.txt
+            fakeweb/**/*.md
+            fakeweb/**/*.tsv
+            fakeweb/**/*.moz_log
+            fakeweb/**/*.png
+            fakeweb/**/*.gz
+            fakeweb/**/*.stdout
+            fakeweb/**/*.stderr
+            fakeweb/**/*.collected
+            fakeweb/**/*.trace
+            fakeweb/**/*.skip
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -2769,9 +3672,21 @@ jobs:
         with:
           name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: |
-            ab-oracle
-            !ab-oracle/**/*.dmp
-            !ab-oracle/**/*.mdmp
+            ab-oracle/**/*.json
+            ab-oracle/**/*.jsonl
+            ab-oracle/**/*.xml
+            ab-oracle/**/*.log
+            ab-oracle/**/*.txt
+            ab-oracle/**/*.md
+            ab-oracle/**/*.tsv
+            ab-oracle/**/*.moz_log
+            ab-oracle/**/*.png
+            ab-oracle/**/*.gz
+            ab-oracle/**/*.stdout
+            ab-oracle/**/*.stderr
+            ab-oracle/**/*.collected
+            ab-oracle/**/*.trace
+            ab-oracle/**/*.skip
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the A/B oracles' dumps and diffs (page, network, host, and the host recorder's evidence) (second attempt)
@@ -2780,9 +3695,21 @@ jobs:
         with:
           name: ${{ matrix.suite == 'wrapper.e2e.ab_oracle' && 'ab-oracle' || matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: |
-            ab-oracle
-            !ab-oracle/**/*.dmp
-            !ab-oracle/**/*.mdmp
+            ab-oracle/**/*.json
+            ab-oracle/**/*.jsonl
+            ab-oracle/**/*.xml
+            ab-oracle/**/*.log
+            ab-oracle/**/*.txt
+            ab-oracle/**/*.md
+            ab-oracle/**/*.tsv
+            ab-oracle/**/*.moz_log
+            ab-oracle/**/*.png
+            ab-oracle/**/*.gz
+            ab-oracle/**/*.stdout
+            ab-oracle/**/*.stderr
+            ab-oracle/**/*.collected
+            ab-oracle/**/*.trace
+            ab-oracle/**/*.skip
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -2816,9 +3743,21 @@ jobs:
         with:
           name: dualstack-report-${{ matrix.suite }}
           path: |
-            ${{ runner.temp }}/dualstack-report
-            !${{ runner.temp }}/dualstack-report/**/*.dmp
-            !${{ runner.temp }}/dualstack-report/**/*.mdmp
+            ${{ runner.temp }}/dualstack-report/**/*.json
+            ${{ runner.temp }}/dualstack-report/**/*.jsonl
+            ${{ runner.temp }}/dualstack-report/**/*.xml
+            ${{ runner.temp }}/dualstack-report/**/*.log
+            ${{ runner.temp }}/dualstack-report/**/*.txt
+            ${{ runner.temp }}/dualstack-report/**/*.md
+            ${{ runner.temp }}/dualstack-report/**/*.tsv
+            ${{ runner.temp }}/dualstack-report/**/*.moz_log
+            ${{ runner.temp }}/dualstack-report/**/*.png
+            ${{ runner.temp }}/dualstack-report/**/*.gz
+            ${{ runner.temp }}/dualstack-report/**/*.stdout
+            ${{ runner.temp }}/dualstack-report/**/*.stderr
+            ${{ runner.temp }}/dualstack-report/**/*.collected
+            ${{ runner.temp }}/dualstack-report/**/*.trace
+            ${{ runner.temp }}/dualstack-report/**/*.skip
           if-no-files-found: warn
           retention-days: 14
       - name: Keep the report of the dual-stack parts (JSON and Markdown) (second attempt)
@@ -2827,9 +3766,21 @@ jobs:
         with:
           name: dualstack-report-${{ matrix.suite }}
           path: |
-            ${{ runner.temp }}/dualstack-report
-            !${{ runner.temp }}/dualstack-report/**/*.dmp
-            !${{ runner.temp }}/dualstack-report/**/*.mdmp
+            ${{ runner.temp }}/dualstack-report/**/*.json
+            ${{ runner.temp }}/dualstack-report/**/*.jsonl
+            ${{ runner.temp }}/dualstack-report/**/*.xml
+            ${{ runner.temp }}/dualstack-report/**/*.log
+            ${{ runner.temp }}/dualstack-report/**/*.txt
+            ${{ runner.temp }}/dualstack-report/**/*.md
+            ${{ runner.temp }}/dualstack-report/**/*.tsv
+            ${{ runner.temp }}/dualstack-report/**/*.moz_log
+            ${{ runner.temp }}/dualstack-report/**/*.png
+            ${{ runner.temp }}/dualstack-report/**/*.gz
+            ${{ runner.temp }}/dualstack-report/**/*.stdout
+            ${{ runner.temp }}/dualstack-report/**/*.stderr
+            ${{ runner.temp }}/dualstack-report/**/*.collected
+            ${{ runner.temp }}/dualstack-report/**/*.trace
+            ${{ runner.temp }}/dualstack-report/**/*.skip
           if-no-files-found: warn
           retention-days: 14
           overwrite: true
@@ -2842,32 +3793,6 @@ jobs:
           $found = @(Get-ChildItem -Path $dumps -File -ErrorAction SilentlyContinue)
           Write-Host "$($found.Count) dump(s) of python.exe removed before the upload: $($found.Name -join ', ')"
           if ($found.Count) { Remove-Item -LiteralPath $found.FullName -Force }
-      - name: Upload the crash dumps of python.exe
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        id: upload_4
-        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
-        continue-on-error: true
-        with:
-          name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}${{ matrix.suffix }}
-          path: |
-            ${{ runner.temp }}/crash-dumps
-            !${{ runner.temp }}/crash-dumps/**/*.dmp
-            !${{ runner.temp }}/crash-dumps/**/*.mdmp
-          if-no-files-found: ignore
-          retention-days: 14
-      - name: Upload the crash dumps of python.exe (second attempt)
-        if: always() && steps.upload_4.outcome == 'failure'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: crash-dumps-${{ matrix.suite }}-${{ matrix.leg }}${{ matrix.suffix }}
-          path: |
-            ${{ runner.temp }}/crash-dumps
-            !${{ runner.temp }}/crash-dumps/**/*.dmp
-            !${{ runner.temp }}/crash-dumps/**/*.mdmp
-          if-no-files-found: ignore
-          retention-days: 14
-          overwrite: true
       - name: Keep the result
         if: always() && matrix.controls != 'only'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -2877,9 +3802,22 @@ jobs:
         with:
           name: ${{ matrix.suffix && 'part-result' || 'result' }}-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: |
-            result
-            !result/**/*.dmp
-            !result/**/*.mdmp
+            result/**/*.json
+            result/**/*.jsonl
+            result/**/*.xml
+            result/**/*.log
+            result/**/*.txt
+            result/**/*.md
+            result/**/*.tsv
+            result/**/*.moz_log
+            result/**/*.png
+            result/**/*.gz
+            result/**/*.stdout
+            result/**/*.stderr
+            result/**/*.collected
+            result/**/*.trace
+            result/**/*.skip
+            result/**/binary
           retention-days: 14
       - name: Keep the result (second attempt)
         if: always() && matrix.controls != 'only' && steps.upload_5.outcome == 'failure'
@@ -2887,9 +3825,22 @@ jobs:
         with:
           name: ${{ matrix.suffix && 'part-result' || 'result' }}-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: |
-            result
-            !result/**/*.dmp
-            !result/**/*.mdmp
+            result/**/*.json
+            result/**/*.jsonl
+            result/**/*.xml
+            result/**/*.log
+            result/**/*.txt
+            result/**/*.md
+            result/**/*.tsv
+            result/**/*.moz_log
+            result/**/*.png
+            result/**/*.gz
+            result/**/*.stdout
+            result/**/*.stderr
+            result/**/*.collected
+            result/**/*.trace
+            result/**/*.skip
+            result/**/binary
           retention-days: 14
           overwrite: true
       - name: Keep what the tests saved
@@ -2901,9 +3852,21 @@ jobs:
         with:
           name: evidence-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: |
-            ${{ runner.temp }}/invpw-evidence
-            !${{ runner.temp }}/invpw-evidence/**/*.dmp
-            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
+            ${{ runner.temp }}/invpw-evidence/**/*.json
+            ${{ runner.temp }}/invpw-evidence/**/*.jsonl
+            ${{ runner.temp }}/invpw-evidence/**/*.xml
+            ${{ runner.temp }}/invpw-evidence/**/*.log
+            ${{ runner.temp }}/invpw-evidence/**/*.txt
+            ${{ runner.temp }}/invpw-evidence/**/*.md
+            ${{ runner.temp }}/invpw-evidence/**/*.tsv
+            ${{ runner.temp }}/invpw-evidence/**/*.moz_log
+            ${{ runner.temp }}/invpw-evidence/**/*.png
+            ${{ runner.temp }}/invpw-evidence/**/*.gz
+            ${{ runner.temp }}/invpw-evidence/**/*.stdout
+            ${{ runner.temp }}/invpw-evidence/**/*.stderr
+            ${{ runner.temp }}/invpw-evidence/**/*.collected
+            ${{ runner.temp }}/invpw-evidence/**/*.trace
+            ${{ runner.temp }}/invpw-evidence/**/*.skip
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep what the tests saved (second attempt)
@@ -2912,9 +3875,21 @@ jobs:
         with:
           name: evidence-${{ matrix.suite }}${{ matrix.suffix }}-${{ matrix.os }}
           path: |
-            ${{ runner.temp }}/invpw-evidence
-            !${{ runner.temp }}/invpw-evidence/**/*.dmp
-            !${{ runner.temp }}/invpw-evidence/**/*.mdmp
+            ${{ runner.temp }}/invpw-evidence/**/*.json
+            ${{ runner.temp }}/invpw-evidence/**/*.jsonl
+            ${{ runner.temp }}/invpw-evidence/**/*.xml
+            ${{ runner.temp }}/invpw-evidence/**/*.log
+            ${{ runner.temp }}/invpw-evidence/**/*.txt
+            ${{ runner.temp }}/invpw-evidence/**/*.md
+            ${{ runner.temp }}/invpw-evidence/**/*.tsv
+            ${{ runner.temp }}/invpw-evidence/**/*.moz_log
+            ${{ runner.temp }}/invpw-evidence/**/*.png
+            ${{ runner.temp }}/invpw-evidence/**/*.gz
+            ${{ runner.temp }}/invpw-evidence/**/*.stdout
+            ${{ runner.temp }}/invpw-evidence/**/*.stderr
+            ${{ runner.temp }}/invpw-evidence/**/*.collected
+            ${{ runner.temp }}/invpw-evidence/**/*.trace
+            ${{ runner.temp }}/invpw-evidence/**/*.skip
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -2960,22 +3935,25 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with: { python-version: '3.11' }
-      - name: The parts of the DoH suite on Windows
+      # THE PARTS OF THE SPLIT SUITES: a leg with `files:` keeps a `part-result-*` and judges nothing. Here every split suite is put together and judged once, with
+      # the wrapper's judge, its list and its minimum: a part that is missing, that ran another engine, commit or database, or a test that two parts ran, is red
+      # (scripts/ci/suite_parts.py). A suite with no part at all has no verdict, and the step "The list and the verdicts agree" below is red for it.
+      - name: The parts of the split suites
         id: download_14
         timeout-minutes: 5
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: 'part-result-wrapper.e2e.doh-part*-windows'
-          path: suite-parts/doh-windows
-      - name: The parts of the DoH suite on Windows (second attempt)
+          pattern: 'part-result-wrapper.*'
+          path: suite-parts
+      - name: The parts of the split suites (second attempt)
         timeout-minutes: 5
         if: success() && steps.download_14.outcome == 'failure'
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          pattern: 'part-result-wrapper.e2e.doh-part*-windows'
-          path: suite-parts/doh-windows
+          pattern: 'part-result-wrapper.*'
+          path: suite-parts
       - name: A read token of the code repository
         id: engine-read-1
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
@@ -3039,10 +4017,19 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi
-      - name: The DoH suite on Windows, judged once over its parts
+      - name: The split suites, each judged once over its parts
         shell: bash
         run: |
           set -euo pipefail
@@ -3052,40 +4039,61 @@ jobs:
           [ -f wrapper-main/ci/required-suites.json ] || MAIN+=(--main-has-no-list)
           GEOIP_PIN=ci/geoip.json
           [ -f wrapper-main/ci/geoip.json ] && GEOIP_PIN=wrapper-main/ci/geoip.json
-          WHOLE=suite-parts/wrapper.e2e.doh.windows.xml
-          PART="$(python engine-ci/platform/ci/src/scripts/ci/suite_parts.py join --dir suite-parts/doh-windows --parts 2 \
-            --junit wrapper.e2e.doh.windows.xml --out "$WHOLE")"
-          # The joined junit and the verdict are the suite's result, kept below as every suite's: `result-<suite>-<os>`, what the hook tests judge reads.
-          rm -rf results/result-wrapper.e2e.doh-windows  # a re-run downloads the one of the attempt before: two results of a suite are red
-          mkdir -p results/joined-doh-windows
-          cp "$WHOLE" results/joined-doh-windows/wrapper.e2e.doh.windows.xml
-          GEOIP=()
-          if grep -q -- '--geoip-pin' "$JUDGE"; then GEOIP=(--geoip "$PART/geoip-evidence.json" --geoip-pin "$GEOIP_PIN"); fi
-          python "$JUDGE" judge --required ci/required-suites.json --suite wrapper.e2e.doh --os windows --junit "$WHOLE" \
-            --binary "$PART/binary" --seal "$PART/seal.json" --commit "$(git rev-parse HEAD)" "${MAIN[@]}" "${GEOIP[@]}" \
-            --out results/joined-doh-windows/wrapper.e2e.doh.windows.json
-      - name: Keep the result of the DoH suite on Windows
+          # The joined junit and the verdict of each suite are kept as `result-joined-<system>`, which the hook tests judge reads as it reads every `result-*`.
+          rm -rf results/result-joined-linux results/result-joined-windows  # a re-run downloads the ones of the attempt before: two results of a suite are red
+          mkdir -p results/joined-linux results/joined-windows
+          RED=0
+          python engine-ci/platform/ci/src/scripts/ci/suite_parts.py join-all --dir suite-parts --out results > joined.txt || RED=1
+          while read -r SUITE SYSTEM PART WHOLE; do
+            GEOIP=()
+            if grep -q -- '--geoip-pin' "$JUDGE"; then GEOIP=(--geoip "$PART/geoip-evidence.json" --geoip-pin "$GEOIP_PIN"); fi
+            python "$JUDGE" judge --required ci/required-suites.json --suite "$SUITE" --os "$SYSTEM" --junit "$WHOLE" \
+              --binary "$PART/binary" --seal "$PART/seal.json" --commit "$(git rev-parse HEAD)" "${MAIN[@]}" "${GEOIP[@]}" \
+              --out "results/joined-$SYSTEM/$SUITE.$SYSTEM.json" || RED=1
+          done < joined.txt
+          exit "$RED"
+      - name: Keep the results of the split suites (linux)
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        id: upload_doh
+        id: upload_joined_linux
         # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
         continue-on-error: true
         with:
-          name: result-wrapper.e2e.doh-windows
+          name: result-joined-linux
           path: |
-            results/joined-doh-windows
-            !results/joined-doh-windows/**/*.dmp
-            !results/joined-doh-windows/**/*.mdmp
+            results/joined-linux/**/*.json
+            results/joined-linux/**/*.xml
           retention-days: 14
-      - name: Keep the result of the DoH suite on Windows (second attempt)
-        if: always() && steps.upload_doh.outcome == 'failure'
+      - name: Keep the results of the split suites (linux) (second attempt)
+        if: always() && steps.upload_joined_linux.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: result-wrapper.e2e.doh-windows
+          name: result-joined-linux
           path: |
-            results/joined-doh-windows
-            !results/joined-doh-windows/**/*.dmp
-            !results/joined-doh-windows/**/*.mdmp
+            results/joined-linux/**/*.json
+            results/joined-linux/**/*.xml
+          retention-days: 14
+          overwrite: true
+      - name: Keep the results of the split suites (windows)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        id: upload_joined_windows
+        # continue-on-error: the second attempt right below carries the error (a first attempt that fails alone does not fail the job).
+        continue-on-error: true
+        with:
+          name: result-joined-windows
+          path: |
+            results/joined-windows/**/*.json
+            results/joined-windows/**/*.xml
+          retention-days: 14
+      - name: Keep the results of the split suites (windows) (second attempt)
+        if: always() && steps.upload_joined_windows.outcome == 'failure'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: result-joined-windows
+          path: |
+            results/joined-windows/**/*.json
+            results/joined-windows/**/*.xml
           retention-days: 14
           overwrite: true
       - name: The list and the verdicts agree
@@ -3242,9 +4250,21 @@ jobs:
         with:
           name: ab-network-joined
           path: |
-            ab-join
-            !ab-join/**/*.dmp
-            !ab-join/**/*.mdmp
+            ab-join/**/*.json
+            ab-join/**/*.jsonl
+            ab-join/**/*.xml
+            ab-join/**/*.log
+            ab-join/**/*.txt
+            ab-join/**/*.md
+            ab-join/**/*.tsv
+            ab-join/**/*.moz_log
+            ab-join/**/*.png
+            ab-join/**/*.gz
+            ab-join/**/*.stdout
+            ab-join/**/*.stderr
+            ab-join/**/*.collected
+            ab-join/**/*.trace
+            ab-join/**/*.skip
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the joined transcripts and diffs of the network oracle (second attempt)
@@ -3253,9 +4273,21 @@ jobs:
         with:
           name: ab-network-joined
           path: |
-            ab-join
-            !ab-join/**/*.dmp
-            !ab-join/**/*.mdmp
+            ab-join/**/*.json
+            ab-join/**/*.jsonl
+            ab-join/**/*.xml
+            ab-join/**/*.log
+            ab-join/**/*.txt
+            ab-join/**/*.md
+            ab-join/**/*.tsv
+            ab-join/**/*.moz_log
+            ab-join/**/*.png
+            ab-join/**/*.gz
+            ab-join/**/*.stdout
+            ab-join/**/*.stderr
+            ab-join/**/*.collected
+            ab-join/**/*.trace
+            ab-join/**/*.skip
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
@@ -3316,9 +4348,7 @@ jobs:
         with:
           name: result-host-gate
           path: |
-            gate-junit
-            !gate-junit/**/*.dmp
-            !gate-junit/**/*.mdmp
+            gate-junit/**/*.xml
           if-no-files-found: ignore
           retention-days: 14
       - name: HOST GATE - keep the junit (second attempt)
@@ -3327,9 +4357,7 @@ jobs:
         with:
           name: result-host-gate
           path: |
-            gate-junit
-            !gate-junit/**/*.dmp
-            !gate-junit/**/*.mdmp
+            gate-junit/**/*.xml
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true

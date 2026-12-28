@@ -243,6 +243,15 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi
@@ -393,9 +402,11 @@ jobs:
         with:
           name: py-deps-${{ inputs.name }}-${{ steps.spec.outputs.os }}
           path: |
-            ${{ runner.temp }}/py-deps-house
-            !${{ runner.temp }}/py-deps-house/**/*.dmp
-            !${{ runner.temp }}/py-deps-house/**/*.mdmp
+            ${{ runner.temp }}/py-deps-house/**/*.whl
+            ${{ runner.temp }}/py-deps-house/**/*.gz
+            ${{ runner.temp }}/py-deps-house/**/*.zip
+            ${{ runner.temp }}/py-deps-house/**/*.txt
+            ${{ runner.temp }}/py-deps-house/**/*.json
           retention-days: 1
           if-no-files-found: error
       - name: The wheelhouse for the jobs of this run (second attempt)
@@ -404,9 +415,11 @@ jobs:
         with:
           name: py-deps-${{ inputs.name }}-${{ steps.spec.outputs.os }}
           path: |
-            ${{ runner.temp }}/py-deps-house
-            !${{ runner.temp }}/py-deps-house/**/*.dmp
-            !${{ runner.temp }}/py-deps-house/**/*.mdmp
+            ${{ runner.temp }}/py-deps-house/**/*.whl
+            ${{ runner.temp }}/py-deps-house/**/*.gz
+            ${{ runner.temp }}/py-deps-house/**/*.zip
+            ${{ runner.temp }}/py-deps-house/**/*.txt
+            ${{ runner.temp }}/py-deps-house/**/*.json
           retention-days: 1
           if-no-files-found: error
           overwrite: true
@@ -497,6 +510,15 @@ jobs:
               if isinstance(name, str) and len(name) >= 4:
                   sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
           done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
           if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
             git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
           fi
@@ -572,9 +594,10 @@ jobs:
         with:
           name: retail-firefox-${{ inputs.retail_firefox }}-${{ startsWith(matrix.runner, 'windows') && 'windows' || 'linux' }}
           path: |
-            ${{ runner.temp }}/retail-house
-            !${{ runner.temp }}/retail-house/**/*.dmp
-            !${{ runner.temp }}/retail-house/**/*.mdmp
+            ${{ runner.temp }}/retail-house/**/*.exe
+            ${{ runner.temp }}/retail-house/**/*.xz
+            ${{ runner.temp }}/retail-house/**/*.asc
+            ${{ runner.temp }}/retail-house/**/SHA256SUMS
           retention-days: 1
           if-no-files-found: error
       - name: The house for the legs of this run (second attempt)
@@ -583,9 +606,10 @@ jobs:
         with:
           name: retail-firefox-${{ inputs.retail_firefox }}-${{ startsWith(matrix.runner, 'windows') && 'windows' || 'linux' }}
           path: |
-            ${{ runner.temp }}/retail-house
-            !${{ runner.temp }}/retail-house/**/*.dmp
-            !${{ runner.temp }}/retail-house/**/*.mdmp
+            ${{ runner.temp }}/retail-house/**/*.exe
+            ${{ runner.temp }}/retail-house/**/*.xz
+            ${{ runner.temp }}/retail-house/**/*.asc
+            ${{ runner.temp }}/retail-house/**/SHA256SUMS
           retention-days: 1
           if-no-files-found: error
           overwrite: true

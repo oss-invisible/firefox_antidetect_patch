@@ -328,9 +328,21 @@ jobs:
         with:
           name: r-${{ matrix.side }}-${{ env.SYSTEM }}-${{ matrix.part }}
           path: |
-            out
-            !out/**/*.dmp
-            !out/**/*.mdmp
+            out/**/*.json
+            out/**/*.jsonl
+            out/**/*.xml
+            out/**/*.log
+            out/**/*.txt
+            out/**/*.md
+            out/**/*.tsv
+            out/**/*.moz_log
+            out/**/*.png
+            out/**/*.gz
+            out/**/*.stdout
+            out/**/*.stderr
+            out/**/*.collected
+            out/**/*.trace
+            out/**/*.skip
           retention-days: 7
           if-no-files-found: warn
       - name: The part's reports (second attempt)
@@ -339,9 +351,21 @@ jobs:
         with:
           name: r-${{ matrix.side }}-${{ env.SYSTEM }}-${{ matrix.part }}
           path: |
-            out
-            !out/**/*.dmp
-            !out/**/*.mdmp
+            out/**/*.json
+            out/**/*.jsonl
+            out/**/*.xml
+            out/**/*.log
+            out/**/*.txt
+            out/**/*.md
+            out/**/*.tsv
+            out/**/*.moz_log
+            out/**/*.png
+            out/**/*.gz
+            out/**/*.stdout
+            out/**/*.stderr
+            out/**/*.collected
+            out/**/*.trace
+            out/**/*.skip
           retention-days: 7
           if-no-files-found: warn
           overwrite: true
@@ -462,9 +486,21 @@ jobs:
         with:
           name: official-verdict
           path: |
-            verdict
-            !verdict/**/*.dmp
-            !verdict/**/*.mdmp
+            verdict/**/*.json
+            verdict/**/*.jsonl
+            verdict/**/*.xml
+            verdict/**/*.log
+            verdict/**/*.txt
+            verdict/**/*.md
+            verdict/**/*.tsv
+            verdict/**/*.moz_log
+            verdict/**/*.png
+            verdict/**/*.gz
+            verdict/**/*.stdout
+            verdict/**/*.stderr
+            verdict/**/*.collected
+            verdict/**/*.trace
+            verdict/**/*.skip
           retention-days: 14
       - name: The verdict (second attempt)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -472,8 +508,20 @@ jobs:
         with:
           name: official-verdict
           path: |
-            verdict
-            !verdict/**/*.dmp
-            !verdict/**/*.mdmp
+            verdict/**/*.json
+            verdict/**/*.jsonl
+            verdict/**/*.xml
+            verdict/**/*.log
+            verdict/**/*.txt
+            verdict/**/*.md
+            verdict/**/*.tsv
+            verdict/**/*.moz_log
+            verdict/**/*.png
+            verdict/**/*.gz
+            verdict/**/*.stdout
+            verdict/**/*.stderr
+            verdict/**/*.collected
+            verdict/**/*.trace
+            verdict/**/*.skip
           retention-days: 14
           overwrite: true

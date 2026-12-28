@@ -281,9 +281,9 @@ jobs:
         with:
           name: linux-deps-${{ inputs.name }}
           path: |
-            /tmp/linux-deps
-            !/tmp/linux-deps/**/*.dmp
-            !/tmp/linux-deps/**/*.mdmp
+            /tmp/linux-deps/**/*.deb
+            /tmp/linux-deps/**/*.txt
+            /tmp/linux-deps/**/Packages
           retention-days: 1
           if-no-files-found: error
       - name: The repository for the jobs of this run (second attempt)
@@ -292,9 +292,9 @@ jobs:
         with:
           name: linux-deps-${{ inputs.name }}
           path: |
-            /tmp/linux-deps
-            !/tmp/linux-deps/**/*.dmp
-            !/tmp/linux-deps/**/*.mdmp
+            /tmp/linux-deps/**/*.deb
+            /tmp/linux-deps/**/*.txt
+            /tmp/linux-deps/**/Packages
           retention-days: 1
           if-no-files-found: error
           overwrite: true
