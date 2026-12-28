@@ -4096,7 +4096,9 @@ jobs:
             results/joined-windows/**/*.xml
           retention-days: 14
           overwrite: true
+      # Also after a red join: it names the suites of the list that got no verdict.
       - name: The list and the verdicts agree
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           JUDGE=scripts/ci_verdict.py

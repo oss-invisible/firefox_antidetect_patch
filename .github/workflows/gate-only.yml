@@ -84,6 +84,88 @@ jobs:
             [[ ${pair#*=} =~ ^[0-9a-f]{40}$ ]] || { echo "ERROR: ${pair%%=*} is not a commit: '${pair#*=}'"; exit 1; }
             echo "$pair" | tee -a "$GITHUB_OUTPUT"
           done
+      - name: The code repository (.engine-main)
+        if: ${{ !inputs.probe }}
+        shell: bash
+        env:
+          ENGINE_TOKEN: ${{ steps.engine-read-1.outputs.token }}
+          ENGINE_REPOSITORY: oss-invisible/engine
+          ENGINE_REF: ${{ steps.pins.outputs.series_main }}
+          ENGINE_PATH: .engine-main
+          ENGINE_SPARSE: |
+            /platform/ci/src/scripts/ci/
+          ENGINE_CONE: 'false'
+        run: |
+          set -euo pipefail
+          if [ -z "$ENGINE_REF" ]; then
+            [ "$ENGINE_REPOSITORY" != oss-invisible/engine ] || { echo "ERROR: series_sha is empty: the round says which commit of the code it tests"; exit 1; }
+            ENGINE_REF=HEAD
+          fi
+          rm -rf -- "$ENGINE_PATH"
+          git init -q "$ENGINE_PATH"
+          cd "$ENGINE_PATH"
+          git config core.longpaths true
+          git remote add origin "https://github.com/$ENGINE_REPOSITORY"
+          auth=
+          if [ "$ENGINE_REPOSITORY" = oss-invisible/engine ]; then
+            [ -n "$ENGINE_TOKEN" ] || { echo "ERROR: no read token for the code repository (vars.ENGINE_READ_CLIENT_ID, secrets.ENGINE_READ_APP_KEY)"; exit 1; }
+            auth=$(printf 'x-access-token:%s' "$ENGINE_TOKEN" | base64 | tr -d '\r\n')
+            echo "::add-mask::$auth"
+            export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader "GIT_CONFIG_VALUE_0=AUTHORIZATION: basic $auth"
+          fi
+          filter=()
+          [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
+          for attempt in 1 2 3; do
+            git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
+            [ "$attempt" != 3 ] || exit 1
+            sleep $((attempt * 10))
+          done
+          if [ -n "${ENGINE_SPARSE:-}" ]; then
+            mode=--cone
+            [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
+            printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
+          fi
+          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          PY=$(command -v python || command -v python3)
+          git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
+            git show "HEAD:$file" | "$PY" -I -c '
+          import json, sys
+          data = json.load(sys.stdin)
+          names = [data.get(key) for key in ("dest", "path", "repo")]
+          names += [suite.get("suite") for suite in data.get("gtest_suites") or [] if isinstance(suite, dict)]
+          names.append(str(data.get("dest") or "").rsplit("/", 1)[-1])
+          for name in names:
+              if isinstance(name, str) and len(name) >= 4:
+                  sys.stdout.buffer.write(("::add-mask::%s\n" % name).encode("utf-8"))'
+          done
+          if git cat-file -e HEAD:tools/private-words.txt 2>/dev/null; then
+            git show HEAD:tools/private-words.txt | "$PY" -I -c '
+          import sys
+          for line in sys.stdin.buffer.read().decode("utf-8").splitlines():
+              word = line.strip()
+              if len(word) >= 4 and word[0] not in "#-@":
+                  for spelled in sorted({word, word.lower(), word.upper(), word.capitalize()}):
+                      sys.stdout.buffer.write(("::add-mask::%s\n" % spelled).encode("utf-8"))'
+          fi
+          if [ "${ENGINE_PERSIST:-false}" = true ] && [ -n "$auth" ]; then
+            git config http.https://github.com/.extraheader "AUTHORIZATION: basic $auth"
+          fi
+      - name: Every ref of this round holds the main it is read with
+        if: ${{ !inputs.probe }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CODE_TOKEN: ${{ steps.engine-read-1.outputs.token }}
+          SERIES_SHA: ${{ steps.pins.outputs.series_sha }}
+          SERIES_MAIN: ${{ steps.pins.outputs.series_main }}
+          CORE_REF: ${{ inputs.core_ref }}
+          CORE_MAIN: ${{ steps.pins.outputs.core_main }}
+          WRAPPER_REF: ${{ inputs.wrapper_ref }}
+          WRAPPER_MAIN: ${{ steps.pins.outputs.wrapper_main }}
+        run: >-
+          python3 .engine-main/platform/ci/src/scripts/ci/round_launch.py holds --releases "$GITHUB_REPOSITORY" --series oss-invisible/engine
+          --series-sha "$SERIES_SHA" --series-main "$SERIES_MAIN" --core-ref "$CORE_REF" --core-main "$CORE_MAIN"
+          --wrapper-ref "$WRAPPER_REF" --wrapper-main "$WRAPPER_MAIN"
 
   gate:
     needs: mains
@@ -122,7 +204,7 @@ jobs:
     needs: [mains]
     if: always() && needs.mains.result == 'success'
     runs-on: ubuntu-24.04
-    timeout-minutes: 240
+    timeout-minutes: 340
     permissions: { actions: read, checks: read, contents: read }
     steps:
       - name: A read token of the code repository
@@ -297,7 +379,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: >-
           python3 .engine-main/tools/leak_scan.py run --repo "$GITHUB_REPOSITORY" --run-id "$GITHUB_RUN_ID"
-          --own-job leaks --own-job verdict --own-job probe-verdict --until round-over --minutes 220
+          --own-job leaks --own-job verdict --own-job probe-verdict --until round-over --minutes 320
           --engine .engine --engine .engine-main --public public/core --public public/core-installed --public public/wrapper --public public/wrapper-installed
 
   # The keys alone, without a build: the file the run that asked left is read with the read key, its attestation checked, and handed back.
