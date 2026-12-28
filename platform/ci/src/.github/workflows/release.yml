@@ -17,14 +17,10 @@
 # a screenshot fine but is undrivable — only an actual drive catches that. The
 # proxy realness gate (fppro/webrtc) stays LOCAL — it needs secrets.
 #
-# Trigger: by hand from main for a release; by itself, as a CANDIDATE (every candidate and every release runs the engine's gtests; no input turns them off),
-# on every push to main and once a week (scripts/release_plan.py says why: the compile
-# cache lives per branch and dies after seven days unused, so main's cache stays warm
-# and a release is 43 min, never the 75 of a cold one; measured 2026-11-07). A run by
-# hand is a CANDIDATE (build + gate, nothing published, a green run) unless it says
-# kind=release; the `plan` job decides, once, before any build, and every job reads
-# its outputs: the gtests (a run that links, a candidate or a release, always has them) and the refs come from the plan, never from the inputs,
-# which an automatic run does not have.
+# Trigger: by hand only (workflow_dispatch). Nothing starts it by itself, no push and no schedule: a run of this workflow compiles. A run is a CANDIDATE
+# (build + gate, nothing published, a green run; every candidate and every release runs the engine's gtests; no input turns them off) unless it says
+# kind=release, from main only; the `plan` job decides, once, before any build, and every job reads its outputs: the gtests (a run that links, a candidate or
+# a release, always has them) and the refs come from the plan, never from the inputs.
 #
 # kind=red-on-old (by hand, only on a never-merged latitude/*-red-on-old branch): builds that branch and runs ONLY the gtests of `gtest_filter` (required, no
 # default) on both legs, to prove them red on the old code. It publishes nothing: no checks, no gate, no judge, no publish, no seal (the plan refuses a tag).
@@ -42,13 +38,6 @@ name: release
 run-name: ${{ github.event_name == 'workflow_dispatch' && format('{0} (by hand)', inputs.kind) || format('candidate on {0} ({1})', github.ref_name, github.event_name) }}
 
 on:
-  # A candidate (with its gtests, as every run that links), with the compile cache: keeps main's cache warm.
-  push:
-    branches: [main]
-    # Documentation builds nothing: a commit that touches only Markdown runs no candidate.
-    paths-ignore: ["**.md"]
-  schedule:
-    - cron: "0 3 * * 1"   # Monday 03:00 UTC: a week unused and the cache is gone
   workflow_dispatch:
     inputs:
       kind:
@@ -355,7 +344,7 @@ jobs:
   # Every check that guards main: checks.yml, the same file series.yml calls on every pull request and every push to main. Nothing is first run on main
   # (docs/decisions/ci-07 of the series). It holds the series' rules, the proof that the series gives the declared tree, the births, the core's checks, the
   # noreply identity, the plan's own tests and what does not read the binary (asset names, upstream source, build files, Juggler's tests, the release scripts).
-  # A candidate on a latitude/* branch, a push to main, the weekly run and a release all run it: no `if` skips it. It starts after the `plan` (it takes the core
+  # Every candidate and every release runs it: no `if` skips it. It starts after the `plan` (it takes the core
   # the plan resolved), BESIDE `still-head` and the build: the legs do not wait for it, nor does the `gate` of the build: a red `checks` leaves the run red and the
   # e2e of the build it made still run. What publishes or judges a run waits for it GREEN: `publish`, `hook-tests-judge` and `hook-tests-judge-reuse` have
   # `checks` in their `needs` and `needs.checks.result == 'success'` in their `if` (scripts/ci/test_release_checks.py derives those jobs from this file). It checks
