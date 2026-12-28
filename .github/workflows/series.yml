@@ -14,11 +14,34 @@ env:
   GIT_HTTP_LOW_SPEED_TIME: "60"
 
 jobs:
+  published-names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oss-invisible/core/.github/actions/published-names@5cc98c2f95914e4331f47ff13d0ac148c94ead1a # core main, the published-names action
+        with:
+          key: ${{ secrets.INVISIBLE_NAMES_KEY }}
+
   gate:
     name: gate
+    needs: [published-names]
+    # A job whose needs failed is skipped, and a skipped required check counts as green: always() makes it run.
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: Refuse unless the names of the published change were read
+        shell: bash
+        run: |
+          echo "published-names: ${{ needs.published-names.result }}"
+          test "${{ needs.published-names.result }}" = "success"
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
         with:
           persist-credentials: false
