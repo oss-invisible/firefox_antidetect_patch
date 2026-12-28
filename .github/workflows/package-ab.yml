@@ -480,6 +480,8 @@ jobs:
             { echo "### package A/B, $LEG"; echo '```'; cat "out/summary-$LEG.md"; echo '```'; } >> /dev/stdout
           done
           exit "$RED"
+      # The two lists of the packages and the verdict, and nothing else of out/: explained.json names the files of the series by their path, so it stays in the run.
+      # The artifact of a run is read by whoever can read the run.
       - name: Keep the lists and the reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -489,9 +491,10 @@ jobs:
         with:
           name: package-ab${{ matrix.mode == 'tag' && '-aa' || '' }}
           path: |
-            out
-            !out/**/*.dmp
-            !out/**/*.mdmp
+            out/published-*.json
+            out/candidate-*.json
+            out/report-*.json
+            out/summary-*.md
           if-no-files-found: ignore
           retention-days: 14
       - name: Keep the lists and the reports (second attempt)
@@ -500,9 +503,10 @@ jobs:
         with:
           name: package-ab${{ matrix.mode == 'tag' && '-aa' || '' }}
           path: |
-            out
-            !out/**/*.dmp
-            !out/**/*.mdmp
+            out/published-*.json
+            out/candidate-*.json
+            out/report-*.json
+            out/summary-*.md
           if-no-files-found: ignore
           retention-days: 14
           overwrite: true
