@@ -126,10 +126,8 @@ COMPILE_CACHES = ("disk", "off")
 OLD_COMPILE_CACHE = {"gha": "disk"}
 # The only branch a release's cache is readable from afterwards.
 RELEASE_BRANCH = "main"
-# The events that run a candidate by themselves, from main: a push
-# to main and the weekly timer. They keep main's compile cache warm (GitHub keeps a
-# cache per branch and drops it after seven days unused; a cold release was 75 min
-# against 43 warm, measured 2026-11-07).
+# The events the plan takes as a candidate with no inputs, from main only. Neither starts
+# release.yml, which starts by hand only: a run of it compiles.
 AUTOMATIC_EVENTS = ("push", "schedule")
 # What an automatic candidate runs, and what a run by hand runs when its input is empty: every suite of the series' tools/gtest-suites.json
 # (`suites_json.default_filter`, scripts/ci/gtest_suites.py), given to the plan as `gtest_suites` and written nowhere else.

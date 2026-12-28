@@ -4,7 +4,7 @@ The checks are ONE reusable workflow, checks.yml (written in the source reposito
 run no check of their own:
 
     series.yml    pull_request and push to main
-    release.yml   every candidate (a push to main, the weekly run, a dispatch from a latitude/* branch) and every release; the jobs that resolve the packages of the build need it, and the build needs them
+    release.yml   every candidate (a dispatch from main or a latitude/* branch) and every release; the jobs that resolve the packages of the build need it, and the build needs them
 
 so a check is never first run on main: births.py ran first on the release pull request of firefox-69 and was red there.
 
@@ -154,9 +154,9 @@ def problems(series, release, checks):
     if (series["jobs"].get("gate") or {}).get("needs") != ["checks"]:
         out.append("series.yml: the gate does not wait for `checks` alone")
     events = _events(release)
-    for needed in ("push", "workflow_dispatch", "schedule"):
-        if needed not in events:
-            out.append("release.yml does not run on %s: a candidate of that kind would not run the checks" % needed)
+    # by hand is the one way in: that nothing starts it by itself is held by test_release_builder.py (decision ci-01)
+    if "workflow_dispatch" not in events:
+        out.append("release.yml does not run on workflow_dispatch: a candidate would not run the checks")
     call = release["jobs"].get("checks") or {}
     if call.get("uses") != CALL:
         out.append("release.yml: the job `checks` is not a call of %s" % CALL)

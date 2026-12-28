@@ -30,14 +30,14 @@
    "added": 1,
    "removed": 0,
    "hunks": 1,
+   "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "class WebAuthnService, public section, after NS_DECL_NSIWEBAUTHNSERVICE",
    "notes": "Member hook: makes StealthWebAuthnPending (juggler/webauthncancel) a friend, so it reads mActiveTransaction, the service's modal operation, and changes nothing.",
    "verifier": {
     "changed": [],
     "why": "Written with the folder."
-   },
-   "inline_logic_lines": 0
+   }
   },
   {
    "file": "dom/webauthn/WebAuthnTransactionParent.h",
@@ -47,14 +47,14 @@
    "added": 1,
    "removed": 0,
    "hunks": 1,
+   "inline_logic_lines": 0,
    "hookable": "already-hook",
    "anchor": "class WebAuthnTransactionParent, private section, after friend class RelatedOriginCheckHandler",
    "notes": "Member hook: makes StealthWebAuthnPending (juggler/webauthncancel) a friend, so it reads mTransactionId and mWebAuthnService of the tab's actors, and changes nothing.",
    "verifier": {
     "changed": [],
     "why": "Written with the folder."
-   },
-   "inline_logic_lines": 0
+   }
   }
  ]
 }
