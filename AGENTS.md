@@ -18,7 +18,7 @@ Every command below says where it runs. There are two classes, and only two.
 
 - WRITE: it runs on the PC, after `export`, because it writes a file of the series or reads the source repository, which exists only there. A file it writes goes into the commit.
 - CHECK: it runs on GitHub, in the round of the pushed branch (`series.yml` calls `checks.yml`), in the job named on its line. The verdict is the job `gate` of `series.yml` on the exact commit. No command of this class is a condition on the PC.
-- The one exception on the PC: `python tools/engine.py check` right after `export`, as a quick look. It is not a verdict and not a condition.
+- The one exception on the PC: `python tools/engine.py check` right after `export`, as a quick look. It is not a verdict and not a condition. It takes `--closed <dest>=<dir>` for every `CLOSED.json`, and is red on the PC without it.
 
 ```
 python tools/engine.py status          # PC: has the source branch moved since the last export?
