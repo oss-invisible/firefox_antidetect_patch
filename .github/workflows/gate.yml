@@ -2277,6 +2277,7 @@ jobs:
           # tracking (from firefox-80): the two files of the row, on Linux and Windows; the server is the test's, on a loopback address
           - { suite: wrapper.e2e.stock_twin.tracking, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux }
           - { suite: wrapper.e2e.stock_twin.tracking, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
+          - { suite: wrapper.e2e.stock_twin.low_screen, leg: win-x86_64, runner: windows-latest, kind: win, os: windows }
           # load on one served browser with many clients, and no first click lost among them (400 clicks in each of three arms: about 16 minutes)
           - { suite: wrapper.e2e.load, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35, files: "1/2", suffix: "-part1", cases: true }
           - { suite: wrapper.e2e.load, leg: linux-x86_64, runner: ubuntu-24.04, kind: linux, os: linux, timeout: 35, files: "2/2", suffix: "-part2", cases: true }
@@ -3219,7 +3220,8 @@ jobs:
         with:
           repository: oss-invisible/core
           ref: ${{ inputs.core_ref }}
-          path: core-retail
+          # core/, where the wrapper's .github/actions/retail-firefox checks them out and its tests read them (core/scripts/retail/window_geometry/display.py)
+          path: core
           fetch-depth: 1
           persist-credentials: false
           sparse-checkout: |
@@ -3251,7 +3253,7 @@ jobs:
           PLATFORM: ${{ matrix.os == 'windows' && 'win64' || 'linux-x86_64' }}
         run: |
           PY="$(command -v python3 || command -v python)"
-          "$PY" engine-ci/platform/ci/src/scripts/ci/retail_ref.py verify --core core-retail --version "$VERSION" --platform "$PLATFORM" \
+          "$PY" engine-ci/platform/ci/src/scripts/ci/retail_ref.py verify --core core --version "$VERSION" --platform "$PLATFORM" \
             --house "$RUNNER_TEMP/retail-house" --work "$RUNNER_TEMP/retail" --env INVPW_RETAIL_FIREFOX \
             --locales "${RETAIL_LOCALES:-}" --localized-env INVPW_RETAIL_LOCALIZED || {
             echo "::error::reference unavailable: the official Firefox $VERSION ($PLATFORM) from the run's py-deps-gate job does not verify (retail_ref.py verify)"
