@@ -89,6 +89,11 @@ jobs:
             mkdir -p "series/${f%/*}"
             gh api "repos/oss-invisible/engine/contents/$f?ref=$sha" -H "Accept: application/vnd.github.raw+json" > "series/$f"
           done
+          # The designs of the series and the export they are of (the step "No number of a design is still to be seen on the build").
+          for f in tools/designs.py tools/designs.json UPSTREAM.json; do
+            mkdir -p "$(dirname "series/$f")"
+            gh api "repos/oss-invisible/engine/contents/$f?ref=$sha" -H "Accept: application/vnd.github.raw+json" > "series/$f"
+          done
           # Every HOOKS.json of that main and nothing else of it: the proofs still pending (the step "No proof of a hook is pending").
           gh api "repos/oss-invisible/engine/tarball/$sha" > series.tar.gz
           tar -xzf series.tar.gz -C series --strip-components=1 --wildcards '*/HOOKS.json'
@@ -149,6 +154,11 @@ jobs:
         run: |
           python3 series/tools/pending_proofs.py --root series > judge.txt 2>&1 \
             || { echo "::error::a proof of the code repository is still pending, or a list cannot be read: the job rules of the code repository says which"; exit 1; }
+      # The designs of the series: each has its sheet and its two readings, and every number that is seen only on the build was seen (tools/designs.py).
+      - name: No number of a design is still to be seen on the build
+        run: |
+          python3 -I series/tools/designs.py check --publish --root series > judge.txt 2>&1 \
+            || { echo "::error::a design of the code repository is not whole or has a number still to be seen, or its file cannot be read: tools/designs.py check --publish of the code repository says which"; exit 1; }
       # The same for the rows of the registry of regression tests: the core reads them, and refuses a registry it cannot read.
       - name: No test of the registry is pending
         run: |
