@@ -10,4 +10,4 @@ permissions:
 jobs:
   noreply-identity:
     # Pinned to a commit of the core (actions pinned by commit SHA: the reusable workflow of another repository is code that runs here).
-    uses: oss-invisible/core/.github/workflows/noreply-identity.yml@1baf9479b288a2563010945ca9233c8b1db91202 # core main, the last change of noreply-identity.yml
+    uses: oss-invisible/core/.github/workflows/noreply-identity.yml@46815fde2e404c2c40e23403181e308727a850f4 # core main, with the limits of its fetches
