@@ -60,7 +60,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  GIT_HTTP_LOW_SPEED_LIMIT: "1000"
+  GIT_HTTP_LOW_SPEED_LIMIT: "50000"
   GIT_HTTP_LOW_SPEED_TIME: "60"
 
 jobs:
@@ -74,6 +74,9 @@ jobs:
       series_main: ${{ steps.pins.outputs.series_main }}
       core_main: ${{ steps.pins.outputs.core_main }}
       wrapper_main: ${{ steps.pins.outputs.wrapper_main }}
+    env:
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
     steps:
       - name: A read token of the code repository
         id: engine-read-1
@@ -115,6 +118,9 @@ jobs:
     permissions: { actions: read, contents: read }
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
+    env:
+      GIT_HTTP_LOW_SPEED_LIMIT: "500000"
+      GIT_HTTP_LOW_SPEED_TIME: "20"
     steps:
       - name: A read token of the code repository
         id: engine-read-1
@@ -157,16 +163,23 @@ jobs:
           filter=()
           [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
           for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
             git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
-            [ "$attempt" != 3 ] || exit 1
-            sleep $((attempt * 10))
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
           done
           if [ -n "${ENGINE_SPARSE:-}" ]; then
             mode=--cone
             [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
             printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
           fi
-          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          # In a partial clone this fetches the files it brings in, and nothing else tries that fetch again.
+          for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
+            git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
+          done
           PY=$(command -v python || command -v python3)
           git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
             git show "HEAD:$file" | "$PY" -I -c '
@@ -375,16 +388,23 @@ jobs:
           filter=()
           [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
           for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
             git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
-            [ "$attempt" != 3 ] || exit 1
-            sleep $((attempt * 10))
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
           done
           if [ -n "${ENGINE_SPARSE:-}" ]; then
             mode=--cone
             [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
             printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
           fi
-          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          # In a partial clone this fetches the files it brings in, and nothing else tries that fetch again.
+          for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
+            git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
+          done
           PY=$(command -v python || command -v python3)
           git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
             git show "HEAD:$file" | "$PY" -I -c '
@@ -617,16 +637,23 @@ jobs:
           filter=()
           [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
           for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
             git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
-            [ "$attempt" != 3 ] || exit 1
-            sleep $((attempt * 10))
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
           done
           if [ -n "${ENGINE_SPARSE:-}" ]; then
             mode=--cone
             [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
             printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
           fi
-          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          # In a partial clone this fetches the files it brings in, and nothing else tries that fetch again.
+          for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
+            git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
+          done
           PY=$(command -v python || command -v python3)
           git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
             git show "HEAD:$file" | "$PY" -I -c '
@@ -683,16 +710,23 @@ jobs:
           filter=()
           [ -z "${ENGINE_SPARSE:-}" ] || filter=(--filter=blob:none)
           for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
             git fetch -q --no-tags --depth=1 ${filter[@]+"${filter[@]}"} origin "$ENGINE_REF" && break
-            [ "$attempt" != 3 ] || exit 1
-            sleep $((attempt * 10))
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
           done
           if [ -n "${ENGINE_SPARSE:-}" ]; then
             mode=--cone
             [ "${ENGINE_CONE:-true}" = true ] || mode=--no-cone
             printf '%s\n' "$ENGINE_SPARSE" | sed '/^[[:space:]]*$/d' | git sparse-checkout set "$mode" --stdin
           fi
-          git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD
+          # In a partial clone this fetches the files it brings in, and nothing else tries that fetch again.
+          for attempt in 1 2 3; do
+            if [ $attempt = 3 ]; then export GIT_HTTP_LOW_SPEED_LIMIT=1000; fi
+            git -c advice.detachedHead=false checkout -q --detach FETCH_HEAD && break
+            [ "$attempt" -lt 3 ] || exit 1
+            sleep 15
+          done
           PY=$(command -v python || command -v python3)
           git ls-tree -r --name-only HEAD | { grep -E '(^|/)CLOSED\.json$' || true; } | while IFS= read -r file; do
             git show "HEAD:$file" | "$PY" -I -c '
